@@ -1,0 +1,176 @@
+"""
+Vehicle abstraction interface.
+
+Defines the common interface for different underwater vehicles (AUV, USV, etc.).
+"""
+
+from abc import ABC, abstractmethod
+from typing import Any, Dict, Optional
+
+import numpy as np
+
+
+class Vehicle(ABC):
+    """
+    Abstract base class for underwater vehicles.
+    
+    This interface defines the common operations and properties that all
+    vehicle models must implement, regardless of their specific dynamics.
+    
+    Key responsibilities:
+    - State representation and management
+    - Actuator control interface
+    - Physical properties (mass, dimensions, etc.)
+    - Sensor mounting positions
+    """
+    
+    def __init__(
+        self,
+        config: Dict[str, Any],
+        initial_state: Optional[np.ndarray] = None
+    ):
+        """
+        Initialize the vehicle.
+        
+        Args:
+            config: Vehicle configuration dictionary
+            initial_state: Initial state vector (optional)
+        """
+        self.config = config
+        self._state = initial_state if initial_state is not None else self.get_default_state()
+        
+    @abstractmethod
+    def get_default_state(self) -> np.ndarray:
+        """
+        Get the default initial state.
+        
+        Returns:
+            Default state vector
+        """
+        pass
+    
+    @abstractmethod
+    def reset(self, state: Optional[np.ndarray] = None) -> np.ndarray:
+        """
+        Reset vehicle to initial state.
+        
+        Args:
+            state: Initial state (if None, use default)
+            
+        Returns:
+            Reset state vector
+        """
+        pass
+    
+    @abstractmethod
+    def step(
+        self,
+        action: np.ndarray,
+        dt: float,
+        external_forces: Optional[np.ndarray] = None
+    ) -> np.ndarray:
+        """
+        Update vehicle state for one timestep.
+        
+        Args:
+            action: Control input (actuator commands)
+            dt: Timestep duration
+            external_forces: External forces/moments (e.g., currents, waves)
+            
+        Returns:
+            Updated state vector
+        """
+        pass
+    
+    @property
+    def state(self) -> np.ndarray:
+        """Get current vehicle state vector."""
+        return self._state
+    
+    @state.setter
+    def state(self, value: np.ndarray) -> None:
+        """Set vehicle state vector."""
+        self._state = value
+    
+    @property
+    @abstractmethod
+    def position(self) -> np.ndarray:
+        """
+        Get vehicle position in world frame.
+        
+        Returns:
+            3D position vector [x, y, z] in NED coordinates
+        """
+        pass
+    
+    @property
+    @abstractmethod
+    def velocity(self) -> np.ndarray:
+        """
+        Get vehicle velocity in world frame.
+        
+        Returns:
+            3D velocity vector [vx, vy, vz] in NED coordinates
+        """
+        pass
+    
+    @property
+    @abstractmethod
+    def attitude(self) -> np.ndarray:
+        """
+        Get vehicle attitude (Euler angles).
+        
+        Returns:
+            3D attitude vector [roll, pitch, yaw] in radians
+        """
+        pass
+    
+    @property
+    @abstractmethod
+    def angular_velocity(self) -> np.ndarray:
+        """
+        Get vehicle angular velocity in body frame.
+        
+        Returns:
+            3D angular velocity vector [p, q, r] in rad/s
+        """
+        pass
+    
+    @abstractmethod
+    def get_transform_matrix(self) -> np.ndarray:
+        """
+        Get transformation matrix from body to world frame.
+        
+        Returns:
+            3x3 rotation matrix
+        """
+        pass
+    
+    @abstractmethod
+    def validate_action(self, action: np.ndarray) -> np.ndarray:
+        """
+        Validate and clip action to physical limits.
+        
+        Args:
+            action: Desired action
+            
+        Returns:
+            Valid action within physical constraints
+        """
+        pass
+    
+    def get_state_dict(self) -> Dict[str, np.ndarray]:
+        """
+        Get vehicle state as a dictionary.
+        
+        Returns:
+            Dictionary with named state components
+        """
+        return {
+            'position': self.position,
+            'velocity': self.velocity,
+            'attitude': self.attitude,
+            'angular_velocity': self.angular_velocity,
+            'full_state': self.state,
+        }
+

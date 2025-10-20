@@ -4,9 +4,9 @@ Training scenarios with progressive difficulty levels.
 
 import numpy as np
 from .base import BaseScenario, ScenarioConfig
-from gym_ocean.objects.current3d import Current
-from gym_ocean.objects.QPMI import QPMI, generate_random_waypoints
-from gym_ocean.objects.obstacle3d import Obstacle
+from objects.current3d import Current
+from objects.QPMI import QPMI, generate_random_waypoints
+from objects.obstacle3d import Obstacle
 
 
 class TrainingScenarios(BaseScenario):

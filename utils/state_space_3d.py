@@ -32,8 +32,13 @@
 版本: 1.0
 """
 
+import sys
+import os
+# 添加项目根目录到Python路径
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 import numpy as np
-import gym_ocean.utils.geomutils as geom
+from utils import geomutils as geom
 from numpy.linalg import inv
 from math import cos, sin
 

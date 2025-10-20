@@ -16,6 +16,7 @@ def get_default_config():
         'n_obs_states': 9,
         'n_obs_errors': 2,
         'n_obs_inputs': 3,
+        'n_actuators': 3,  # Number of actuators (thrust, rudder, elevator)
 
         # Sensor configuration
         'sensor_suite': [15, 15],  # [horizontal_beams, vertical_beams]
@@ -46,6 +47,9 @@ def get_default_config():
 
         # Path configuration
         'n_waypoints': 5,
+        'la_dist': 10.0,  # Look-ahead distance
+        'cruise_speed': 1.0,  # Cruise speed
+        'accept_rad': 5.0,  # Acceptance radius
 
         # AUV physical parameters
         'max_thrust': 100.0,        # N

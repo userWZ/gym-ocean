@@ -24,7 +24,6 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dependencies = [
-    "gymnasium>=0.29.0",
     "numpy>=1.21.0",
     "matplotlib>=3.5.0",
     "scipy>=1.7.0",
@@ -50,9 +49,12 @@ training = [
     "tensorboard>=2.10.0",
 ]
 
+[tool.setuptools]
+py-modules = ["gym_ocean"]
+
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["gym_ocean*"]
+exclude = ["test*", "examples*", "documents*", "build*"]
 
 [tool.black]
 line-length = 100

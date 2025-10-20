@@ -12,7 +12,8 @@ setup(
     long_description=long_description,
     long_description_content_type="text/markdown",
     url="https://github.com/yourusername/gym-ocean",
-    packages=find_packages(),
+    packages=find_packages(exclude=["test*", "examples*", "documents*", "build*"]),
+    py_modules=["gym_ocean"],
     classifiers=[
         "Development Status :: 3 - Alpha",
         "Intended Audience :: Science/Research",

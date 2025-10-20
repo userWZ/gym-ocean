@@ -1,0 +1,289 @@
+"""
+AUV base class - integrates all AUV components.
+"""
+
+from typing import Any, Dict, Optional
+
+import numpy as np
+
+from core.vehicle import Vehicle
+from simulation.integrators import RK45Integrator
+
+from .auv_actuators import AUVActuators
+from .auv_config import AUVConfig
+from .auv_dynamics import AUVDynamics
+from .auv_kinematics import AUVKinematics
+
+
+class AUV(Vehicle):
+    """
+    Complete AUV implementation.
+    
+    Integrates kinematics, dynamics, and actuator systems to provide
+    a full 6-DOF underwater vehicle simulation.
+    
+    State vector (12D):
+        [x, y, z, roll, pitch, yaw, u, v, w, p, q, r]
+        - Position (NED): [x, y, z]
+        - Attitude (Euler): [roll, pitch, yaw]
+        - Linear velocity (body): [u, v, w]
+        - Angular velocity (body): [p, q, r]
+    """
+    
+    def __init__(
+        self,
+        config: Optional[AUVConfig] = None,
+        initial_state: Optional[np.ndarray] = None
+    ):
+        """
+        Initialize AUV.
+        
+        Args:
+            config: AUV configuration (uses default if None)
+            initial_state: Initial state vector (uses default if None)
+        """
+        # Use default config if not provided
+        if config is None:
+            config = AUVConfig()
+        
+        # Convert dict to AUVConfig if necessary
+        if isinstance(config, dict):
+            config = AUVConfig.from_dict(config)
+        
+        self.auv_config = config
+        
+        # Initialize parent
+        super().__init__(config.to_dict(), initial_state)
+        
+        # Create subsystems
+        self.kinematics = AUVKinematics()
+        self.dynamics = AUVDynamics(config)
+        self.actuators = AUVActuators(config)
+        
+        # Create integrator
+        self.integrator = RK45Integrator()
+        
+        # Low-pass filter coefficient for control surfaces
+        self.alpha = config.step_size / (config.step_size + 0.2)
+        
+        # Episode time tracking for energy statistics
+        self._episode_time = 0.0
+        self._step_count = 0
+        
+    def get_default_state(self) -> np.ndarray:
+        """Get default initial state."""
+        cfg = self.auv_config
+        return np.hstack([
+            cfg.initial_position,
+            cfg.initial_attitude,
+            cfg.initial_velocity,
+            cfg.initial_angular_velocity,
+        ])
+    
+    def reset(self, state: Optional[np.ndarray] = None) -> np.ndarray:
+        """
+        Reset AUV to initial state.
+        
+        Args:
+            state: Initial state (if None, use default)
+            
+        Returns:
+            Reset state vector
+        """
+        if state is None:
+            self._state = self.get_default_state()
+        else:
+            self._state = state.copy()
+        
+        # Reset subsystems
+        self.actuators.reset()
+        
+        # Reset time tracking
+        self._episode_time = 0.0
+        self._step_count = 0
+        
+        return self._state
+    
+    def step(
+        self,
+        action: np.ndarray,
+        dt: float,
+        external_forces: Optional[np.ndarray] = None
+    ) -> np.ndarray:
+        """
+        Update AUV state for one timestep.
+        
+        Args:
+            action: Control input [thrust_cmd, rudder_cmd, elevator_cmd]
+            dt: Timestep duration
+            external_forces: External forces/moments (e.g., from currents)
+            
+        Returns:
+            Updated state vector
+        """
+        # Set actuator commands (with low-pass filtering)
+        prev_controls = [
+            self.actuators.thrust,
+            self.actuators.rudder,
+            self.actuators.elevator
+        ]
+        
+        thrust, rudder, elevator = self.actuators.set_controls(action)
+        
+        # Apply low-pass filter to control surfaces
+        if prev_controls[1] != 0 or prev_controls[2] != 0:
+            rudder = self.alpha * rudder + (1 - self.alpha) * prev_controls[1]
+            elevator = self.alpha * elevator + (1 - self.alpha) * prev_controls[2]
+            self.actuators.rudder = rudder
+            self.actuators.elevator = elevator
+        
+        # Compute actuator forces
+        velocity = self._state[6:9]
+        angular_velocity = self._state[9:12]
+        actuator_forces = self.actuators.compute_forces_moments(velocity, angular_velocity)
+        
+        # Add external forces if provided
+        if external_forces is not None:
+            total_forces = actuator_forces + external_forces
+        else:
+            total_forces = actuator_forces
+        
+        # Define state derivative function for integrator
+        def state_dot_func(state, forces):
+            return self.dynamics.state_derivative(state, forces)
+        
+        # Integrate dynamics
+        self._state = self.integrator.step(
+            state_dot_func,
+            self._state,
+            dt,
+            total_forces
+        )
+        
+        # Wrap angles to [-pi, pi]
+        self._state[3] = AUVKinematics.smallest_signed_angle(self._state[3])  # roll
+        self._state[4] = AUVKinematics.smallest_signed_angle(self._state[4])  # pitch
+        self._state[5] = AUVKinematics.smallest_signed_angle(self._state[5])  # yaw
+        
+        # Update power consumption
+        self.actuators.compute_power_consumption(dt)
+        
+        # Update episode time
+        self._episode_time += dt
+        self._step_count += 1
+        
+        return self._state
+    
+    @property
+    def position(self) -> np.ndarray:
+        """Get position [x, y, z] in NED frame."""
+        return self._state[0:3]
+    
+    @property
+    def velocity(self) -> np.ndarray:
+        """Get velocity in world frame."""
+        body_vel = self._state[6:9]
+        roll, pitch, yaw = self.attitude
+        return self.kinematics.body_to_world_velocity(body_vel, roll, pitch, yaw)
+    
+    @property
+    def attitude(self) -> np.ndarray:
+        """Get attitude [roll, pitch, yaw] in radians."""
+        return self._state[3:6]
+    
+    @property
+    def angular_velocity(self) -> np.ndarray:
+        """Get angular velocity [p, q, r] in body frame."""
+        return self._state[9:12]
+    
+    @property
+    def relative_velocity(self) -> np.ndarray:
+        """Get velocity in body frame [u, v, w]."""
+        return self._state[6:9]
+    
+    @property
+    def chi(self) -> float:
+        """Get course angle (heading)."""
+        world_vel = self.velocity
+        return self.kinematics.compute_course_angle(world_vel)
+    
+    @property
+    def upsilon(self) -> float:
+        """Get path angle (flight path angle)."""
+        world_vel = self.velocity
+        return self.kinematics.compute_path_angle(world_vel)
+    
+    @property
+    def roll(self) -> float:
+        """Get roll angle."""
+        return self._state[3]
+    
+    @property
+    def pitch(self) -> float:
+        """Get pitch angle."""
+        return self._state[4]
+    
+    @property
+    def yaw(self) -> float:
+        """Get yaw angle."""
+        return self._state[5]
+    
+    @property
+    def relative_speed(self) -> float:
+        """Get speed in body frame."""
+        return np.linalg.norm(self.relative_velocity)
+    
+    @property
+    def input(self) -> np.ndarray:
+        """Get current control inputs."""
+        return np.array([
+            self.actuators.thrust,
+            self.actuators.rudder,
+            self.actuators.elevator,
+        ])
+    
+    def get_transform_matrix(self) -> np.ndarray:
+        """Get rotation matrix from body to world frame."""
+        roll, pitch, yaw = self.attitude
+        return self.kinematics.euler_to_rotation_matrix(roll, pitch, yaw)
+    
+    def validate_action(self, action: np.ndarray) -> np.ndarray:
+        """
+        Validate and clip action to physical limits.
+        
+        Args:
+            action: Desired action [thrust_cmd, rudder_cmd, elevator_cmd]
+            
+        Returns:
+            Valid action within constraints
+        """
+        validated = np.array([
+            np.clip(action[0], 0.0, 1.0),
+            np.clip(action[1], -1.0, 1.0),
+            np.clip(action[2], -1.0, 1.0),
+        ])
+        return validated
+    
+    def reset_energy_tracking(self) -> None:
+        """Reset energy consumption tracking."""
+        self.actuators.reset()
+    
+    def get_energy_stats(self) -> Dict[str, float]:
+        """Get energy consumption statistics."""
+        actuator_state = self.actuators.get_state()
+        return {
+            'total_energy': actuator_state['total_energy'],
+            'current_power': actuator_state['power'],
+            'average_power': actuator_state['total_energy'] / max(1, self._episode_time),
+        }
+    
+    @property
+    def power_consumption(self) -> float:
+        """Get current power consumption."""
+        return self.actuators.current_power
+    
+    @property
+    def total_energy_consumed(self) -> float:
+        """Get total energy consumed."""
+        return self.actuators.total_energy
+

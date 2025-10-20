@@ -17,9 +17,14 @@
 
 import numpy as np
 import pandas as pd
-import plotly.graph_objects as go
-import plotly.express as px
-from plotly.subplots import make_subplots
+try:
+    import plotly.graph_objects as go
+    import plotly.express as px
+    from plotly.subplots import make_subplots
+    PLOTLY_AVAILABLE = True
+except ImportError:
+    PLOTLY_AVAILABLE = False
+    print("交互式可视化功能不可用。请安装plotly: pip install plotly")
 import matplotlib.pyplot as plt
 import seaborn as sns
 from scipy import stats

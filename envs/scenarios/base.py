@@ -1,11 +1,9 @@
 """
-Base classes for scenario generation.
+Base scenario class and configuration.
 """
 
 import numpy as np
-from gym_ocean.objects.current3d import Current
-from gym_ocean.objects.QPMI import QPMI, generate_random_waypoints
-from gym_ocean.objects.obstacle3d import Obstacle
+from abc import ABC, abstractmethod
 
 
 class ScenarioConfig:
@@ -19,25 +17,45 @@ class ScenarioConfig:
         self.initial_state = None     # 初始状态
         self.n_waypoints = None       # 航点数量
         self.penalize_control = 0.0   # 控制惩罚权重
+        self.metadata = {}            # 场景元数据
 
 
-class BaseScenario:
+class BaseScenario(ABC):
     """
-    场景基类，提供公共方法
+    场景基类
     """
+
+    # 场景元数据（子类应该覆盖这些属性）
+    name = "base_scenario"
+    category = "base"
+    description = "Base scenario class"
+    difficulty = 1  # 1-5 难度等级
 
     def __init__(self, config):
         """
-        初始化场景生成器
+        初始化场景
 
         Args:
             config: 环境配置字典
         """
-        self.n_waypoints = config.get('n_waypoints', 5)
-        self.n_int_obstacles = config.get('n_int_obstacles', 3)
-        self.n_pro_obstacles = config.get('n_pro_obstacles', 5)
-        self.n_adv_obstacles = config.get('n_adv_obstacles', 8)
+        self.config = config
         self.step_size = config.get('step_size', 0.1)
+        self.n_waypoints = config.get('n_waypoints', 5)
+
+        # 障碍物数量配置
+        self.n_int_obstacles = 5  # 中级场景障碍物
+        self.n_pro_obstacles = 10  # 熟练场景障碍物
+        self.n_adv_obstacles = 15  # 高级场景障碍物
+
+    @abstractmethod
+    def generate(self) -> ScenarioConfig:
+        """
+        生成场景配置
+
+        Returns:
+            ScenarioConfig: 场景配置对象
+        """
+        pass
 
     def check_object_overlap(self, new_obstacle, existing_obstacles, path):
         """
@@ -52,7 +70,7 @@ class BaseScenario:
             bool: 是否重叠
         """
         # 检查是否与目标重叠
-        if np.linalg.norm(path.get_endpoint() - new_obstacle.position) < new_obstacle.radius + 5:
+        if path and np.linalg.norm(path.get_endpoint() - new_obstacle.position) < new_obstacle.radius + 5:
             return True
 
         # 检查是否与已放置的障碍物重叠
@@ -64,69 +82,93 @@ class BaseScenario:
 
     def create_basic_scenario(self):
         """
-        创建基础场景配置
+        创建基础场景，包含路径和初始状态
 
         Returns:
             ScenarioConfig: 基础场景配置
         """
+        from ...objects.QPMI import QPMI, generate_random_waypoints
+        from ...objects.current3d import Current
+
         config = ScenarioConfig()
 
-        # 生成随机路径
+        # 生成随机航点
         waypoints = generate_random_waypoints(self.n_waypoints)
+
+        # 创建路径
         config.path = QPMI(waypoints)
+
+        # 创建零洋流（无洋流影响）
+        config.current = Current(
+            mu=0.0,
+            Vmin=0.0,
+            Vmax=0.0,
+            Vc_init=0.0,
+            alpha_init=0.0,
+            beta_init=0.0,
+            t_step=self.step_size
+        )
+
+        # 设置初始状态
+        config.initial_state = np.zeros(12)
+        config.initial_state[0:3] = waypoints[0]  # 起始位置为第一个航点
+        config.initial_state[6] = 1.0  # 初始速度
+
+        # 设置航点数量
         config.n_waypoints = self.n_waypoints
-
-        # 无海流
-        config.current = Current(mu=0, Vmin=0, Vmax=0, Vc_init=0, alpha_init=0, beta_init=0, t_step=0)
-
-        # 设置初始位置和姿态
-        init_pos = [np.random.uniform(0,2)*(-5), np.random.normal(0,1)*5, np.random.normal(0,1)*5]
-        init_attitude = np.array([0, config.path.get_direction_angles(0)[1], config.path.get_direction_angles(0)[0]])
-        config.initial_state = np.hstack([init_pos, init_attitude])
 
         return config
 
-    def add_obstacles_on_path(self, config, n_obstacles, path_start=1/3, path_end=2/3):
+    def add_obstacles_on_path(self, config, n_obstacles):
         """
         在路径上添加障碍物
 
         Args:
             config: 场景配置对象
-            n_obstacles: 障碍物数量
-            path_start: 路径起始比例
-            path_end: 路径结束比例
+            n_obstacles: 要添加的障碍物数量
         """
-        lengths = np.linspace(config.path.length * path_start, config.path.length * path_end, n_obstacles)
+        from ...objects.obstacle3d import Obstacle
+
+        # 在路径的1/3到2/3段添加障碍物
+        lengths = np.random.uniform(
+            config.path.length * 1/3,
+            config.path.length * 2/3,
+            n_obstacles
+        )
+
+        n_checks = 0
         for l in lengths:
+            if n_checks > 1000:
+                break
             obstacle_radius = np.random.uniform(low=4, high=10)
             obstacle_coords = config.path(l)
             obstacle = Obstacle(obstacle_radius, obstacle_coords)
-            if not self.check_object_overlap(obstacle, config.obstacles, config.path):
+
+            if self.check_object_overlap(obstacle, config.obstacles, config.path):
+                n_checks += 1
+                continue
+            else:
                 config.obstacles.append(obstacle)
 
-    def add_random_obstacles(self, config, n_obstacles, path_start=1/3, path_end=2/3):
+    def add_random_obstacles(self, config, n_obstacles):
         """
-        在路径附近添加随机分布的障碍物
+        随机添加障碍物到场景中
 
         Args:
             config: 场景配置对象
-            n_obstacles: 目标障碍物数量
-            path_start: 路径起始比例
-            path_end: 路径结束比例
+            n_obstacles: 要添加的障碍物数量
         """
-        attempts = 0
-        max_attempts = 1000
+        from ...objects.obstacle3d import Obstacle
 
-        while len(config.obstacles) < n_obstacles and attempts < max_attempts:
-            s = np.random.uniform(config.path.length * path_start, config.path.length * path_end)
+        n_checks = 0
+        while len(config.obstacles) < n_obstacles and n_checks < 1000:
             obstacle_radius = np.random.uniform(low=4, high=10)
-            offset = np.random.uniform(low=-(obstacle_radius+10), high=(obstacle_radius+10), size=(1,3))
-            obstacle_coords = config.path(s) + offset
-            obstacle = Obstacle(obstacle_radius, obstacle_coords[0])
+            obstacle_coords = np.random.rand(3) * 100 - 50  # 随机位置
+            obstacle_coords[2] = -abs(obstacle_coords[2])  # 确保在水下
+            obstacle = Obstacle(obstacle_radius, obstacle_coords)
 
-            if not self.check_object_overlap(obstacle, config.obstacles, config.path):
+            if self.check_object_overlap(obstacle, config.obstacles, config.path):
+                n_checks += 1
+                continue
+            else:
                 config.obstacles.append(obstacle)
-            attempts += 1
-
-        if attempts >= max_attempts:
-            print(f"Warning: Could only place {len(config.obstacles)} out of {n_obstacles} obstacles")

@@ -1,9 +1,14 @@
+import sys
+import os
+# 添加项目根目录到Python路径
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 import numpy as np
-import gym_ocean.utils.state_space_3d as ss
-import gym_ocean.utils.geomutils as geom
+from utils import state_space_3d as ss
+from utils import geomutils as geom
 import matplotlib.pyplot as plt
 
-from gym_ocean.objects.current3d import Current
+from objects.current3d import Current
 from mpl_toolkits.mplot3d import Axes3D
 
 
@@ -55,9 +60,22 @@ def odesolver45(f, y, h, nu_c):
 
 class AUV3D():
     """
-    Implementation of AUV dynamics. 
+    Implementation of AUV dynamics.
+    
+    .. deprecated:: 0.2.0
+        `AUV3D` is deprecated and will be removed in version 0.2.0.
+        Use :class:`vehicles.auv.AUV` instead for better modularity and features.
     """
     def __init__(self, step_size, init_eta, safety_radius=1):
+        import warnings
+        warnings.warn(
+            "AUV3D is deprecated and will be removed in version 0.2.0. "
+            "Please use gym_ocean.vehicles.AUV instead. "
+            "See vehicles/auv/ for the new modular implementation.",
+            DeprecationWarning,
+            stacklevel=2
+        )
+        
         self.state = np.hstack([init_eta, np.zeros((6,))])
         self.step_size = step_size
         #self.alpha = self.step_size/(self.step_size + 1)

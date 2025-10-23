@@ -11,7 +11,7 @@ class TestAUVConfig:
     
     def test_default_config(self):
         """Test default configuration creation."""
-        from vehicles.auv import AUVConfig
+        from gym_ocean.vehicles.auv import AUVConfig
         
         config = AUVConfig()
         
@@ -23,7 +23,7 @@ class TestAUVConfig:
     
     def test_custom_config(self):
         """Test custom configuration."""
-        from vehicles.auv import AUVConfig
+        from gym_ocean.vehicles.auv import AUVConfig
         
         config = AUVConfig(
             mass=50.0,
@@ -37,7 +37,7 @@ class TestAUVConfig:
     
     def test_config_to_dict(self):
         """Test configuration to dictionary conversion."""
-        from vehicles.auv import AUVConfig
+        from gym_ocean.vehicles.auv import AUVConfig
         
         config = AUVConfig()
         config_dict = config.to_dict()
@@ -52,7 +52,7 @@ class TestAUVKinematics:
     
     def test_euler_to_rotation_matrix(self):
         """Test Euler angle to rotation matrix conversion."""
-        from vehicles.auv.auv_kinematics import AUVKinematics
+        from gym_ocean.vehicles.auv.auv_kinematics import AUVKinematics
         
         # Test identity (zero angles)
         R = AUVKinematics.euler_to_rotation_matrix(0, 0, 0)
@@ -69,7 +69,7 @@ class TestAUVKinematics:
     
     def test_body_to_world_velocity(self):
         """Test velocity transformation."""
-        from vehicles.auv.auv_kinematics import AUVKinematics
+        from gym_ocean.vehicles.auv.auv_kinematics import AUVKinematics
         
         body_vel = np.array([1, 0, 0])
         
@@ -84,7 +84,7 @@ class TestAUVKinematics:
     
     def test_smallest_signed_angle(self):
         """Test angle wrapping."""
-        from vehicles.auv.auv_kinematics import AUVKinematics
+        from gym_ocean.vehicles.auv.auv_kinematics import AUVKinematics
         
         # Test wrapping
         assert abs(AUVKinematics.smallest_signed_angle(0)) < 1e-10
@@ -99,7 +99,7 @@ class TestAUVDynamics:
     
     def test_mass_matrix(self, auv_config):
         """Test mass matrix computation."""
-        from vehicles.auv.auv_dynamics import AUVDynamics
+        from gym_ocean.vehicles.auv.auv_dynamics import AUVDynamics
         
         dynamics = AUVDynamics(auv_config)
         M = dynamics.mass_matrix
@@ -110,7 +110,7 @@ class TestAUVDynamics:
     
     def test_damping_matrix(self, auv_config):
         """Test damping matrix computation."""
-        from vehicles.auv.auv_dynamics import AUVDynamics
+        from gym_ocean.vehicles.auv.auv_dynamics import AUVDynamics
         
         dynamics = AUVDynamics(auv_config)
         velocity = np.array([1, 0, 0, 0, 0, 0])
@@ -122,7 +122,7 @@ class TestAUVDynamics:
     
     def test_restoring_forces(self, auv_config):
         """Test gravitational/buoyancy forces."""
-        from vehicles.auv.auv_dynamics import AUVDynamics
+        from gym_ocean.vehicles.auv.auv_dynamics import AUVDynamics
         
         dynamics = AUVDynamics(auv_config)
         
@@ -140,7 +140,7 @@ class TestAUVActuators:
     
     def test_initialization(self, auv_config):
         """Test actuator initialization."""
-        from vehicles.auv.auv_actuators import AUVActuators
+        from gym_ocean.vehicles.auv.auv_actuators import AUVActuators
         
         actuators = AUVActuators(auv_config)
         
@@ -151,7 +151,7 @@ class TestAUVActuators:
     
     def test_set_controls(self, auv_config):
         """Test control setting with saturation."""
-        from vehicles.auv.auv_actuators import AUVActuators
+        from gym_ocean.vehicles.auv.auv_actuators import AUVActuators
         
         actuators = AUVActuators(auv_config)
         
@@ -173,7 +173,7 @@ class TestAUVActuators:
     
     def test_power_consumption(self, auv_config):
         """Test power consumption calculation."""
-        from vehicles.auv.auv_actuators import AUVActuators
+        from gym_ocean.vehicles.auv.auv_actuators import AUVActuators
         
         actuators = AUVActuators(auv_config)
         
@@ -194,7 +194,7 @@ class TestAUVIntegration:
     
     def test_creation(self, auv_config):
         """Test AUV creation."""
-        from vehicles.auv import AUV
+        from gym_ocean.vehicles.auv import AUV
         
         auv = AUV(auv_config)
         

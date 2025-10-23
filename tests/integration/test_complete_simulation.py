@@ -56,7 +56,7 @@ class TestCompleteSimulation:
     
     def test_simulation_with_different_tasks(self, auv_instance, episode_manager):
         """Test simulation with different task types."""
-        from envs.tasks import PathFollowingTask, ObstacleAvoidanceTask, EnergyEfficiencyTask
+        from gym_ocean.envs.tasks import PathFollowingTask, ObstacleAvoidanceTask, EnergyEfficiencyTask
         
         task_config = {
             'max_steps': 50,

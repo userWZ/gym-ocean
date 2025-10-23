@@ -11,7 +11,7 @@ class TestPathTracker:
     
     def test_initialization(self):
         """Test path tracker initialization."""
-        from navigation import PathTracker
+        from gym_ocean.navigation import PathTracker
         
         tracker = PathTracker(lookahead_distance=15.0)
         
@@ -50,7 +50,7 @@ class TestWaypointManager:
     
     def test_initialization(self, sample_waypoints):
         """Test waypoint manager initialization."""
-        from navigation import WaypointManager
+        from gym_ocean.navigation import WaypointManager
         
         manager = WaypointManager(sample_waypoints, acceptance_radius=5.0)
         

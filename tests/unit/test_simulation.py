@@ -11,7 +11,7 @@ class TestIntegrators:
     
     def test_euler_integrator(self):
         """Test Euler integration."""
-        from simulation.integrators import EulerIntegrator
+        from gym_ocean.simulation.integrators import EulerIntegrator
         
         integrator = EulerIntegrator()
         
@@ -30,7 +30,7 @@ class TestIntegrators:
     
     def test_rk4_integrator(self):
         """Test RK4 integration."""
-        from simulation.integrators import RK4Integrator
+        from gym_ocean.simulation.integrators import RK4Integrator
         
         integrator = RK4Integrator()
         
@@ -50,7 +50,7 @@ class TestIntegrators:
     
     def test_rk45_integrator(self):
         """Test RK45 integration."""
-        from simulation.integrators import RK45Integrator
+        from gym_ocean.simulation.integrators import RK45Integrator
         
         integrator = RK45Integrator()
         
@@ -76,7 +76,7 @@ class TestEpisodeManager:
     
     def test_initialization(self, basic_config):
         """Test episode manager initialization."""
-        from simulation import EpisodeManager
+        from gym_ocean.simulation import EpisodeManager
         
         manager = EpisodeManager(basic_config)
         
@@ -157,7 +157,7 @@ class TestPhysicsEngine:
     
     def test_initialization(self, basic_config):
         """Test physics engine initialization."""
-        from simulation import AnalyticalPhysicsEngine
+        from gym_ocean.simulation import AnalyticalPhysicsEngine
         
         engine = AnalyticalPhysicsEngine(basic_config)
         

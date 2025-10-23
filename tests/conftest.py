@@ -38,7 +38,7 @@ def basic_config():
 @pytest.fixture
 def auv_config():
     """AUV configuration for testing."""
-    from vehicles.auv import AUVConfig
+    from gym_ocean.vehicles.auv import AUVConfig
     return AUVConfig(
         step_size=0.1,
         mass=30.5,
@@ -53,7 +53,7 @@ def auv_config():
 @pytest.fixture
 def auv_instance(auv_config):
     """Create AUV instance for testing."""
-    from vehicles.auv import AUV
+    from gym_ocean.vehicles.auv import AUV
     auv = AUV(auv_config)
     auv.reset()
     return auv
@@ -62,7 +62,7 @@ def auv_instance(auv_config):
 @pytest.fixture
 def path_tracker():
     """Create PathTracker instance for testing."""
-    from navigation import PathTracker
+    from gym_ocean.navigation import PathTracker
     tracker = PathTracker(lookahead_distance=10.0)
     tracker.reset()
     return tracker
@@ -71,7 +71,7 @@ def path_tracker():
 @pytest.fixture
 def waypoint_manager():
     """Create WaypointManager with default waypoints."""
-    from navigation import WaypointManager
+    from gym_ocean.navigation import WaypointManager
     waypoints = np.array([
         [0, 0, -10],
         [50, 0, -10],
@@ -85,7 +85,7 @@ def waypoint_manager():
 @pytest.fixture
 def episode_manager(basic_config):
     """Create EpisodeManager for testing."""
-    from simulation import EpisodeManager
+    from gym_ocean.simulation import EpisodeManager
     manager = EpisodeManager(basic_config)
     manager.reset()
     return manager
@@ -94,7 +94,7 @@ def episode_manager(basic_config):
 @pytest.fixture
 def physics_engine(basic_config):
     """Create PhysicsEngine for testing."""
-    from simulation import AnalyticalPhysicsEngine
+    from gym_ocean.simulation import AnalyticalPhysicsEngine
     engine = AnalyticalPhysicsEngine(basic_config)
     engine.reset()
     return engine
@@ -119,7 +119,7 @@ def task_config():
 @pytest.fixture
 def path_following_task(task_config):
     """Create PathFollowingTask for testing."""
-    from envs.tasks import PathFollowingTask
+    from gym_ocean.envs.tasks import PathFollowingTask
     task = PathFollowingTask(task_config)
     task.reset(path_length=100.0)
     return task
@@ -128,7 +128,7 @@ def path_following_task(task_config):
 @pytest.fixture
 def obstacle_avoidance_task(task_config):
     """Create ObstacleAvoidanceTask for testing."""
-    from envs.tasks import ObstacleAvoidanceTask
+    from gym_ocean.envs.tasks import ObstacleAvoidanceTask
     task = ObstacleAvoidanceTask(task_config)
     task.reset()
     return task
@@ -137,7 +137,7 @@ def obstacle_avoidance_task(task_config):
 @pytest.fixture
 def energy_efficiency_task(task_config):
     """Create EnergyEfficiencyTask for testing."""
-    from envs.tasks import EnergyEfficiencyTask
+    from gym_ocean.envs.tasks import EnergyEfficiencyTask
     task = EnergyEfficiencyTask(task_config)
     task.reset(path_length=100.0)
     return task

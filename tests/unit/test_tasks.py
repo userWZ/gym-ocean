@@ -11,7 +11,7 @@ class TestPathFollowingTask:
     
     def test_initialization(self, task_config):
         """Test task initialization."""
-        from envs.tasks import PathFollowingTask
+        from gym_ocean.envs.tasks import PathFollowingTask
         
         task = PathFollowingTask(task_config)
         
@@ -90,7 +90,7 @@ class TestObstacleAvoidanceTask:
     
     def test_initialization(self, task_config):
         """Test task initialization."""
-        from envs.tasks import ObstacleAvoidanceTask
+        from gym_ocean.envs.tasks import ObstacleAvoidanceTask
         
         task = ObstacleAvoidanceTask(task_config)
         
@@ -129,7 +129,7 @@ class TestEnergyEfficiencyTask:
     
     def test_initialization(self, task_config):
         """Test task initialization."""
-        from envs.tasks import EnergyEfficiencyTask
+        from gym_ocean.envs.tasks import EnergyEfficiencyTask
         
         task = EnergyEfficiencyTask(task_config)
         

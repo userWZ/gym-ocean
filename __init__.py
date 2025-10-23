@@ -6,35 +6,34 @@ for training autonomous underwater vehicles (AUVs) in 3D path following
 and obstacle avoidance tasks.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.0.dev0"  # Development version
 
-# Import configuration first
-from gym_ocean.config import get_default_config, get_scenario_config
+# Import configuration
+from .config import get_default_config, get_scenario_config
 
-# Import main environment classes
-from gym_ocean.envs.pathcolav3d import PathColav3d  # Legacy support
+# Import new environment
+from .envs.ocean_navigation_env import OceanNavigationEnv
 
-# Import core abstractions (if needed by users)
+# Import core abstractions
 try:
-    from gym_ocean.core.base_env import BaseOceanEnv
-    from gym_ocean.core.task import Task, TaskResult
-    from gym_ocean.core.vehicle import Vehicle
-    from gym_ocean.core.physics_engine import PhysicsEngine
+    from .core.base_env import BaseOceanEnv
+    from .core.task import Task, TaskResult
+    from .core.vehicle import Vehicle
+    from .core.physics_engine import PhysicsEngine
     _CORE_AVAILABLE = True
 except ImportError:
     _CORE_AVAILABLE = False
 
-# Import new architecture components (if needed)
+# Import new architecture components
 try:
-    from gym_ocean.envs.ocean_navigation_env import OceanNavigationEnv
-    from gym_ocean.vehicles import AUV, AUVConfig
-    from gym_ocean.envs.tasks import (
+    from .vehicles import AUV, AUVConfig
+    from .envs.tasks import (
         PathFollowingTask,
         ObstacleAvoidanceTask,
         EnergyEfficiencyTask,
     )
-    from gym_ocean.navigation import PathTracker, WaypointManager
-    from gym_ocean.simulation import (
+    from .navigation import PathTracker, WaypointManager
+    from .simulation import (
         AnalyticalPhysicsEngine,
         EpisodeManager,
         RK45Integrator,
@@ -42,7 +41,6 @@ try:
     _NEW_ARCH_AVAILABLE = True
 except ImportError:
     _NEW_ARCH_AVAILABLE = False
-    OceanNavigationEnv = None
     AUV = None
     AUVConfig = None
 
@@ -54,17 +52,25 @@ try:
     default_config = get_default_config()
     
     # Import scenario registry to discover all scenarios
-    from gym_ocean.envs.scenarios import list_scenarios
+    from .envs.scenarios import list_scenarios
     
     # Register all discovered scenarios as individual environments
     for scenario_name in list_scenarios():
-        # Register with scenario name directly
+        # Register with scenario name directly using new OceanNavigationEnv
         register(
             id=f'Ocean-{scenario_name}-v0',
-            entry_point='gym_ocean.envs:PathColav3d',
-            kwargs={'env_config': default_config, 'scenario': scenario_name},
+            entry_point='gym_ocean.envs:OceanNavigationEnv',
+            kwargs={'config': default_config, 'scenario': scenario_name},
             max_episode_steps=2000,
         )
+    
+    # Register main environment
+    register(
+        id='OceanNavigation-v0',
+        entry_point='gym_ocean.envs:OceanNavigationEnv',
+        kwargs={'config': default_config},
+        max_episode_steps=2000,
+    )
 except Exception as e:
     print(f"Warning: Could not register Gymnasium environments: {e}")
 
@@ -73,9 +79,8 @@ __all__ = [
     # Version
     '__version__',
     
-    # Main environments
-    'PathColav3d',  # Legacy (always available)
-    'OceanNavigationEnv',  # New architecture
+    # Main environment
+    'OceanNavigationEnv',
     
     # Configuration
     'get_default_config',
@@ -105,5 +110,3 @@ if _CORE_AVAILABLE:
         'Vehicle',
         'PhysicsEngine',
     ])
-
-

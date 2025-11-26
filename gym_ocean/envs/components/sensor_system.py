@@ -124,7 +124,22 @@ class SensorSystem:
 
     def calculate_object_distance(self, vessel_position, alpha, beta, obstacle):
         """
-        沿声纳射线搜索障碍物
+        使用解析几何计算射线与球体障碍物的交点距离。
+
+        射线方程: P(t) = O + t * D, t >= 0
+        球体方程: |P - C|^2 = r^2
+
+        代入得: |O + t*D - C|^2 = r^2
+        展开: t^2|D|^2 + 2t*D·(O-C) + |O-C|^2 - r^2 = 0
+
+        这是关于 t 的一元二次方程:
+        a = |D|^2 = 1 (单位方向向量)
+        b = 2 * D · (O - C)
+        c = |O - C|^2 - r^2
+
+        判别式 Δ = b^2 - 4ac
+        - Δ < 0: 无交点
+        - Δ >= 0: t = (-b - sqrt(Δ)) / 2a (取较小正根)
 
         Args:
             vessel_position: AUV位置 [x, y, z]
@@ -133,24 +148,57 @@ class SensorSystem:
             obstacle: 障碍物对象
 
         Returns:
-            s: 到障碍物的距离
+            s: 到障碍物的距离 (无交点则返回 sonar_range)
             closeness: 接近度（0-1，1表示最近）
         """
-        s = 0
-        while s < self.sonar_range:
-            # 计算射线上的点
-            x = vessel_position[0] + s * np.cos(alpha) * np.cos(beta)
-            y = vessel_position[1] + s * np.sin(alpha) * np.cos(beta)
-            z = vessel_position[2] - s * np.sin(beta)
+        # 射线原点 O
+        O = np.asarray(vessel_position)
 
-            # 检查是否碰到障碍物
-            if np.linalg.norm(obstacle.position - [x, y, z]) <= obstacle.radius:
-                break
+        # 射线方向向量 D (单位向量)
+        cos_beta = np.cos(beta)
+        D = np.array([
+            np.cos(alpha) * cos_beta,
+            np.sin(alpha) * cos_beta,
+            -np.sin(beta)
+        ])
+
+        # 球心 C 和半径 r
+        C = np.asarray(obstacle.position)
+        r = obstacle.radius
+
+        # 计算 O - C
+        OC = O - C
+
+        # 一元二次方程系数 (a = 1 因为 D 是单位向量)
+        b = 2.0 * np.dot(D, OC)
+        c = np.dot(OC, OC) - r * r
+
+        # 判别式
+        discriminant = b * b - 4.0 * c
+
+        if discriminant < 0:
+            # 无交点
+            s = self.sonar_range
+        else:
+            # 计算最近交点 (取较小的正根)
+            sqrt_disc = np.sqrt(discriminant)
+            t1 = (-b - sqrt_disc) / 2.0
+            t2 = (-b + sqrt_disc) / 2.0
+
+            if t1 >= 0:
+                s = t1
+            elif t2 >= 0:
+                # 射线起点在球内，取远端交点
+                s = t2
             else:
-                s += 1
+                # 交点都在射线反方向
+                s = self.sonar_range
+
+            # 限制在声纳范围内
+            s = min(s, self.sonar_range)
 
         # 计算接近度
-        closeness = np.clip(1 - (s / self.sonar_range), 0, 1)
+        closeness = np.clip(1.0 - (s / self.sonar_range), 0.0, 1.0)
         return s, closeness
 
     def get_sensor_readings(self):

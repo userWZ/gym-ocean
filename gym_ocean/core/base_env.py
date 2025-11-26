@@ -54,7 +54,7 @@ class BaseOceanEnv(gym.Env, ABC):
         # Initialize renderer if render_mode is specified
         self.renderer = None
         if render_mode is not None:
-            from ...utils.gym_renderer import GymRenderer
+            from ..utils.gym_renderer import GymRenderer
             self.renderer = GymRenderer(
                 render_mode=render_mode,
                 render_fps=self.metadata.get('render_fps', 10)

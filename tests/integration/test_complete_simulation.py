@@ -104,12 +104,12 @@ class TestCompleteSimulation:
 class TestComponentInteraction:
     """Test interactions between different components."""
     
-    def test_all_components_together(self, auv_instance, path_tracker, waypoint_manager,
+    def test_all_components_together(self, auv_instance, path_follower, waypoint_manager,
                                      episode_manager, path_following_task):
         """Test all major components working together."""
         # Reset all
         auv_instance.reset()
-        path_tracker.reset()
+        path_follower.reset()
         waypoint_manager.reset()
         episode_manager.reset()
         path_following_task.reset(path_length=200.0)

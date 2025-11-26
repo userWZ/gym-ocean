@@ -2,14 +2,56 @@
 Environment components for gym-ocean.
 
 Includes ocean currents, waves, obstacles, and terrain.
+
+Main ocean environment:
+    from gym_ocean.environment import OceanEnvironment
+
+    ocean = OceanEnvironment.from_preset("moderate")
+    ocean.reset()
+    ocean.simulate_step(dt)
+    velocity = ocean.get_velocity(position, time)
 """
 
-from .ocean import SimpleCurrent, JONSWAPCurrent
+# Multi-scale ocean environment
+from .ocean import (
+    OceanEnvironment,
+    OceanConfig,
+    MeanCurrentConfig,
+    EddyConfig,
+    EddyFieldConfig,
+    TurbulenceConfig,
+    OCEAN_PRESETS,
+    get_ocean_preset,
+)
+
+# Terrain
 from .terrain import Terrain
 
-__all__ = [
-    'SimpleCurrent',
-    'JONSWAPCurrent',
-    'Terrain',
-]
+# Obstacles
+from .obstacles import (
+    Obstacle,
+    MovingObstacle,
+    create_obstacles_on_path,
+    create_random_obstacles,
+)
 
+__all__ = [
+    # Ocean environment
+    'OceanEnvironment',
+    'OceanConfig',
+    'MeanCurrentConfig',
+    'EddyConfig',
+    'EddyFieldConfig',
+    'TurbulenceConfig',
+    'OCEAN_PRESETS',
+    'get_ocean_preset',
+
+    # Terrain
+    'Terrain',
+
+    # Obstacles
+    'Obstacle',
+    'MovingObstacle',
+    'create_obstacles_on_path',
+    'create_random_obstacles',
+]

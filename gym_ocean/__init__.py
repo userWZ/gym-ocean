@@ -11,8 +11,11 @@ __version__ = "0.1.0.dev0"  # Development version
 # Import configuration
 from .config import get_default_config, get_scenario_config
 
-# Import new environment
-from .envs.ocean_navigation_env import OceanNavigationEnv
+# Import scenario utilities
+from .envs.scenarios.registry import get_scenario
+
+# Import main environment
+from .envs.auv_env import AUVEnv
 
 # Import core abstractions
 try:
@@ -31,8 +34,9 @@ try:
         PathFollowingTask,
         ObstacleAvoidanceTask,
         EnergyEfficiencyTask,
+        TrajectoryTrackingTask,
     )
-    from .navigation import PathTracker, WaypointManager
+    from .navigation import PathFollower, WaypointManager, TrajectoryTracker, Trajectory
     from .simulation import (
         AnalyticalPhysicsEngine,
         EpisodeManager,
@@ -54,21 +58,65 @@ try:
     # Import scenario registry to discover all scenarios
     from .envs.scenarios import list_scenarios
     
-    # Register all discovered scenarios as individual environments
-    for scenario_name in list_scenarios():
-        # Register with scenario name directly using new OceanNavigationEnv
+    # Define available task types
+    TASK_TYPES = {
+        'PathFollowing': 'path_following',
+        'ObstacleAvoidance': 'obstacle_avoidance',
+        'EnergyEfficiency': 'energy_efficiency',
+        'TrajectoryTracking': 'trajectory_tracking',
+    }
+    
+    # Register Task × Scenario matrix of environments
+    for task_name, task_type in TASK_TYPES.items():
+        for scenario_name in list_scenarios():
+            # Register: Ocean-{TaskName}-{scenario}-v0
+            # Example: Ocean-PathFollowing-beginner-v0
+            register(
+                id=f'Ocean-{task_name}-{scenario_name}-v0',
+                entry_point='gym_ocean.envs:AUVEnv',
+                kwargs={
+                    'config': default_config,
+                    'task_type': task_type,
+                    'scenario': scenario_name
+                },
+                max_episode_steps=2000,
+            )
+        
+        # Register task-only environments (with default scenario)
+        # Example: Ocean-PathFollowing-v0
         register(
-            id=f'Ocean-{scenario_name}-v0',
-            entry_point='gym_ocean.envs:OceanNavigationEnv',
-            kwargs={'config': default_config, 'scenario': scenario_name},
+            id=f'Ocean-{task_name}-v0',
+            entry_point='gym_ocean.envs:AUVEnv',
+            kwargs={
+                'config': default_config,
+                'task_type': task_type,
+                'scenario': 'beginner'  # Default scenario
+            },
             max_episode_steps=2000,
         )
     
-    # Register main environment
+    # Register backward-compatible scenario-based environments (PathFollowing task)
+    for scenario_name in list_scenarios():
+        register(
+            id=f'Ocean-{scenario_name}-v0',
+            entry_point='gym_ocean.envs:AUVEnv',
+            kwargs={
+                'config': default_config,
+                'task_type': 'path_following',
+                'scenario': scenario_name
+            },
+            max_episode_steps=2000,
+        )
+    
+    # Register main environment with default task and scenario
     register(
-        id='OceanNavigation-v0',
-        entry_point='gym_ocean.envs:OceanNavigationEnv',
-        kwargs={'config': default_config},
+        id='AUV-v0',
+        entry_point='gym_ocean.envs:AUVEnv',
+        kwargs={
+            'config': default_config,
+            'task_type': 'path_following',
+            'scenario': 'beginner'
+        },
         max_episode_steps=2000,
     )
 except Exception as e:
@@ -78,13 +126,15 @@ except Exception as e:
 __all__ = [
     # Version
     '__version__',
-    
+
     # Main environment
-    'OceanNavigationEnv',
-    
+    'AUVEnv',
+
     # Configuration
     'get_default_config',
     'get_scenario_config',
+    'get_scenario',
+    'list_scenarios',
 ]
 
 # Add new architecture exports if available
@@ -95,8 +145,11 @@ if _NEW_ARCH_AVAILABLE:
         'PathFollowingTask',
         'ObstacleAvoidanceTask',
         'EnergyEfficiencyTask',
-        'PathTracker',
+        'TrajectoryTrackingTask',
+        'PathFollower',
         'WaypointManager',
+        'TrajectoryTracker',
+        'Trajectory',
         'AnalyticalPhysicsEngine',
         'EpisodeManager',
         'RK45Integrator',

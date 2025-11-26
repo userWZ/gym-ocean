@@ -115,10 +115,10 @@ def test_navigation_components():
     print("=" * 60)
     
     try:
-        from gym_ocean.navigation import PathTracker, WaypointManager
+        from gym_ocean.navigation import PathFollower, WaypointManager
         
         # Create path tracker
-        tracker = PathTracker(lookahead_distance=10.0)
+        tracker = PathFollower(lookahead_distance=10.0)
         tracker.reset()
         print(f"✓ Path tracker created")
         
@@ -205,6 +205,50 @@ def test_task_system():
         return False
 
 
+def test_task_environments():
+    """Test task-based environment registration."""
+    print("\n" + "=" * 60)
+    print("Test 5: Task-based Environments (NEW)")
+    print("=" * 60)
+    
+    try:
+        import gymnasium as gym
+        
+        # Test different task environments
+        task_envs = [
+            'gym_ocean/Ocean-PathFollowing-v0',
+            'gym_ocean/Ocean-ObstacleAvoidance-v0',
+            'gym_ocean/Ocean-EnergyEfficiency-v0',
+        ]
+        
+        for env_id in task_envs:
+            env = gym.make(env_id)
+            obs, info = env.reset(seed=42)
+            
+            task_name = env_id.split('-')[1]
+            print(f"✓ {task_name} environment created and reset")
+            print(f"  Environment ID: {env_id}")
+            print(f"  Observation shape: {obs.shape}")
+            
+            # Run a few steps
+            for _ in range(5):
+                action = env.action_space.sample()
+                obs, reward, terminated, truncated, info = env.step(action)
+                if terminated or truncated:
+                    break
+            
+            env.close()
+        
+        print("✓ All task environments work correctly!")
+        return True
+        
+    except Exception as e:
+        print(f"✗ Failed: {e}")
+        import traceback
+        traceback.print_exc()
+        return False
+
+
 def main():
     """Run all tests."""
     print("\n" + "=" * 60)
@@ -217,6 +261,7 @@ def main():
     results.append(("New AUV Class", test_new_auv()))
     results.append(("Navigation Components", test_navigation_components()))
     results.append(("Task System", test_task_system()))
+    results.append(("Task Environments (NEW)", test_task_environments()))
     
     # Summary
     print("\n" + "=" * 60)
@@ -234,6 +279,11 @@ def main():
     
     if passed_count == total_count:
         print("\n🎉 All tests passed! Gym-Ocean is working correctly.")
+        print("\n💡 New Feature: Each task is now a separate Gymnasium environment!")
+        print("   - gym_ocean/Ocean-PathFollowing-v0")
+        print("   - gym_ocean/Ocean-ObstacleAvoidance-v0")
+        print("   - gym_ocean/Ocean-EnergyEfficiency-v0")
+        print("\n   Run 'python examples/task_environments_demo.py' for more details.")
     else:
         print(f"\n⚠️  {total_count - passed_count} test(s) failed.")
 

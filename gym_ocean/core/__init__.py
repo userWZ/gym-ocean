@@ -9,6 +9,14 @@ from .base_env import BaseOceanEnv
 from .task import Task, TaskResult
 from .vehicle import Vehicle
 from .physics_engine import PhysicsEngine
+from .protocols import (
+    PathProtocol,
+    TrajectoryProtocol,
+    ObstacleProtocol,
+    MovingObstacleProtocol,
+    CurrentModelProtocol,
+    VehicleProtocol,
+)
 
 __all__ = [
     'BaseOceanEnv',
@@ -16,5 +24,12 @@ __all__ = [
     'TaskResult',
     'Vehicle',
     'PhysicsEngine',
+    # Protocols
+    'PathProtocol',
+    'TrajectoryProtocol',
+    'ObstacleProtocol',
+    'MovingObstacleProtocol',
+    'CurrentModelProtocol',
+    'VehicleProtocol',
 ]
 

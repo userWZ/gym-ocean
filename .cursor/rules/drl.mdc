@@ -1,0 +1,4 @@
+---
+alwaysApply: true
+---
+When generating documents, add a timestamp at the beginning of the filename so that I can track the daily development progress.

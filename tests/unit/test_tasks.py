@@ -195,7 +195,7 @@ class TestTaskInterface:
         result = path_following_task.step(state, action, next_state)
         
         # Check result type
-        from core.task import TaskResult
+        from gym_ocean.core.task import TaskResult
         assert isinstance(result, TaskResult)
         
         # Check fields

@@ -73,7 +73,7 @@ class TestAUVIntegration:
 class TestNavigationIntegration:
     """Test navigation components integration."""
     
-    def test_tracker_with_waypoint_manager(self, path_tracker, waypoint_manager):
+    def test_tracker_with_waypoint_manager(self, path_follower, waypoint_manager):
         """Test path tracker working with waypoint manager."""
         # Test that both components can be used together
         # Simulate vehicle movement

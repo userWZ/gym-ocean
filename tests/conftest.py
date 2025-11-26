@@ -60,10 +60,10 @@ def auv_instance(auv_config):
 
 
 @pytest.fixture
-def path_tracker():
-    """Create PathTracker instance for testing."""
-    from gym_ocean.navigation import PathTracker
-    tracker = PathTracker(lookahead_distance=10.0)
+def path_follower():
+    """Create PathFollower instance for testing."""
+    from gym_ocean.navigation import PathFollower
+    tracker = PathFollower(lookahead_distance=10.0)
     tracker.reset()
     return tracker
 

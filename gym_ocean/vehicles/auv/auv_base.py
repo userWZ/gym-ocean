@@ -2,6 +2,7 @@
 AUV base class - integrates all AUV components.
 """
 
+import logging
 from typing import Any, Dict, Optional
 
 import numpy as np
@@ -13,6 +14,9 @@ from .auv_actuators import AUVActuators
 from .auv_config import AUVConfig
 from .auv_dynamics import AUVDynamics
 from .auv_kinematics import AUVKinematics
+
+# 配置模块级日志器
+logger = logging.getLogger(__name__)
 
 
 class AUV(Vehicle):
@@ -59,13 +63,16 @@ class AUV(Vehicle):
         self.kinematics = AUVKinematics()
         self.dynamics = AUVDynamics(config)
         self.actuators = AUVActuators(config)
-        
+
         # Create integrator
         self.integrator = RK45Integrator()
-        
+
         # Low-pass filter coefficient for control surfaces
         self.alpha = config.step_size / (config.step_size + 0.2)
-        
+
+        # Safety radius for collision detection
+        self.safety_radius = config.safety_radius
+
         # Episode time tracking for energy statistics
         self._episode_time = 0.0
         self._step_count = 0
@@ -153,12 +160,32 @@ class AUV(Vehicle):
             return self.dynamics.state_derivative(state, forces)
         
         # Integrate dynamics
-        self._state = self.integrator.step(
+        new_state = self.integrator.step(
             state_dot_func,
             self._state,
             dt,
             total_forces
         )
+        
+        # Numerical stability check: detect NaN/Inf
+        if not np.isfinite(new_state).all():
+            # If state becomes invalid, keep previous state and zero velocities
+            logger.warning(
+                "Invalid state detected in AUV dynamics (NaN/Inf), "
+                "resetting velocities to zero. State: %s", self._state
+            )
+            new_state = self._state.copy()
+            new_state[6:12] = 0.0  # Zero out velocities
+        
+        # Clip position to reasonable bounds (e.g., within 10km cube)
+        new_state[0:3] = np.clip(new_state[0:3], -10000, 10000)
+        
+        # Clip velocities to reasonable bounds
+        # Linear: [-10, 10] m/s, Angular: [-2, 2] rad/s
+        new_state[6:9] = np.clip(new_state[6:9], -10, 10)
+        new_state[9:12] = np.clip(new_state[9:12], -2, 2)
+        
+        self._state = new_state
         
         # Wrap angles to [-pi, pi]
         self._state[3] = AUVKinematics.smallest_signed_angle(self._state[3])  # roll
@@ -226,6 +253,11 @@ class AUV(Vehicle):
     @property
     def yaw(self) -> float:
         """Get yaw angle."""
+        return self._state[5]
+    
+    @property
+    def heading(self) -> float:
+        """Get heading angle (alias for yaw)."""
         return self._state[5]
     
     @property

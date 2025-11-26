@@ -11,8 +11,8 @@ __version__ = "0.1.0.dev0"  # Development version
 # Import configuration
 from .config import get_default_config, get_scenario_config
 
-# Import new environment
-from .envs.ocean_navigation_env import OceanNavigationEnv
+# Import main environment
+from .envs.auv_env import AUVEnv
 
 # Import core abstractions
 try:
@@ -32,7 +32,7 @@ try:
         ObstacleAvoidanceTask,
         EnergyEfficiencyTask,
     )
-    from .navigation import PathTracker, WaypointManager
+    from .navigation import PathFollower, WaypointManager
     from .simulation import (
         AnalyticalPhysicsEngine,
         EpisodeManager,
@@ -59,15 +59,15 @@ try:
         # Register with scenario name directly using new OceanNavigationEnv
         register(
             id=f'Ocean-{scenario_name}-v0',
-            entry_point='gym_ocean.envs:OceanNavigationEnv',
+            entry_point='gym_ocean.envs:AUVEnv',
             kwargs={'config': default_config, 'scenario': scenario_name},
             max_episode_steps=2000,
         )
     
     # Register main environment
     register(
-        id='OceanNavigation-v0',
-        entry_point='gym_ocean.envs:OceanNavigationEnv',
+        id='AUV-v0',
+        entry_point='gym_ocean.envs:AUVEnv',
         kwargs={'config': default_config},
         max_episode_steps=2000,
     )
@@ -78,10 +78,10 @@ except Exception as e:
 __all__ = [
     # Version
     '__version__',
-    
+
     # Main environment
-    'OceanNavigationEnv',
-    
+    'AUVEnv',
+
     # Configuration
     'get_default_config',
     'get_scenario_config',
@@ -95,7 +95,7 @@ if _NEW_ARCH_AVAILABLE:
         'PathFollowingTask',
         'ObstacleAvoidanceTask',
         'EnergyEfficiencyTask',
-        'PathTracker',
+        'PathFollower',
         'WaypointManager',
         'AnalyticalPhysicsEngine',
         'EpisodeManager',

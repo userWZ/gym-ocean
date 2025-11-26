@@ -81,7 +81,7 @@ pytest -s tests/   # 显示print输出
 - ✅ AUV动力学（AUVDynamics）
 - ✅ AUV执行器（AUVActuators）
 - ✅ AUV集成（完整AUV）
-- ✅ 路径跟踪器（PathTracker）
+- ✅ 路径跟踪器（PathFollower）
 - ✅ 航点管理器（WaypointManager）
 - ✅ 数值积分器（Integrators）
 - ✅ Episode管理器（EpisodeManager）
@@ -109,7 +109,7 @@ pytest -s tests/   # 显示print输出
 
 ### 组件Fixtures
 - `auv_instance` - 已初始化的AUV实例
-- `path_tracker` - 路径跟踪器
+- `path_follower` - 路径跟踪器
 - `waypoint_manager` - 航点管理器（5个航点）
 - `episode_manager` - Episode管理器
 - `physics_engine` - 物理引擎

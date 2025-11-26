@@ -269,9 +269,9 @@ class GymRenderer:
             data['obstacles'] = env.obstacles
         
         # Extract tracking errors
-        if hasattr(env, 'path_tracker') and env.path_tracker is not None:
-            data['cross_track_error'] = getattr(env.path_tracker, 'cross_track_error', 0.0)
-            data['heading_error'] = getattr(env.path_tracker, 'heading_error', 0.0)
+        if hasattr(env, 'path_follower') and env.path_follower is not None:
+            data['cross_track_error'] = getattr(env.path_follower, 'cross_track_error', 0.0)
+            data['heading_error'] = getattr(env.path_follower, 'heading_error', 0.0)
         
         # Extract episode info
         if hasattr(env, 'episode_manager') and env.episode_manager is not None:
@@ -306,29 +306,47 @@ class GymRenderer:
             ax.set_zlabel('Depth (m)')
             
             # Draw reference path
-            if data['path'] is not None and hasattr(data['path'], 'wps'):
-                wps = data['path'].wps
-                ax.plot3D(wps[:, 0], wps[:, 1], wps[:, 2],
-                         color=OCEAN_COLORS['reference_path'],
-                         linewidth=2, linestyle='--', alpha=0.7,
-                         label='Reference Path')
-                # Mark waypoints
-                ax.scatter3D(wps[:, 0], wps[:, 1], wps[:, 2],
-                           color=OCEAN_COLORS['reference_path'],
-                           s=30, marker='^', alpha=0.8)
+            if data['path'] is not None:
+                # Support both 'wps' (QPMI) and 'waypoints' (SimplePath) attributes
+                wps = None
+                if hasattr(data['path'], 'wps'):
+                    wps = data['path'].wps
+                elif hasattr(data['path'], 'waypoints'):
+                    wps = data['path'].waypoints
+
+                if wps is not None:
+                    wps = np.asarray(wps)
+                    ax.plot3D(wps[:, 0], wps[:, 1], wps[:, 2],
+                             color=OCEAN_COLORS['reference_path'],
+                             linewidth=2, linestyle='--', alpha=0.7,
+                             label='Reference Path')
+                    # Mark waypoints
+                    ax.scatter3D(wps[:, 0], wps[:, 1], wps[:, 2],
+                               color=OCEAN_COLORS['reference_path'],
+                               s=30, marker='^', alpha=0.8)
             
             # Draw obstacles
             for i, obs in enumerate(data['obstacles']):
-                if hasattr(obs, 'N') and hasattr(obs, 'r'):
-                    # Create sphere
-                    u = np.linspace(0, 2 * np.pi, 20)
-                    v = np.linspace(0, np.pi, 20)
-                    x = obs.r * np.outer(np.cos(u), np.sin(v)) + obs.N
-                    y = obs.r * np.outer(np.sin(u), np.sin(v)) + obs.E
-                    z = obs.r * np.outer(np.ones(np.size(u)), np.cos(v)) + obs.D
-                    
-                    ax.plot_surface(x, y, z, color=OCEAN_COLORS['obstacle'],
-                                   alpha=0.4, shade=True)
+                # Get obstacle position and radius
+                # Support both old (N/E/D/r) and new (position/radius) interfaces
+                if hasattr(obs, 'position') and hasattr(obs, 'radius'):
+                    pos = obs.position
+                    radius = obs.radius
+                elif hasattr(obs, 'N') and hasattr(obs, 'r'):
+                    pos = np.array([obs.N, obs.E, obs.D])
+                    radius = obs.r
+                else:
+                    continue  # Skip if obstacle has no recognized interface
+
+                # Create sphere
+                u = np.linspace(0, 2 * np.pi, 20)
+                v = np.linspace(0, np.pi, 20)
+                x = radius * np.outer(np.cos(u), np.sin(v)) + pos[0]
+                y = radius * np.outer(np.sin(u), np.sin(v)) + pos[1]
+                z = radius * np.outer(np.ones(np.size(u)), np.cos(v)) + pos[2]
+
+                ax.plot_surface(x, y, z, color=OCEAN_COLORS['obstacle'],
+                               alpha=0.4, shade=True)
             
             self._path_cached = True
             self._obstacles_cached = True

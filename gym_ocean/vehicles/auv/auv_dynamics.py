@@ -13,27 +13,46 @@ from .auv_kinematics import AUVKinematics
 class AUVDynamics:
     """
     6-DOF dynamics model for AUV.
-    
+
     Implements the rigid body dynamics including:
     - Mass and inertia
     - Added mass effects
     - Hydrodynamic damping
     - Coriolis and centripetal forces
     - Restoring forces (buoyancy and gravity)
+
+    性能优化：预分配矩阵缓存，避免每次计算时重复分配内存
     """
-    
+
     def __init__(self, config: AUVConfig):
         """
         Initialize dynamics model.
-        
+
         Args:
             config: AUV configuration
         """
         self.config = config
-        
+
         # Precompute mass matrix and its inverse
         self._M = self._compute_mass_matrix()
         self._M_inv = np.linalg.inv(self._M)
+
+        # 预分配矩阵缓存 (避免每次计算时重新分配)
+        self._D = np.zeros((6, 6), dtype=np.float64)
+        self._C = np.zeros((6, 6), dtype=np.float64)
+        self._g = np.zeros(6, dtype=np.float64)
+        self._nu = np.zeros(6, dtype=np.float64)
+        self._state_dot = np.zeros(12, dtype=np.float64)
+
+        # 预计算常量 (这些值不会改变)
+        cfg = config
+        self._m_u = cfg.mass - cfg.X_udot
+        self._m_v = cfg.mass - cfg.Y_vdot
+        self._m_w = cfg.mass - cfg.Z_wdot
+        self._I_x = cfg.Ix - cfg.K_pdot
+        self._I_y = cfg.Iy - cfg.M_qdot
+        self._I_z = cfg.Iz - cfg.N_rdot
+        self._W_minus_B = cfg.weight - cfg.buoyancy
     
     def _compute_mass_matrix(self) -> np.ndarray:
         """
@@ -57,107 +76,95 @@ class AUVDynamics:
     
     def compute_damping_matrix(self, velocity: np.ndarray) -> np.ndarray:
         """
-        Compute velocity-dependent damping matrix.
-        
+        Compute velocity-dependent damping matrix (in-place update).
+
         Includes both linear and quadratic drag terms.
-        
+
         Args:
             velocity: Body frame velocity [u, v, w, p, q, r]
-            
+
         Returns:
-            6x6 damping matrix
+            6x6 damping matrix (reference to internal buffer)
         """
         cfg = self.config
         u, v, w, p, q, r = velocity
-        
-        # Linear + quadratic damping
-        D = np.diag([
-            -(cfg.X_u + cfg.X_uu * abs(u)),
-            -(cfg.Y_v + cfg.Y_vv * abs(v)),
-            -(cfg.Z_w + cfg.Z_ww * abs(w)),
-            -(cfg.K_p + cfg.K_pp * abs(p)),
-            -(cfg.M_q + cfg.M_qq * abs(q)),
-            -(cfg.N_r + cfg.N_rr * abs(r)),
-        ])
-        
+
+        # 重置矩阵 (只需清零，因为大部分元素是0)
+        self._D.fill(0.0)
+
+        # 对角线元素: Linear + quadratic damping
+        self._D[0, 0] = -(cfg.X_u + cfg.X_uu * abs(u))
+        self._D[1, 1] = -(cfg.Y_v + cfg.Y_vv * abs(v))
+        self._D[2, 2] = -(cfg.Z_w + cfg.Z_ww * abs(w))
+        self._D[3, 3] = -(cfg.K_p + cfg.K_pp * abs(p))
+        self._D[4, 4] = -(cfg.M_q + cfg.M_qq * abs(q))
+        self._D[5, 5] = -(cfg.N_r + cfg.N_rr * abs(r))
+
         # Cross-coupling terms
-        D[1, 0] = cfg.Y_uv * abs(u)  # Y from u*v
-        D[2, 0] = cfg.Z_uw * abs(u)  # Z from u*w
-        D[4, 0] = cfg.M_uw * abs(u)  # M from u*w
-        D[5, 0] = cfg.N_uv * abs(u)  # N from u*v
-        
-        return D
-    
+        abs_u = abs(u)
+        self._D[1, 0] = cfg.Y_uv * abs_u  # Y from u*v
+        self._D[2, 0] = cfg.Z_uw * abs_u  # Z from u*w
+        self._D[4, 0] = cfg.M_uw * abs_u  # M from u*w
+        self._D[5, 0] = cfg.N_uv * abs_u  # N from u*v
+
+        return self._D
+
     def compute_coriolis_matrix(self, velocity: np.ndarray) -> np.ndarray:
         """
-        Compute Coriolis and centripetal matrix.
-        
+        Compute Coriolis and centripetal matrix (in-place update).
+
         Args:
             velocity: Body frame velocity [u, v, w, p, q, r]
-            
+
         Returns:
-            6x6 Coriolis matrix
+            6x6 Coriolis matrix (reference to internal buffer)
         """
-        cfg = self.config
         u, v, w, p, q, r = velocity
-        
-        # Mass terms
-        m = cfg.mass
-        m_u = cfg.mass - cfg.X_udot
-        m_v = cfg.mass - cfg.Y_vdot
-        m_w = cfg.mass - cfg.Z_wdot
-        
-        # Inertia terms
-        I_x = cfg.Ix - cfg.K_pdot
-        I_y = cfg.Iy - cfg.M_qdot
-        I_z = cfg.Iz - cfg.N_rdot
-        
-        # Coriolis matrix (simplified version)
-        C = np.zeros((6, 6))
-        
-        # Linear velocity coupling
-        C[0, 1] = -m_v * v
-        C[0, 2] = -m_w * w
-        C[1, 0] = m_u * u
-        C[2, 0] = m_u * u
-        
+
+        # 重置矩阵
+        self._C.fill(0.0)
+
+        # Linear velocity coupling (使用预计算的常量)
+        self._C[0, 1] = -self._m_v * v
+        self._C[0, 2] = -self._m_w * w
+        self._C[1, 0] = self._m_u * u
+        self._C[2, 0] = self._m_u * u
+
         # Angular velocity coupling
-        C[3, 4] = -I_y * q
-        C[3, 5] = -I_z * r
-        C[4, 3] = I_x * p
-        C[4, 5] = -I_z * r
-        C[5, 3] = I_x * p
-        C[5, 4] = I_y * q
-        
-        return C
-    
+        self._C[3, 4] = -self._I_y * q
+        self._C[3, 5] = -self._I_z * r
+        self._C[4, 3] = self._I_x * p
+        self._C[4, 5] = -self._I_z * r
+        self._C[5, 3] = self._I_x * p
+        self._C[5, 4] = self._I_y * q
+
+        return self._C
+
     def compute_restoring_forces(self, attitude: np.ndarray) -> np.ndarray:
         """
-        Compute gravitational and buoyancy restoring forces.
-        
+        Compute gravitational and buoyancy restoring forces (in-place update).
+
         Args:
             attitude: Euler angles [roll, pitch, yaw]
-            
+
         Returns:
-            6D restoring force/moment vector
+            6D restoring force/moment vector (reference to internal buffer)
         """
-        cfg = self.config
         roll, pitch, yaw = attitude
-        
-        W = cfg.weight
-        B = cfg.buoyancy
-        
+
+        # 使用预计算的 W - B
+        sin_pitch = np.sin(pitch)
+        cos_pitch = np.cos(pitch)
+        sin_roll = np.sin(roll)
+        cos_roll = np.cos(roll)
+
         # Gravitational and buoyancy forces in body frame
-        g = np.array([
-            (W - B) * np.sin(pitch),
-            -(W - B) * np.cos(pitch) * np.sin(roll),
-            -(W - B) * np.cos(pitch) * np.cos(roll),
-            0,  # Assuming centers of gravity and buoyancy are aligned
-            0,
-            0,
-        ])
-        
-        return g
+        self._g[0] = self._W_minus_B * sin_pitch
+        self._g[1] = -self._W_minus_B * cos_pitch * sin_roll
+        self._g[2] = -self._W_minus_B * cos_pitch * cos_roll
+        # g[3:6] = 0 (已在初始化时设置)
+
+        return self._g
     
     def compute_acceleration(
         self,

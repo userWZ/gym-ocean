@@ -45,6 +45,9 @@ class HorizontalTestScenario(BaseScenario):
 
     def generate(self):
         """Generate the scenario configuration."""
+        from ....objects.QPMI import QPMI
+        from ....environment.ocean import OceanEnvironment
+
         config = ScenarioConfig()
 
         # Get waypoints from configuration - square path at constant depth
@@ -52,18 +55,14 @@ class HorizontalTestScenario(BaseScenario):
             'waypoints', [[30, 0, -10], [30, 30, -10], [0, 30, -10], [0, 0, -10]]
         ))
 
-        # Create path using QPMI if available, otherwise use SimplePath
-        try:
-            from ....objects.QPMI import QPMI
-            config.path = QPMI(waypoints)
-        except ImportError:
-            config.path = self._create_simple_path(waypoints)
+        # Create path using QPMI
+        config.path = QPMI(waypoints)
 
         # No obstacles for horizontal test
         config.obstacles = []
 
-        # No ocean current for horizontal test
-        config.current = None
+        # Use calm preset for horizontal test (no ocean current)
+        config.current = OceanEnvironment.from_preset('calm')
 
         # Set metadata
         config.metadata = {
@@ -71,68 +70,8 @@ class HorizontalTestScenario(BaseScenario):
             'difficulty': self.difficulty,
             'n_obstacles': 0,
             'has_current': False,
+            'ocean_preset': 'calm',
             'test_type': 'horizontal_plane',
         }
 
         return config
-
-    def _create_simple_path(self, waypoints):
-        """Create a simple path object for fallback."""
-        class SimplePath:
-            def __init__(self, wps):
-                self.waypoints = np.asarray(wps)
-                self.wps = self.waypoints
-                self.length = np.sum(np.linalg.norm(
-                    np.diff(self.waypoints, axis=0), axis=1
-                ))
-
-            def __call__(self, s):
-                """Get point at arc length s."""
-                if s <= 0:
-                    return self.waypoints[0].copy()
-
-                cumulative = 0
-                for i in range(len(self.waypoints) - 1):
-                    segment_length = np.linalg.norm(
-                        self.waypoints[i+1] - self.waypoints[i]
-                    )
-                    if cumulative + segment_length >= s:
-                        t = (s - cumulative) / segment_length
-                        return (1 - t) * self.waypoints[i] + t * self.waypoints[i+1]
-                    cumulative += segment_length
-
-                return self.waypoints[-1].copy()
-
-            def get_endpoint(self):
-                return self.waypoints[-1].copy()
-
-            def get_direction_angles(self, s):
-                """Get heading and pitch at arc length s."""
-                eps = 0.1
-                p0 = self(max(0, s - eps))
-                p1 = self(min(self.length, s + eps))
-                direction = p1 - p0
-                norm = np.linalg.norm(direction[:2])
-                if norm > 1e-6:
-                    heading = np.arctan2(direction[1], direction[0])
-                else:
-                    heading = 0.0
-                pitch = np.arctan2(-direction[2], norm) if norm > 1e-6 else 0.0
-                return heading, pitch
-
-            def get_closest_u(self, position, start_index=0):
-                """Get closest arc length parameter to position."""
-                position = np.asarray(position)
-                best_s = 0.0
-                best_dist = float('inf')
-
-                for s in np.linspace(0, self.length, 100):
-                    point = self(s)
-                    dist = np.linalg.norm(position - point)
-                    if dist < best_dist:
-                        best_dist = dist
-                        best_s = s
-
-                return best_s
-
-        return SimplePath(waypoints)

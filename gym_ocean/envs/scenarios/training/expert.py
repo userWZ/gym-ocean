@@ -47,21 +47,19 @@ class ExpertScenario(BaseScenario):
 
     def generate(self):
         """Generate the scenario configuration with obstacles and currents."""
+        from ....objects.QPMI import QPMI
         from ....environment.obstacles import Obstacle
         from ....environment.ocean import OceanEnvironment
 
         config = ScenarioConfig()
 
-        # Create path using QPMI if available
+        # Get waypoints from configuration
         waypoints = np.array(self.config.get('task_config', {}).get(
             'waypoints', [[50, 0, -10], [100, 50, -15], [150, 0, -10]]
         ))
 
-        try:
-            from ....objects.QPMI import QPMI
-            config.path = QPMI(waypoints)
-        except ImportError:
-            config.path = self._create_simple_path(waypoints)
+        # Create path using QPMI
+        config.path = QPMI(waypoints)
 
         # Create obstacles
         n_obstacles = self.config.get('environment_config', {}).get('n_obstacles', 8)
@@ -87,7 +85,7 @@ class ExpertScenario(BaseScenario):
         from ....environment.obstacles import Obstacle
 
         obstacles = []
-        np.random.seed(123)  # Different seed from intermediate
+        np.random.seed(123)
 
         for i in range(n_obstacles):
             t = (i + 1) / (n_obstacles + 1)
@@ -102,7 +100,6 @@ class ExpertScenario(BaseScenario):
             p1 = waypoints[segment_idx + 1]
             base_position = p0 + local_t * (p1 - p0)
 
-            # Larger offset range for expert scenario
             offset = np.random.uniform(-20, 20, size=3)
             offset[2] = np.random.uniform(-8, 3)
 
@@ -112,46 +109,3 @@ class ExpertScenario(BaseScenario):
             obstacles.append(Obstacle(position, radius, obstacle_id=i))
 
         return obstacles
-
-    def _create_simple_path(self, waypoints):
-        """Create a simple path object for fallback."""
-        class SimplePath:
-            def __init__(self, waypoints):
-                self.waypoints = np.asarray(waypoints)
-                self.length = np.sum(np.linalg.norm(
-                    np.diff(self.waypoints, axis=0), axis=1
-                ))
-
-            def __call__(self, s):
-                if s <= 0:
-                    return self.waypoints[0].copy()
-
-                cumulative = 0
-                for i in range(len(self.waypoints) - 1):
-                    segment_length = np.linalg.norm(
-                        self.waypoints[i+1] - self.waypoints[i]
-                    )
-                    if cumulative + segment_length >= s:
-                        t = (s - cumulative) / segment_length
-                        return (1 - t) * self.waypoints[i] + t * self.waypoints[i+1]
-                    cumulative += segment_length
-
-                return self.waypoints[-1].copy()
-
-            def get_endpoint(self):
-                return self.waypoints[-1].copy()
-
-            def get_direction_angles(self, s):
-                eps = 0.1
-                p0 = self(max(0, s - eps))
-                p1 = self(min(self.length, s + eps))
-                direction = p1 - p0
-                norm = np.linalg.norm(direction[:2])
-                if norm > 1e-6:
-                    heading = np.arctan2(direction[1], direction[0])
-                else:
-                    heading = 0.0
-                pitch = np.arctan2(-direction[2], norm) if norm > 1e-6 else 0.0
-                return heading, pitch
-
-        return SimplePath(waypoints)

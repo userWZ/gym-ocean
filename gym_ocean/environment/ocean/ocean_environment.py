@@ -212,6 +212,45 @@ class OceanEnvironment:
 
         return v_mean + v_eddy + v_turb
 
+    def get_velocity_batch(
+        self,
+        positions: np.ndarray,
+        time: Optional[float] = None,
+    ) -> np.ndarray:
+        """
+        Get total ocean current velocity at multiple positions (vectorized).
+
+        Combines contributions from all three scales for each position.
+
+        Args:
+            positions: Positions array of shape (N, 3) with [x, y, z] in NED frame
+            time: Simulation time (uses current_time if None)
+
+        Returns:
+            Velocities array of shape (N, 3) with [u, v, w] in NED frame
+        """
+        if time is None:
+            time = self.current_time
+
+        positions = np.asarray(positions, dtype=np.float64)
+        n_points = positions.shape[0]
+
+        # Get eddy field velocities (vectorized)
+        v_eddy = self.eddy_field.get_velocity_batch(positions, time)
+
+        # Mean current and turbulence are spatially uniform in current implementation
+        # Compute once and broadcast
+        v_mean_single = self.mean_current.get_velocity(positions[0], time)
+        v_turb_single = self.turbulence.get_velocity(positions[0], time)
+
+        # For depth-dependent mean current, compute per position
+        velocities = np.zeros((n_points, 3))
+        for i in range(n_points):
+            v_mean = self.mean_current.get_velocity(positions[i], time)
+            velocities[i] = v_mean + v_eddy[i] + v_turb_single
+
+        return velocities
+
     def get_velocity_body(
         self,
         vehicle_state: np.ndarray,
@@ -282,7 +321,7 @@ class OceanEnvironment:
         time: float = None,
     ) -> tuple:
         """
-        Get velocity field for visualization.
+        Get velocity field for visualization (vectorized implementation).
 
         Args:
             x_range: (x_min, x_max) range (uses bounds if None)
@@ -305,15 +344,25 @@ class OceanEnvironment:
         y = np.arange(y_range[0], y_range[1], resolution)
         X, Y = np.meshgrid(x, y)
 
-        U = np.zeros_like(X)
-        V = np.zeros_like(Y)
+        # Get vectorized eddy field (already optimized)
+        _, _, U_eddy, V_eddy = self.eddy_field.get_field(
+            x_range, y_range, resolution, depth
+        )
 
-        for i in range(X.shape[0]):
-            for j in range(X.shape[1]):
-                pos = np.array([X[i, j], Y[i, j], depth])
-                vel = self.get_velocity(pos, time)
-                U[i, j] = vel[0]
-                V[i, j] = vel[1]
+        # Mean current is spatially uniform (only depth-dependent)
+        pos_sample = np.array([0.0, 0.0, depth])
+        v_mean = self.mean_current.get_velocity(pos_sample, time)
+        U_mean = np.full_like(X, v_mean[0])
+        V_mean = np.full_like(Y, v_mean[1])
+
+        # Turbulence is also spatially uniform in current implementation
+        v_turb = self.turbulence.get_velocity(pos_sample, time)
+        U_turb = np.full_like(X, v_turb[0])
+        V_turb = np.full_like(Y, v_turb[1])
+
+        # Combine all components
+        U = U_mean + U_eddy + U_turb
+        V = V_mean + V_eddy + V_turb
 
         speed = np.sqrt(U ** 2 + V ** 2)
 

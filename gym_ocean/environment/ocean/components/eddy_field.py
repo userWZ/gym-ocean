@@ -170,6 +170,7 @@ class EddyField:
         total_velocity = np.zeros(3)
         pos_2d = position[:2]  # x, y
         depth = position[2]
+        cutoff_factor = self.config.cutoff_factor
 
         for eddy in self._eddies:
             # Check depth range
@@ -177,8 +178,14 @@ class EddyField:
             if not (z_min <= depth <= z_max):
                 continue
 
+            # Cutoff optimization: skip if too far from eddy center
+            r_vec = pos_2d - eddy.center
+            r = np.linalg.norm(r_vec)
+            if r > cutoff_factor * eddy.radius:
+                continue
+
             # Compute velocity from this eddy
-            velocity = self._compute_eddy_velocity(pos_2d, eddy)
+            velocity = self._compute_eddy_velocity_fast(r_vec, r, eddy)
 
             # Depth attenuation near boundaries of depth range
             depth_factor = self._compute_depth_factor(depth, eddy.depth_range)
@@ -187,6 +194,90 @@ class EddyField:
             total_velocity[:2] += velocity
 
         return total_velocity
+
+    def get_velocity_batch(
+        self,
+        positions: np.ndarray,
+        time: float,
+    ) -> np.ndarray:
+        """
+        Get eddy field velocity at multiple positions (vectorized).
+
+        Args:
+            positions: Positions array of shape (N, 3) with [x, y, z] in NED frame
+            time: Current simulation time (s)
+
+        Returns:
+            Velocities array of shape (N, 3) with [u, v, w] in NED frame
+        """
+        n_points = positions.shape[0]
+        velocities = np.zeros((n_points, 3))
+
+        if not self.config.enabled or not self._eddies:
+            return velocities
+
+        cutoff_factor = self.config.cutoff_factor
+        pos_2d = positions[:, :2]  # (N, 2)
+        depths = positions[:, 2]   # (N,)
+
+        for eddy in self._eddies:
+            z_min, z_max = eddy.depth_range
+
+            # Depth mask
+            depth_mask = (depths >= z_min) & (depths <= z_max)
+            if not np.any(depth_mask):
+                continue
+
+            # Vector from eddy center to positions
+            dx = pos_2d[:, 0] - eddy.center[0]
+            dy = pos_2d[:, 1] - eddy.center[1]
+            r = np.sqrt(dx**2 + dy**2)
+
+            # Combined mask: depth OK and within cutoff
+            mask = depth_mask & (r <= cutoff_factor * eddy.radius)
+            if not np.any(mask):
+                continue
+
+            # Compute depth factors for valid points
+            depth_factors = np.zeros(n_points)
+            for i in np.where(mask)[0]:
+                depth_factors[i] = self._compute_depth_factor(depths[i], eddy.depth_range)
+
+            # Avoid division by zero
+            r_safe = np.where(r < 1e-6, 1e-6, r)
+
+            if self.config.model == "gaussian":
+                L = eddy.radius
+                decay = np.exp(-(r / L) ** 2)
+                theta = np.arctan2(dy, dx)
+                u_eddy = eddy.strength * decay * (-np.sin(theta)) * eddy.rotation
+                v_eddy = eddy.strength * decay * np.cos(theta) * eddy.rotation
+            else:
+                r_hat_x = dx / r_safe
+                r_hat_y = dy / r_safe
+                theta_hat_x = -r_hat_y * eddy.rotation
+                theta_hat_y = r_hat_x * eddy.rotation
+
+                if self.config.model == "lamb_oseen":
+                    normalization = 1.0 / 0.63
+                    r_norm = r / eddy.radius
+                    factor = np.where(r < 1e-6, 0.0, (1.0 - np.exp(-r_norm**2)) / r_norm)
+                    v_theta = eddy.strength * factor * normalization
+                else:
+                    v_theta = np.where(
+                        r < eddy.radius,
+                        eddy.strength * (r / eddy.radius),
+                        eddy.strength * (eddy.radius / r_safe)
+                    )
+
+                u_eddy = v_theta * theta_hat_x
+                v_eddy = v_theta * theta_hat_y
+
+            # Apply mask and depth factor
+            velocities[:, 0] += np.where(mask, u_eddy * depth_factors, 0.0)
+            velocities[:, 1] += np.where(mask, v_eddy * depth_factors, 0.0)
+
+        return velocities
 
     def _compute_eddy_velocity(
         self,
@@ -206,7 +297,27 @@ class EddyField:
         # Vector from eddy center to position
         r_vec = position - eddy.center
         r = np.linalg.norm(r_vec)
+        return self._compute_eddy_velocity_fast(r_vec, r, eddy)
 
+    def _compute_eddy_velocity_fast(
+        self,
+        r_vec: np.ndarray,
+        r: float,
+        eddy: EddyConfig,
+    ) -> np.ndarray:
+        """
+        Compute velocity contribution from a single eddy (fast version).
+
+        Avoids redundant distance computation when r_vec and r are pre-computed.
+
+        Args:
+            r_vec: Vector from eddy center to position [x-x_c, y-y_c]
+            r: Distance from eddy center (pre-computed)
+            eddy: Eddy configuration
+
+        Returns:
+            2D velocity [u, v]
+        """
         # Avoid singularity at center
         if r < 1e-6:
             return np.zeros(2)
@@ -393,7 +504,7 @@ class EddyField:
         depth: float = -25.0,
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """
-        Get velocity field for visualization.
+        Get velocity field for visualization (vectorized implementation).
 
         Args:
             x_range: (x_min, x_max) range
@@ -411,11 +522,69 @@ class EddyField:
         U = np.zeros_like(X)
         V = np.zeros_like(Y)
 
-        for i in range(X.shape[0]):
-            for j in range(X.shape[1]):
-                pos = np.array([X[i, j], Y[i, j], depth])
-                vel = self.get_velocity(pos, 0.0)
-                U[i, j] = vel[0]
-                V[i, j] = vel[1]
+        if not self.config.enabled or not self._eddies:
+            return X, Y, U, V
+
+        cutoff_factor = self.config.cutoff_factor
+
+        # Vectorized computation for each eddy
+        for eddy in self._eddies:
+            # Check depth range
+            z_min, z_max = eddy.depth_range
+            if not (z_min <= depth <= z_max):
+                continue
+
+            # Depth attenuation factor
+            depth_factor = self._compute_depth_factor(depth, eddy.depth_range)
+
+            # Vector from eddy center to all grid points
+            dx = X - eddy.center[0]
+            dy = Y - eddy.center[1]
+            r = np.sqrt(dx**2 + dy**2)
+
+            # Cutoff mask
+            mask = r <= cutoff_factor * eddy.radius
+
+            # Avoid division by zero
+            r_safe = np.where(r < 1e-6, 1e-6, r)
+
+            if self.config.model == "gaussian":
+                # Gaussian vortex: u = V_max * exp(-r²/L²) * [-sin(θ), cos(θ)]
+                L = eddy.radius
+                decay = np.exp(-(r / L) ** 2)
+                theta = np.arctan2(dy, dx)
+                u_eddy = eddy.strength * decay * (-np.sin(theta)) * eddy.rotation
+                v_eddy = eddy.strength * decay * np.cos(theta) * eddy.rotation
+            else:
+                # Rankine or Lamb-Oseen: tangential velocity
+                r_hat_x = dx / r_safe
+                r_hat_y = dy / r_safe
+                theta_hat_x = -r_hat_y * eddy.rotation
+                theta_hat_y = r_hat_x * eddy.rotation
+
+                if self.config.model == "lamb_oseen":
+                    # Lamb-Oseen velocity magnitude
+                    normalization = 1.0 / 0.63
+                    r_norm = r / eddy.radius
+                    factor = np.where(
+                        r < 1e-6,
+                        0.0,
+                        (1.0 - np.exp(-r_norm**2)) / r_norm
+                    )
+                    v_theta = eddy.strength * factor * normalization
+                else:
+                    # Rankine velocity magnitude
+                    v_theta = np.where(
+                        r < eddy.radius,
+                        eddy.strength * (r / eddy.radius),
+                        eddy.strength * (eddy.radius / r_safe)
+                    )
+
+                u_eddy = v_theta * theta_hat_x
+                v_eddy = v_theta * theta_hat_y
+
+            # Apply mask and depth factor
+            U += np.where(mask, u_eddy * depth_factor, 0.0)
+            V += np.where(mask, v_eddy * depth_factor, 0.0)
 
         return X, Y, U, V

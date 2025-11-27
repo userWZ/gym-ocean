@@ -134,6 +134,9 @@ def get_ocean_preset(
             tidal_period=preset.mean_current.tidal_period,
             tidal_amplitude=preset.mean_current.tidal_amplitude,
             tidal_phase=preset.mean_current.tidal_phase,
+            ou_enabled=preset.mean_current.ou_enabled,
+            ou_time_scale=preset.mean_current.ou_time_scale,
+            ou_intensity=preset.mean_current.ou_intensity,
             depth_decay_rate=preset.mean_current.depth_decay_rate,
         ),
         eddy_field=EddyFieldConfig(

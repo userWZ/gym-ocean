@@ -137,6 +137,9 @@ class EddyFieldConfig:
     dynamic: bool = False
     drift_speed: float = 0.05
 
+    # Performance optimization
+    cutoff_factor: float = 3.0  # Skip eddies when r > cutoff_factor * radius
+
 
 @dataclass
 class TurbulenceConfig:

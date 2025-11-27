@@ -80,15 +80,18 @@ class BaseScenario(ABC):
 
         return False
 
-    def create_basic_scenario(self):
+    def create_basic_scenario(self, ocean_preset='calm'):
         """
         创建基础场景，包含路径和初始状态
+
+        Args:
+            ocean_preset: 洋流预设名称 ('calm', 'moderate', 'rough', 'rough_dynamic')
 
         Returns:
             ScenarioConfig: 基础场景配置
         """
         from ...objects.QPMI import QPMI, generate_random_waypoints
-        from ...objects.current3d import Current
+        from ...environment.ocean import OceanEnvironment
 
         config = ScenarioConfig()
 
@@ -98,16 +101,8 @@ class BaseScenario(ABC):
         # 创建路径
         config.path = QPMI(waypoints)
 
-        # 创建零洋流（无洋流影响）
-        config.current = Current(
-            mu=0.0,
-            Vmin=0.0,
-            Vmax=0.0,
-            Vc_init=0.0,
-            alpha_init=0.0,
-            beta_init=0.0,
-            t_step=self.step_size
-        )
+        # 创建洋流环境（使用新的 OceanEnvironment）
+        config.current = OceanEnvironment.from_preset(ocean_preset)
 
         # 设置初始状态
         config.initial_state = np.zeros(12)

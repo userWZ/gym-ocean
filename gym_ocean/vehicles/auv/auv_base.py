@@ -115,16 +115,21 @@ class AUV(Vehicle):
         self,
         action: np.ndarray,
         dt: float,
-        external_forces: Optional[np.ndarray] = None
+        current_velocity: Optional[np.ndarray] = None
     ) -> np.ndarray:
         """
         Update AUV state for one timestep.
-        
+
+        The ocean current affects the AUV through relative velocity:
+        - Hydrodynamic forces (drag, lift) depend on velocity relative to water
+        - v_relative = v_auv_body - v_current_body
+
         Args:
             action: Control input [thrust_cmd, rudder_cmd, elevator_cmd]
             dt: Timestep duration
-            external_forces: External forces/moments (e.g., from currents)
-            
+            current_velocity: Ocean current velocity in body frame [u_c, v_c, w_c, 0, 0, 0] (m/s)
+                             If None, assumes still water (no current)
+
         Returns:
             Updated state vector
         """
@@ -134,39 +139,47 @@ class AUV(Vehicle):
             self.actuators.rudder,
             self.actuators.elevator
         ]
-        
+
         thrust, rudder, elevator = self.actuators.set_controls(action)
-        
+
         # Apply low-pass filter to control surfaces
         if prev_controls[1] != 0 or prev_controls[2] != 0:
             rudder = self.alpha * rudder + (1 - self.alpha) * prev_controls[1]
             elevator = self.alpha * elevator + (1 - self.alpha) * prev_controls[2]
             self.actuators.rudder = rudder
             self.actuators.elevator = elevator
-        
-        # Compute actuator forces
-        velocity = self._state[6:9]
+
+        # Get AUV velocity in body frame
+        velocity_body = self._state[6:9]
         angular_velocity = self._state[9:12]
-        actuator_forces = self.actuators.compute_forces_moments(velocity, angular_velocity)
-        
-        # Add external forces if provided
-        if external_forces is not None:
-            total_forces = actuator_forces + external_forces
+
+        # Compute relative velocity (AUV velocity relative to water)
+        # This is what determines hydrodynamic forces
+        if current_velocity is not None:
+            # current_velocity is [u_c, v_c, w_c, 0, 0, 0] in body frame
+            current_vel_linear = current_velocity[:3]
+            relative_velocity = velocity_body - current_vel_linear
         else:
-            total_forces = actuator_forces
-        
-        # Define state derivative function for integrator
+            relative_velocity = velocity_body
+
+        # Compute actuator forces using relative velocity
+        # (lift/drag from control surfaces depend on relative flow)
+        actuator_forces = self.actuators.compute_forces_moments(relative_velocity, angular_velocity)
+
+        # Define state derivative function that uses relative velocity for hydrodynamics
         def state_dot_func(state, forces):
-            return self.dynamics.state_derivative(state, forces)
-        
+            return self.dynamics.state_derivative_with_current(
+                state, forces, current_velocity
+            )
+
         # Integrate dynamics
         new_state = self.integrator.step(
             state_dot_func,
             self._state,
             dt,
-            total_forces
+            actuator_forces
         )
-        
+
         # Numerical stability check: detect NaN/Inf
         if not np.isfinite(new_state).all():
             # If state becomes invalid, keep previous state and zero velocities
@@ -176,29 +189,29 @@ class AUV(Vehicle):
             )
             new_state = self._state.copy()
             new_state[6:12] = 0.0  # Zero out velocities
-        
+
         # Clip position to reasonable bounds (e.g., within 10km cube)
         new_state[0:3] = np.clip(new_state[0:3], -10000, 10000)
-        
+
         # Clip velocities to reasonable bounds
         # Linear: [-10, 10] m/s, Angular: [-2, 2] rad/s
         new_state[6:9] = np.clip(new_state[6:9], -10, 10)
         new_state[9:12] = np.clip(new_state[9:12], -2, 2)
-        
+
         self._state = new_state
-        
+
         # Wrap angles to [-pi, pi]
         self._state[3] = AUVKinematics.smallest_signed_angle(self._state[3])  # roll
         self._state[4] = AUVKinematics.smallest_signed_angle(self._state[4])  # pitch
         self._state[5] = AUVKinematics.smallest_signed_angle(self._state[5])  # yaw
-        
+
         # Update power consumption
         self.actuators.compute_power_consumption(dt)
-        
+
         # Update episode time
         self._episode_time += dt
         self._step_count += 1
-        
+
         return self._state
     
     @property

@@ -141,56 +141,74 @@ class AnalyticalPhysicsEngine(PhysicsEngine):
     def check_collisions(
         self,
         vehicle_state: np.ndarray,
-        obstacles: List[Any]
+        obstacles: List[Any],
+        terrain: Any = None
     ) -> Dict[str, Any]:
         """
-        Check for collisions with obstacles.
-        
-        Uses simple sphere-sphere collision detection.
-        For more complex geometries, this could be extended.
-        
+        Check for collisions with obstacles and seafloor.
+
+        Uses simple sphere-sphere collision detection for obstacles,
+        and depth check for seafloor collision.
+
         Args:
             vehicle_state: Current vehicle state
             obstacles: List of obstacle objects
-            
+            terrain: Terrain object (optional)
+
         Returns:
             Collision information dictionary
         """
         # Extract vehicle position (first 3 elements of state)
         vehicle_position = vehicle_state[:3]
         vehicle_radius = 1.0  # Default safety radius, should come from vehicle config
-        
+
         collision_info = {
             'collided': False,
             'obstacle_id': None,
             'contact_point': None,
             'penetration_depth': 0.0,
             'closest_distance': float('inf'),
+            'seafloor_collision': False,
+            'seafloor_clearance': float('inf'),
         }
-        
+
+        # Check seafloor collision
+        if terrain is not None:
+            x, y, z = vehicle_position
+            seafloor_clearance = terrain.get_clearance(x, y, z)
+            collision_info['seafloor_clearance'] = seafloor_clearance
+
+            if seafloor_clearance < vehicle_radius:
+                collision_info['collided'] = True
+                collision_info['seafloor_collision'] = True
+                collision_info['penetration_depth'] = vehicle_radius - seafloor_clearance
+
         # Check each obstacle
         for idx, obstacle in enumerate(obstacles):
             # Assume obstacle has 'position' and 'radius' attributes
             if not hasattr(obstacle, 'position'):
                 continue
-            
+
             obstacle_position = obstacle.position
             obstacle_radius = getattr(obstacle, 'radius', 1.0)
-            
+
             # Compute distance
             distance_vec = vehicle_position - obstacle_position
             distance = np.linalg.norm(distance_vec)
-            
+
             # Update closest distance
             if distance < collision_info['closest_distance']:
                 collision_info['closest_distance'] = distance
-            
+
             # Check collision
             collision_threshold = vehicle_radius + obstacle_radius
             if distance < collision_threshold:
                 collision_info['collided'] = True
                 collision_info['obstacle_id'] = idx
-                collision_info['penetration_depth'] = collision_threshold - distance
+                collision_info['penetration_depth'] = max(
+                    collision_info['penetration_depth'],
+                    collision_threshold - distance
+                )
                 # Contact point (on the line between centers)
                 if distance > 0:
                     direction = distance_vec / distance
@@ -198,6 +216,6 @@ class AnalyticalPhysicsEngine(PhysicsEngine):
                 else:
                     collision_info['contact_point'] = vehicle_position
                 break
-        
+
         return collision_info
 

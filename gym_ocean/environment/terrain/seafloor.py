@@ -2,12 +2,17 @@
 Seafloor terrain model.
 
 Refactored from objects/terrain.py with improvements.
+Supports loading real bathymetry data from various formats:
+- NumPy .npy files
+- CSV files
+- NetCDF files (GEBCO, ETOPO)
+- GeoTIFF files
 """
 
-from typing import Optional, Tuple
+from typing import Optional, Tuple, Union
+from pathlib import Path
 
 import numpy as np
-from pathlib import Path
 
 
 class Terrain:
@@ -81,7 +86,7 @@ class Terrain:
     def from_objects_legacy(cls) -> 'Terrain':
         """
         Load terrain from legacy objects/terrain.npy location.
-        
+
         Returns:
             Terrain instance with legacy data
         """
@@ -90,6 +95,300 @@ class Terrain:
             return cls.from_file(str(legacy_path))
         else:
             return cls()  # Flat terrain
+
+    @classmethod
+    def from_csv(
+        cls,
+        filepath: str,
+        x_col: str = 'x',
+        y_col: str = 'y',
+        depth_col: str = 'depth',
+        resolution: int = 100,
+        x_bounds: Optional[Tuple[float, float]] = None,
+        y_bounds: Optional[Tuple[float, float]] = None
+    ) -> 'Terrain':
+        """
+        Load terrain from CSV file with scattered depth points.
+
+        Args:
+            filepath: Path to CSV file
+            x_col: Column name for x coordinates
+            y_col: Column name for y coordinates
+            depth_col: Column name for depth values
+            resolution: Grid resolution for interpolation
+            x_bounds: Optional x bounds (auto-detect if None)
+            y_bounds: Optional y bounds (auto-detect if None)
+
+        Returns:
+            Terrain instance
+
+        Example CSV format:
+            x,y,depth
+            0.0,0.0,50.5
+            1.0,0.0,51.2
+            ...
+        """
+        import pandas as pd
+        from scipy.interpolate import griddata
+
+        df = pd.read_csv(filepath)
+        x_data = df[x_col].values
+        y_data = df[y_col].values
+        z_data = df[depth_col].values
+
+        # Auto-detect bounds if not provided
+        if x_bounds is None:
+            x_bounds = (x_data.min(), x_data.max())
+        if y_bounds is None:
+            y_bounds = (y_data.min(), y_data.max())
+
+        # Create regular grid
+        x_grid = np.linspace(x_bounds[0], x_bounds[1], resolution)
+        y_grid = np.linspace(y_bounds[0], y_bounds[1], resolution)
+        X, Y = np.meshgrid(x_grid, y_grid)
+
+        # Interpolate to regular grid
+        terrain_data = griddata(
+            np.column_stack([x_data, y_data]),
+            z_data,
+            (X, Y),
+            method='cubic'
+        )
+
+        # Fill NaN with mean depth
+        mean_depth = np.nanmean(terrain_data)
+        terrain_data = np.nan_to_num(terrain_data, nan=mean_depth)
+
+        return cls(
+            terrain_data=terrain_data.T,  # Transpose to match (x, y) indexing
+            x_bounds=x_bounds,
+            y_bounds=y_bounds,
+            default_depth=mean_depth
+        )
+
+    @classmethod
+    def from_netcdf(
+        cls,
+        filepath: str,
+        lon_bounds: Optional[Tuple[float, float]] = None,
+        lat_bounds: Optional[Tuple[float, float]] = None,
+        depth_var: str = 'elevation',
+        lon_var: str = 'lon',
+        lat_var: str = 'lat',
+        resolution: Optional[int] = None
+    ) -> 'Terrain':
+        """
+        Load terrain from NetCDF file (GEBCO, ETOPO format).
+
+        Args:
+            filepath: Path to NetCDF file
+            lon_bounds: Longitude bounds (min, max) in degrees
+            lat_bounds: Latitude bounds (min, max) in degrees
+            depth_var: Variable name for depth/elevation data
+            lon_var: Variable name for longitude
+            lat_var: Variable name for latitude
+            resolution: Optional target resolution (downsample if specified)
+
+        Returns:
+            Terrain instance
+
+        Note:
+            GEBCO data uses 'elevation' where positive = land, negative = ocean depth.
+            This method converts to positive depth values.
+        """
+        try:
+            import netCDF4 as nc
+        except ImportError:
+            raise ImportError(
+                "netCDF4 is required for loading NetCDF files. "
+                "Install with: pip install netCDF4"
+            )
+
+        dataset = nc.Dataset(filepath, 'r')
+
+        try:
+            lon = dataset.variables[lon_var][:]
+            lat = dataset.variables[lat_var][:]
+            elevation = dataset.variables[depth_var][:]
+
+            # Apply bounds if specified
+            if lon_bounds is not None:
+                lon_mask = (lon >= lon_bounds[0]) & (lon <= lon_bounds[1])
+                lon_idx = np.where(lon_mask)[0]
+            else:
+                lon_idx = np.arange(len(lon))
+
+            if lat_bounds is not None:
+                lat_mask = (lat >= lat_bounds[0]) & (lat <= lat_bounds[1])
+                lat_idx = np.where(lat_mask)[0]
+            else:
+                lat_idx = np.arange(len(lat))
+
+            # Extract subset
+            lon_subset = lon[lon_idx]
+            lat_subset = lat[lat_idx]
+            elevation_subset = elevation[np.ix_(lat_idx, lon_idx)]
+
+            # Convert to local meters (approximate)
+            # 1 degree ≈ 111km at equator
+            lat_center = (lat_subset.min() + lat_subset.max()) / 2
+            m_per_deg_lon = 111000 * np.cos(np.radians(lat_center))
+            m_per_deg_lat = 111000
+
+            x_bounds = (0, (lon_subset.max() - lon_subset.min()) * m_per_deg_lon)
+            y_bounds = (0, (lat_subset.max() - lat_subset.min()) * m_per_deg_lat)
+
+            # Convert elevation to depth (GEBCO: negative = underwater)
+            # We want positive depth values
+            terrain_data = -elevation_subset  # Flip sign: ocean depth becomes positive
+
+            # Downsample if requested
+            if resolution is not None and resolution < terrain_data.shape[0]:
+                from scipy.ndimage import zoom
+                zoom_factor = resolution / max(terrain_data.shape)
+                terrain_data = zoom(terrain_data, zoom_factor, order=1)
+
+            # Ensure terrain_data is 2D array
+            terrain_data = np.array(terrain_data)
+
+            return cls(
+                terrain_data=terrain_data.T,  # Transpose for (x, y) indexing
+                x_bounds=x_bounds,
+                y_bounds=y_bounds,
+                default_depth=float(np.mean(terrain_data[terrain_data > 0]))
+            )
+        finally:
+            dataset.close()
+
+    @classmethod
+    def from_geotiff(
+        cls,
+        filepath: str,
+        x_bounds: Optional[Tuple[float, float]] = None,
+        y_bounds: Optional[Tuple[float, float]] = None,
+        resolution: Optional[int] = None
+    ) -> 'Terrain':
+        """
+        Load terrain from GeoTIFF file.
+
+        Args:
+            filepath: Path to GeoTIFF file
+            x_bounds: Optional x bounds in file coordinates
+            y_bounds: Optional y bounds in file coordinates
+            resolution: Optional target resolution
+
+        Returns:
+            Terrain instance
+        """
+        try:
+            import rasterio
+        except ImportError:
+            raise ImportError(
+                "rasterio is required for loading GeoTIFF files. "
+                "Install with: pip install rasterio"
+            )
+
+        with rasterio.open(filepath) as src:
+            # Read the first band
+            terrain_data = src.read(1)
+
+            # Get bounds from file metadata
+            bounds = src.bounds
+            if x_bounds is None:
+                x_bounds = (bounds.left, bounds.right)
+            if y_bounds is None:
+                y_bounds = (bounds.bottom, bounds.top)
+
+            # Handle nodata values
+            nodata = src.nodata
+            if nodata is not None:
+                terrain_data = np.where(
+                    terrain_data == nodata,
+                    np.nan,
+                    terrain_data
+                )
+                mean_val = np.nanmean(terrain_data)
+                terrain_data = np.nan_to_num(terrain_data, nan=mean_val)
+
+            # Downsample if requested
+            if resolution is not None and resolution < terrain_data.shape[0]:
+                from scipy.ndimage import zoom
+                zoom_factor = resolution / max(terrain_data.shape)
+                terrain_data = zoom(terrain_data, zoom_factor, order=1)
+
+            # Convert to positive depth if needed
+            if terrain_data.mean() < 0:
+                terrain_data = -terrain_data
+
+            return cls(
+                terrain_data=terrain_data,
+                x_bounds=x_bounds,
+                y_bounds=y_bounds,
+                default_depth=float(np.mean(terrain_data))
+            )
+
+    @classmethod
+    def from_gebco(
+        cls,
+        filepath: str,
+        lon_bounds: Tuple[float, float],
+        lat_bounds: Tuple[float, float],
+        resolution: int = 100
+    ) -> 'Terrain':
+        """
+        Convenience method for loading GEBCO bathymetry data.
+
+        GEBCO (General Bathymetric Chart of the Oceans) provides global
+        ocean depth data. Download from: https://www.gebco.net/
+
+        Args:
+            filepath: Path to GEBCO NetCDF file
+            lon_bounds: Longitude bounds (min, max) in degrees
+            lat_bounds: Latitude bounds (min, max) in degrees
+            resolution: Target grid resolution
+
+        Returns:
+            Terrain instance
+        """
+        return cls.from_netcdf(
+            filepath=filepath,
+            lon_bounds=lon_bounds,
+            lat_bounds=lat_bounds,
+            depth_var='elevation',
+            lon_var='lon',
+            lat_var='lat',
+            resolution=resolution
+        )
+
+    def to_npy(self, filepath: str) -> None:
+        """
+        Save terrain data to NumPy .npy file.
+
+        Args:
+            filepath: Output file path
+        """
+        np.save(filepath, self.terrain_data)
+
+    def to_csv(self, filepath: str) -> None:
+        """
+        Export terrain data to CSV file.
+
+        Args:
+            filepath: Output file path
+        """
+        import pandas as pd
+
+        x_grid, y_grid = self.terrain_data.shape
+        x = np.linspace(self.x_min, self.x_max, x_grid)
+        y = np.linspace(self.y_min, self.y_max, y_grid)
+
+        data = []
+        for i, xi in enumerate(x):
+            for j, yj in enumerate(y):
+                data.append([xi, yj, self.terrain_data[i, j]])
+
+        df = pd.DataFrame(data, columns=['x', 'y', 'depth'])
+        df.to_csv(filepath, index=False)
     
     def get_depth_at_position(self, x: float, y: float) -> float:
         """

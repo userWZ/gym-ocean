@@ -82,30 +82,115 @@ except ImportError:
 class EnvironmentVisualizer:
     """
     环境可视化工具类
-    
+
     负责绘制AUV 3D环境场景，包括：
     - 路径和障碍物
+    - 海底地形
     - 传感器数据调试
     - 场景图绘制
     """
-    
+
     @staticmethod
-    def plot_3d_environment(path, obstacles, wps_on=True):
+    def plot_3d_environment(path, obstacles, wps_on=True, terrain=None):
         """
-        绘制3D环境，包括路径和障碍物
-        
+        绘制3D环境，包括路径、障碍物和海底地形
+
         Args:
             path: 路径对象
             obstacles: 障碍物列表
             wps_on: 是否显示航点
-            
+            terrain: 海底地形对象（可选）
+
         Returns:
             ax: matplotlib 3D轴对象
         """
         ax = path.plot_path(wps_on)
-        for obstacle in obstacles:    
+
+        # 绘制海底地形
+        if terrain is not None:
+            EnvironmentVisualizer._plot_terrain(ax, terrain)
+
+        # 绘制障碍物
+        for obstacle in obstacles:
             ax.plot_surface(*obstacle.return_plot_variables(), color='r')
         return EnvironmentVisualizer.axis_equal_3d(ax)
+
+    @staticmethod
+    def _plot_terrain(ax, terrain, alpha=0.6, cmap='terrain'):
+        """
+        在3D图中绘制海底地形
+
+        Args:
+            ax: matplotlib 3D轴对象
+            terrain: Terrain对象
+            alpha: 透明度
+            cmap: 颜色映射
+        """
+        # 获取地形数据
+        terrain_data = terrain.terrain_data
+        x_grid, y_grid = terrain_data.shape
+
+        # 创建网格坐标
+        x = np.linspace(terrain.x_min, terrain.x_max, x_grid)
+        y = np.linspace(terrain.y_min, terrain.y_max, y_grid)
+        X, Y = np.meshgrid(x, y)
+
+        # Z值为负深度（NED坐标系中D为正向下）
+        Z = -terrain_data.T  # 转置以匹配meshgrid
+
+        # 绘制地形表面
+        surf = ax.plot_surface(X, Y, Z, cmap=cmap, alpha=alpha,
+                              linewidth=0, antialiased=True)
+
+        # 添加等深线投影到底部
+        z_min = Z.min()
+        ax.contour(X, Y, Z, zdir='z', offset=z_min - 5,
+                  levels=10, cmap='Blues', alpha=0.5)
+
+        return surf
+
+    @staticmethod
+    def plot_terrain_2d(terrain, ax=None, show_colorbar=True):
+        """
+        绘制2D等深线图
+
+        Args:
+            terrain: Terrain对象
+            ax: matplotlib轴对象（可选）
+            show_colorbar: 是否显示颜色条
+
+        Returns:
+            ax: matplotlib轴对象
+        """
+        if ax is None:
+            fig, ax = plt.subplots(figsize=(10, 8))
+
+        terrain_data = terrain.terrain_data
+        x_grid, y_grid = terrain_data.shape
+
+        x = np.linspace(terrain.x_min, terrain.x_max, x_grid)
+        y = np.linspace(terrain.y_min, terrain.y_max, y_grid)
+        X, Y = np.meshgrid(x, y)
+        Z = terrain_data.T
+
+        # 绘制填充等深线
+        cs = ax.contourf(X, Y, Z, levels=20, cmap='ocean', extend='both')
+
+        # 绘制等深线
+        contours = ax.contour(X, Y, Z, levels=10, colors='black',
+                             alpha=0.5, linewidths=0.5)
+        ax.clabel(contours, inline=True, fontsize=8, fmt='%.0fm')
+
+        if show_colorbar:
+            plt.colorbar(cs, ax=ax, label='Depth [m]')
+
+        ax.set_xlabel('North [m]')
+        ax.set_ylabel('East [m]')
+        ax.set_title('Seafloor Bathymetry')
+        ax.set_aspect('equal')
+        ax.grid(True, alpha=0.3)
+
+        return ax
     
     @staticmethod
     def plot_section3_scene(path, obstacles, vessel_position):
@@ -139,23 +224,24 @@ class EnvironmentVisualizer:
         return ax
     
     @staticmethod
-    def plot_3d_trajectory(path, obstacles, sim_df, wps_on=False):
+    def plot_3d_trajectory(path, obstacles, sim_df, wps_on=False, terrain=None):
         """
         绘制AUV在3D环境中的轨迹
-        
+
         Args:
             path: 路径对象
             obstacles: 障碍物列表
             sim_df: 仿真数据DataFrame
             wps_on: 是否显示航点
-            
+            terrain: 海底地形对象（可选）
+
         Returns:
             ax: matplotlib 3D轴对象
         """
         plt.rcdefaults()
         plt.rc('lines', linewidth=1.5)
-        ax = EnvironmentVisualizer.plot_3d_environment(path, obstacles, wps_on)
-        ax.plot3D(sim_df[r"$N$"], sim_df[r"$E$"], sim_df[r"$D$"], 
+        ax = EnvironmentVisualizer.plot_3d_environment(path, obstacles, wps_on, terrain)
+        ax.plot3D(sim_df[r"$N$"], sim_df[r"$E$"], sim_df[r"$D$"],
                   color="#EECC55", label="AUV Path")
         ax.set_xlabel(xlabel="North [m]", fontsize=14)
         ax.set_ylabel(ylabel="East [m]", fontsize=14)

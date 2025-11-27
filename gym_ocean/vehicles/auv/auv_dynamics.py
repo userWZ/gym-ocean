@@ -249,7 +249,74 @@ class AUVDynamics:
         ])
         
         return state_dot
-    
+
+    def state_derivative_with_current(
+        self,
+        state: np.ndarray,
+        forces_moments: np.ndarray,
+        current_velocity: np.ndarray = None
+    ) -> np.ndarray:
+        """
+        Compute state derivative with ocean current effects.
+
+        The key insight is that hydrodynamic forces (drag, Coriolis) depend on
+        the velocity of the AUV relative to the water, not absolute velocity.
+
+        v_relative = v_auv - v_current
+
+        State: [position (3), attitude (3), velocity (3), angular_velocity (3)]
+
+        Args:
+            state: 12D state vector
+            forces_moments: Applied forces/moments from actuators
+            current_velocity: Ocean current velocity in body frame [u_c, v_c, w_c, 0, 0, 0] (m/s)
+                             If None, assumes still water
+
+        Returns:
+            12D state derivative
+        """
+        # Extract state components
+        position = state[0:3]
+        attitude = state[3:6]
+        velocity = state[6:9]  # AUV velocity in body frame (absolute)
+        angular_velocity = state[9:12]
+
+        # Compute relative velocity (what the AUV "feels" hydrodynamically)
+        if current_velocity is not None:
+            current_vel_linear = current_velocity[:3]
+            relative_velocity = velocity - current_vel_linear
+        else:
+            relative_velocity = velocity
+
+        # Full 6D relative velocity for hydrodynamics
+        # Angular velocity is not affected by current (no angular current component)
+        nu_relative = np.hstack([relative_velocity, angular_velocity])
+
+        # Compute acceleration using RELATIVE velocity for hydrodynamic terms
+        # This is physically correct: drag and Coriolis forces depend on flow velocity
+        nu_dot = self.compute_acceleration(nu_relative, attitude, forces_moments)
+
+        # Position rate: use ABSOLUTE velocity transformed to world frame
+        # The AUV moves through space at its absolute velocity
+        position_dot = AUVKinematics.body_to_world_velocity(
+            velocity, attitude[0], attitude[1], attitude[2]
+        )
+
+        # Attitude rate (using absolute angular velocity)
+        attitude_dot = AUVKinematics.angular_velocity_to_euler_rates(
+            angular_velocity, attitude[0], attitude[1]
+        )
+
+        # Assemble state derivative
+        state_dot = np.hstack([
+            position_dot,
+            attitude_dot,
+            nu_dot[0:3],  # Linear acceleration
+            nu_dot[3:6],  # Angular acceleration
+        ])
+
+        return state_dot
+
     @property
     def mass_matrix(self) -> np.ndarray:
         """Get mass matrix."""

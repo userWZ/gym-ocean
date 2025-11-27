@@ -91,6 +91,7 @@ class AUVEnv(BaseOceanEnv):
         self.path = None
         self.obstacles = []
         self.current = None
+        self.terrain = None
         
     def _initialize_vehicle(self) -> None:
         """Initialize vehicle (AUV)."""
@@ -344,10 +345,11 @@ class AUVEnv(BaseOceanEnv):
         # Update sensors
         self._update_sensors()
         
-        # Check collisions
+        # Check collisions (including seafloor)
         collision_info = self.physics_engine.check_collisions(
             self.vehicle.state,
-            self.obstacles
+            self.obstacles,
+            self.terrain
         )
         
         # Build state dictionary for task evaluation
@@ -388,21 +390,22 @@ class AUVEnv(BaseOceanEnv):
     
     def _generate_environment(self) -> None:
         """
-        Generate environment elements (path, obstacles, current).
-        
+        Generate environment elements (path, obstacles, current, terrain).
+
         Uses the scenario system to create appropriate configuration.
         """
         # Import scenario generator
         from gym_ocean.envs.scenarios import ScenarioGenerator
-        
+
         # Generate scenario
         scenario_generator = ScenarioGenerator(self.config)
         scenario_config = scenario_generator.generate_scenario(self.scenario)
-        
+
         # Apply scenario configuration
         self.path = scenario_config.path
         self.obstacles = scenario_config.obstacles
         self.current = scenario_config.current
+        self.terrain = scenario_config.terrain
     
     def _get_initial_vehicle_state(self) -> np.ndarray:
         """
@@ -548,6 +551,8 @@ class AUVEnv(BaseOceanEnv):
             'collided': collision_info['collided'],
             'closest_obstacle_distance': collision_info['closest_distance'],
             'goal_distance': waypoint_info.get('goal_distance', 0.0) if self.waypoint_manager else 0.0,
+            'seafloor_collision': collision_info.get('seafloor_collision', False),
+            'seafloor_clearance': collision_info.get('seafloor_clearance', float('inf')),
         }
 
         # Task-specific state information

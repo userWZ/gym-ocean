@@ -5,16 +5,20 @@ These modules extract functionality from the main environment class
 to improve code organization and maintainability.
 """
 
-from .observation_manager import ObservationManager
+from .observation_manager import ObservationManager, ObservationNormalizationConfig
 from .sensor_system import SensorSystem
 from .energy_monitor import EnergyMonitor
 from .reward_calculator import RewardCalculator
 from .constraint_evaluator import ConstraintEvaluator
+from .sonar_feature_extractor import SonarFeatureExtractor, SonarFeatureConfig
 
 __all__ = [
     'ObservationManager',
+    'ObservationNormalizationConfig',
     'SensorSystem',
     'EnergyMonitor',
     'RewardCalculator',
-    'ConstraintEvaluator'
+    'ConstraintEvaluator',
+    'SonarFeatureExtractor',
+    'SonarFeatureConfig',
 ]

@@ -268,7 +268,10 @@ class AUVEnv(BaseOceanEnv):
         # Reset energy monitoring
         if self.energy_monitor is not None:
             self.energy_monitor.reset()
-        
+
+        # Reset observation manager (for sonar feature extractor state)
+        self.observation_manager.reset()
+
         # Get initial observation
         current_velocity = np.zeros(6)  # No current initially
         observation = self._get_observation(current_velocity)
@@ -372,13 +375,25 @@ class AUVEnv(BaseOceanEnv):
         # Check truncation
         truncated = task_result.truncated or self.episode_manager.check_truncation()
         terminated = task_result.terminated
-        
+
+        # Evaluate safety constraints (for Safe RL)
+        nearby_obstacles = self.sensor_system.get_nearby_obstacles()
+        constraint_info = self.constraint_evaluator.evaluate_all_constraints(
+            self.vehicle,
+            nearby_obstacles,
+            action,
+            self.energy_monitor
+        )
+
         # Compile info
         info = {
             'task': task_result.info,
             'waypoints': waypoint_info,
             'collision': collision_info,
             'progress': progress,
+            # Safe RL fields
+            'cost': constraint_info['total_cost'],
+            'constraints': constraint_info,
         }
         
         if terminated or truncated:
@@ -601,10 +616,10 @@ class AUVEnv(BaseOceanEnv):
         # Get tracking errors
         chi_error = self.path_follower.heading_error
         upsilon_error = self.path_follower.pitch_error
-        
+
         # Get sensor readings
         sensor_readings = self.sensor_system.get_sensor_readings()
-        
+
         # Use observation manager to build observation
         observation = self.observation_manager.observe(
             self.vehicle,
@@ -613,8 +628,9 @@ class AUVEnv(BaseOceanEnv):
             upsilon_error,
             sensor_readings,
             self.episode_manager.step_count,
-            self.energy_monitor
+            self.energy_monitor,
+            self.terrain
         )
-        
+
         return observation
 

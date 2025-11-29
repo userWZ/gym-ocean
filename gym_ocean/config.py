@@ -25,6 +25,12 @@ def get_default_config():
         'sonar_range': 15.0,        # meters
         'sensor_input_size': [15, 15],
 
+        # Current observation (set False for sim-to-real transfer)
+        'observe_current': True,
+
+        # Sonar observation mode: 'raw' (15x15=225dim) or 'features' (20dim)
+        'sonar_mode': 'raw',
+
         # Reward weights
         'lambda_reward': 0.8,       # Balance between path following and collision avoidance
         'reward_heading_error': -2.0,

@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 from scipy.optimize import fminbound
 from mpl_toolkits.mplot3d import Axes3D
 
-import gym_auv.utils.geomutils as geom
+import gym_ocean.utils.geomutils as geom
 
 
 class Path3D:

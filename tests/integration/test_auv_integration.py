@@ -93,19 +93,19 @@ class TestNavigationIntegration:
         assert wp_info['total_waypoints'] == waypoint_manager.n_waypoints
 
 
-@pytest.mark.integration  
+@pytest.mark.integration
 class TestTaskIntegration:
     """Test tasks with other components."""
-    
-    def test_task_with_auv(self, path_following_task, auv_instance):
+
+    def test_task_with_auv(self, path_following_primary_task, auv_instance):
         """Test task working with AUV."""
-        path_following_task.reset(path_length=100.0)
-        
+        path_following_primary_task.reset(path_length=100.0)
+
         # Simulate a few steps
         for step in range(5):
             action = np.array([0.5, 0.0, 0.0])
             auv_instance.step(action, dt=0.1)
-            
+
             state = {
                 'progress': step * 2,
                 'cross_track_error': 1.0,
@@ -114,15 +114,13 @@ class TestTaskIntegration:
                 'reached_goal': False,
                 'collided': False,
             }
-            next_state = state.copy()
-            next_state['progress'] = (step + 1) * 2
-            
-            result = path_following_task.step(state, action, next_state)
-            
-            assert isinstance(result.reward, (float, np.floating))
-            assert isinstance(result.terminated, bool)
-        
+
+            status = path_following_primary_task.step(state)
+
+            assert isinstance(status.terminated, bool)
+            assert isinstance(status.truncated, bool)
+
         # Task should be active
-        assert path_following_task.is_active == True
-        assert path_following_task.step_count == 5
+        assert path_following_primary_task.is_active == True
+        assert path_following_primary_task.step_count == 5
 

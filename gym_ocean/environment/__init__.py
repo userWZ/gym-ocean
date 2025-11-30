@@ -31,6 +31,7 @@ from .terrain import Terrain
 from .obstacles import (
     Obstacle,
     MovingObstacle,
+    MovementPattern,
     create_obstacles_on_path,
     create_random_obstacles,
 )
@@ -52,6 +53,7 @@ __all__ = [
     # Obstacles
     'Obstacle',
     'MovingObstacle',
+    'MovementPattern',
     'create_obstacles_on_path',
     'create_random_obstacles',
 ]

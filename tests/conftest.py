@@ -101,7 +101,7 @@ def physics_engine(basic_config):
 
 
 # ============================================================================
-# Task Fixtures
+# Primary Task Fixtures (New Architecture)
 # ============================================================================
 
 @pytest.fixture
@@ -117,30 +117,44 @@ def task_config():
 
 
 @pytest.fixture
-def path_following_task(task_config):
-    """Create PathFollowingTask for testing."""
-    from gym_ocean.envs.tasks import PathFollowingTask
-    task = PathFollowingTask(task_config)
+def path_following_primary_task(task_config):
+    """Create PathFollowingPrimaryTask for testing."""
+    from gym_ocean.tasks import PathFollowingPrimaryTask
+    task = PathFollowingPrimaryTask(task_config)
     task.reset(path_length=100.0)
     return task
 
 
 @pytest.fixture
-def obstacle_avoidance_task(task_config):
-    """Create ObstacleAvoidanceTask for testing."""
-    from gym_ocean.envs.tasks import ObstacleAvoidanceTask
-    task = ObstacleAvoidanceTask(task_config)
-    task.reset()
+def hover_primary_task(task_config):
+    """Create HoverPrimaryTask for testing."""
+    from gym_ocean.tasks import HoverPrimaryTask
+    task = HoverPrimaryTask(task_config)
+    task.reset(target_position=np.array([0, 0, -10]))
     return task
+
+
+# ============================================================================
+# Reward/Cost Component Fixtures
+# ============================================================================
+
+@pytest.fixture
+def reward_composer():
+    """Create RewardComposer for testing."""
+    from gym_ocean.rewards import create_reward_composer
+    return create_reward_composer(
+        components=['tracking', 'energy'],
+        weights={'tracking': 1.0, 'energy': 0.1}
+    )
 
 
 @pytest.fixture
-def energy_efficiency_task(task_config):
-    """Create EnergyEfficiencyTask for testing."""
-    from gym_ocean.envs.tasks import EnergyEfficiencyTask
-    task = EnergyEfficiencyTask(task_config)
-    task.reset(path_length=100.0)
-    return task
+def cost_composer():
+    """Create CostComposer for testing."""
+    from gym_ocean.rewards import create_cost_composer
+    return create_cost_composer(
+        components=['collision', 'velocity']
+    )
 
 
 # ============================================================================
@@ -202,4 +216,3 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers", "unit: marks tests as unit tests"
     )
-

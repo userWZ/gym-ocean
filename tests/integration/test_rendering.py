@@ -25,12 +25,11 @@ def make_env(render_mode=None):
 
     # Try to create environment
     try:
-        return gym.make('gym_ocean/Ocean-PathFollowing-v0', render_mode=render_mode)
-    except gym.error.NamespaceNotFound:
+        return gym.make('Ocean-PathFollowing-v0', render_mode=render_mode)
+    except (gym.error.NamespaceNotFound, gym.error.NameNotFound):
         # Fallback: create environment directly
-        from gym_ocean import AUVEnv, get_default_config
-        config = get_default_config()
-        return AUVEnv(config=config, task_type='path_following', scenario='beginner', render_mode=render_mode)
+        from gym_ocean import AUVEnv
+        return AUVEnv(task='path_following', render_mode=render_mode)
 
 
 class TestRendering:

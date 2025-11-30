@@ -1,0 +1,31 @@
+# SAC Configuration for gym-ocean baselines
+# Using stable-baselines3 defaults with minor adjustments
+
+algorithm: SAC
+
+# Training settings
+total_timesteps: 500000
+n_envs: 1  # SAC is off-policy, single env is fine
+
+# SAC hyperparameters (SB3 defaults)
+policy: MlpPolicy
+learning_rate: 0.0003
+buffer_size: 1000000
+learning_starts: 1000
+batch_size: 256
+tau: 0.005
+gamma: 0.99
+train_freq: 1
+gradient_steps: 1
+ent_coef: auto  # Automatic entropy tuning
+
+# Network architecture
+policy_kwargs:
+  net_arch:
+    pi: [256, 256]
+    qf: [256, 256]
+
+# Saving settings
+save_freq: 50000  # Save checkpoint every N timesteps
+eval_freq: 10000  # Evaluate every N timesteps
+n_eval_episodes: 10

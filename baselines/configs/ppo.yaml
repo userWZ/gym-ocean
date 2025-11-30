@@ -1,0 +1,32 @@
+# PPO Configuration for gym-ocean baselines
+# Using stable-baselines3 defaults with minor adjustments
+
+algorithm: PPO
+
+# Training settings
+total_timesteps: 500000
+n_envs: 8
+
+# PPO hyperparameters (SB3 defaults)
+policy: MlpPolicy
+learning_rate: 0.0003
+n_steps: 2048
+batch_size: 64
+n_epochs: 10
+gamma: 0.99
+gae_lambda: 0.95
+clip_range: 0.2
+ent_coef: 0.0
+vf_coef: 0.5
+max_grad_norm: 0.5
+
+# Network architecture
+policy_kwargs:
+  net_arch:
+    pi: [256, 256]
+    vf: [256, 256]
+
+# Saving settings
+save_freq: 50000  # Save checkpoint every N timesteps
+eval_freq: 10000  # Evaluate every N timesteps
+n_eval_episodes: 10

@@ -200,4 +200,5 @@ Environments are registered using a Task × Scenario matrix pattern:
 
 - When running examples, use `python examples/basic_usage.py` from the project root
 - The project uses `gymnasium` (not `gym`) for the environment API
-- When generating documents, add a timestamp at the beginning of the filename so that I can track the daily development progress.
+
+

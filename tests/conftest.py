@@ -37,12 +37,10 @@ def basic_config():
 
 @pytest.fixture
 def auv_config():
-    """AUV configuration for testing."""
-    from gym_ocean.vehicles.auv import AUVConfig
-    return AUVConfig(
+    """Remus100 configuration for testing."""
+    from gym_ocean.vehicles import Remus100Config
+    return Remus100Config(
         step_size=0.1,
-        mass=30.5,
-        max_thrust=100.0,
     )
 
 
@@ -52,9 +50,9 @@ def auv_config():
 
 @pytest.fixture
 def auv_instance(auv_config):
-    """Create AUV instance for testing."""
-    from gym_ocean.vehicles.auv import AUV
-    auv = AUV(auv_config)
+    """Create Remus100 instance for testing."""
+    from gym_ocean.vehicles import Remus100
+    auv = Remus100(auv_config)
     auv.reset()
     return auv
 

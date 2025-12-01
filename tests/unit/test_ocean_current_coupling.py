@@ -8,7 +8,7 @@ the relative velocity mechanism.
 import pytest
 import numpy as np
 
-from gym_ocean.vehicles import AUV, AUVConfig
+from gym_ocean.vehicles import Remus100, Remus100Config
 from gym_ocean.environment.ocean import OceanEnvironment
 
 
@@ -17,13 +17,11 @@ class TestOceanCurrentCoupling:
 
     @pytest.fixture
     def auv(self):
-        """Create AUV instance."""
-        config = AUVConfig(
-            mass=30.0,
-            max_thrust=100.0,
+        """Create Remus100 instance."""
+        config = Remus100Config(
             step_size=0.1,
         )
-        return AUV(config)
+        return Remus100(config)
 
     @pytest.fixture
     def ocean_moderate(self):

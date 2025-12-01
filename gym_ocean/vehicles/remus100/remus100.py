@@ -1,5 +1,15 @@
 """
-AUV base class - integrates all AUV components.
+Remus 100 AUV implementation based on Fossen's model.
+
+High-fidelity 6-DOF underwater vehicle simulation based on:
+- T. I. Fossen (2021). Handbook of Marine Craft Hydrodynamics and Motion Control.
+- B. Allen et al. (2000). Propulsion system performance enhancements on REMUS AUVs.
+
+Physical Specifications:
+    - Length: 1.6 m
+    - Diameter: 0.19 m  
+    - Mass: ~31.9 kg
+    - Max speed: 2.5 m/s @ 1525 rpm
 """
 
 import logging
@@ -10,21 +20,21 @@ import numpy as np
 from ...core.vehicle import Vehicle
 from ...simulation.integrators import RK45Integrator
 
-from .auv_actuators import AUVActuators
-from .auv_config import AUVConfig
-from .auv_dynamics import AUVDynamics
-from .auv_kinematics import AUVKinematics
+from .remus100_config import Remus100Config
+from .remus100_dynamics import Remus100Dynamics
+from .remus100_actuators import Remus100Actuators
+from ...utils import geomutils
 
-# 配置模块级日志器
+# Module logger
 logger = logging.getLogger(__name__)
 
 
-class AUV(Vehicle):
+class Remus100(Vehicle):
     """
-    Complete AUV implementation.
+    Complete Remus 100 AUV implementation.
     
     Integrates kinematics, dynamics, and actuator systems to provide
-    a full 6-DOF underwater vehicle simulation.
+    a full 6-DOF underwater vehicle simulation based on Fossen's model.
     
     State vector (12D):
         [x, y, z, roll, pitch, yaw, u, v, w, p, q, r]
@@ -32,46 +42,49 @@ class AUV(Vehicle):
         - Attitude (Euler): [roll, pitch, yaw]
         - Linear velocity (body): [u, v, w]
         - Angular velocity (body): [p, q, r]
+    
+    Physical Specifications (Remus 100):
+        - Length: 1.6 m
+        - Diameter: 0.19 m
+        - Mass: ~31.9 kg
+        - Max speed: 2.5 m/s @ 1525 rpm
     """
     
     def __init__(
         self,
-        config: Optional[AUVConfig] = None,
+        config: Optional[Remus100Config] = None,
         initial_state: Optional[np.ndarray] = None
     ):
         """
-        Initialize AUV.
+        Initialize Remus 100 AUV.
         
         Args:
-            config: AUV configuration (uses default if None)
+            config: Remus100 configuration (uses default if None)
             initial_state: Initial state vector (uses default if None)
         """
         # Use default config if not provided
         if config is None:
-            config = AUVConfig()
+            config = Remus100Config()
         
-        # Convert dict to AUVConfig if necessary
+        # Convert dict to Remus100Config if necessary
         if isinstance(config, dict):
-            config = AUVConfig.from_dict(config)
+            config = Remus100Config.from_dict(config)
         
-        self.auv_config = config
+        # Store remus config before parent init
+        self.remus_config = config
         
         # Initialize parent
         super().__init__(config.to_dict(), initial_state)
         
         # Create subsystems
-        self.kinematics = AUVKinematics()
-        self.dynamics = AUVDynamics(config)
-        self.actuators = AUVActuators(config)
+        self.dynamics = Remus100Dynamics(config)
+        self.actuators = Remus100Actuators(config)
 
         # Create integrator
         self.integrator = RK45Integrator()
 
-        # Low-pass filter coefficient for control surfaces
-        self.alpha = config.step_size / (config.step_size + 0.2)
-
         # Safety radius for collision detection
-        self.safety_radius = config.safety_radius
+        self.safety_radius = self.remus_config.safety_radius
 
         # Episode time tracking for energy statistics
         self._episode_time = 0.0
@@ -79,7 +92,7 @@ class AUV(Vehicle):
         
     def get_default_state(self) -> np.ndarray:
         """Get default initial state."""
-        cfg = self.auv_config
+        cfg = self.remus_config
         return np.hstack([
             cfg.initial_position,
             cfg.initial_attitude,
@@ -118,7 +131,7 @@ class AUV(Vehicle):
         current_velocity: Optional[np.ndarray] = None
     ) -> np.ndarray:
         """
-        Update AUV state for one timestep.
+        Update AUV state for one timestep using Fossen's dynamics.
 
         The ocean current affects the AUV through relative velocity:
         - Hydrodynamic forces (drag, lift) depend on velocity relative to water
@@ -126,6 +139,9 @@ class AUV(Vehicle):
 
         Args:
             action: Control input [thrust_cmd, rudder_cmd, elevator_cmd]
+                   - thrust_cmd: [0, 1] maps to [0, max_rpm]
+                   - rudder_cmd: [-1, 1] maps to [-max_rudder, max_rudder]
+                   - elevator_cmd: [-1, 1] maps to [-max_stern, max_stern]
             dt: Timestep duration
             current_velocity: Ocean current velocity in body frame [u_c, v_c, w_c, 0, 0, 0] (m/s)
                              If None, assumes still water (no current)
@@ -133,64 +149,72 @@ class AUV(Vehicle):
         Returns:
             Updated state vector
         """
-        # Set actuator commands (with low-pass filtering)
-        prev_controls = [
-            self.actuators.thrust,
-            self.actuators.rudder,
-            self.actuators.elevator
-        ]
-
-        thrust, rudder, elevator = self.actuators.set_controls(action)
-
-        # Apply low-pass filter to control surfaces
-        if prev_controls[1] != 0 or prev_controls[2] != 0:
-            rudder = self.alpha * rudder + (1 - self.alpha) * prev_controls[1]
-            elevator = self.alpha * elevator + (1 - self.alpha) * prev_controls[2]
-            self.actuators.rudder = rudder
-            self.actuators.elevator = elevator
-
-        # Get AUV velocity in body frame
-        velocity_body = self._state[6:9]
-        angular_velocity = self._state[9:12]
-
-        # Compute relative velocity (AUV velocity relative to water)
-        # This is what determines hydrodynamic forces
+        # Set actuator commands
+        n_cmd, delta_r_cmd, delta_s_cmd = self.actuators.set_controls(action)
+        
+        # Update actuator dynamics (first-order lag)
+        self.actuators.update_actuator_dynamics(n_cmd, delta_r_cmd, delta_s_cmd, dt)
+        
+        # Extract state components
+        eta = self._state[0:6]   # [x, y, z, phi, theta, psi]
+        nu = self._state[6:12]   # [u, v, w, p, q, r]
+        
+        # Vehicle speed (for propeller model)
+        U = np.linalg.norm(nu[0:3])
+        
+        # Relative velocity for hydrodynamics
         if current_velocity is not None:
-            # current_velocity is [u_c, v_c, w_c, 0, 0, 0] in body frame
-            current_vel_linear = current_velocity[:3]
-            relative_velocity = velocity_body - current_vel_linear
+            nu_c = current_velocity[:6]  # Ensure 6D
         else:
-            relative_velocity = velocity_body
-
-        # Compute actuator forces using relative velocity
-        # (lift/drag from control surfaces depend on relative flow)
-        actuator_forces = self.actuators.compute_forces_moments(relative_velocity, angular_velocity)
-
-        # Define state derivative function that uses relative velocity for hydrodynamics
-        def state_dot_func(state, forces):
-            return self.dynamics.state_derivative_with_current(
-                state, forces, current_velocity
+            nu_c = np.zeros(6)
+        
+        nu_r = nu - nu_c
+        
+        # Compute actuator forces/moments
+        tau = self.actuators.compute_forces_moments(U, nu_r)
+        
+        # Define state derivative function for integrator
+        # Integrator signature: f(state, external_params) -> state_dot
+        # We pass tau and nu_c as external parameters
+        def state_dot_func(state, params):
+            """
+            Compute state derivative.
+            
+            Args:
+                state: 12D state [eta, nu]
+                params: (tau, nu_c) - control forces and current velocity
+            
+            Returns:
+                12D state derivative
+            """
+            tau_current, nu_c_current = params
+            eta_current = state[0:6]
+            nu_current = state[6:12]
+            eta_dot, nu_dot = self.dynamics.dynamics(
+                eta_current, nu_current, tau_current, nu_c_current
             )
-
-        # Integrate dynamics
+            return np.hstack([eta_dot, nu_dot])
+        
+        # Integrate dynamics using RK45
+        # Pass tau and nu_c as external parameters
         new_state = self.integrator.step(
             state_dot_func,
             self._state,
             dt,
-            actuator_forces
+            (tau, nu_c)  # External parameters
         )
-
+        
         # Numerical stability check: detect NaN/Inf
         if not np.isfinite(new_state).all():
             # If state becomes invalid, keep previous state and zero velocities
             logger.warning(
-                "Invalid state detected in AUV dynamics (NaN/Inf), "
+                "Invalid state detected in Remus100 dynamics (NaN/Inf), "
                 "resetting velocities to zero. State: %s", self._state
             )
             new_state = self._state.copy()
             new_state[6:12] = 0.0  # Zero out velocities
 
-        # Clip position to reasonable bounds (e.g., within 10km cube)
+        # Clip position to reasonable bounds (within 10km cube)
         new_state[0:3] = np.clip(new_state[0:3], -10000, 10000)
 
         # Clip velocities to reasonable bounds
@@ -201,9 +225,9 @@ class AUV(Vehicle):
         self._state = new_state
 
         # Wrap angles to [-pi, pi]
-        self._state[3] = AUVKinematics.smallest_signed_angle(self._state[3])  # roll
-        self._state[4] = AUVKinematics.smallest_signed_angle(self._state[4])  # pitch
-        self._state[5] = AUVKinematics.smallest_signed_angle(self._state[5])  # yaw
+        self._state[3] = geomutils.ssa(self._state[3])  # roll
+        self._state[4] = geomutils.ssa(self._state[4])  # pitch
+        self._state[5] = geomutils.ssa(self._state[5])  # yaw
 
         # Update power consumption
         self.actuators.compute_power_consumption(dt)
@@ -224,7 +248,7 @@ class AUV(Vehicle):
         """Get velocity in world frame."""
         body_vel = self._state[6:9]
         roll, pitch, yaw = self.attitude
-        return self.kinematics.body_to_world_velocity(body_vel, roll, pitch, yaw)
+        return geomutils.body_to_world_velocity(body_vel, roll, pitch, yaw)
     
     @property
     def attitude(self) -> np.ndarray:
@@ -245,13 +269,13 @@ class AUV(Vehicle):
     def chi(self) -> float:
         """Get course angle (heading)."""
         world_vel = self.velocity
-        return self.kinematics.compute_course_angle(world_vel)
+        return geomutils.compute_course_angle(world_vel)
     
     @property
     def upsilon(self) -> float:
         """Get path angle (flight path angle)."""
         world_vel = self.velocity
-        return self.kinematics.compute_path_angle(world_vel)
+        return geomutils.compute_path_angle(world_vel)
     
     @property
     def roll(self) -> float:
@@ -290,7 +314,7 @@ class AUV(Vehicle):
     def get_transform_matrix(self) -> np.ndarray:
         """Get rotation matrix from body to world frame."""
         roll, pitch, yaw = self.attitude
-        return self.kinematics.euler_to_rotation_matrix(roll, pitch, yaw)
+        return geomutils.Rzyx(roll, pitch, yaw)
     
     def validate_action(self, action: np.ndarray) -> np.ndarray:
         """
@@ -331,4 +355,3 @@ class AUV(Vehicle):
     def total_energy_consumed(self) -> float:
         """Get total energy consumed."""
         return self.actuators.total_energy
-

@@ -86,7 +86,7 @@ except ImportError as e:
 
 # Import vehicles and navigation
 try:
-    from .vehicles import AUV, AUVConfig
+    from .vehicles import Remus100, Remus100Config
     from .navigation import PathFollower, WaypointManager, TrajectoryTracker, Trajectory
     from .simulation import (
         AnalyticalPhysicsEngine,
@@ -96,8 +96,8 @@ try:
     _VEHICLES_AVAILABLE = True
 except ImportError:
     _VEHICLES_AVAILABLE = False
-    AUV = None
-    AUVConfig = None
+    Remus100 = None
+    Remus100Config = None
 
 # Import rewards and presets
 try:

@@ -195,7 +195,7 @@ def test_auv_class():
     print("=" * 60)
 
     try:
-        from gym_ocean.vehicles import AUV, AUVConfig
+        from gym_ocean.vehicles import Remus100, AUVConfig
 
         # Create AUV configuration
         config = AUVConfig(
@@ -208,7 +208,7 @@ def test_auv_class():
         print(f"  Max thrust: {config.max_thrust} N")
 
         # Create AUV
-        auv = AUV(config)
+        auv = Remus100(config)
         print(f"AUV instance created")
 
         # Reset AUV

@@ -6,40 +6,40 @@ import pytest
 import numpy as np
 
 
-class TestAUVConfig:
-    """Test AUV configuration."""
+class TestRemus100ConfigLegacy:
+    """Test Remus100 configuration (legacy tests)."""
     
     def test_default_config(self):
         """Test default configuration creation."""
-        from gym_ocean.vehicles.auv import AUVConfig
+        from gym_ocean.vehicles import Remus100Config
         
-        config = AUVConfig()
+        config = Remus100Config()
         
-        assert config.mass == 30.5
+        # Remus100 uses computed mass
+        assert 30.0 < config.mass < 35.0
         assert config.step_size == 0.1
-        assert config.max_thrust == 100.0
         assert isinstance(config.initial_position, np.ndarray)
         assert len(config.initial_position) == 3
     
     def test_custom_config(self):
         """Test custom configuration."""
-        from gym_ocean.vehicles.auv import AUVConfig
+        from gym_ocean.vehicles import Remus100Config
         
-        config = AUVConfig(
-            mass=50.0,
+        config = Remus100Config(
             step_size=0.2,
-            max_thrust=150.0,
+            max_rpm=2000.0,
         )
         
-        assert config.mass == 50.0
+        # Mass is computed, not set
+        assert 30.0 < config.mass < 35.0
         assert config.step_size == 0.2
-        assert config.max_thrust == 150.0
+        assert config.max_rpm == 2000.0
     
     def test_config_to_dict(self):
         """Test configuration to dictionary conversion."""
-        from gym_ocean.vehicles.auv import AUVConfig
+        from gym_ocean.vehicles import Remus100Config
         
-        config = AUVConfig()
+        config = Remus100Config()
         config_dict = config.to_dict()
         
         assert isinstance(config_dict, dict)
@@ -52,14 +52,14 @@ class TestAUVKinematics:
     
     def test_euler_to_rotation_matrix(self):
         """Test Euler angle to rotation matrix conversion."""
-        from gym_ocean.vehicles.auv.auv_kinematics import AUVKinematics
+        from gym_ocean.utils import geomutils
         
         # Test identity (zero angles)
-        R = AUVKinematics.euler_to_rotation_matrix(0, 0, 0)
+        R = geomutils.Rzyx(0, 0, 0)
         np.testing.assert_array_almost_equal(R, np.eye(3))
         
         # Test 90 degree yaw
-        R = AUVKinematics.euler_to_rotation_matrix(0, 0, np.pi/2)
+        R = geomutils.Rzyx(0, 0, np.pi/2)
         expected = np.array([
             [0, -1, 0],
             [1, 0, 0],
@@ -69,137 +69,42 @@ class TestAUVKinematics:
     
     def test_body_to_world_velocity(self):
         """Test velocity transformation."""
-        from gym_ocean.vehicles.auv.auv_kinematics import AUVKinematics
+        from gym_ocean.utils import geomutils
         
         body_vel = np.array([1, 0, 0])
         
         # No rotation
-        world_vel = AUVKinematics.body_to_world_velocity(body_vel, 0, 0, 0)
+        world_vel = geomutils.body_to_world_velocity(body_vel, 0, 0, 0)
         np.testing.assert_array_almost_equal(world_vel, body_vel)
         
         # 90 degree yaw
-        world_vel = AUVKinematics.body_to_world_velocity(body_vel, 0, 0, np.pi/2)
+        world_vel = geomutils.body_to_world_velocity(body_vel, 0, 0, np.pi/2)
         expected = np.array([0, 1, 0])
         np.testing.assert_array_almost_equal(world_vel, expected, decimal=6)
     
     def test_smallest_signed_angle(self):
         """Test angle wrapping."""
-        from gym_ocean.vehicles.auv.auv_kinematics import AUVKinematics
+        from gym_ocean.utils import geomutils
         
         # Test wrapping
-        assert abs(AUVKinematics.smallest_signed_angle(0)) < 1e-10
-        assert abs(AUVKinematics.smallest_signed_angle(np.pi)) - np.pi < 1e-10
-        assert abs(AUVKinematics.smallest_signed_angle(-np.pi)) - np.pi < 1e-10
-        assert abs(AUVKinematics.smallest_signed_angle(2*np.pi)) < 1e-10
-        assert abs(AUVKinematics.smallest_signed_angle(3*np.pi)) - np.pi < 1e-10
+        assert abs(geomutils.ssa(0)) < 1e-10
+        assert abs(geomutils.ssa(np.pi)) - np.pi < 1e-10
+        assert abs(geomutils.ssa(-np.pi)) - np.pi < 1e-10
+        assert abs(geomutils.ssa(2*np.pi)) < 1e-10
+        assert abs(geomutils.ssa(3*np.pi)) - np.pi < 1e-10
 
 
-class TestAUVDynamics:
-    """Test AUV dynamics."""
-    
-    def test_mass_matrix(self, auv_config):
-        """Test mass matrix computation."""
-        from gym_ocean.vehicles.auv.auv_dynamics import AUVDynamics
-        
-        dynamics = AUVDynamics(auv_config)
-        M = dynamics.mass_matrix
-        
-        assert M.shape == (6, 6)
-        assert np.all(np.diag(M) > 0)  # All diagonal elements positive
-        assert np.allclose(M, M.T)  # Should be symmetric (for this simple model)
-    
-    def test_damping_matrix(self, auv_config):
-        """Test damping matrix computation."""
-        from gym_ocean.vehicles.auv.auv_dynamics import AUVDynamics
-        
-        dynamics = AUVDynamics(auv_config)
-        velocity = np.array([1, 0, 0, 0, 0, 0])
-        D = dynamics.compute_damping_matrix(velocity)
-        
-        assert D.shape == (6, 6)
-        # Damping matrix diagonal should be non-zero (damping coefficients)
-        assert np.all(np.abs(np.diag(D)) > 0)
-    
-    def test_restoring_forces(self, auv_config):
-        """Test gravitational/buoyancy forces."""
-        from gym_ocean.vehicles.auv.auv_dynamics import AUVDynamics
-        
-        dynamics = AUVDynamics(auv_config)
-        
-        # Test level attitude (no restoring forces)
-        attitude = np.array([0, 0, 0])
-        g = dynamics.compute_restoring_forces(attitude)
-        
-        assert g.shape == (6,)
-        # Should have some force due to W-B difference
-        assert abs(g[2]) > 0  # Vertical force
-
-
-class TestAUVActuators:
-    """Test AUV actuator system."""
-    
-    def test_initialization(self, auv_config):
-        """Test actuator initialization."""
-        from gym_ocean.vehicles.auv.auv_actuators import AUVActuators
-        
-        actuators = AUVActuators(auv_config)
-        
-        assert actuators.thrust == 0.0
-        assert actuators.rudder == 0.0
-        assert actuators.elevator == 0.0
-        assert actuators.current_power == 0.0
-    
-    def test_set_controls(self, auv_config):
-        """Test control setting with saturation."""
-        from gym_ocean.vehicles.auv.auv_actuators import AUVActuators
-        
-        actuators = AUVActuators(auv_config)
-        
-        # Normal input
-        action = np.array([0.5, 0.2, -0.1])
-        thrust, rudder, elevator = actuators.set_controls(action)
-        
-        assert 0 <= thrust <= auv_config.max_thrust
-        assert abs(rudder) <= auv_config.max_rudder
-        assert abs(elevator) <= auv_config.max_elevator
-        
-        # Saturated input
-        action = np.array([2.0, 5.0, -5.0])
-        thrust, rudder, elevator = actuators.set_controls(action)
-        
-        assert thrust == auv_config.max_thrust
-        assert rudder == auv_config.max_rudder
-        assert elevator == -auv_config.max_elevator
-    
-    def test_power_consumption(self, auv_config):
-        """Test power consumption calculation."""
-        from gym_ocean.vehicles.auv.auv_actuators import AUVActuators
-        
-        actuators = AUVActuators(auv_config)
-        
-        # Set some controls
-        action = np.array([0.5, 0.1, -0.05])
-        actuators.set_controls(action)
-        
-        # Compute power
-        power, energy = actuators.compute_power_consumption(dt=0.1)
-        
-        assert power > 0  # Should consume power
-        assert energy > 0  # Should consume energy
-        assert actuators.total_energy == energy
-
-
-class TestAUVIntegration:
-    """Test complete AUV integration."""
+class TestRemus100Integration:
+    """Test complete Remus100 integration (legacy tests)."""
     
     def test_creation(self, auv_config):
-        """Test AUV creation."""
-        from gym_ocean.vehicles.auv import AUV
+        """Test Remus100 creation."""
+        from gym_ocean.vehicles import Remus100
         
-        auv = AUV(auv_config)
+        auv = Remus100(auv_config)
         
         assert auv is not None
-        assert auv.auv_config == auv_config
+        assert auv.remus_config == auv_config
     
     def test_reset(self, auv_instance):
         """Test AUV reset."""

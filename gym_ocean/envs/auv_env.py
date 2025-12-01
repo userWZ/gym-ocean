@@ -22,7 +22,7 @@ from ..core.reward_component import RewardComposer
 from ..core.world_config import WorldConfig, get_world_preset
 
 from ..simulation import AnalyticalPhysicsEngine, EpisodeManager
-from ..vehicles import AUV, AUVConfig
+from ..vehicles import Remus100, Remus100Config
 from ..navigation import PathFollower, WaypointManager, TrajectoryTracker
 
 from .components import (
@@ -202,14 +202,21 @@ class AUVEnv(BaseOceanEnv):
         )
 
     def _initialize_vehicle(self) -> None:
-        """Initialize vehicle."""
-        auv_config = AUVConfig(
-            step_size=self.config.get('step_size', 0.1),
-            max_thrust=self.config.get('max_thrust', 100.0),
-            max_rudder=self.config.get('max_rudder_angle', np.pi/6),
-            max_elevator=self.config.get('max_elevator_angle', np.pi/12),
-        )
-        self.vehicle = AUV(auv_config)
+        """Initialize vehicle (Remus100 AUV)."""
+        # Prepare configuration dict
+        vehicle_config = {
+            'step_size': self.config.get('step_size', 0.1),
+        }
+        
+        # Handle angle parameters (map to Remus100 names)
+        if 'max_rudder_angle' in self.config:
+            vehicle_config['max_rudder'] = self.config['max_rudder_angle']
+        if 'max_elevator_angle' in self.config:
+            vehicle_config['max_stern_plane'] = self.config['max_elevator_angle']
+            
+        # Create Remus100 vehicle
+        remus_config = Remus100Config.from_dict(vehicle_config)
+        self.vehicle = Remus100(remus_config)
 
     def _initialize_physics(self) -> None:
         """Initialize physics engine."""

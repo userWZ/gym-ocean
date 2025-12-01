@@ -191,6 +191,24 @@ runs/
 wandb/
 tensorboard/
 
+# Safe RL Experiment outputs
+experiments/safe_rl/results/
+experiments/safe_rl/figures/*.png
+exp1_*.log
+exp2_*.log
+exp2_parallel_*/
+exp3_*.log
+*_output.log
+*_batch_*.log
+monitor_log_*.json
+backups/
+
+# Parallel training logs
+parallel_logs_*/
+
+# Summary files (generated)
+*_summary_*.txt
+
 # Temporary files
 *.tmp
 *.bak

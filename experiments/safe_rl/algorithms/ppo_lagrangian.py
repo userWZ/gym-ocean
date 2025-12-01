@@ -369,6 +369,38 @@ class PPOLagrangian:
 
         return action, info
 
+    def predict_batch(
+        self,
+        obs: np.ndarray,
+        deterministic: bool = False,
+    ) -> Tuple[np.ndarray, Dict]:
+        """
+        Predict actions for batch of observations (vectorized environments).
+
+        Args:
+            obs: Observations [n_envs, obs_dim]
+            deterministic: If True, return mean actions
+
+        Returns:
+            actions: Actions [n_envs, act_dim]
+            info: Dict with values, cost_values, log_probs arrays
+        """
+        with torch.no_grad():
+            obs_tensor = torch.tensor(obs, dtype=torch.float32, device=self.device)
+
+            actions, log_probs, values, cost_values = self.actor_critic.get_action(
+                obs_tensor, deterministic=deterministic
+            )
+
+            actions = actions.cpu().numpy()
+            info = {
+                "values": values.cpu().numpy(),
+                "cost_values": cost_values.cpu().numpy(),
+                "log_probs": log_probs.cpu().numpy(),
+            }
+
+        return actions, info
+
     def update(
         self,
         buffer: RolloutBuffer,

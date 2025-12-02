@@ -253,33 +253,25 @@ class RollStabilityReward(RewardComponent):
         }
 
 
-class ControlUsageReward(RewardComponent):
+class RudderUsageReward(RewardComponent):
     """
-    Control usage penalty component (gym_auv compatible).
+    Rudder usage penalty component (gym_auv compatible).
 
-    Penalizes control surface usage to encourage smooth and efficient actuation.
+    Penalizes rudder (steering) control usage.
     Supports both 2D [rudder, elevator] and 3D [thrust, rudder, elevator] actions.
 
     Reference: gym_auv step_reward() uses:
-        reward_control = rudder² * reward_use_rudder + elevator² * reward_use_elevator
+        reward_rudder = rudder² * reward_use_rudder (where reward_use_rudder = -0.1)
+
+    This component returns -rudder², so weight should be positive (e.g., 0.1)
+    to get final reward of -0.1 * rudder² (matching gym_auv).
     """
 
-    name = 'control_usage'
-    default_weight = 1.0
-    description = "Penalizes control usage for smooth actuation"
+    name = 'rudder_usage'
+    default_weight = 0.1  # Positive weight * negative return = penalty
+    description = "Penalizes rudder usage for smooth steering"
 
     def _setup(self) -> None:
-        # Rudder (steering) penalty weight (negative = penalty)
-        # gym_auv default: reward_use_rudder = -0.1
-        self.rudder_weight = self.config.get('rudder_weight', -0.1)
-
-        # Elevator (pitch control) penalty weight (negative = penalty)
-        # gym_auv default: reward_use_elevator = -0.1
-        self.elevator_weight = self.config.get('elevator_weight', -0.1)
-
-        # Thrust penalty weight (usually 0 with auto-thrust mode)
-        self.thrust_weight = self.config.get('thrust_weight', 0.0)
-
         # Action dimension: 'auto', 2, or 3
         self.action_dim = self.config.get('action_dim', 'auto')
 
@@ -290,13 +282,12 @@ class ControlUsageReward(RewardComponent):
         next_state: Dict[str, Any]
     ) -> float:
         """
-        Compute control usage penalty.
+        Compute rudder usage penalty.
 
         Args:
             action: Either [rudder, elevator] (2D) or [thrust, rudder, elevator] (3D)
         """
         action = np.asarray(action)
-        reward = 0.0
 
         # Determine action dimension
         if self.action_dim == 'auto':
@@ -305,19 +296,114 @@ class ControlUsageReward(RewardComponent):
             action_dim = self.action_dim
 
         if action_dim == 2:
-            # 2D action: [rudder, elevator]
             rudder = action[0]
-            elevator = action[1]
-            thrust = 0.0
         elif action_dim >= 3:
-            # 3D action: [thrust, rudder, elevator]
-            thrust = action[0]
             rudder = action[1]
+        else:
+            return 0.0
+
+        # gym_auv style: rudder² (weight applied externally via reward_weights)
+        return -(rudder ** 2)
+
+    def get_info(self, next_state: Dict[str, Any]) -> Dict[str, Any]:
+        return {}
+
+
+class ElevatorUsageReward(RewardComponent):
+    """
+    Elevator usage penalty component (gym_auv compatible).
+
+    Penalizes elevator (pitch control) usage.
+    Supports both 2D [rudder, elevator] and 3D [thrust, rudder, elevator] actions.
+
+    Reference: gym_auv step_reward() uses:
+        reward_elevator = elevator² * reward_use_elevator (where reward_use_elevator = -0.1)
+
+    This component returns -elevator², so weight should be positive (e.g., 0.1)
+    to get final reward of -0.1 * elevator² (matching gym_auv).
+    """
+
+    name = 'elevator_usage'
+    default_weight = 0.1  # Positive weight * negative return = penalty
+    description = "Penalizes elevator usage for smooth pitch control"
+
+    def _setup(self) -> None:
+        # Action dimension: 'auto', 2, or 3
+        self.action_dim = self.config.get('action_dim', 'auto')
+
+    def compute(
+        self,
+        state: Dict[str, Any],
+        action: np.ndarray,
+        next_state: Dict[str, Any]
+    ) -> float:
+        """
+        Compute elevator usage penalty.
+
+        Args:
+            action: Either [rudder, elevator] (2D) or [thrust, rudder, elevator] (3D)
+        """
+        action = np.asarray(action)
+
+        # Determine action dimension
+        if self.action_dim == 'auto':
+            action_dim = len(action)
+        else:
+            action_dim = self.action_dim
+
+        if action_dim == 2:
+            elevator = action[1]
+        elif action_dim >= 3:
             elevator = action[2]
         else:
             return 0.0
 
-        # gym_auv style: control² * weight
+        # gym_auv style: elevator² (weight applied externally via reward_weights)
+        return -(elevator ** 2)
+
+    def get_info(self, next_state: Dict[str, Any]) -> Dict[str, Any]:
+        return {}
+
+
+class ControlUsageReward(RewardComponent):
+    """
+    Combined control usage penalty (convenience wrapper).
+
+    For separate weights, use RudderUsageReward and ElevatorUsageReward instead.
+    """
+
+    name = 'control_usage'
+    default_weight = 1.0
+    description = "Penalizes control usage (combined rudder + elevator)"
+
+    def _setup(self) -> None:
+        self.rudder_weight = self.config.get('rudder_weight', -0.1)
+        self.elevator_weight = self.config.get('elevator_weight', -0.1)
+        self.thrust_weight = self.config.get('thrust_weight', 0.0)
+        self.action_dim = self.config.get('action_dim', 'auto')
+
+    def compute(
+        self,
+        state: Dict[str, Any],
+        action: np.ndarray,
+        next_state: Dict[str, Any]
+    ) -> float:
+        action = np.asarray(action)
+        reward = 0.0
+
+        if self.action_dim == 'auto':
+            action_dim = len(action)
+        else:
+            action_dim = self.action_dim
+
+        if action_dim == 2:
+            rudder, elevator = action[0], action[1]
+            thrust = 0.0
+        elif action_dim >= 3:
+            thrust, rudder, elevator = action[0], action[1], action[2]
+        else:
+            return 0.0
+
         reward += thrust ** 2 * self.thrust_weight
         reward += rudder ** 2 * self.rudder_weight
         reward += elevator ** 2 * self.elevator_weight
@@ -325,8 +411,4 @@ class ControlUsageReward(RewardComponent):
         return reward
 
     def get_info(self, next_state: Dict[str, Any]) -> Dict[str, Any]:
-        return {
-            'rudder_weight': self.rudder_weight,
-            'elevator_weight': self.elevator_weight,
-            'thrust_weight': self.thrust_weight,
-        }
+        return {}

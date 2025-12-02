@@ -79,6 +79,8 @@ from .smoothness import (
     ActionPenaltyReward,
     AngularVelocityReward,
     RollStabilityReward,
+    RudderUsageReward,
+    ElevatorUsageReward,
     ControlUsageReward,
 )
 
@@ -103,6 +105,8 @@ REWARD_COMPONENTS = {
     'action_penalty': ActionPenaltyReward,
     'angular_velocity': AngularVelocityReward,
     'roll_stability': RollStabilityReward,
+    'rudder_usage': RudderUsageReward,
+    'elevator_usage': ElevatorUsageReward,
     'control_usage': ControlUsageReward,
     'safety': SafetyReward,
 }
@@ -247,6 +251,8 @@ __all__ = [
     'ActionPenaltyReward',
     'AngularVelocityReward',
     'RollStabilityReward',
+    'RudderUsageReward',
+    'ElevatorUsageReward',
     'ControlUsageReward',
 
     # Safety

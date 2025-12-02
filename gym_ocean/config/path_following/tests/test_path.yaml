@@ -13,12 +13,14 @@ task: path_following
 rewards:
   - tracking
   - roll_stability
-  - control_usage
+  - rudder_usage
+  - elevator_usage
 
 reward_weights:
   tracking: 1.0
   roll_stability: 1.0
-  control_usage: 1.0
+  rudder_usage: 0.1
+  elevator_usage: 0.1
 
 world:
   path:

@@ -647,6 +647,7 @@ class AUVEnv(BaseOceanEnv):
             tracking = self.path_follower.get_normalized_errors()
             state_dict.update({
                 'progress': progress,
+                'path_length': self.path.length if self.path else 1.0,
                 'cross_track_error': self.path_follower.cross_track_error,
                 'heading_error': tracking['heading_error_norm'] * np.pi,
                 'pitch_error': tracking['pitch_error_norm'] * np.pi,
@@ -668,13 +669,20 @@ class AUVEnv(BaseOceanEnv):
                 'trajectory_complete': self.trajectory.is_complete(self.current_time) if self.trajectory else False,
             })
 
-        # Energy info
+        # Energy info (for EnergyReward - gym_auv compatible)
+        dt = self.config.get('step_size', 0.1)
+        state_dict['dt'] = dt
+
         if self.energy_monitor is not None:
             power = self.energy_monitor.get_current_power()
             efficiency = self.energy_monitor.get_energy_efficiency()
-            state_dict['energy_step'] = power * self.config.get('step_size', 0.1)
-            state_dict['energy_consumption'] = power
+            state_dict['power'] = power  # Current power consumption (W)
+            state_dict['energy_step'] = power * dt  # Energy consumed this step (J)
             state_dict['energy_efficiency'] = efficiency
+        else:
+            # Estimate power from vehicle if no energy monitor
+            state_dict['power'] = getattr(self.vehicle, 'power_consumption', 0.0)
+            state_dict['energy_step'] = state_dict['power'] * dt
 
         return state_dict
 

@@ -54,8 +54,8 @@ class BaseOceanEnv(gym.Env, ABC):
         # Initialize renderer if render_mode is specified
         self.renderer = None
         if render_mode is not None:
-            from ..utils.visualization.gym_renderer import GymRenderer
-            self.renderer = GymRenderer(
+            from ..utils.visualization.visualizer import AUVVisualizer
+            self.renderer = AUVVisualizer(
                 render_mode=render_mode,
                 render_fps=self.metadata.get('render_fps', 10)
             )
@@ -102,12 +102,22 @@ class BaseOceanEnv(gym.Env, ABC):
     def render(self) -> Optional[np.ndarray]:
         """
         Render the environment.
-        
+
         Returns:
             rgb_array if render_mode is 'rgb_array', None otherwise
         """
         if self.renderer is None:
             return None
+
+        # Update history data for visualization
+        # Get last action from episode_manager if available
+        action = None
+        if hasattr(self, 'episode_manager') and self.episode_manager is not None:
+            if hasattr(self.episode_manager, 'action_history') and len(self.episode_manager.action_history) > 0:
+                action = self.episode_manager.action_history[-1]
+
+        self.renderer.update(self, action)
+
         return self.renderer.render(self)
     
     def close(self) -> None:

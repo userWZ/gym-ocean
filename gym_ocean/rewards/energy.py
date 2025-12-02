@@ -1,7 +1,7 @@
 """
 Energy efficiency reward component.
 
-Penalizes high energy consumption.
+Penalizes high energy consumption and rewards energy efficiency.
 """
 
 from typing import Any, Dict
@@ -12,32 +12,57 @@ from ..core.reward_component import RewardComponent, CostComponent
 
 class EnergyReward(RewardComponent):
     """
-    Reward for energy efficiency.
+    Energy reward component (gym_auv compatible).
 
-    Penalizes high power consumption and encourages energy-efficient
-    navigation. Can consider both instantaneous power and cumulative
-    energy consumption.
+    Combines:
+    1. Power penalty: penalizes high instantaneous power consumption
+    2. Efficiency reward: rewards high progress-per-energy ratio
+
+    Reference: gym_auv calculate_energy_reward()
+        power_penalty = (power / 100)² × penalty_coeff
+        efficiency_reward = (progress / (total_energy / 1000)) × efficiency_coeff
+        energy_reward = efficiency_reward - power_penalty
+
+    Note: The efficiency_coefficient is reduced from gym_auv's 0.2 to 0.05
+    to balance the magnitude with other reward components (~0.02-0.03).
+    A max_efficiency_reward cap is also applied to prevent runaway values
+    early in the episode when total_energy is small.
+
+    Configuration:
+        penalty_coefficient: float = 0.1
+            Coefficient for power penalty (gym_auv: energy_penalty_coeff)
+        efficiency_coefficient: float = 0.05
+            Coefficient for efficiency reward (reduced from gym_auv's 0.2)
+        max_efficiency_reward: float = 0.05
+            Maximum efficiency reward per step (prevents large values early in episode)
+        power_normalization: float = 100.0
+            Power normalization factor (gym_auv uses 100)
+        energy_normalization: float = 1000.0
+            Energy normalization factor for efficiency (gym_auv uses 1000)
     """
 
     name = 'energy'
-    default_weight = 0.1
-    description = "Penalizes energy consumption"
+    default_weight = 1.0
+    description = "Energy consumption penalty and efficiency reward"
 
     def _setup(self) -> None:
-        # Power normalization
-        self.max_power = self.config.get('max_power', 200.0)  # Watts
+        # Coefficients (efficiency reduced to balance with other rewards)
+        self.penalty_coeff = self.config.get('penalty_coefficient', 0.1)
+        self.efficiency_coeff = self.config.get('efficiency_coefficient', 0.05)
 
-        # Energy budget (for cumulative tracking)
-        self.energy_budget = self.config.get('energy_budget', 50000.0)  # Joules
+        # Maximum efficiency reward per step (prevents runaway early in episode)
+        self.max_efficiency_reward = self.config.get('max_efficiency_reward', 0.05)
 
-        # Penalty mode: 'power' (instantaneous) or 'cumulative'
-        self.mode = self.config.get('mode', 'power')
+        # Normalization factors (gym_auv values)
+        self.power_norm = self.config.get('power_normalization', 100.0)
+        self.energy_norm = self.config.get('energy_normalization', 1000.0)
 
-        # Track cumulative energy
-        self.cumulative_energy = 0.0
+        # Track cumulative values
+        self.total_energy = 0.0
+        self.path_length = 1.0  # Will be updated from state
 
     def reset(self) -> None:
-        self.cumulative_energy = 0.0
+        self.total_energy = 0.0
 
     def compute(
         self,
@@ -46,44 +71,61 @@ class EnergyReward(RewardComponent):
         next_state: Dict[str, Any]
     ) -> float:
         """
-        Compute energy efficiency reward.
+        Compute energy reward (gym_auv style with balanced magnitude).
 
         Expected next_state keys:
-            - energy_step: float (energy consumed this step, Joules)
-            or
             - power: float (current power consumption, Watts)
-            - dt: float (time step, seconds)
+            - progress: float (path progress, meters)
+            - path_length: float (total path length, meters)
+            - energy_step: float (optional, energy consumed this step)
+            - dt: float (optional, time step)
         """
-        # Get energy consumption this step
+        # Get power consumption
+        power = next_state.get('power', 0.0)
+
+        # Update total energy
         if 'energy_step' in next_state:
             energy_step = next_state['energy_step']
-        elif 'power' in next_state:
-            power = next_state['power']
+        else:
             dt = next_state.get('dt', 0.1)
             energy_step = power * dt
-        else:
-            # Estimate from action (thrust)
-            thrust = action[0] if len(action) > 0 else 0.0
-            power = self.max_power * (thrust ** 2)  # Quadratic power model
-            dt = next_state.get('dt', 0.1)
-            energy_step = power * dt
+        self.total_energy += energy_step
 
-        # Update cumulative energy
-        self.cumulative_energy += energy_step
+        # Get path progress info
+        progress = next_state.get('progress', 0.0)
+        path_length = next_state.get('path_length', self.path_length)
+        if path_length > 0:
+            self.path_length = path_length
 
-        if self.mode == 'power':
-            # Penalize instantaneous power
-            normalized_power = min(energy_step / (self.max_power * 0.1), 1.0)
-            return -normalized_power ** 2
-        else:
-            # Penalize cumulative energy
-            normalized_energy = min(self.cumulative_energy / self.energy_budget, 1.0)
-            return -normalized_energy ** 2
+        # === Power penalty (gym_auv style) ===
+        # power_penalty = (power / 100)² × penalty_coeff
+        power_penalty = (power / self.power_norm) ** 2 * self.penalty_coeff
+
+        # === Efficiency reward (balanced) ===
+        # efficiency = (progress / path_length) / (total_energy / 1000)
+        efficiency_reward = 0.0
+        if self.total_energy > 0 and self.path_length > 0:
+            progress_ratio = progress / self.path_length
+            energy_efficiency = progress_ratio / (self.total_energy / self.energy_norm)
+            efficiency_reward = energy_efficiency * self.efficiency_coeff
+            # Clip to prevent large values early in episode
+            efficiency_reward = min(efficiency_reward, self.max_efficiency_reward)
+
+        # Total energy reward = efficiency - penalty
+        return efficiency_reward - power_penalty
 
     def get_info(self, next_state: Dict[str, Any]) -> Dict[str, Any]:
+        progress = next_state.get('progress', 0.0)
+        efficiency = 0.0
+        if self.total_energy > 0 and self.path_length > 0:
+            progress_ratio = progress / self.path_length
+            efficiency = progress_ratio / (self.total_energy / self.energy_norm)
+
         return {
-            'cumulative_energy': self.cumulative_energy,
-            'energy_budget_used': self.cumulative_energy / self.energy_budget,
+            'total_energy': self.total_energy,
+            'power_penalty_coeff': self.penalty_coeff,
+            'efficiency_reward_coeff': self.efficiency_coeff,
+            'energy_efficiency': efficiency,
         }
 
 

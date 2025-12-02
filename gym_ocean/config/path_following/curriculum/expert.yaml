@@ -15,15 +15,17 @@ rewards:
   - tracking
   - obstacle_avoidance
   - roll_stability
-  - control_usage
-  - energy
+  - rudder_usage
+  - elevator_usage
+  # - energy
 
 reward_weights:
   tracking: 0.6
   obstacle_avoidance: 0.4
   roll_stability: 1.0
-  control_usage: 1.5      # gym_auv: penalize_control=1.0（增加控制惩罚）
-  energy: 1.0
+  rudder_usage: 0.15      # 增加控制惩罚（比其他场景的0.1更高）
+  elevator_usage: 0.15    # 增加控制惩罚
+  # energy: 1.0
 
 world:
   path:
@@ -58,10 +60,3 @@ world:
 
 simulation:
   max_steps: 6000
-
-# 专家级需要更强的控制能力
-reward_configs:
-  control_usage:
-    rudder_weight: -0.15    # 增加控制惩罚
-    elevator_weight: -0.15
-

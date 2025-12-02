@@ -85,7 +85,8 @@ rewards:
   - tracking              # Heading and pitch error penalties (chi_error^2 + upsilon_error^2)
   - obstacle_avoidance    # Sensor-based obstacle penalty (penalize_obstacle_closeness)
   - roll_stability        # Roll and roll-rate penalties (roll^2 + rollrate^2)
-  - control_usage         # Rudder and elevator usage penalties (rudder^2 + elevator^2)
+  - rudder_usage          # Rudder usage penalty (rudder^2)
+  - elevator_usage        # Elevator usage penalty (elevator^2)
   - energy                # Energy consumption and efficiency (calculate_energy_reward)
 
 # Lambda-style weighting (gym_auv default: lambda_reward = 0.6)
@@ -94,7 +95,8 @@ reward_weights:
   tracking: 0.6            # lambda_reward
   obstacle_avoidance: 0.4  # (1 - lambda_reward)
   roll_stability: 1.0      # reward_roll + reward_rollrate
-  control_usage: 1.0       # reward_use_rudder + reward_use_elevator
+  rudder_usage: 0.1        # reward_use_rudder = -0.1 (component returns -rudder²)
+  elevator_usage: 0.1      # reward_use_elevator = -0.1 (component returns -elevator²)
   energy: 1.0              # reward_energy (energy_penalty + efficiency_reward)
   # Alternative rewards (not used by default, can be added to rewards list)
   position_tracking: 1.0
@@ -124,20 +126,20 @@ reward_configs:
     roll_weight: -1.0             # reward_roll = -1
     rollrate_weight: -1.0         # reward_rollrate = -1
 
-  control_usage:
-    rudder_weight: -0.1           # reward_use_rudder = -0.1
-    elevator_weight: -0.1         # reward_use_elevator = -0.1
-    thrust_weight: 0.0            # Not penalized in auto mode
-    action_dim: 2                 # 2D action space in auto mode
-
   energy:
-    # Energy consumption penalty and efficiency reward (gym_auv style)
-    penalty_coefficient: 0.1      # energy_penalty_coeff (default in gym_auv)
-    efficiency_reward_coefficient: 0.2  # efficiency_reward_coeff (default in gym_auv)
+    # Energy consumption penalty and efficiency reward
     # From pathcolav3d.py calculate_energy_reward():
-    # power_penalty = (energy_consumption / 100.0)^2 * penalty_coeff
-    # efficiency_reward = energy_efficiency * efficiency_coeff
-    # total = efficiency_reward - power_penalty
+    #   power_penalty = (power / 100)² × penalty_coeff
+    #   efficiency_reward = min((progress/path_length) / (total_energy/1000) × efficiency_coeff, max_reward)
+    #   total = efficiency_reward - power_penalty
+    #
+    # Note: efficiency_coefficient reduced from gym_auv's 0.2 to 0.05
+    # to balance magnitude with other rewards (~0.02-0.03 per step)
+    penalty_coefficient: 0.1       # gym_auv: energy_penalty_coeff
+    efficiency_coefficient: 0.05   # reduced from 0.2 for balance
+    max_efficiency_reward: 0.05    # cap to prevent runaway early in episode
+    power_normalization: 100.0     # gym_auv uses 100
+    energy_normalization: 1000.0   # gym_auv uses 1000
 
 # =============================================================================
 # World Configuration

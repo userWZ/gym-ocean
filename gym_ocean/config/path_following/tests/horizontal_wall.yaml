@@ -14,13 +14,15 @@ rewards:
   - tracking
   - obstacle_avoidance
   - roll_stability
-  - control_usage
+  - rudder_usage
+  - elevator_usage
 
 reward_weights:
   tracking: 0.6
   obstacle_avoidance: 0.4
   roll_stability: 1.0
-  control_usage: 1.0
+  rudder_usage: 0.1
+  elevator_usage: 0.1
 
 world:
   path:

@@ -152,26 +152,18 @@ class TestEpisodeManager:
         assert stats['success_rate'] == 1.0
 
 
-class TestPhysicsEngine:
-    """Test physics engine."""
+class TestCollisionDetector:
+    """Test collision detector."""
     
-    def test_initialization(self, basic_config):
-        """Test physics engine initialization."""
-        from gym_ocean.simulation import AnalyticalPhysicsEngine
+    def test_initialization(self):
+        """Test collision detector initialization."""
+        from gym_ocean.envs.components.collision_detector import CollisionDetector
         
-        engine = AnalyticalPhysicsEngine(basic_config)
+        detector = CollisionDetector(vehicle_radius=1.5)
         
-        assert engine.dt == basic_config['step_size']
-        assert engine.time == 0.0
+        assert detector.vehicle_radius == 1.5
     
-    def test_reset(self, physics_engine):
-        """Test reset functionality."""
-        physics_engine.time = 10.0
-        physics_engine.reset()
-        
-        assert physics_engine.time == 0.0
-    
-    def test_collision_detection(self, physics_engine):
+    def test_collision_detection(self, collision_detector):
         """Test collision detection."""
         vehicle_state = np.array([0, 0, -10, 0, 0, 0, 0, 0, 0, 0, 0, 0])
         
@@ -183,13 +175,13 @@ class TestPhysicsEngine:
         
         # No collision
         obstacles = [MockObstacle(np.array([100, 0, -10]), 5.0)]
-        collision_info = physics_engine.check_collisions(vehicle_state, obstacles)
+        collision_info = collision_detector.check_collisions(vehicle_state, obstacles)
         
         assert collision_info['collided'] == False
         
         # Collision
         obstacles = [MockObstacle(np.array([0.5, 0, -10]), 0.3)]
-        collision_info = physics_engine.check_collisions(vehicle_state, obstacles)
+        collision_info = collision_detector.check_collisions(vehicle_state, obstacles)
         
         assert collision_info['collided'] == True
         assert collision_info['obstacle_id'] == 0

@@ -42,7 +42,20 @@ class PathConfig:
 
 @dataclass
 class OceanConfig:
-    """Configuration for ocean current conditions."""
+    """
+    Configuration for ocean current conditions.
+    
+    This is a simplified config for WorldConfig. It supports:
+    1. Simple preset selection ('calm', 'moderate', 'rough')
+    2. Basic current_velocity override
+    3. Pass-through of full OceanEnvironment parameters (mean_current, etc.)
+    
+    For advanced control, use nested parameters like:
+        OceanConfig(
+            preset='rough',
+            mean_current={'strength': 0.75, 'tidal_enabled': True}
+        )
+    """
 
     # Preset: 'calm', 'moderate', 'rough', 'dynamic'
     preset: str = 'calm'
@@ -59,6 +72,15 @@ class OceanConfig:
     time_varying: bool = False
     variation_period: float = 100.0
     variation_amplitude: float = 0.3
+    
+    # Full OceanEnvironment parameters (pass-through)
+    # These allow fine-grained control of the multi-scale ocean system
+    mean_current: Optional[Dict] = None  # MeanCurrentConfig parameters
+    eddy_field: Optional[Dict] = None    # EddyFieldConfig parameters
+    turbulence: Optional[Dict] = None    # TurbulenceConfig parameters
+    seed: Optional[int] = None
+    dt: Optional[float] = None
+    bounds: Optional[tuple] = None
 
 
 @dataclass

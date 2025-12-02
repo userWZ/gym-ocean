@@ -21,15 +21,18 @@ from ..tasks import PrimaryTask, get_primary_task, PRIMARY_TASKS
 from ..core.reward_component import RewardComposer
 from ..core.world_config import WorldConfig, get_world_preset
 
-from ..simulation import AnalyticalPhysicsEngine, EpisodeManager
-from ..vehicles import Remus100, Remus100Config
+from ..simulation import EpisodeManager
+from ..vehicles import create_vehicle, get_vehicle_info
 from ..navigation import PathFollower, WaypointManager, TrajectoryTracker
+from .components.collision_detector import CollisionDetector
 
 from .components import (
     ObservationManager,
     SensorSystem,
     EnergyMonitor,
     ConstraintEvaluator,
+    AutoThrustController,
+    ThrustControlMode,
 )
 
 
@@ -83,6 +86,9 @@ class AUVEnv(BaseOceanEnv):
         world: Optional[WorldConfig] = None,
         world_preset: Optional[str] = None,
 
+        # Thrust control mode (gym_auv compatibility)
+        thrust_mode: str = 'manual',
+
         # Base configuration
         config: Optional[Dict[str, Any]] = None,
         render_mode: Optional[str] = None,
@@ -98,11 +104,15 @@ class AUVEnv(BaseOceanEnv):
                      ['tracking', 'position_tracking', 'trajectory_tracking',
                       'obstacle_avoidance', 'seafloor_avoidance', 'energy',
                       'energy_efficiency', 'smoothness', 'action_penalty',
-                      'angular_velocity', 'safety']
+                      'angular_velocity', 'roll_stability', 'control_usage', 'safety']
             reward_weights: Weights for each reward component
             reward_configs: Configurations for each reward component
             world: WorldConfig instance specifying environment
             world_preset: Name of world preset (alternative to world)
+            thrust_mode: Thrust control mode:
+                        - 'manual': PPO controls thrust (3D action space: [thrust, rudder, elevator])
+                        - 'auto': PI controller controls thrust (2D action space: [rudder, elevator])
+                        'auto' mode is recommended for gym_auv compatibility.
             config: Base environment configuration
             render_mode: Rendering mode ('human' or 'rgb_array')
 
@@ -116,6 +126,14 @@ class AUVEnv(BaseOceanEnv):
             config = get_default_config()
 
         super().__init__(config, render_mode)
+
+        # Validate and store thrust mode
+        if not ThrustControlMode.is_valid(thrust_mode):
+            raise ValueError(
+                f"Invalid thrust_mode: {thrust_mode}. "
+                f"Must be '{ThrustControlMode.MANUAL}' or '{ThrustControlMode.AUTO}'"
+            )
+        self.thrust_mode = thrust_mode
 
         # Store specifications
         self._task_spec = task
@@ -139,6 +157,7 @@ class AUVEnv(BaseOceanEnv):
         self._initialize_physics()
         self._initialize_navigation()
         self._initialize_observation_system()
+        self._initialize_thrust_controller()
 
         # Setup spaces
         self._setup_spaces()
@@ -188,24 +207,39 @@ class AUVEnv(BaseOceanEnv):
         )
 
     def _initialize_vehicle(self) -> None:
-        """Initialize vehicle (Remus100 AUV).
+        """Initialize vehicle (NTNU or Remus100 AUV).
 
-        Vehicle parameters are defined in Remus100Config, not in the global config,
-        to avoid unit/naming conflicts.
+        Vehicle type is specified in config['vehicle']['type'].
+        Defaults to 'ntnu' for faster training.
+
+        Vehicle parameters are defined in vehicle-specific configs,
+        not in the global config, to avoid unit/naming conflicts.
         """
-        # Only pass simulation step_size; all physical parameters come from Remus100Config
+        # Get vehicle type from config
+        vehicle_type = self.config.get('vehicle', {}).get('type', 'ntnu')
+        
+        # Only pass simulation step_size; all physical parameters come from vehicle config
         vehicle_config = {
             'step_size': self.config.get('step_size', 0.1),
         }
 
-        # Create Remus100 vehicle with its own default config
-        remus_config = Remus100Config.from_dict(vehicle_config)
-        self.vehicle = Remus100(remus_config)
+        # Create vehicle using factory function
+        self.vehicle = create_vehicle(
+            vehicle_type=vehicle_type,
+            config=vehicle_config
+        )
+        
+        # Log vehicle info
+        info = get_vehicle_info(vehicle_type)
+        if hasattr(self, '_verbose') and self._verbose:
+            print(f"Initialized {info['name']} (mass={info['mass']}kg, length={info['length']}m)")
 
     def _initialize_physics(self) -> None:
-        """Initialize physics engine."""
-        self.physics_engine = AnalyticalPhysicsEngine(self.config)
+        """Initialize episode manager and collision detector."""
         self.episode_manager = EpisodeManager(self.config)
+        self.collision_detector = CollisionDetector(
+            vehicle_radius=self.vehicle.config.safety_radius
+        )
 
     def _initialize_navigation(self) -> None:
         """Initialize navigation components."""
@@ -233,13 +267,35 @@ class AUVEnv(BaseOceanEnv):
 
         self.constraint_evaluator = ConstraintEvaluator(self.config)
 
+    def _initialize_thrust_controller(self) -> None:
+        """Initialize auto thrust controller if in auto mode."""
+        if self.thrust_mode == ThrustControlMode.AUTO:
+            thrust_config = {
+                'cruise_speed': self.config.get('cruise_speed', 1.5),
+                'Kp': self.config.get('thrust_controller_Kp', 2.0),
+                'Ki': self.config.get('thrust_controller_Ki', 1.5),
+                'step_size': self.config.get('step_size', 0.1),
+            }
+            self.thrust_controller = AutoThrustController(thrust_config)
+        else:
+            self.thrust_controller = None
+
     def _setup_spaces(self) -> None:
         """Setup action and observation spaces."""
-        self.action_space = gym.spaces.Box(
-            low=np.array([0.0, -1.0, -1.0], dtype=np.float32),
-            high=np.array([1.0, 1.0, 1.0], dtype=np.float32),
-            dtype=np.float32
-        )
+        if self.thrust_mode == ThrustControlMode.AUTO:
+            # 2D action space: [rudder, elevator] (gym_auv compatible)
+            self.action_space = gym.spaces.Box(
+                low=np.array([-1.0, -1.0], dtype=np.float32),
+                high=np.array([1.0, 1.0], dtype=np.float32),
+                dtype=np.float32
+            )
+        else:
+            # 3D action space: [thrust, rudder, elevator]
+            self.action_space = gym.spaces.Box(
+                low=np.array([0.0, -1.0, -1.0], dtype=np.float32),
+                high=np.array([1.0, 1.0, 1.0], dtype=np.float32),
+                dtype=np.float32
+            )
 
         n_obs = self.observation_manager.get_observation_space_size()
         self.observation_space = gym.spaces.Box(
@@ -286,14 +342,17 @@ class AUVEnv(BaseOceanEnv):
         # Reset vehicle
         self.vehicle.reset(self._world.initial_state)
 
-        # Reset physics and episode manager
-        self.physics_engine.reset()
+        # Reset episode manager
         self.episode_manager.reset()
 
         # Reset navigation
         self.current_time = 0.0
         self.path_follower.reset()
         self.trajectory_tracker.reset()
+
+        # Reset thrust controller if in auto mode
+        if self.thrust_controller is not None:
+            self.thrust_controller.reset()
 
         if self.path is not None:
             waypoints = self.path.waypoints
@@ -317,6 +376,10 @@ class AUVEnv(BaseOceanEnv):
         # Get initial observation
         current_velocity = np.zeros(6)
         observation = self._get_observation(current_velocity)
+
+        # Reset base env episode tracking
+        self._episode_step = 0
+        self._episode_return = 0.0
 
         if self.renderer is not None:
             self.renderer.reset()
@@ -355,8 +418,12 @@ class AUVEnv(BaseOceanEnv):
         Execute one timestep.
 
         Args:
-            action: Control action [thrust, rudder, elevator]
-                    thrust: [0, 1], rudder: [-1, 1], elevator: [-1, 1]
+            action: Control action
+                    If thrust_mode='manual': [thrust, rudder, elevator]
+                        thrust: [0, 1], rudder: [-1, 1], elevator: [-1, 1]
+                    If thrust_mode='auto': [rudder, elevator]
+                        rudder: [-1, 1], elevator: [-1, 1]
+                        (thrust is computed by PI controller automatically)
 
         Returns:
             observation: Next observation
@@ -370,8 +437,18 @@ class AUVEnv(BaseOceanEnv):
                   - costs: Cost component breakdown
                   - waypoints: Waypoint info
                   - collision: Collision info
+                  - thrust: Auto-computed thrust (if thrust_mode='auto')
         """
-        action = self.vehicle.validate_action(action)
+        # Handle action based on thrust mode
+        if self.thrust_mode == ThrustControlMode.AUTO:
+            # Convert 2D action to 3D using PI thrust controller
+            full_action = self.thrust_controller.augment_action(action, self.vehicle)
+            action_for_reward = action  # Keep 2D action for reward calculation
+        else:
+            full_action = action
+            action_for_reward = action
+
+        full_action = self.vehicle.validate_action(full_action)
 
         # Update moving obstacles
         self._update_moving_obstacles()
@@ -381,7 +458,7 @@ class AUVEnv(BaseOceanEnv):
 
         # Step vehicle dynamics
         dt = self.config.get('step_size', 0.1)
-        self.vehicle.step(action, dt, current_velocity)
+        self.vehicle.step(full_action, dt, current_velocity)
         self.current_time += dt
 
         # Check numerical stability
@@ -401,7 +478,7 @@ class AUVEnv(BaseOceanEnv):
         self._update_sensors()
 
         # Check collisions
-        collision_info = self.physics_engine.check_collisions(
+        collision_info = self.collision_detector.check_collisions(
             self.vehicle.state,
             self.obstacles,
             self.terrain
@@ -413,19 +490,23 @@ class AUVEnv(BaseOceanEnv):
         # Evaluate task (termination)
         task_status = self.primary_task.step(state_dict)
 
-        # Compute reward
-        reward, reward_info = self.reward_composer.compute({}, action, state_dict)
+        # Compute reward (use action_for_reward which may be 2D or 3D)
+        reward, reward_info = self.reward_composer.compute({}, action_for_reward, state_dict)
 
         # Get observation
         observation = self._get_observation(current_velocity)
 
-        # Update episode manager
+        # Update episode manager (use full_action for logging)
         self.episode_manager.step(
             self.vehicle.state,
-            action,
+            full_action,
             reward,
             observation
         )
+        
+        # Update base env episode tracking
+        self._episode_step += 1
+        self._episode_return += reward
 
         # Check truncation
         truncated = task_status.truncated or self.episode_manager.check_truncation()
@@ -439,6 +520,10 @@ class AUVEnv(BaseOceanEnv):
             'collision': collision_info,
             'progress': progress,
         }
+
+        # Add thrust controller info if in auto mode
+        if self.thrust_mode == ThrustControlMode.AUTO:
+            info['thrust_controller'] = self.thrust_controller.get_info()
 
         if terminated or truncated:
             success = terminated and not collision_info['collided']
@@ -548,6 +633,15 @@ class AUVEnv(BaseOceanEnv):
             'time_progress': self.current_time,
         }
 
+        # Add roll and roll_rate for RollStabilityReward
+        state_dict['roll'] = self.vehicle.roll
+        state_dict['roll_rate'] = self.vehicle.angular_velocity[0]  # p component
+
+        # Add sensor readings for sensor-based obstacle avoidance
+        sensor_readings = self.sensor_system.get_sensor_readings()
+        if sensor_readings is not None:
+            state_dict['sensor_readings'] = sensor_readings
+
         # Task-specific fields
         if self.task_name in ['path_following', 'obstacle_avoidance', 'energy_efficiency']:
             tracking = self.path_follower.get_normalized_errors()
@@ -556,6 +650,9 @@ class AUVEnv(BaseOceanEnv):
                 'cross_track_error': self.path_follower.cross_track_error,
                 'heading_error': tracking['heading_error_norm'] * np.pi,
                 'pitch_error': tracking['pitch_error_norm'] * np.pi,
+                # Normalized errors for gym_auv style (already in [-1, 1])
+                'chi_error': tracking['heading_error_norm'],
+                'upsilon_error': tracking['pitch_error_norm'],
                 'reached_goal': waypoint_info.get('all_reached', False),
             })
 
@@ -574,7 +671,10 @@ class AUVEnv(BaseOceanEnv):
         # Energy info
         if self.energy_monitor is not None:
             power = self.energy_monitor.get_current_power()
+            efficiency = self.energy_monitor.get_energy_efficiency()
             state_dict['energy_step'] = power * self.config.get('step_size', 0.1)
+            state_dict['energy_consumption'] = power
+            state_dict['energy_efficiency'] = efficiency
 
         return state_dict
 

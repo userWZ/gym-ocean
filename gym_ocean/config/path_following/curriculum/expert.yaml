@@ -1,0 +1,67 @@
+# Expert (专家场景)
+# 对应 gym_auv scenario_expert()
+#
+# 特点：
+# - 基于advanced
+# - 添加随机海流（0.5-1.0 m/s）
+# - 增加控制惩罚
+# - 最高难度
+#
+# 训练目标：在海流干扰下完成复杂任务
+
+task: path_following
+
+rewards:
+  - tracking
+  - obstacle_avoidance
+  - roll_stability
+  - control_usage
+  - energy
+
+reward_weights:
+  tracking: 0.6
+  obstacle_avoidance: 0.4
+  roll_stability: 1.0
+  control_usage: 1.5      # gym_auv: penalize_control=1.0（增加控制惩罚）
+  energy: 1.0
+
+world:
+  path:
+    type: random_3d
+    n_waypoints: 10
+    depth_range: [-25, -5]
+    spread: 100
+    complexity: complex
+  
+  ocean:
+    # gym_auv: Current(mu=0.2, Vmin=0.5, Vmax=1.0, ...)
+    # 使用完整的多尺度海流系统
+    preset: rough  # 基础配置
+    mean_current:
+      strength: 0.75        # 海流强度（对应gym_auv的平均流速）
+      direction: null       # 随机方向
+      tidal_enabled: true   # 启用潮汐变化
+      tidal_amplitude: 0.25 # 潮汐幅度
+      ou_enabled: true      # 启用OU过程（对应gym_auv的mu=0.2）
+      ou_time_scale: 50.0   # OU时间尺度
+      ou_intensity: 0.2     # OU强度
+  
+  obstacles:
+    preset: custom
+    count: 12
+    placement: random
+    radius_min: 4.0
+    radius_max: 10.0
+  
+  terrain:
+    preset: flat
+
+simulation:
+  max_steps: 6000
+
+# 专家级需要更强的控制能力
+reward_configs:
+  control_usage:
+    rudder_weight: -0.15    # 增加控制惩罚
+    elevator_weight: -0.15
+

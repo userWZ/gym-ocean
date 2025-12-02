@@ -160,23 +160,48 @@ class WorldGenerator:
         spread: float,
         complexity: str
     ) -> np.ndarray:
-        """Generate curved path waypoints."""
-        # Complexity affects curvature
-        curvature_scale = {'simple': 0.3, 'medium': 0.6, 'complex': 1.0}.get(complexity, 0.6)
+        """
+        Generate curved path waypoints using sinusoidal pattern with random variations.
+        
+        Creates a smooth S-curve or wave pattern in 3D space that clearly demonstrates
+        path following capability.
+        """
+        # Complexity affects curvature amplitude
+        curvature_scale = {'simple': 0.5, 'medium': 1.0, 'complex': 1.5}.get(complexity, 1.0)
 
         waypoints = []
-        x = 0.0
+        
+        # Calculate segment length
+        segment_length = spread / max(n_waypoints - 1, 1)
 
         for i in range(n_waypoints):
-            # Progressive x
-            x += spread / (n_waypoints - 1) if n_waypoints > 1 else 0
-
-            # Y with curvature
-            y = curvature_scale * spread * 0.3 * np.sin(2 * np.pi * i / max(n_waypoints - 1, 1))
-            y += np.random.uniform(-5, 5)
-
-            # Z (depth)
-            z = np.random.uniform(depth_range[0], depth_range[1])
+            # Progressive x (North)
+            x = i * segment_length
+            
+            # Y with sinusoidal curvature (East)
+            # Use sine wave with amplitude proportional to spread
+            # Multiple frequencies for more interesting curves
+            t = i / max(n_waypoints - 1, 1)  # Normalized parameter [0, 1]
+            
+            # Primary curve: one full sine wave
+            y_curve = curvature_scale * spread * 0.5 * np.sin(2 * np.pi * t)
+            
+            # Add smaller secondary variation for complexity
+            y_variation = curvature_scale * spread * 0.15 * np.sin(4 * np.pi * t + np.pi/4)
+            
+            # Add small random noise
+            y_noise = np.random.uniform(-spread * 0.05, spread * 0.05)
+            
+            y = y_curve + y_variation + y_noise
+            
+            # Z (depth) - vary gradually with some randomness
+            # Create a wave in depth too for true 3D curve
+            z_base = (depth_range[0] + depth_range[1]) / 2  # Middle depth
+            z_amplitude = (depth_range[1] - depth_range[0]) / 3  # Amplitude
+            z_curve = z_base + z_amplitude * np.sin(np.pi * t)
+            z_noise = np.random.uniform(-abs(z_amplitude) * 0.2, abs(z_amplitude) * 0.2)
+            
+            z = z_curve + z_noise
 
             waypoints.append([x, y, z])
 
@@ -318,12 +343,32 @@ class WorldGenerator:
     def _generate_current(self, config: OceanConfig) -> Any:
         """Generate ocean current from configuration."""
         from ..environment.ocean import OceanEnvironment
+        from ..environment.ocean.configs import get_ocean_preset
 
-        # Use preset
+        # Get base preset config
         preset = config.preset
-
-        # Create ocean environment
-        current = OceanEnvironment.from_preset(preset)
+        
+        # Get preset configuration (returns environment/ocean OceanConfig)
+        ocean_config = get_ocean_preset(preset)
+        
+        # Apply any overrides from world config
+        # The world_config.OceanConfig may have additional nested parameters
+        # that should override the preset
+        overrides = {}
+        
+        # Check if config has attributes beyond the simple OceanConfig
+        if hasattr(config, '__dict__'):
+            config_dict = vars(config)
+            # Extract parameters that should be passed to the full OceanEnvironment
+            for key in ['mean_current', 'eddy_field', 'turbulence', 'seed', 'dt', 'bounds']:
+                if key in config_dict and config_dict[key] is not None:
+                    overrides[key] = config_dict[key]
+        
+        # Create ocean environment with preset + overrides
+        if overrides:
+            current = OceanEnvironment.from_preset(preset, overrides=overrides)
+        else:
+            current = OceanEnvironment.from_preset(preset)
 
         return current
 

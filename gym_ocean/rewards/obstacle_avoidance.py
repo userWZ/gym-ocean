@@ -14,9 +14,22 @@ class ObstacleAvoidanceReward(RewardComponent):
     """
     Reward for obstacle avoidance.
 
-    Applies penalty when close to obstacles, with larger penalties
-    for closer distances. Can be configured with different penalty
-    profiles (linear, quadratic, exponential).
+    Supports two modes:
+    1. 'distance' (default): Uses closest obstacle distance for penalty calculation.
+       Applies penalty when close to obstacles, with larger penalties
+       for closer distances.
+    2. 'sensor': Uses sensor readings for penalty calculation (gym_auv style).
+       Considers obstacle direction (front obstacles penalized more than side).
+       This mode is recommended when using 2D action space with PI thrust control.
+
+    Configuration:
+        mode: str = 'distance'
+            'distance': Distance-based penalty (default)
+            'sensor': Sensor-based penalty (gym_auv compatible)
+        sonar_range: float = 30.0
+            Maximum sensor range (for sensor mode)
+        sensor_span: [int, int] = [120, 40]
+            Sensor span in degrees [horizontal, vertical]
     """
 
     name = 'obstacle_avoidance'
@@ -24,7 +37,10 @@ class ObstacleAvoidanceReward(RewardComponent):
     description = "Penalizes proximity to obstacles"
 
     def _setup(self) -> None:
-        # Distance thresholds
+        # Mode selection: 'distance' or 'sensor'
+        self.mode = self.config.get('mode', 'distance')
+
+        # Distance-based mode parameters
         self.safety_distance = self.config.get('safety_distance', 5.0)  # Start penalizing
         self.critical_distance = self.config.get('critical_distance', 2.0)  # High penalty
         self.collision_distance = self.config.get('collision_distance', 1.0)  # Collision
@@ -38,6 +54,10 @@ class ObstacleAvoidanceReward(RewardComponent):
         # Collision penalty (separate large penalty for actual collision)
         self.collision_penalty = self.config.get('collision_penalty', 100.0)
 
+        # Sensor-based mode parameters (gym_auv style)
+        self.sonar_range = self.config.get('sonar_range', 30.0)
+        self.sensor_span = self.config.get('sensor_span', [120, 40])  # [horizontal, vertical] degrees
+
     def compute(
         self,
         state: Dict[str, Any],
@@ -48,15 +68,24 @@ class ObstacleAvoidanceReward(RewardComponent):
         Compute obstacle avoidance reward.
 
         Expected next_state keys:
-            - closest_obstacle_distance: float (meters)
-            - collided: bool (optional)
+            For 'distance' mode:
+                - closest_obstacle_distance: float (meters)
+                - collided: bool (optional)
+            For 'sensor' mode:
+                - sensor_readings: np.ndarray (2D sonar data, values 0-1)
+                - collided: bool (optional)
         """
-        reward = 0.0
-
-        # Check for collision
+        # Check for collision (both modes)
         if next_state.get('collided', False):
             return -self.collision_penalty
 
+        if self.mode == 'sensor':
+            return self._compute_sensor_based(next_state)
+        else:
+            return self._compute_distance_based(next_state)
+
+    def _compute_distance_based(self, next_state: Dict[str, Any]) -> float:
+        """Distance-based obstacle avoidance penalty."""
         # Get closest obstacle distance
         distance = next_state.get('closest_obstacle_distance', float('inf'))
 
@@ -85,6 +114,71 @@ class ObstacleAvoidanceReward(RewardComponent):
 
         return -penalty
 
+    def _compute_sensor_based(self, next_state: Dict[str, Any]) -> float:
+        """
+        Sensor-based obstacle avoidance penalty (gym_auv style).
+
+        The penalty increases as sensor readings indicate closer obstacles,
+        with higher weight for obstacles in front of the vehicle.
+
+        Reference: gym_auv/envs/pathcolav3d.py penalize_obstacle_closeness()
+        """
+        sensor_readings = next_state.get('sensor_readings', None)
+
+        if sensor_readings is None or sensor_readings.size == 0:
+            return 0.0
+
+        gamma_c = self.sonar_range / 2
+        epsilon = 0.05
+        epsilon_closeness = 0.05
+
+        # Get sensor configuration
+        sensor_suite = sensor_readings.shape if len(sensor_readings.shape) > 1 else (sensor_readings.size, 1)
+
+        # Calculate sensor scanning angles
+        n_horizontal = sensor_suite[1] if len(sensor_readings.shape) > 1 else sensor_suite[0]
+        n_vertical = sensor_suite[0]
+
+        horizontal_angles = np.linspace(
+            -self.sensor_span[0] / 2,
+            self.sensor_span[0] / 2,
+            n_horizontal
+        )
+        vertical_angles = np.linspace(
+            -self.sensor_span[1] / 2,
+            self.sensor_span[1] / 2,
+            n_vertical
+        )
+
+        reward_colav = 0.0
+        sensor_suite_correction = 0.0
+
+        # Calculate penalty for each sensor direction
+        for i, horizontal_angle in enumerate(horizontal_angles):
+            h_max = abs(horizontal_angles[-1]) if abs(horizontal_angles[-1]) > 0 else 1.0
+            horizontal_factor = 1 - (abs(horizontal_angle) / h_max)
+
+            for j, vertical_angle in enumerate(vertical_angles):
+                v_max = abs(vertical_angles[-1]) if abs(vertical_angles[-1]) > 0 else 1.0
+                vertical_factor = 1 - (abs(vertical_angle) / v_max)
+
+                beta = vertical_factor * horizontal_factor + epsilon
+                sensor_suite_correction += beta
+
+                # Get sensor reading (closeness, 0-1, 1 = closest)
+                if len(sensor_readings.shape) > 1:
+                    closeness = sensor_readings[j, i] if j < n_vertical and i < n_horizontal else 0.0
+                else:
+                    idx = i
+                    closeness = sensor_readings[idx] if idx < sensor_readings.size else 0.0
+
+                # Penalty increases with closeness (gym_auv formula)
+                reward_colav += (beta * (1 / (gamma_c * max(1 - closeness, epsilon_closeness) ** 2))) ** 2
+
+        if sensor_suite_correction > 0:
+            return -reward_colav / sensor_suite_correction
+        return 0.0
+
     def get_info(self, next_state: Dict[str, Any]) -> Dict[str, Any]:
         distance = next_state.get('closest_obstacle_distance', float('inf'))
         return {
@@ -92,6 +186,7 @@ class ObstacleAvoidanceReward(RewardComponent):
             'in_safety_zone': distance < self.safety_distance,
             'in_critical_zone': distance < self.critical_distance,
             'collided': next_state.get('collided', False),
+            'mode': self.mode,
         }
 
 

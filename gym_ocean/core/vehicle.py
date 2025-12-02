@@ -2,6 +2,19 @@
 Vehicle abstraction interface.
 
 Defines the common interface for different underwater vehicles (AUV, USV, etc.).
+
+Standard State Representation (12D):
+    state = [x, y, z, φ, θ, ψ, u, v, w, p, q, r]
+    
+    Where:
+        [0:3]  position [x, y, z] in NED frame (m)
+        [3:6]  attitude [φ, θ, ψ] (roll, pitch, yaw) in radians
+        [6:9]  linear velocity [u, v, w] in body frame (m/s)
+        [9:12] angular velocity [p, q, r] in body frame (rad/s)
+    
+    Sub-vectors:
+        eta (η) = state[0:6] = position + attitude
+        nu (ν) = state[6:12] = linear_velocity + angular_velocity
 """
 
 from abc import ABC, abstractmethod
@@ -53,12 +66,14 @@ class Vehicle(ABC):
     def reset(self, state: Optional[np.ndarray] = None) -> np.ndarray:
         """
         Reset vehicle to initial state.
+
+        Standard 12D state vector: [x, y, z, φ, θ, ψ, u, v, w, p, q, r]
         
         Args:
-            state: Initial state (if None, use default)
+            state: 12D initial state vector. If None, use config defaults.
             
         Returns:
-            Reset state vector
+            12D state vector
         """
         pass
     

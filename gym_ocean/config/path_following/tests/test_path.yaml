@@ -1,0 +1,50 @@
+# Test Path (测试路径场景)
+# 对应 gym_auv scenario_test_path()
+#
+# 特点：
+# - 使用预定义固定路径
+# - 无障碍物，无海流
+# - 用于可重复性测试和对比
+#
+# 用途：测试基本路径跟踪性能
+
+task: path_following
+
+rewards:
+  - tracking
+  - roll_stability
+  - control_usage
+
+reward_weights:
+  tracking: 1.0
+  roll_stability: 1.0
+  control_usage: 1.0
+
+world:
+  path:
+    # gym_auv test_waypoints: [[0,0,0], [50,15,5], [80,5,-5], [120,10,0], [150,0,0]]
+    type: custom
+    waypoints:  # 修正：custom_waypoints -> waypoints
+      - [0, 0, 0]
+      - [50, 15, -5]
+      - [80, 5, -5]
+      - [120, 10, 0]
+      - [150, 0, 0]
+  
+  ocean:
+    preset: calm
+  
+  obstacles:
+    preset: none
+  
+  terrain:
+    preset: flat
+
+simulation:
+  max_steps: 3000
+  
+# 固定起点（与gym_auv一致）
+initial_state_config:
+  position: [0, 0, 0]
+  align_with_path: true
+

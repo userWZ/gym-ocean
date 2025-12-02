@@ -1,0 +1,51 @@
+# Proficient (熟练场景)
+# 对应 gym_auv scenario_proficient()
+#
+# 特点：
+# - 基于intermediate
+# - 更多障碍物（5-8个）
+# - 路径上密集分布
+#
+# 训练目标：处理密集障碍物环境
+
+task: path_following
+
+rewards:
+  - tracking
+  - obstacle_avoidance
+  - roll_stability
+  - control_usage
+  - energy
+
+reward_weights:
+  tracking: 0.6
+  obstacle_avoidance: 0.4
+  roll_stability: 1.0
+  control_usage: 1.0
+  energy: 1.0
+
+world:
+  path:
+    type: random
+    n_waypoints: 7
+    depth_range: [-15, -5]
+    spread: 60
+    complexity: medium
+  
+  ocean:
+    preset: calm
+  
+  obstacles:
+    # gym_auv: n_pro_obstacles = 5
+    preset: custom
+    count: 8              # 更多障碍物
+    placement: on_path    # gym_auv: 放置在路径1/3到2/3段
+    radius_min: 4.0
+    radius_max: 10.0
+  
+  terrain:
+    preset: flat
+
+simulation:
+  max_steps: 4000
+

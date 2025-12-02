@@ -50,7 +50,6 @@ from .envs.auv_env import AUVEnv
 try:
     from .core.base_env import BaseOceanEnv
     from .core.vehicle import Vehicle
-    from .core.physics_engine import PhysicsEngine
     from .core.reward_component import (
         RewardComponent,
         RewardComposer,
@@ -89,7 +88,6 @@ try:
     from .vehicles import Remus100, Remus100Config
     from .navigation import PathFollower, WaypointManager, TrajectoryTracker, Trajectory
     from .simulation import (
-        AnalyticalPhysicsEngine,
         EpisodeManager,
         RK45Integrator,
     )
@@ -193,7 +191,6 @@ if _CORE_AVAILABLE:
         # Base classes
         'BaseOceanEnv',
         'Vehicle',
-        'PhysicsEngine',
         # Reward system
         'RewardComponent',
         'RewardComposer',
@@ -229,7 +226,6 @@ if _VEHICLES_AVAILABLE:
         'WaypointManager',
         'TrajectoryTracker',
         'Trajectory',
-        'AnalyticalPhysicsEngine',
         'EpisodeManager',
         'RK45Integrator',
     ])

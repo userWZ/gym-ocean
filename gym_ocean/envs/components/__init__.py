@@ -11,6 +11,7 @@ from .energy_monitor import EnergyMonitor
 from .reward_calculator import RewardCalculator
 from .constraint_evaluator import ConstraintEvaluator
 from .sonar_feature_extractor import SonarFeatureExtractor, SonarFeatureConfig
+from .auto_thrust_controller import AutoThrustController, ThrustControlMode
 
 __all__ = [
     'ObservationManager',
@@ -21,4 +22,6 @@ __all__ = [
     'ConstraintEvaluator',
     'SonarFeatureExtractor',
     'SonarFeatureConfig',
+    'AutoThrustController',
+    'ThrustControlMode',
 ]

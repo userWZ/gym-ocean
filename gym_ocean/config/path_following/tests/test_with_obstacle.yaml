@@ -1,0 +1,54 @@
+# Test with Single Obstacle (单障碍物测试场景)
+# 对应 gym_auv scenario_test()
+#
+# 特点：
+# - 固定路径
+# - 路径中点一个障碍物（半径10m）
+# - 无海流
+#
+# 用途：测试基本避障能力
+
+task: path_following
+
+rewards:
+  - tracking
+  - obstacle_avoidance
+  - roll_stability
+  - control_usage
+
+reward_weights:
+  tracking: 0.6
+  obstacle_avoidance: 0.4
+  roll_stability: 1.0
+  control_usage: 1.0
+
+world:
+  path:
+    type: custom
+    waypoints:  # 修正：custom_waypoints -> waypoints
+      - [0, 0, 0]
+      - [50, 15, -5]
+      - [80, 5, -5]
+      - [120, 10, 0]
+      - [150, 0, 0]
+  
+  ocean:
+    preset: calm
+  
+  obstacles:
+    # gym_auv: 路径中点一个障碍物，半径10m
+    preset: custom
+    custom_obstacles:
+      - position: [75, 10, -2.5]  # 路径中点附近
+        radius: 10.0
+  
+  terrain:
+    preset: flat
+
+simulation:
+  max_steps: 3000
+
+initial_state_config:
+  position: [0, 0, 0]
+  align_with_path: true
+

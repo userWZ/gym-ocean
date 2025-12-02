@@ -36,12 +36,17 @@ class Remus100(Vehicle):
     Integrates kinematics, dynamics, and actuator systems to provide
     a full 6-DOF underwater vehicle simulation based on Fossen's model.
     
-    State vector (12D):
-        [x, y, z, roll, pitch, yaw, u, v, w, p, q, r]
-        - Position (NED): [x, y, z]
-        - Attitude (Euler): [roll, pitch, yaw]
-        - Linear velocity (body): [u, v, w]
-        - Angular velocity (body): [p, q, r]
+    Standard 12D State Vector:
+        state = [x, y, z, φ, θ, ψ, u, v, w, p, q, r]
+        
+        [0:3]  position [x, y, z] in NED frame (m)
+        [3:6]  attitude [φ, θ, ψ] (roll, pitch, yaw) in radians
+        [6:9]  linear velocity [u, v, w] in body frame (m/s)
+        [9:12] angular velocity [p, q, r] in body frame (rad/s)
+        
+        Sub-vectors:
+            eta (η) = state[0:6] = position + attitude
+            nu (ν) = state[6:12] = linear_velocity + angular_velocity
     
     Physical Specifications (Remus 100):
         - Length: 1.6 m
@@ -103,17 +108,29 @@ class Remus100(Vehicle):
     def reset(self, state: Optional[np.ndarray] = None) -> np.ndarray:
         """
         Reset AUV to initial state.
+
+        Standard 12D state vector: [x, y, z, φ, θ, ψ, u, v, w, p, q, r]
+            - [0:3]: position [x, y, z] in NED frame (m)
+            - [3:6]: attitude [φ, θ, ψ] (roll, pitch, yaw) in radians
+            - [6:9]: linear velocity [u, v, w] in body frame (m/s)
+            - [9:12]: angular velocity [p, q, r] in body frame (rad/s)
         
         Args:
-            state: Initial state (if None, use default)
+            state: 12D initial state vector. If None, use config defaults.
             
         Returns:
-            Reset state vector
+            12D state vector
         """
-        if state is None:
-            self._state = self.get_default_state()
-        else:
+        if state is not None:
+            state = np.asarray(state)
+            if state.shape[0] != 12:
+                raise ValueError(
+                    f"Invalid state dimension: {state.shape[0]}. "
+                    f"Expected 12D state vector [x,y,z,φ,θ,ψ,u,v,w,p,q,r]"
+                )
             self._state = state.copy()
+        else:
+            self._state = self.get_default_state()
         
         # Reset subsystems
         self.actuators.reset()
@@ -122,7 +139,7 @@ class Remus100(Vehicle):
         self._episode_time = 0.0
         self._step_count = 0
         
-        return self._state
+        return self._state.copy()
     
     def step(
         self,
@@ -198,10 +215,10 @@ class Remus100(Vehicle):
         # Integrate dynamics using RK45
         # Pass tau and nu_c as external parameters
         new_state = self.integrator.step(
-            state_dot_func,
-            self._state,
-            dt,
-            (tau, nu_c)  # External parameters
+            f=state_dot_func,
+            y=self._state,
+            h=dt,
+            u=(tau, nu_c)  # External parameters
         )
         
         # Numerical stability check: detect NaN/Inf

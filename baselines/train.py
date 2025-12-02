@@ -31,6 +31,7 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.utils import set_random_seed
 
 from gym_ocean import AUVEnv
+from gym_ocean.config import create_env_from_config, list_configs
 
 
 ALGORITHMS = {
@@ -48,22 +49,39 @@ def load_config(algo: str) -> dict:
         return yaml.safe_load(f)
 
 
-def make_env(task: str, seed: int = 0, rank: int = 0):
-    """Create a wrapped environment."""
+def make_env(task: str = None, config: str = None, seed: int = 0, rank: int = 0):
+    """Create a wrapped environment.
+    
+    Args:
+        task: Task name (e.g., 'path_following') - creates basic environment
+        config: Config preset path (e.g., 'path_following/tests/reward_test')
+        seed: Random seed
+        rank: Environment rank for parallel environments
+    """
     def _init():
-        env = AUVEnv(task=task)
+        if config:
+            env = create_env_from_config(config)
+        else:
+            env = AUVEnv(task=task)
         env.reset(seed=seed + rank)
         return Monitor(env)
     set_random_seed(seed)
     return _init
 
 
-def create_vec_env(task: str, n_envs: int, seed: int = 0):
-    """Create vectorized environment."""
+def create_vec_env(task: str = None, config: str = None, n_envs: int = 1, seed: int = 0):
+    """Create vectorized environment.
+    
+    Args:
+        task: Task name (e.g., 'path_following')
+        config: Config preset path (e.g., 'path_following/tests/reward_test')
+        n_envs: Number of parallel environments
+        seed: Random seed
+    """
     if n_envs == 1:
-        return DummyVecEnv([make_env(task, seed, 0)])
+        return DummyVecEnv([make_env(task=task, config=config, seed=seed, rank=0)])
     else:
-        return SubprocVecEnv([make_env(task, seed, i) for i in range(n_envs)])
+        return SubprocVecEnv([make_env(task=task, config=config, seed=seed, rank=i) for i in range(n_envs)])
 
 
 def get_algo_kwargs(config: dict, algo: str) -> dict:
@@ -113,19 +131,25 @@ def get_algo_kwargs(config: dict, algo: str) -> dict:
 
 def train(args):
     """Main training function."""
-    # Load config
-    config = load_config(args.algo)
+    # Load algo config
+    algo_config = load_config(args.algo)
 
     # Override config with command line args
-    total_timesteps = args.total_timesteps or config.get('total_timesteps', 500000)
-    n_envs = args.n_envs or config.get('n_envs', 8 if args.algo == 'ppo' else 1)
-    save_freq = config.get('save_freq', 50000)
-    eval_freq = config.get('eval_freq', 10000)
-    n_eval_episodes = config.get('n_eval_episodes', 10)
+    total_timesteps = args.total_timesteps or algo_config.get('total_timesteps', 500000)
+    n_envs = args.n_envs or algo_config.get('n_envs', 8 if args.algo == 'ppo' else 1)
+    save_freq = algo_config.get('save_freq', 50000)
+    eval_freq = algo_config.get('eval_freq', 10000)
+    n_eval_episodes = algo_config.get('n_eval_episodes', 10)
+
+    # Determine task name for results directory
+    if args.config:
+        task_name = args.config.replace('/', '_')
+    else:
+        task_name = args.task
 
     # Create results directory
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-    results_dir = Path(__file__).parent / 'results' / f'{args.task}_{args.algo}_{timestamp}'
+    results_dir = Path(__file__).parent / 'results' / f'{task_name}_{args.algo}_{timestamp}'
     results_dir.mkdir(parents=True, exist_ok=True)
 
     checkpoint_dir = results_dir / 'checkpoints'
@@ -138,15 +162,19 @@ def train(args):
     with open(results_dir / 'config.yaml', 'w') as f:
         yaml.dump({
             'task': args.task,
+            'config': args.config,
             'algo': args.algo,
             'total_timesteps': total_timesteps,
             'n_envs': n_envs,
             'seed': args.seed,
-            **config
+            **algo_config
         }, f)
 
     print("=" * 60)
-    print(f"Training {args.algo.upper()} on {args.task}")
+    if args.config:
+        print(f"Training {args.algo.upper()} on config: {args.config}")
+    else:
+        print(f"Training {args.algo.upper()} on task: {args.task}")
     print("=" * 60)
     print(f"Total timesteps: {total_timesteps:,}")
     print(f"Number of envs: {n_envs}")
@@ -154,15 +182,15 @@ def train(args):
     print("=" * 60)
 
     # Create environments
-    train_env = create_vec_env(args.task, n_envs, args.seed)
-    eval_env = create_vec_env(args.task, 1, args.seed + 1000)
+    train_env = create_vec_env(task=args.task, config=args.config, n_envs=n_envs, seed=args.seed)
+    eval_env = create_vec_env(task=args.task, config=args.config, n_envs=1, seed=args.seed + 1000)
 
     # Create model
     algo_class = ALGORITHMS[args.algo]
-    algo_kwargs = get_algo_kwargs(config, args.algo)
+    algo_kwargs = get_algo_kwargs(algo_config, args.algo)
 
     model = algo_class(
-        policy=config.get('policy', 'MlpPolicy'),
+        policy=algo_config.get('policy', 'MlpPolicy'),
         env=train_env,
         tensorboard_log=str(log_dir),
         seed=args.seed,
@@ -224,20 +252,32 @@ def train(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Train RL baselines for gym-ocean')
+    parser = argparse.ArgumentParser(
+        description='Train RL baselines for gym-ocean',
+        epilog='Example usage:\n'
+               '  python baselines/train.py --task path_following --algo ppo\n'
+               '  python baselines/train.py --config path_following/tests/reward_test --algo ppo\n',
+        formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument(
         '--task',
         type=str,
-        required=True,
+        default=None,
         choices=TASKS,
-        help='Task to train on'
+        help='Task to train on (basic mode, ignored if --config is specified)'
+    )
+    parser.add_argument(
+        '--config',
+        type=str,
+        default=None,
+        help='Config preset path (e.g., path_following/tests/reward_test). Use this for custom configurations.'
     )
     parser.add_argument(
         '--algo',
         type=str,
         required=True,
         choices=list(ALGORITHMS.keys()),
-        help='Algorithm to use'
+        help='Algorithm to use (ppo or sac)'
     )
     parser.add_argument(
         '--total_timesteps',
@@ -257,8 +297,27 @@ def main():
         default=42,
         help='Random seed'
     )
+    parser.add_argument(
+        '--list-configs',
+        action='store_true',
+        help='List all available configuration presets and exit'
+    )
 
     args = parser.parse_args()
+    
+    # Handle --list-configs
+    if args.list_configs:
+        print("Available configuration presets:")
+        print("=" * 60)
+        for cfg in list_configs():
+            print(f"  {cfg}")
+        print("=" * 60)
+        return
+    
+    # Validate arguments
+    if not args.task and not args.config:
+        parser.error("Either --task or --config must be specified")
+    
     train(args)
 
 

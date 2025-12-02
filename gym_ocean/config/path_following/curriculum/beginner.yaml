@@ -1,0 +1,44 @@
+# Beginner (初学者场景)
+# 对应 gym_auv scenario_beginner()
+# 
+# 特点：
+# - 只有路径跟踪，无障碍物
+# - 无海流干扰
+# - 适合首次训练
+#
+# 训练目标：学习基本的路径跟踪
+
+task: path_following
+
+# 只使用基础奖励
+rewards:
+  - tracking
+
+reward_weights:
+  tracking: 1.0
+
+# 简单随机路径
+world:
+  path:
+    type: random          # gym_auv: generate_random_waypoints()
+    n_waypoints: 5        # gym_auv: n_waypoints
+    depth_range: [-10, -5]
+    spread: 50
+    complexity: simple
+  
+  ocean:
+    preset: calm          # gym_auv: Vmin=0, Vmax=0
+  
+  obstacles:
+    preset: none          # gym_auv: 无障碍物
+  
+  terrain:
+    preset: flat
+
+# 仿真参数
+simulation:
+  max_steps: 2000
+  
+# 起点随机偏移（gym_auv: random around start）
+# 通过 world_config 的 initial_state_config 控制
+

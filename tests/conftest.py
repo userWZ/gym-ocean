@@ -90,12 +90,11 @@ def episode_manager(basic_config):
 
 
 @pytest.fixture
-def physics_engine(basic_config):
-    """Create PhysicsEngine for testing."""
-    from gym_ocean.simulation import AnalyticalPhysicsEngine
-    engine = AnalyticalPhysicsEngine(basic_config)
-    engine.reset()
-    return engine
+def collision_detector():
+    """Create CollisionDetector for testing."""
+    from gym_ocean.envs.components.collision_detector import CollisionDetector
+    detector = CollisionDetector(vehicle_radius=1.0)
+    return detector
 
 
 # ============================================================================

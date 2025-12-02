@@ -1,0 +1,65 @@
+# Deadend Challenge Test (死胡同挑战测试)
+# 对应 gym_auv scenario_deadend_test()
+#
+# 特点：
+# - 直线路径
+# - 半球形密集障碍物分布（~100个）
+# - 极限避障测试
+#
+# 用途：测试复杂3D环境中的避障和规划能力
+
+task: path_following
+
+rewards:
+  - tracking
+  - obstacle_avoidance
+  - roll_stability
+  - control_usage
+
+reward_weights:
+  tracking: 0.5         # 降低路径跟踪权重
+  obstacle_avoidance: 1.0  # 提高避障权重
+  roll_stability: 1.0
+  control_usage: 0.5    # 允许更激进的机动
+
+world:
+  path:
+    # gym_auv: [(0,0,0), (50,0,0), (100,0,0)]
+    type: custom
+    waypoints:  # 修正：custom_waypoints -> waypoints
+      - [0, 0, 0]
+      - [50, 0, 0]
+      - [100, 0, 0]
+  
+  ocean:
+    preset: calm
+  
+  obstacles:
+    # gym_auv: 半球形分布，100个障碍物
+    # 注意：半球形布局需要自定义生成脚本
+    # 这里使用密集随机分布作为替代
+    preset: custom
+    count: 50             # 使用50个障碍物（简化版）
+    placement: random     # 随机分布
+    radius_min: 2.0       # 较小的障碍物
+    radius_max: 5.0
+  
+  terrain:
+    preset: flat
+
+simulation:
+  max_steps: 5000  # 需要更多步数
+
+# 传感器需要更高频率更新
+sensors:
+  sonar:
+    frequency: 2.0  # 增加更新频率
+    range: 30.0     # 增加探测范围
+
+initial_state_config:
+  position: [0, 0, 0]
+  align_with_path: true
+
+# 注意：hemisphere placement 可能需要在 WorldGenerator 中实现
+# 或者使用 Python 脚本预生成 custom_obstacles 列表
+

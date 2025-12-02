@@ -190,8 +190,22 @@ class QPMI():
         return azimuth, elevation
     
     def get_closest_u(self, position, wp_idx):
-        x1 = self.us[wp_idx] - 10
-        x2 = self.us[wp_idx+1] + 10 if wp_idx < len(self.us)-2 else self.length
+        # Ensure search range is within valid bounds [0, length]
+        # Expand search range to include previous waypoint to handle edge cases
+        # where waypoint manager switches too early
+        if wp_idx > 0:
+            # Search from previous waypoint to next waypoint
+            x1 = max(0.0, self.us[wp_idx - 1])
+        else:
+            # First waypoint - search from start
+            x1 = 0.0
+        
+        # Search to next waypoint (or path end)
+        if wp_idx < len(self.us) - 1:
+            x2 = min(self.length, self.us[wp_idx + 1] + 10)
+        else:
+            x2 = self.length
+        
         output = fminbound(lambda u: np.linalg.norm(self(u) - position), 
                         full_output=0, x1=x1, x2=x2, xtol=1e-6, maxfun=500)
         return output

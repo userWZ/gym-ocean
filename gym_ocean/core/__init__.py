@@ -7,7 +7,6 @@ that define the architecture of the underwater vehicle navigation environment.
 
 from .base_env import BaseOceanEnv
 from .vehicle import Vehicle
-from .physics_engine import PhysicsEngine
 from .protocols import (
     PathProtocol,
     TrajectoryProtocol,
@@ -49,7 +48,6 @@ from ..tasks import (
 __all__ = [
     'BaseOceanEnv',
     'Vehicle',
-    'PhysicsEngine',
     # Protocols
     'PathProtocol',
     'TrajectoryProtocol',

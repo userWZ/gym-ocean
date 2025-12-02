@@ -164,3 +164,169 @@ class AngularVelocityReward(RewardComponent):
         return {
             'angular_velocity_magnitude': float(np.linalg.norm(angular_vel)),
         }
+
+
+class RollStabilityReward(RewardComponent):
+    """
+    Roll stability penalty component (gym_auv compatible).
+
+    Penalizes large roll angles and roll rates to encourage stable flight.
+    This is important for underwater vehicles where roll instability
+    can lead to control difficulties and inefficient propulsion.
+
+    Reference: gym_auv step_reward() uses:
+        reward_roll = roll² * reward_roll + roll_rate² * reward_rollrate
+    """
+
+    name = 'roll_stability'
+    default_weight = 1.0
+    description = "Penalizes roll angle and rate for stability"
+
+    def _setup(self) -> None:
+        # Roll angle penalty weight (negative = penalty)
+        # gym_auv default: reward_roll = -1
+        self.roll_weight = self.config.get('roll_weight', -1.0)
+
+        # Roll rate penalty weight (negative = penalty)
+        # gym_auv default: reward_rollrate = -1
+        self.rollrate_weight = self.config.get('rollrate_weight', -1.0)
+
+    def compute(
+        self,
+        state: Dict[str, Any],
+        action: np.ndarray,
+        next_state: Dict[str, Any]
+    ) -> float:
+        """
+        Compute roll stability penalty.
+
+        Expected next_state keys:
+            - roll: float (radians)
+            - roll_rate: float (rad/s)
+            or
+            - attitude: np.ndarray [roll, pitch, yaw]
+            - angular_velocity or velocity: np.ndarray with p (roll rate) at index 0 or 3
+        """
+        # Get roll angle
+        if 'roll' in next_state:
+            roll = next_state['roll']
+        elif 'attitude' in next_state:
+            roll = next_state['attitude'][0]
+        else:
+            roll = 0.0
+
+        # Get roll rate
+        if 'roll_rate' in next_state:
+            roll_rate = next_state['roll_rate']
+        elif 'angular_velocity' in next_state:
+            roll_rate = next_state['angular_velocity'][0]
+        elif 'velocity' in next_state and len(next_state['velocity']) >= 4:
+            roll_rate = next_state['velocity'][3]  # p component
+        else:
+            roll_rate = 0.0
+
+        # gym_auv style: roll² * weight + roll_rate² * weight
+        return roll ** 2 * self.roll_weight + roll_rate ** 2 * self.rollrate_weight
+
+    def get_info(self, next_state: Dict[str, Any]) -> Dict[str, Any]:
+        # Get roll angle
+        if 'roll' in next_state:
+            roll = next_state['roll']
+        elif 'attitude' in next_state:
+            roll = next_state['attitude'][0]
+        else:
+            roll = 0.0
+
+        # Get roll rate
+        if 'roll_rate' in next_state:
+            roll_rate = next_state['roll_rate']
+        elif 'angular_velocity' in next_state:
+            roll_rate = next_state['angular_velocity'][0]
+        elif 'velocity' in next_state and len(next_state['velocity']) >= 4:
+            roll_rate = next_state['velocity'][3]
+        else:
+            roll_rate = 0.0
+
+        return {
+            'roll': float(roll),
+            'roll_rate': float(roll_rate),
+        }
+
+
+class ControlUsageReward(RewardComponent):
+    """
+    Control usage penalty component (gym_auv compatible).
+
+    Penalizes control surface usage to encourage smooth and efficient actuation.
+    Supports both 2D [rudder, elevator] and 3D [thrust, rudder, elevator] actions.
+
+    Reference: gym_auv step_reward() uses:
+        reward_control = rudder² * reward_use_rudder + elevator² * reward_use_elevator
+    """
+
+    name = 'control_usage'
+    default_weight = 1.0
+    description = "Penalizes control usage for smooth actuation"
+
+    def _setup(self) -> None:
+        # Rudder (steering) penalty weight (negative = penalty)
+        # gym_auv default: reward_use_rudder = -0.1
+        self.rudder_weight = self.config.get('rudder_weight', -0.1)
+
+        # Elevator (pitch control) penalty weight (negative = penalty)
+        # gym_auv default: reward_use_elevator = -0.1
+        self.elevator_weight = self.config.get('elevator_weight', -0.1)
+
+        # Thrust penalty weight (usually 0 with auto-thrust mode)
+        self.thrust_weight = self.config.get('thrust_weight', 0.0)
+
+        # Action dimension: 'auto', 2, or 3
+        self.action_dim = self.config.get('action_dim', 'auto')
+
+    def compute(
+        self,
+        state: Dict[str, Any],
+        action: np.ndarray,
+        next_state: Dict[str, Any]
+    ) -> float:
+        """
+        Compute control usage penalty.
+
+        Args:
+            action: Either [rudder, elevator] (2D) or [thrust, rudder, elevator] (3D)
+        """
+        action = np.asarray(action)
+        reward = 0.0
+
+        # Determine action dimension
+        if self.action_dim == 'auto':
+            action_dim = len(action)
+        else:
+            action_dim = self.action_dim
+
+        if action_dim == 2:
+            # 2D action: [rudder, elevator]
+            rudder = action[0]
+            elevator = action[1]
+            thrust = 0.0
+        elif action_dim >= 3:
+            # 3D action: [thrust, rudder, elevator]
+            thrust = action[0]
+            rudder = action[1]
+            elevator = action[2]
+        else:
+            return 0.0
+
+        # gym_auv style: control² * weight
+        reward += thrust ** 2 * self.thrust_weight
+        reward += rudder ** 2 * self.rudder_weight
+        reward += elevator ** 2 * self.elevator_weight
+
+        return reward
+
+    def get_info(self, next_state: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            'rudder_weight': self.rudder_weight,
+            'elevator_weight': self.elevator_weight,
+            'thrust_weight': self.thrust_weight,
+        }

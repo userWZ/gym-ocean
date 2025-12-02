@@ -320,13 +320,14 @@ def list_tasks() -> List[str]:
     return [t for t in TASKS if (CONFIG_DIR / t / 'default.yaml').exists()]
 
 
-def create_env_from_config(name: str, task: Optional[str] = None, **overrides):
+def create_env_from_config(name: str, task: Optional[str] = None, render_mode: Optional[str] = None, **overrides):
     """
     Create an AUVEnv instance from a composed configuration.
 
     Args:
         name: Preset path (e.g., 'path_following/curriculum/level_1')
         task: Task name override
+        render_mode: Rendering mode ('human' or 'rgb_array')
         **overrides: Parameters to override from preset
 
     Returns:
@@ -335,6 +336,7 @@ def create_env_from_config(name: str, task: Optional[str] = None, **overrides):
     Example:
         env = create_env_from_config('path_following/curriculum/level_1')
         env = create_env_from_config('hover/benchmarks/hover_stability')
+        env = create_env_from_config('path_following/tests/reward_test', render_mode='human')
     """
     from ..envs import AUVEnv
     from ..core import WorldConfig
@@ -346,6 +348,10 @@ def create_env_from_config(name: str, task: Optional[str] = None, **overrides):
     env_kwargs = {
         'config': composed,  # Pass full config as base config
     }
+
+    # Add render_mode if specified
+    if render_mode is not None:
+        env_kwargs['render_mode'] = render_mode
 
     # Extract task
     if 'task' in composed:

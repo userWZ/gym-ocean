@@ -18,7 +18,7 @@ from collections import deque
 
 # Import ocean visualization components
 try:
-    from ...utils.ocean_visualization import OCEAN_COLORS, set_ocean_style
+    from ...utils.visualization.ocean_visualization import OCEAN_COLORS, set_ocean_style
 except ImportError:
     # Fallback color scheme
     OCEAN_COLORS = {
@@ -43,10 +43,12 @@ class GymRenderer:
     - "human": Display matplotlib window with real-time updates
     - "rgb_array": Return numpy array for video recording
     
-    Display Layout (2x2 grid):
+    Display Layout (2x3 grid):
     - Top-left: 3D trajectory (AUV path, reference path, obstacles)
-    - Top-right: Tracking error time series
-    - Bottom-left: Velocity and control inputs
+    - Top-middle: Tracking error time series
+    - Top-right: Actions (RL output)
+    - Bottom-left: Velocity
+    - Bottom-middle: Actuators (thrust, rudder, elevator)
     - Bottom-right: Key metrics panel (reward, progress, energy)
     """
     
@@ -75,9 +77,11 @@ class GymRenderer:
         # Data history for plotting
         self.history_length = 500  # Keep last 500 steps
         self.time_history = deque(maxlen=self.history_length)
+        self.position_history = deque(maxlen=self.history_length)  # For trajectory
         self.error_history = deque(maxlen=self.history_length)
         self.velocity_history = deque(maxlen=self.history_length)
-        self.control_history = deque(maxlen=self.history_length)
+        self.action_history = deque(maxlen=self.history_length)
+        self.actuator_history = deque(maxlen=self.history_length)
         self.reward_history = deque(maxlen=self.history_length)
         
         # Static elements cache (for performance)
@@ -103,35 +107,49 @@ class GymRenderer:
         # Set ocean visualization style
         set_ocean_style()
         
-        # Create figure with 2x2 layout
-        self.fig = plt.figure(figsize=(14, 10))
+        # Create figure with 2x3 layout
+        self.fig = plt.figure(figsize=(20, 10))
         self.fig.suptitle('AUV Ocean Navigation - Real-time Monitor', 
                          fontsize=16, fontweight='bold')
         
-        # Create subplots
+        # Create subplots (2 rows, 3 columns)
         # Top-left: 3D trajectory
-        self.axes['3d'] = self.fig.add_subplot(2, 2, 1, projection='3d')
+        self.axes['3d'] = self.fig.add_subplot(2, 3, 1, projection='3d')
         self.axes['3d'].set_title('3D Trajectory')
         self.axes['3d'].set_xlabel('North (m)')
         self.axes['3d'].set_ylabel('East (m)')
         self.axes['3d'].set_zlabel('Depth (m)')
         
-        # Top-right: Tracking error
-        self.axes['error'] = self.fig.add_subplot(2, 2, 2)
+        # Top-middle: Tracking error
+        self.axes['error'] = self.fig.add_subplot(2, 3, 2)
         self.axes['error'].set_title('Tracking Error')
         self.axes['error'].set_xlabel('Time (s)')
         self.axes['error'].set_ylabel('Error (m)')
         self.axes['error'].grid(True, alpha=0.3)
         
-        # Bottom-left: Velocity and control
-        self.axes['velocity'] = self.fig.add_subplot(2, 2, 3)
-        self.axes['velocity'].set_title('Velocity & Control')
+        # Top-right: Actions (RL output)
+        self.axes['action'] = self.fig.add_subplot(2, 3, 3)
+        self.axes['action'].set_title('RL Actions')
+        self.axes['action'].set_xlabel('Time (s)')
+        self.axes['action'].set_ylabel('Action Value')
+        self.axes['action'].grid(True, alpha=0.3)
+        
+        # Bottom-left: Velocity
+        self.axes['velocity'] = self.fig.add_subplot(2, 3, 4)
+        self.axes['velocity'].set_title('Velocity')
         self.axes['velocity'].set_xlabel('Time (s)')
-        self.axes['velocity'].set_ylabel('Value')
+        self.axes['velocity'].set_ylabel('Speed (m/s)')
         self.axes['velocity'].grid(True, alpha=0.3)
         
+        # Bottom-middle: Actuators
+        self.axes['actuator'] = self.fig.add_subplot(2, 3, 5)
+        self.axes['actuator'].set_title('Actuators')
+        self.axes['actuator'].set_xlabel('Time (s)')
+        self.axes['actuator'].set_ylabel('Value')
+        self.axes['actuator'].grid(True, alpha=0.3)
+        
         # Bottom-right: Metrics panel
-        self.axes['metrics'] = self.fig.add_subplot(2, 2, 4)
+        self.axes['metrics'] = self.fig.add_subplot(2, 3, 6)
         self.axes['metrics'].set_title('Performance Metrics')
         self.axes['metrics'].axis('off')
         
@@ -162,12 +180,37 @@ class GymRenderer:
             linewidth=2, label='Cross-track Error'
         )
         
+        # Action lines (RL outputs)
+        self.lines['action_thrust'], = self.axes['action'].plot(
+            [], [], color='#e74c3c', linewidth=1.5, label='Thrust [0,1]'
+        )
+        self.lines['action_rudder'], = self.axes['action'].plot(
+            [], [], color='#3498db', linewidth=1.5, label='Rudder [-1,1]'
+        )
+        self.lines['action_elevator'], = self.axes['action'].plot(
+            [], [], color='#2ecc71', linewidth=1.5, label='Elevator [-1,1]'
+        )
+        
         # Velocity lines
         self.lines['velocity_u'], = self.axes['velocity'].plot(
-            [], [], color='r', linewidth=1.5, label='Surge (u)'
+            [], [], color='#e74c3c', linewidth=1.5, label='Surge (u)'
         )
         self.lines['velocity_v'], = self.axes['velocity'].plot(
-            [], [], color='g', linewidth=1.5, label='Sway (v)', alpha=0.7
+            [], [], color='#3498db', linewidth=1.5, label='Sway (v)', alpha=0.7
+        )
+        self.lines['velocity_w'], = self.axes['velocity'].plot(
+            [], [], color='#2ecc71', linewidth=1.5, label='Heave (w)', alpha=0.7
+        )
+        
+        # Actuator lines (physical states)
+        self.lines['actuator_n'], = self.axes['actuator'].plot(
+            [], [], color='#e74c3c', linewidth=1.5, label='Thrust (RPM/10 or N)'
+        )
+        self.lines['actuator_rudder'], = self.axes['actuator'].plot(
+            [], [], color='#3498db', linewidth=1.5, label='Rudder (deg)'
+        )
+        self.lines['actuator_elevator'], = self.axes['actuator'].plot(
+            [], [], color='#2ecc71', linewidth=1.5, label='Elevator (deg)'
         )
         
         # Metrics text
@@ -179,7 +222,9 @@ class GymRenderer:
         # Add legends
         self.axes['3d'].legend(loc='upper right', fontsize=8)
         self.axes['error'].legend(loc='upper right', fontsize=8)
+        self.axes['action'].legend(loc='upper right', fontsize=8)
         self.axes['velocity'].legend(loc='upper right', fontsize=8)
+        self.axes['actuator'].legend(loc='upper right', fontsize=8)
     
     def render(self, env) -> Optional[np.ndarray]:
         """
@@ -214,7 +259,9 @@ class GymRenderer:
         # Update all subplots
         self._update_3d_trajectory(render_data)
         self._update_tracking_error(render_data)
-        self._update_velocity_control(render_data)
+        self._update_actions(render_data)
+        self._update_velocity(render_data)
+        self._update_actuators(render_data)
         self._update_metrics_panel(render_data)
         
         # Update display
@@ -254,6 +301,8 @@ class GymRenderer:
             'step_count': 0,
             'total_reward': 0.0,
             'current_time': 0.0,
+            'action': np.zeros(3),
+            'actuators': {'n': 0.0, 'delta_r': 0.0, 'delta_s': 0.0},
         }
         
         # Extract vehicle state
@@ -261,6 +310,25 @@ class GymRenderer:
             data['position'] = env.vehicle.position.copy()
             data['velocity'] = env.vehicle.velocity.copy()
             data['attitude'] = env.vehicle.attitude.copy()
+            
+            # Extract actuator states (统一命名为 n, delta_r, delta_s)
+            if hasattr(env.vehicle, 'actuators'):
+                actuators = env.vehicle.actuators
+                # Support different actuator implementations
+                if hasattr(actuators, 'n'):  # Remus100: n (RPM), delta_r, delta_s
+                    data['actuators'] = {
+                        'n': actuators.n,
+                        'delta_r': actuators.delta_r,
+                        'delta_s': actuators.delta_s,
+                    }
+                elif hasattr(actuators, 'thrust'):  # NTNU: thrust (N), rudder_angle, elevator_angle
+                    # Convert NTNU thrust to equivalent "RPM-like" value for display
+                    # NTNU thrust range: 0-14N, map to 0-140 for display consistency
+                    data['actuators'] = {
+                        'n': actuators.thrust * 10.0,  # Scale for display (0-14N -> 0-140)
+                        'delta_r': actuators.rudder_angle,
+                        'delta_s': actuators.elevator_angle,
+                    }
         
         # Extract environment elements
         if hasattr(env, 'path'):
@@ -276,11 +344,22 @@ class GymRenderer:
         # Extract episode info
         if hasattr(env, 'episode_manager') and env.episode_manager is not None:
             data['step_count'] = getattr(env.episode_manager, 'step_count', 0)
-            data['total_reward'] = getattr(env.episode_manager, 'total_reward', 0.0)
+            # Fix: use cumulative_reward instead of total_reward
+            data['total_reward'] = getattr(env.episode_manager, 'cumulative_reward', 0.0)
             
-            # Get history if available
-            if hasattr(env.episode_manager, 'history'):
-                data['history'] = env.episode_manager.history
+            # Get action history
+            if hasattr(env.episode_manager, 'action_history') and len(env.episode_manager.action_history) > 0:
+                data['action'] = env.episode_manager.action_history[-1].copy()
+            
+            # Get state history for trajectory
+            if hasattr(env.episode_manager, 'state_history'):
+                data['history'] = {'positions': []}
+                for state in env.episode_manager.state_history:
+                    data['history']['positions'].append(state[0:3])  # Extract position [x, y, z]
+        
+        # Use base env's episode_return if available (more reliable)
+        if hasattr(env, '_episode_return'):
+            data['total_reward'] = env._episode_return
         
         # Calculate current time
         step_size = env.config.get('step_size', 0.1) if hasattr(env, 'config') else 0.1
@@ -288,8 +367,15 @@ class GymRenderer:
         
         # Update history deques
         self.time_history.append(data['current_time'])
+        self.position_history.append(data['position'].copy())
         self.error_history.append(data['cross_track_error'])
         self.velocity_history.append(data['velocity'])
+        self.action_history.append(data['action'])
+        self.actuator_history.append([
+            data['actuators']['n'] / 10.0,  # Scale for display: Remus(RPM/10), NTNU(N)
+            np.rad2deg(data['actuators']['delta_r']),  # Rudder angle (degrees)
+            np.rad2deg(data['actuators']['delta_s'])   # Elevator/stern plane (degrees)
+        ])
         
         return data
     
@@ -307,20 +393,35 @@ class GymRenderer:
             
             # Draw reference path
             if data['path'] is not None:
-                # Support both 'wps' (QPMI) and 'waypoints' (SimplePath) attributes
-                wps = None
-                if hasattr(data['path'], 'wps'):
-                    wps = data['path'].wps
-                elif hasattr(data['path'], 'waypoints'):
-                    wps = data['path'].waypoints
-
-                if wps is not None:
-                    wps = np.asarray(wps)
+                path = data['path']
+                
+                # Sample the path densely to show smooth curve (especially for QPMI)
+                if hasattr(path, 'length') and hasattr(path, 'us'):
+                    # QPMI path - sample the quadratic curve densely
+                    num_samples = 200  # Dense sampling for smooth visualization
+                    u_samples = np.linspace(path.us[0], path.us[-1], num_samples)
+                    path_points = np.array([path(u) for u in u_samples])
+                    
+                    ax.plot3D(path_points[:, 0], path_points[:, 1], path_points[:, 2],
+                             color=OCEAN_COLORS['reference_path'],
+                             linewidth=2, linestyle='--', alpha=0.7,
+                             label='Reference Path')
+                    
+                    # Mark key waypoints
+                    if hasattr(path, 'waypoints'):
+                        wps = np.asarray(path.waypoints)
+                        ax.scatter3D(wps[:, 0], wps[:, 1], wps[:, 2],
+                                   color=OCEAN_COLORS['reference_path'],
+                                   s=50, marker='^', alpha=0.8,
+                                   edgecolors='white', linewidths=1.5)
+                
+                elif hasattr(path, 'waypoints'):
+                    # Simple path - just connect waypoints
+                    wps = np.asarray(path.waypoints)
                     ax.plot3D(wps[:, 0], wps[:, 1], wps[:, 2],
                              color=OCEAN_COLORS['reference_path'],
                              linewidth=2, linestyle='--', alpha=0.7,
                              label='Reference Path')
-                    # Mark waypoints
                     ax.scatter3D(wps[:, 0], wps[:, 1], wps[:, 2],
                                color=OCEAN_COLORS['reference_path'],
                                s=30, marker='^', alpha=0.8)
@@ -351,18 +452,17 @@ class GymRenderer:
             self._path_cached = True
             self._obstacles_cached = True
         
-        # Draw AUV trajectory (history)
-        if 'history' in data and data['history'] is not None:
-            history = data['history']
-            if 'positions' in history and len(history['positions']) > 1:
-                positions = np.array(history['positions'])
-                # Redraw trajectory line
-                if 'traj_line' in self.lines:
-                    self.lines['traj_line'].remove()
-                self.lines['traj_line'], = ax.plot3D(
-                    positions[:, 0], positions[:, 1], positions[:, 2],
-                    color=OCEAN_COLORS['auv_track'], linewidth=2.5, alpha=0.8
-                )
+        # Draw AUV trajectory (history) - use our own position_history deque
+        if len(self.position_history) > 1:
+            positions = np.array(self.position_history)
+            # Redraw trajectory line
+            if 'traj_line' in self.lines:
+                self.lines['traj_line'].remove()
+            self.lines['traj_line'], = ax.plot3D(
+                positions[:, 0], positions[:, 1], positions[:, 2],
+                color=OCEAN_COLORS['auv_track'], linewidth=2.5, alpha=0.8,
+                label='AUV Trajectory'
+            )
         
         # Draw current position
         pos = data['position']
@@ -397,8 +497,28 @@ class GymRenderer:
         # Add zero reference line
         self.axes['error'].axhline(y=0, color='gray', linestyle=':', alpha=0.5)
     
-    def _update_velocity_control(self, data: Dict[str, Any]):
-        """Update the velocity and control subplot."""
+    def _update_actions(self, data: Dict[str, Any]):
+        """Update the RL actions subplot."""
+        if len(self.time_history) < 2:
+            return
+        
+        times = np.array(self.time_history)
+        actions = np.array(self.action_history)
+        
+        # Update action lines
+        self.lines['action_thrust'].set_data(times, actions[:, 0])
+        self.lines['action_rudder'].set_data(times, actions[:, 1])
+        self.lines['action_elevator'].set_data(times, actions[:, 2])
+        
+        # Update axis limits
+        self.axes['action'].set_xlim([times[0], times[-1]])
+        self.axes['action'].set_ylim([-1.2, 1.2])
+        
+        # Add zero reference line
+        self.axes['action'].axhline(y=0, color='gray', linestyle=':', alpha=0.5)
+    
+    def _update_velocity(self, data: Dict[str, Any]):
+        """Update the velocity subplot."""
         if len(self.time_history) < 2:
             return
         
@@ -408,6 +528,7 @@ class GymRenderer:
         # Update velocity lines
         self.lines['velocity_u'].set_data(times, velocities[:, 0])
         self.lines['velocity_v'].set_data(times, velocities[:, 1])
+        self.lines['velocity_w'].set_data(times, velocities[:, 2])
         
         # Update axis limits
         self.axes['velocity'].set_xlim([times[0], times[-1]])
@@ -415,6 +536,32 @@ class GymRenderer:
         vel_max = velocities.max()
         padding = max((vel_max - vel_min) * 0.1, 0.2)
         self.axes['velocity'].set_ylim([vel_min - padding, vel_max + padding])
+        
+        # Add zero reference line
+        self.axes['velocity'].axhline(y=0, color='gray', linestyle=':', alpha=0.5)
+    
+    def _update_actuators(self, data: Dict[str, Any]):
+        """Update the actuators subplot."""
+        if len(self.time_history) < 2:
+            return
+        
+        times = np.array(self.time_history)
+        actuators = np.array(self.actuator_history)
+        
+        # Update actuator lines
+        self.lines['actuator_n'].set_data(times, actuators[:, 0])
+        self.lines['actuator_rudder'].set_data(times, actuators[:, 1])
+        self.lines['actuator_elevator'].set_data(times, actuators[:, 2])
+        
+        # Update axis limits
+        self.axes['actuator'].set_xlim([times[0], times[-1]])
+        act_min = actuators.min()
+        act_max = actuators.max()
+        padding = max((act_max - act_min) * 0.1, 5.0)
+        self.axes['actuator'].set_ylim([act_min - padding, act_max + padding])
+        
+        # Add zero reference line
+        self.axes['actuator'].axhline(y=0, color='gray', linestyle=':', alpha=0.5)
     
     def _update_metrics_panel(self, data: Dict[str, Any]):
         """Update the metrics panel."""
@@ -470,9 +617,12 @@ class GymRenderer:
         """Reset the renderer state (called on env.reset())."""
         # Clear history
         self.time_history.clear()
+        self.position_history.clear()
         self.error_history.clear()
         self.velocity_history.clear()
-        self.control_history.clear()
+        self.action_history.clear()
+        self.actuator_history.clear()
+        self.reward_history.clear()
         
         # Reset cache flags
         self._path_cached = False

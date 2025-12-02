@@ -1,0 +1,51 @@
+# Intermediate (中级场景)
+# 对应 gym_auv scenario_intermediate()
+#
+# 特点：
+# - 基于beginner
+# - 路径上放置3-5个障碍物
+# - 无海流
+#
+# 训练目标：学习基本避障
+
+task: path_following
+
+# 添加避障奖励
+rewards:
+  - tracking
+  - obstacle_avoidance
+  - roll_stability
+  - control_usage
+
+reward_weights:
+  tracking: 0.6
+  obstacle_avoidance: 0.4
+  roll_stability: 1.0
+  control_usage: 1.0
+
+world:
+  path:
+    type: random
+    n_waypoints: 5
+    depth_range: [-10, -5]
+    spread: 50
+    complexity: simple
+  
+  ocean:
+    preset: calm
+  
+  obstacles:
+    # gym_auv: n_int_obstacles = 3
+    preset: custom
+    count: 4              # 路径中点1个 + 路径段3个
+    placement: on_path     # gym_auv: 放置在路径上
+    radius_min: 4.0       # gym_auv: uniform(4, 10)
+    radius_max: 10.0
+    # 自动重叠检测（WorldGenerator已实现）
+  
+  terrain:
+    preset: flat
+
+simulation:
+  max_steps: 3000
+

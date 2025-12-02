@@ -1,13 +1,48 @@
 # Default configuration for gym-ocean environments
+# Based on gym_auv compatible settings for optimal RL training
 # These are base parameters that can be overridden by specific presets
+
+# =============================================================================
+# Vehicle Configuration
+# =============================================================================
+vehicle:
+  type: ntnu              # Vehicle type: 'ntnu' (recommended) or 'remus100'
+                          # - ntnu: Lightweight AUV from gym_auv (18kg, 1.08m, fast training)
+                          # - remus100: High-fidelity model (31.9kg, 1.6m, accurate simulation)
+
+# =============================================================================
+# Task Configuration
+# =============================================================================
+task: path_following      # Default task type
+
+# =============================================================================
+# Thrust Control Mode
+# =============================================================================
+thrust_mode: auto         # 'auto' (2D action space with PI controller) or 'manual' (3D action space)
+                          # auto mode matches gym_auv behavior
 
 # =============================================================================
 # Simulation Parameters
 # =============================================================================
 simulation:
   step_size: 0.1          # Simulation timestep (seconds)
-  max_steps: 2000         # Maximum episode steps
-  min_reward: -50.0       # Minimum reward threshold (for early termination)
+  max_steps: 4000         # Maximum episode steps (gym_auv: max_t_steps)
+  min_reward: -1000       # Minimum reward threshold (for early termination)
+
+# =============================================================================
+# Navigation Parameters (gym_auv compatible)
+# =============================================================================
+navigation:
+  lookahead_distance: 3.0     # Look-ahead distance for path following (gym_auv: la_dist)
+  cruise_speed: 1.5           # Target cruise speed (m/s)
+  waypoint_acceptance: 1.0    # Waypoint acceptance radius (m) (gym_auv: accept_rad)
+
+# =============================================================================
+# PI Thrust Controller Settings (for auto mode)
+# =============================================================================
+thrust_controller:
+  Kp: 2.0                 # Proportional gain
+  Ki: 1.5                 # Integral gain
 
 # =============================================================================
 # Observation Space Configuration
@@ -15,29 +50,22 @@ simulation:
 observation:
   n_states: 9             # Number of state observations
   n_errors: 2             # Number of error observations
-  n_inputs: 3             # Number of input observations
+  n_inputs: 3             # Number of input observations (3 for manual, 2 for auto)
   observe_current: true   # Include current velocity in observation
 
 # =============================================================================
-# Sensor Configuration
+# Sensor Configuration (gym_auv compatible)
 # =============================================================================
 sensors:
   sonar:
-    horizontal_beams: 15
-    vertical_beams: 15
-    horizontal_span: 120  # degrees
-    vertical_span: 40     # degrees
-    range: 15.0           # meters
-    frequency: 10.0       # Hz
-    mode: raw             # 'raw' (225dim) or 'features' (20dim)
-
-# =============================================================================
-# Navigation Parameters
-# =============================================================================
-navigation:
-  lookahead_distance: 10.0    # Look-ahead distance for path following
-  cruise_speed: 1.5           # Target cruise speed (m/s)
-  waypoint_acceptance: 5.0    # Waypoint acceptance radius (m)
+    horizontal_beams: 15      # gym_auv: sensor_suite[0]
+    vertical_beams: 15        # gym_auv: sensor_suite[1]
+    horizontal_span: 140      # degrees (gym_auv: sensor_span[0])
+    vertical_span: 140        # degrees (gym_auv: sensor_span[1])
+    range: 25.0               # meters (gym_auv: sonar_range)
+    frequency: 1.0            # Hz (gym_auv: sensor_frequency)
+    mode: raw                 # 'raw' (225dim) or 'features' (20dim)
+    downsampled_size: [8, 8]  # Downsampled for NN input (gym_auv: sensor_input_size)
 
 # =============================================================================
 # Energy Configuration
@@ -48,19 +76,85 @@ energy:
   efficiency_reward_coefficient: 0.2
 
 # =============================================================================
-# Default Reward Weights (can be overridden by task or preset configs)
+# Default Reward Configuration (gym_auv compatible)
 # =============================================================================
+# Reward components (gym_auv style)
+# From pathcolav3d.py step_reward() (lines 321-326):
+# step_reward = lambda*path_following + (1-lambda)*collision_avoidance + roll + control + energy
+rewards:
+  - tracking              # Heading and pitch error penalties (chi_error^2 + upsilon_error^2)
+  - obstacle_avoidance    # Sensor-based obstacle penalty (penalize_obstacle_closeness)
+  - roll_stability        # Roll and roll-rate penalties (roll^2 + rollrate^2)
+  - control_usage         # Rudder and elevator usage penalties (rudder^2 + elevator^2)
+  - energy                # Energy consumption and efficiency (calculate_energy_reward)
+
+# Lambda-style weighting (gym_auv default: lambda_reward = 0.6)
+# total = lambda * path_following + (1-lambda) * obstacle_avoidance + roll + control + energy
 reward_weights:
-  tracking: 1.0
+  tracking: 0.6            # lambda_reward
+  obstacle_avoidance: 0.4  # (1 - lambda_reward)
+  roll_stability: 1.0      # reward_roll + reward_rollrate
+  control_usage: 1.0       # reward_use_rudder + reward_use_elevator
+  energy: 1.0              # reward_energy (energy_penalty + efficiency_reward)
+  # Alternative rewards (not used by default, can be added to rewards list)
   position_tracking: 1.0
   trajectory_tracking: 1.0
-  obstacle_avoidance: 0.5
-  energy: 0.1
   smoothness: 0.1
   safety: 0.2
 
+# Reward component configurations matching gym_auv exactly
+reward_configs:
+  tracking:
+    # gym_auv style: minimal cross-track error penalty
+    use_cross_track_error: true
+    use_normalized_errors: true
+    # Weights from gym_auv
+    cross_track_weight: 0.0001    # reward_crosstrack_error = -0.0001
+    heading_weight: 1.0           # reward_heading_error = -1
+    pitch_weight: 1.0             # reward_pitch_error = -1
+    progress_weight: 0.0          # gym_auv doesn't use progress reward
+
+  obstacle_avoidance:
+    # Use sensor-based penalty (gym_auv style)
+    mode: sensor
+    sonar_range: 25               # gym_auv default
+    sensor_span: [140, 140]       # [horizontal, vertical] degrees
+
+  roll_stability:
+    roll_weight: -1.0             # reward_roll = -1
+    rollrate_weight: -1.0         # reward_rollrate = -1
+
+  control_usage:
+    rudder_weight: -0.1           # reward_use_rudder = -0.1
+    elevator_weight: -0.1         # reward_use_elevator = -0.1
+    thrust_weight: 0.0            # Not penalized in auto mode
+    action_dim: 2                 # 2D action space in auto mode
+
+  energy:
+    # Energy consumption penalty and efficiency reward (gym_auv style)
+    penalty_coefficient: 0.1      # energy_penalty_coeff (default in gym_auv)
+    efficiency_reward_coefficient: 0.2  # efficiency_reward_coeff (default in gym_auv)
+    # From pathcolav3d.py calculate_energy_reward():
+    # power_penalty = (energy_consumption / 100.0)^2 * penalty_coeff
+    # efficiency_reward = energy_efficiency * efficiency_coeff
+    # total = efficiency_reward - power_penalty
+
 # =============================================================================
-# NOTE: Vehicle physical parameters are NOT defined here.
-# They are managed by vehicle-specific configs (e.g., Remus100Config).
-# This prevents unit/naming conflicts between modules.
+# World Configuration
+# =============================================================================
+world:
+  ocean: calm              # Ocean current preset
+  path:
+    type: random           # Path type
+    n_waypoints: 7         # Number of waypoints
+  obstacles: moderate      # Obstacle preset
+  terrain: flat            # Terrain preset
+
+# =============================================================================
+# NOTE: This configuration is designed to match gym_auv behavior by default.
+# This ensures compatibility and allows users to start training immediately
+# with settings that are known to work well.
+#
+# Vehicle physical parameters are NOT defined here - they are managed by
+# vehicle-specific configs (NTNUConfig, Remus100Config).
 # =============================================================================

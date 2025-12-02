@@ -337,14 +337,19 @@ class AUVVisualizer:
         ax.set_zlabel('Depth [m]')
         ax.set_title('3D Environment')
 
+        # Set explicit axis limits (only 3m above water)
+        ax.set_xlim(bounds['x'])
+        ax.set_ylim(bounds['y'])
+        ax.set_zlim(bounds['z'])
+
         ax.legend(loc='upper right', fontsize=8)
 
     def _get_path_bounds_negative(self, env) -> Dict[str, Tuple[float, float]]:
-        """Get bounds with negative z for depth."""
+        """Get bounds with negative z for depth (dynamically calculated)."""
         bounds = {
             'x': (-10, 50),
             'y': (-30, 30),
-            'z': (-50, 5)  # z=0 is surface, negative is underwater
+            'z': (-50, 10)  # Default: z=0 is surface, only show 10m above water
         }
 
         if hasattr(env, 'path') and env.path is not None:
@@ -353,9 +358,9 @@ class AUVVisualizer:
                 margin = 20
                 bounds['x'] = (wps[:, 0].min() - margin, wps[:, 0].max() + margin)
                 bounds['y'] = (wps[:, 1].min() - margin, wps[:, 1].max() + margin)
-                # z is already negative in waypoints
-                z_min = min(-60, wps[:, 2].min() - 10)
-                bounds['z'] = (z_min, 5)
+                # Calculate seafloor depth dynamically from path (add 10m margin below deepest point)
+                z_min = wps[:, 2].min() - 10
+                bounds['z'] = (z_min, 10)
 
         return bounds
 
@@ -614,7 +619,7 @@ class AUVVisualizer:
     # 2. Gymnasium Render (Real-time)
     # =========================================================================
 
-    def render(self, env) -> Optional[np.ndarray]:
+    def render(self, env, force_update: bool = False) -> Optional[np.ndarray]:
         """
         Gymnasium-compatible render method.
 
@@ -628,15 +633,17 @@ class AUVVisualizer:
 
         Args:
             env: AUVEnv instance
+            force_update: If True, skip frame rate control (for video recording)
 
         Returns:
             RGB array if render_mode='rgb_array', None otherwise
         """
-        # Frame rate control
-        current_time = time.time()
-        if current_time - self.last_render_time < 1.0 / self.render_fps:
-            return self._last_frame if self.render_mode == 'rgb_array' else None
-        self.last_render_time = current_time
+        # Frame rate control (skip if force_update for video recording)
+        if not force_update:
+            current_time = time.time()
+            if current_time - self.last_render_time < 1.0 / self.render_fps:
+                return self._last_frame if self.render_mode == 'rgb_array' else None
+            self.last_render_time = current_time
 
         # Setup figure on first call
         if self.fig is None:
@@ -813,7 +820,7 @@ class AUVVisualizer:
         ax = self.axes['3d']
         colors = self.config.colors
 
-        # Clear and redraw static elements only once
+        # Always redraw static elements on first render OR if axis was cleared
         if not self._static_drawn:
             ax.clear()
             ax.set_title('3D Trajectory with Sonar')
@@ -821,7 +828,7 @@ class AUVVisualizer:
             ax.set_ylabel('East [m]')
             ax.set_zlabel('Depth [m]')
 
-            # Get bounds and draw ocean cube
+            # Get bounds and draw ocean cube (based on path, not trajectory)
             bounds = self._get_path_bounds_negative(env)
             self._draw_ocean_cube_negative(ax, bounds)
 
@@ -834,26 +841,31 @@ class AUVVisualizer:
                 for obs in env.obstacles:
                     self._draw_obstacle_sphere(ax, obs, colors['obstacle'])
 
-            self._static_drawn = True
-
             # Re-init trajectory line after clear
             self.lines['trajectory'], = ax.plot3D(
                 [], [], [], color=colors['trajectory'], linewidth=2, label='Trajectory'
             )
 
+            # Set explicit axis limits (only 3m above water)
+            ax.set_xlim(bounds['x'])
+            ax.set_ylim(bounds['y'])
+            ax.set_zlim(bounds['z'])
+
             ax.legend(loc='upper right', fontsize=8)
+            self._static_drawn = True
 
         # Update trajectory (using negative z directly)
         positions = data['position']
-        self.lines['trajectory'].set_data_3d(
-            positions[:, 0], positions[:, 1], positions[:, 2]
-        )
+        if len(positions) > 0:
+            self.lines['trajectory'].set_data_3d(
+                positions[:, 0], positions[:, 1], positions[:, 2]
+            )
 
         # Draw current vehicle position
         if hasattr(env, 'vehicle') and env.vehicle is not None:
             pos = env.vehicle.position
             # Remove old marker if exists
-            if 'vehicle_marker' in self.lines:
+            if 'vehicle_marker' in self.lines and self.lines['vehicle_marker'] is not None:
                 try:
                     self.lines['vehicle_marker'].remove()
                 except:
@@ -1055,12 +1067,13 @@ class AUVVisualizer:
         positions = data['position']
         colors = self.config.colors
 
-        # Calculate bounds from trajectory
+        # Calculate bounds from trajectory dynamically
         margin = 20
+        z_min = positions[:, 2].min() - 10  # 10m margin below deepest point
         bounds = {
             'x': (positions[:, 0].min() - margin, positions[:, 0].max() + margin),
             'y': (positions[:, 1].min() - margin, positions[:, 1].max() + margin),
-            'z': (min(-60, positions[:, 2].min() - 10), 5)
+            'z': (z_min, 10)  # Only 10m above water
         }
 
         # Draw ocean cube
@@ -1080,6 +1093,12 @@ class AUVVisualizer:
         ax.set_ylabel('East [m]')
         ax.set_zlabel('Depth [m]')
         ax.set_title('3D Trajectory')
+
+        # Set explicit axis limits
+        ax.set_xlim(bounds['x'])
+        ax.set_ylim(bounds['y'])
+        ax.set_zlim(bounds['z'])
+
         ax.legend()
 
         plt.tight_layout()
@@ -1578,13 +1597,13 @@ class AUVVisualizer:
         try:
             # Try the newer method first (matplotlib >= 3.8)
             buf = np.asarray(self.fig.canvas.buffer_rgba())
-            rgb = buf[:, :, :3]  # Drop alpha channel
+            rgb = buf[:, :, :3].copy()  # Drop alpha channel and COPY
         except AttributeError:
             try:
                 # Try tostring_rgb (older matplotlib)
                 buf = np.frombuffer(self.fig.canvas.tostring_rgb(), dtype=np.uint8)
                 width, height = self.fig.canvas.get_width_height()
-                rgb = buf.reshape(height, width, 3)
+                rgb = buf.reshape(height, width, 3).copy()  # COPY
             except AttributeError:
                 # Final fallback using print_to_buffer
                 from io import BytesIO
@@ -1593,7 +1612,7 @@ class AUVVisualizer:
                 buf.seek(0)
                 from PIL import Image
                 img = Image.open(buf)
-                rgb = np.array(img)[:, :, :3]
+                rgb = np.array(img)[:, :, :3]  # This creates a new array
 
         return rgb
 

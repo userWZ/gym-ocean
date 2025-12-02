@@ -11,14 +11,9 @@ Main Classes:
         * plot_environment(): Realistic 3D ocean environment
         * show_interactive(): Interactive 3D viewer
 
-Legacy Classes (deprecated, kept for backward compatibility):
-    - EnvironmentVisualizer, SimulationVisualizer, AnalysisVisualizer
-    - RealtimeVisualizer, OceanAUVVisualizer
-    - GymRenderer
-
 Usage:
     # Quick 2D/matplotlib visualization
-    from gym_ocean.utils.visualization import plot_environment
+    from gym_ocean.utils.visualization import plot_environment, AUVVisualizer
     env = gym.make('Ocean-PathFollowing-v0')
     env.reset()
     plot_environment(env)
@@ -32,7 +27,7 @@ Usage:
     show_ocean_interactive(env)
 """
 
-# New unified visualizer (matplotlib-based)
+# Main unified visualizer (matplotlib-based)
 from .visualizer import (
     AUVVisualizer,
     VisualizationConfig,
@@ -57,48 +52,9 @@ except ImportError:
     plot_ocean_3d = None
     show_ocean_interactive = None
 
-# Legacy imports (deprecated but kept for backward compatibility)
-from .visualization import (
-    EnvironmentVisualizer,
-    SimulationVisualizer,
-    AnalysisVisualizer,
-    UnifiedVisualizer,
-)
-
-from .realtime_visualization import RealtimeVisualizer, PerformanceMonitor
-
-from .ocean_visualization import (
-    OceanEnvironmentVisualizer,
-    AUVTrackingMonitor,
-    EnergyConsumptionAnalyzer,
-    MissionSummaryVisualizer,
-    OceanAUVVisualizer,
-)
-
-# GymRenderer requires Tk, import separately if needed
-try:
-    from .gym_renderer import GymRenderer
-except ImportError:
-    GymRenderer = None
-
-# Interactive visualization (optional, requires plotly)
-try:
-    from .interactive_visualization import (
-        InteractiveEnvironmentVisualizer,
-        EnhancedAnalysisVisualizer,
-        InteractiveUnifiedVisualizer,
-        plot_interactive_3d,
-        plot_interactive_multiple_3d,
-        plot_performance_analysis,
-        create_full_analysis_dashboard,
-    )
-    INTERACTIVE_AVAILABLE = True
-except ImportError:
-    INTERACTIVE_AVAILABLE = False
-
 
 __all__ = [
-    # New unified API (matplotlib)
+    # Main unified API (matplotlib)
     'AUVVisualizer',
     'VisualizationConfig',
     'DataHistory',
@@ -111,19 +67,4 @@ __all__ = [
     'plot_ocean_3d',
     'show_ocean_interactive',
     'PYVISTA_AVAILABLE',
-
-    # Legacy classes (deprecated)
-    'EnvironmentVisualizer',
-    'SimulationVisualizer',
-    'AnalysisVisualizer',
-    'UnifiedVisualizer',
-    'GymRenderer',
-    'RealtimeVisualizer',
-    'PerformanceMonitor',
-    'OceanEnvironmentVisualizer',
-    'AUVTrackingMonitor',
-    'EnergyConsumptionAnalyzer',
-    'MissionSummaryVisualizer',
-    'OceanAUVVisualizer',
-    'INTERACTIVE_AVAILABLE',
 ]

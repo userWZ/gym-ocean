@@ -218,13 +218,13 @@ class TestRendering:
 
 
 def test_renderer_import():
-    """Test that GymRenderer can be imported."""
-    from gym_ocean.utils.gym_renderer import GymRenderer
+    """Test that AUVVisualizer can be imported."""
+    from gym_ocean.utils.visualization import AUVVisualizer
 
-    # Can create renderer
-    renderer = GymRenderer(render_mode='rgb_array', render_fps=10)
-    assert renderer.render_mode == 'rgb_array'
-    assert renderer.render_fps == 10
+    # Can create visualizer
+    visualizer = AUVVisualizer(render_mode='rgb_array', render_fps=10)
+    assert visualizer.render_mode == 'rgb_array'
+    assert visualizer.config.render_fps == 10
 
 
 def test_rendering_guide_exists():

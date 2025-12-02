@@ -24,7 +24,7 @@ sys.path.insert(0, str(project_root))
 
 from stable_baselines3 import PPO, SAC
 from gym_ocean.config import create_env_from_config
-from gym_ocean.utils.visualization.ocean_visualization import OceanEnvironmentVisualizer
+from gym_ocean.utils.visualization import AUVVisualizer
 
 SCENARIO_GROUPS = {
     'tests': [

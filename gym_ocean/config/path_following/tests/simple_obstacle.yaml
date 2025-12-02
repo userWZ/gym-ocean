@@ -1,0 +1,32 @@
+# Simple test: curved path with obstacles
+# 4 waypoints curved trajectory + 2 obstacles
+
+task: path_following
+
+rewards:
+  - tracking
+  - obstacle_avoidance
+
+reward_weights:
+  tracking: 1.0
+  obstacle_avoidance: 0.5
+
+world:
+  path:
+    type: waypoints
+    waypoints:
+      - [0, 0, -10]
+      - [30, 20, -12]
+      - [60, 10, -8]
+      - [100, 0, -10]
+  ocean:
+    preset: calm
+  obstacles:
+    preset: none
+    custom_obstacles:
+      - position: [25, 15, -10]
+        radius: 3.0
+      - position: [55, 12, -9]
+        radius: 3.0
+  terrain:
+    preset: flat

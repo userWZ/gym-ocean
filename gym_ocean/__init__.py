@@ -29,9 +29,9 @@ Example usage:
         costs=['collision', 'velocity', 'attitude']
     )
 
-    # From preset
-    from gym_ocean import create_env_from_preset
-    env = create_env_from_preset('curriculum/level_1')
+    # From config preset
+    from gym_ocean import create_env_from_config
+    env = create_env_from_config('curriculum/level_1')
 
     # Via Gymnasium
     import gymnasium as gym
@@ -99,7 +99,7 @@ except ImportError:
     Remus100 = None
     Remus100Config = None
 
-# Import rewards and presets
+# Import rewards and configs
 try:
     from .rewards import (
         create_reward_composer,
@@ -107,12 +107,10 @@ try:
         REWARD_COMPONENTS,
         COST_COMPONENTS,
     )
-    from .presets import (
-        load_preset,
-        list_presets,
-        save_preset,
-        create_env_from_preset,
-        get_preset_info,
+    from .config import (
+        load_config,
+        list_configs,
+        create_env_from_config,
     )
     _REWARDS_AVAILABLE = True
 except ImportError:
@@ -236,16 +234,14 @@ if _VEHICLES_AVAILABLE:
         'RK45Integrator',
     ])
 
-# Add reward/preset exports if available
+# Add reward/config exports if available
 if _REWARDS_AVAILABLE:
     __all__.extend([
         'create_reward_composer',
         'create_cost_composer',
         'REWARD_COMPONENTS',
         'COST_COMPONENTS',
-        'load_preset',
-        'list_presets',
-        'save_preset',
-        'create_env_from_preset',
-        'get_preset_info',
+        'load_config',
+        'list_configs',
+        'create_env_from_config',
     ])

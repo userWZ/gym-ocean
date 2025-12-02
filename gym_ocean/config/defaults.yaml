@@ -1,0 +1,66 @@
+# Default configuration for gym-ocean environments
+# These are base parameters that can be overridden by specific presets
+
+# =============================================================================
+# Simulation Parameters
+# =============================================================================
+simulation:
+  step_size: 0.1          # Simulation timestep (seconds)
+  max_steps: 2000         # Maximum episode steps
+  min_reward: -50.0       # Minimum reward threshold (for early termination)
+
+# =============================================================================
+# Observation Space Configuration
+# =============================================================================
+observation:
+  n_states: 9             # Number of state observations
+  n_errors: 2             # Number of error observations
+  n_inputs: 3             # Number of input observations
+  observe_current: true   # Include current velocity in observation
+
+# =============================================================================
+# Sensor Configuration
+# =============================================================================
+sensors:
+  sonar:
+    horizontal_beams: 15
+    vertical_beams: 15
+    horizontal_span: 120  # degrees
+    vertical_span: 40     # degrees
+    range: 15.0           # meters
+    frequency: 10.0       # Hz
+    mode: raw             # 'raw' (225dim) or 'features' (20dim)
+
+# =============================================================================
+# Navigation Parameters
+# =============================================================================
+navigation:
+  lookahead_distance: 10.0    # Look-ahead distance for path following
+  cruise_speed: 1.5           # Target cruise speed (m/s)
+  waypoint_acceptance: 5.0    # Waypoint acceptance radius (m)
+
+# =============================================================================
+# Energy Configuration
+# =============================================================================
+energy:
+  enabled: true
+  penalty_coefficient: 0.1
+  efficiency_reward_coefficient: 0.2
+
+# =============================================================================
+# Default Reward Weights (can be overridden by task or preset configs)
+# =============================================================================
+reward_weights:
+  tracking: 1.0
+  position_tracking: 1.0
+  trajectory_tracking: 1.0
+  obstacle_avoidance: 0.5
+  energy: 0.1
+  smoothness: 0.1
+  safety: 0.2
+
+# =============================================================================
+# NOTE: Vehicle physical parameters are NOT defined here.
+# They are managed by vehicle-specific configs (e.g., Remus100Config).
+# This prevents unit/naming conflicts between modules.
+# =============================================================================

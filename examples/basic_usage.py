@@ -161,18 +161,18 @@ def test_presets():
     print("=" * 60)
 
     try:
-        from gym_ocean import list_presets, create_env_from_preset
+        from gym_ocean import list_configs, create_env_from_config
 
-        # List available presets
-        presets = list_presets()
-        print(f"Available presets: {len(presets)}")
-        for preset in presets[:5]:
-            print(f"    - {preset}")
-        if len(presets) > 5:
-            print(f"    ... and {len(presets) - 5} more")
+        # List available configs
+        configs = list_configs()
+        print(f"Available configs: {len(configs)}")
+        for config in configs[:5]:
+            print(f"    - {config}")
+        if len(configs) > 5:
+            print(f"    ... and {len(configs) - 5} more")
 
-        # Create environment from preset
-        env = create_env_from_preset('curriculum/level_1')
+        # Create environment from config
+        env = create_env_from_config('curriculum/level_1')
         print(f"\nCreated environment from 'curriculum/level_1'")
         print(f"  Task: {env.task_name}")
 

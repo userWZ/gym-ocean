@@ -1,0 +1,21 @@
+# Benchmark: Energy Efficiency
+# Tests energy-optimal navigation
+
+task: path_following
+
+rewards:
+  - tracking
+  - energy_efficiency
+
+reward_weights:
+  tracking: 0.5
+  energy_efficiency: 1.0
+
+world:
+  path:
+    type: random_3d
+    n_waypoints: 7
+  ocean:
+    preset: calm
+  obstacles:
+    preset: none

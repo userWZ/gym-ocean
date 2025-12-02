@@ -33,25 +33,6 @@ from .components import (
 )
 
 
-# Default reward configurations for each task type
-DEFAULT_REWARDS = {
-    'path_following': ['tracking', 'obstacle_avoidance', 'energy'],
-    'hover': ['position_tracking', 'obstacle_avoidance', 'smoothness'],
-    'trajectory_tracking': ['trajectory_tracking', 'obstacle_avoidance', 'energy'],
-    'docking': ['position_tracking', 'obstacle_avoidance', 'smoothness'],
-}
-
-DEFAULT_REWARD_WEIGHTS = {
-    'tracking': 1.0,
-    'position_tracking': 1.0,
-    'trajectory_tracking': 1.0,
-    'obstacle_avoidance': 0.5,
-    'energy': 0.1,
-    'smoothness': 0.1,
-    'safety': 0.2,
-}
-
-
 class AUVEnv(BaseOceanEnv):
     """
     Ocean navigation environment for autonomous underwater vehicles.
@@ -183,16 +164,21 @@ class AUVEnv(BaseOceanEnv):
     def _initialize_rewards(self) -> None:
         """Initialize the reward composer."""
         from ..rewards import create_reward_composer
+        from ..config import load_task_config, get_default_config
 
         # Determine which rewards to use
         if self._rewards_spec is not None:
             reward_names = self._rewards_spec
         else:
-            # Use default rewards for task type
-            reward_names = DEFAULT_REWARDS.get(self.task_name, ['tracking'])
+            # Load task-specific defaults from config
+            task_config = load_task_config(self.task_name)
+            reward_names = task_config.get('rewards', ['tracking'])
 
-        # Merge weights with defaults
-        weights = {**DEFAULT_REWARD_WEIGHTS, **self._reward_weights}
+        # Merge weights: defaults.yaml -> task config -> user override
+        default_config = get_default_config()
+        default_weights = default_config.get('reward_weights', {})
+        task_weights = load_task_config(self.task_name).get('reward_weights', {})
+        weights = {**default_weights, **task_weights, **self._reward_weights}
 
         # Create composer
         self.reward_composer = create_reward_composer(
@@ -202,19 +188,17 @@ class AUVEnv(BaseOceanEnv):
         )
 
     def _initialize_vehicle(self) -> None:
-        """Initialize vehicle (Remus100 AUV)."""
-        # Prepare configuration dict
+        """Initialize vehicle (Remus100 AUV).
+
+        Vehicle parameters are defined in Remus100Config, not in the global config,
+        to avoid unit/naming conflicts.
+        """
+        # Only pass simulation step_size; all physical parameters come from Remus100Config
         vehicle_config = {
             'step_size': self.config.get('step_size', 0.1),
         }
-        
-        # Handle angle parameters (map to Remus100 names)
-        if 'max_rudder_angle' in self.config:
-            vehicle_config['max_rudder'] = self.config['max_rudder_angle']
-        if 'max_elevator_angle' in self.config:
-            vehicle_config['max_stern_plane'] = self.config['max_elevator_angle']
-            
-        # Create Remus100 vehicle
+
+        # Create Remus100 vehicle with its own default config
         remus_config = Remus100Config.from_dict(vehicle_config)
         self.vehicle = Remus100(remus_config)
 
@@ -635,10 +619,10 @@ class AUVEnv(BaseOceanEnv):
             env = AUVEnv.from_preset('curriculum/level_3')
             env = AUVEnv.from_preset('safe_rl/constrained_navigation')
         """
-        # Try loading from presets module first
+        # Try loading from config module
         try:
-            from ..presets import load_preset
-            preset_config = load_preset(preset_name)
+            from ..config import load_config
+            preset_config = load_config(preset_name)
 
             # Override with provided kwargs
             preset_config.update(kwargs)

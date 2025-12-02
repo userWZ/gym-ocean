@@ -81,34 +81,34 @@ def m2c(M: np.ndarray, nu: np.ndarray) -> np.ndarray:
     return C
 
 
-def gvect(W: float, B: float, theta: float, phi: float, 
+def gvect(W: float, B: float, theta: float, phi: float,
           r_bg: np.ndarray, r_bb: np.ndarray) -> np.ndarray:
     """
     Restoring force vector due to gravity and buoyancy.
-    
-    g(η) = [ (W-B)sin(θ)                    ]
-           [-(W-B)cos(θ)sin(φ)               ]
-           [-(W-B)cos(θ)cos(φ)               ]
-           [ yg*W*cos(θ)cos(φ) - yb*B*cos(θ)cos(φ) + zg*W*cos(θ)sin(φ) - zb*B*cos(θ)sin(φ) ]
-           [-xg*W*cos(θ)cos(φ) + xb*B*cos(θ)cos(φ) - zg*W*sin(θ) + zb*B*sin(θ) ]
-           [ xg*W*cos(θ)sin(φ) - xb*B*cos(θ)sin(φ) + yg*W*sin(θ) - yb*B*sin(θ) ]
-    
-    Reference: Fossen (2021), Eq. (6.45)
+
+    g(η) = [ (W-B)sin(θ)                                                           ]
+           [-(W-B)cos(θ)sin(φ)                                                      ]
+           [-(W-B)cos(θ)cos(φ)                                                      ]
+           [-(yg*W - yb*B)cos(θ)cos(φ) + (zg*W - zb*B)cos(θ)sin(φ)                 ]
+           [ (zg*W - zb*B)sin(θ)       + (xg*W - xb*B)cos(θ)cos(φ)                 ]
+           [-(xg*W - xb*B)cos(θ)sin(φ) - (yg*W - yb*B)sin(θ)                       ]
+
+    Reference: Fossen (2021), Eq. (4.6) / gnc.py gvect function
     """
     sth = math.sin(theta)
     cth = math.cos(theta)
     sphi = math.sin(phi)
     cphi = math.cos(phi)
-    
+
     g = np.array([
         (W - B) * sth,
         -(W - B) * cth * sphi,
         -(W - B) * cth * cphi,
-        r_bg[1] * W * cth * cphi - r_bb[1] * B * cth * cphi + r_bg[2] * W * cth * sphi - r_bb[2] * B * cth * sphi,
-        -r_bg[0] * W * cth * cphi + r_bb[0] * B * cth * cphi - r_bg[2] * W * sth + r_bb[2] * B * sth,
-        r_bg[0] * W * cth * sphi - r_bb[0] * B * cth * sphi + r_bg[1] * W * sth - r_bb[1] * B * sth
+        -(r_bg[1]*W - r_bb[1]*B) * cth * cphi + (r_bg[2]*W - r_bb[2]*B) * cth * sphi,
+        (r_bg[2]*W - r_bb[2]*B) * sth + (r_bg[0]*W - r_bb[0]*B) * cth * cphi,
+        -(r_bg[0]*W - r_bb[0]*B) * cth * sphi - (r_bg[1]*W - r_bb[1]*B) * sth
     ])
-    
+
     return g
 
 

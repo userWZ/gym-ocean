@@ -1,0 +1,14 @@
+# Task: Trajectory Tracking
+# Follow a time-parameterized trajectory (position + timing)
+
+task: trajectory_tracking
+
+rewards:
+  - trajectory_tracking
+  - obstacle_avoidance
+  - energy
+
+reward_weights:
+  trajectory_tracking: 1.0
+  obstacle_avoidance: 0.5
+  energy: 0.1

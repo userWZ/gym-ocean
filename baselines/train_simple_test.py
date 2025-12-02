@@ -227,7 +227,7 @@ def evaluate_trained_model(model_path, n_episodes=10):
             obs, reward, terminated, truncated, info = env.step(action)
             total_reward += reward
             step += 1
-
+            
             if terminated or truncated:
                 break
 

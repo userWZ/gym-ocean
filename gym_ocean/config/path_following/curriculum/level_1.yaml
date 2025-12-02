@@ -1,0 +1,21 @@
+# Curriculum Level 1: Basic straight path following
+# Simplest scenario for initial training
+
+task: path_following
+
+rewards:
+  - tracking
+
+reward_weights:
+  tracking: 1.0
+
+world:
+  path:
+    type: straight
+    n_waypoints: 3
+  ocean:
+    preset: calm
+  obstacles:
+    preset: none
+  terrain:
+    preset: flat

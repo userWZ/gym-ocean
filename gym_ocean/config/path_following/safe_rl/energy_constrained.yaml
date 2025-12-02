@@ -1,0 +1,27 @@
+# Safe RL: Energy Constrained
+# Path following with energy budget constraint
+
+task: path_following
+
+rewards:
+  - tracking
+
+reward_weights:
+  tracking: 1.0
+
+# Cost constraints for Safe RL
+costs:
+  - collision
+  - energy
+
+cost_configs:
+  energy:
+    energy_budget: 30000.0
+
+world:
+  path:
+    type: random_3d
+  ocean:
+    preset: calm
+  obstacles:
+    preset: none

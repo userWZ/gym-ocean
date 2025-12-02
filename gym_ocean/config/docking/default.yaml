@@ -1,0 +1,14 @@
+# Task: Docking
+# Navigate to and dock at a target location
+
+task: docking
+
+rewards:
+  - position_tracking
+  - obstacle_avoidance
+  - smoothness
+
+reward_weights:
+  position_tracking: 1.0
+  obstacle_avoidance: 0.5
+  smoothness: 0.1

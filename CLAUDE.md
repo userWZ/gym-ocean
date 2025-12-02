@@ -201,4 +201,34 @@ Environments are registered using a Task × Scenario matrix pattern:
 - When running examples, use `python examples/basic_usage.py` from the project root
 - The project uses `gymnasium` (not `gym`) for the environment API
 
+## Documentation Guidelines
+
+When generating documents, save them to the appropriate category folder under `documents/`:
+
+| Category | Path | Purpose | Example |
+|----------|------|---------|---------|
+| **architecture** | `documents/architecture/` | System design, component relationships, structural decisions | `2025-12-02_auv_architecture.md` |
+| **guides** | `documents/guides/` | User-facing tutorials, integration guides, quick references | `2025-12-02_jonswap_guide.md` |
+| **navigation** | `documents/navigation/` | Path following, trajectory tracking, waypoint management | `2025-12-02_path_following.md` |
+| **refactoring** | `documents/refactoring/` | Code migration, cleanup, structural changes | `2025-12-02_config_refactor.md` |
+| **experiments** | `documents/experiments/` | Training plans, RL experiments, test analysis | `2025-12-02_ppo_experiment.md` |
+| **changelog** | `documents/changelog/` | Daily development logs, session summaries, bug fixes | `2025-12-02_session_summary.md` |
+| **misc** | `documents/misc/` | Other documentation that doesn't fit above categories | `2025-12-02_misc_notes.md` |
+
+### Category Selection Rules
+
+1. **architecture/**: Use for documents describing system structure, design patterns, or component relationships
+2. **guides/**: Use for how-to documents intended to help users accomplish specific tasks
+3. **navigation/**: Use specifically for path/trajectory/waypoint related technical documentation
+4. **refactoring/**: Use when documenting code changes, migrations, or cleanup efforts
+5. **experiments/**: Use for training configurations, experiment plans, and result analysis
+6. **changelog/**: Use for daily progress logs, session summaries, and incremental updates
+7. **misc/**: Use only when the document doesn't clearly fit any other category
+
+### Naming Rules
+
+- **ALL files MUST have a timestamp prefix**: `YYYY-MM-DD_{topic}.md`
+- Use `snake_case` for the topic portion (e.g., `2025-12-02_control_methods_guide.md`)
+- The timestamp tracks when the document was created for progress tracking
+
 

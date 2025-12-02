@@ -191,6 +191,15 @@ class WorldGenerator:
         """Generate obstacles from configuration."""
         from ..environment.obstacles import Obstacle
 
+        # Use custom obstacles if provided (takes priority)
+        if config.custom_obstacles:
+            obstacles = []
+            for obs_def in config.custom_obstacles:
+                pos = np.array(obs_def['position'])
+                radius = obs_def.get('radius', 5.0)
+                obstacles.append(Obstacle(pos, radius))
+            return obstacles
+
         # Determine number of obstacles
         if config.count is not None:
             n_obstacles = config.count
@@ -205,15 +214,6 @@ class WorldGenerator:
 
         if n_obstacles == 0:
             return []
-
-        # Use custom obstacles if provided
-        if config.custom_obstacles:
-            obstacles = []
-            for obs_def in config.custom_obstacles:
-                pos = np.array(obs_def['position'])
-                radius = obs_def.get('radius', 5.0)
-                obstacles.append(Obstacle(pos, radius))
-            return obstacles
 
         # Generate random obstacles
         obstacles = []

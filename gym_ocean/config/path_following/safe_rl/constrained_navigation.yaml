@@ -1,0 +1,32 @@
+# Safe RL: Constrained Navigation
+# Path following with safety constraints
+
+task: path_following
+
+rewards:
+  - tracking
+  - energy
+
+reward_weights:
+  tracking: 1.0
+  energy: 0.1
+
+# Cost constraints for Safe RL
+costs:
+  - collision
+  - velocity
+  - attitude
+
+cost_configs:
+  collision:
+    safety_distance: 3.0
+  velocity:
+    max_linear_velocity: 2.5
+
+world:
+  path:
+    type: random_3d
+  ocean:
+    preset: moderate
+  obstacles:
+    preset: sparse

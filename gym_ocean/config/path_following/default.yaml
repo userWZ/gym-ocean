@@ -1,0 +1,14 @@
+# Task: Path Following
+# Follow a geometric path with cross-track error minimization
+
+task: path_following
+
+rewards:
+  - tracking
+  - obstacle_avoidance
+  - energy
+
+reward_weights:
+  tracking: 1.0
+  obstacle_avoidance: 0.5
+  energy: 0.1

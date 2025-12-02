@@ -1,0 +1,26 @@
+# Safe RL: Hover with Constraints
+# Station-keeping with multiple safety constraints
+
+task: hover
+
+rewards:
+  - position_tracking
+
+reward_weights:
+  position_tracking: 1.0
+
+# Cost constraints for Safe RL
+costs:
+  - collision
+  - velocity
+  - attitude
+  - depth
+
+world:
+  path:
+    type: hover
+    hover_position: [0, 0, -10]
+  ocean:
+    preset: moderate
+  obstacles:
+    preset: sparse

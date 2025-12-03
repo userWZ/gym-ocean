@@ -232,21 +232,6 @@ class QPMI():
         return ax
 
 
-def generate_random_waypoints(nwaypoints):
-    waypoints = [np.array([0,0,0])]
-    for i in range(nwaypoints-1):
-        distance = 50
-        azimuth = np.random.uniform(-np.pi/4, np.pi/4)
-        elevation = np.random.uniform(-np.pi/4, np.pi/4)
-        x = waypoints[i][0] + distance*np.cos(azimuth)*np.cos(elevation)
-        y = waypoints[i][1] + distance*np.sin(azimuth)*np.cos(elevation)
-        z = waypoints[i][2] - distance*np.sin(elevation)
-
-        wp = np.array([x, y, z])
-        waypoints.append(wp)
-    return np.array(waypoints)
-
-
 if __name__ == "__main__":
     wps = np.array([np.array([0,0,0]), np.array([20,10,15]), np.array([50,20,20]), np.array([80,20,15]), np.array([90,50,20]), np.array([80,80,15]), np.array([50,80,20]), np.array([20,60,15]), np.array([20,40,10]), np.array([0,0,0])])
     wps = np.array([np.array([0,0,0]), np.array([20,10,15]), np.array([50,20,20]), np.array([80,20,40]), np.array([90,50,50]),

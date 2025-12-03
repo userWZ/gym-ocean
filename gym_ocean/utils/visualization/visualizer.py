@@ -92,6 +92,9 @@ class DataHistory:
         self.reward = deque(maxlen=self.maxlen)
         self.cumulative_reward = deque(maxlen=self.maxlen)
         self.sensor_readings = deque(maxlen=self.maxlen)
+        # Store reference path for trajectory comparison
+        self.reference_path = None
+        self.path_waypoints = None
 
     def update(self, env, action: np.ndarray):
         """Update history with current environment state."""
@@ -99,6 +102,12 @@ class DataHistory:
         step_size = env.config.get('step_size', 0.1) if hasattr(env, 'config') else 0.1
         current_time = len(self.time) * step_size
         self.time.append(current_time)
+
+        # Store reference path on first update
+        if self.reference_path is None and hasattr(env, 'path') and env.path is not None:
+            self.reference_path = env.path
+            if hasattr(env.path, 'waypoints'):
+                self.path_waypoints = np.asarray(env.path.waypoints).copy()
 
         # Vehicle state
         if hasattr(env, 'vehicle') and env.vehicle is not None:
@@ -1060,28 +1069,85 @@ class AUVVisualizer:
         return figures
 
     def _plot_trajectory_3d(self, data: Dict, env=None) -> plt.Figure:
-        """Plot 3D trajectory with ocean cube and start/end markers."""
-        fig = plt.figure(figsize=(10, 8))
+        """Plot 3D trajectory with ocean cube, reference path, and start/end markers."""
+        fig = plt.figure(figsize=(12, 9))
         ax = fig.add_subplot(111, projection='3d')
 
         positions = data['position']
         colors = self.config.colors
 
-        # Calculate bounds from trajectory dynamically
+        # Calculate bounds from BOTH trajectory and reference path
         margin = 20
+
+        # Start with trajectory bounds
+        x_min, x_max = positions[:, 0].min(), positions[:, 0].max()
+        y_min, y_max = positions[:, 1].min(), positions[:, 1].max()
         z_min = positions[:, 2].min() - 10  # 10m margin below deepest point
+        z_max = 10  # Default
+
+        # Expand bounds to include reference path (critical fix!)
+        if self.history.path_waypoints is not None:
+            wps = self.history.path_waypoints
+            x_min = min(x_min, wps[:, 0].min())
+            x_max = max(x_max, wps[:, 0].max())
+            y_min = min(y_min, wps[:, 1].min())
+            y_max = max(y_max, wps[:, 1].max())
+            z_min = min(z_min, wps[:, 2].min() - 10)
+
+        # Also sample path points for more accurate bounds (path may curve beyond waypoints)
+        if self.history.reference_path is not None:
+            path = self.history.reference_path
+            if hasattr(path, 'length') and hasattr(path, '__call__'):
+                try:
+                    u_vals = np.linspace(0, path.length, 200)
+                    path_points = np.array([path(u) for u in u_vals])
+                    x_min = min(x_min, path_points[:, 0].min())
+                    x_max = max(x_max, path_points[:, 0].max())
+                    y_min = min(y_min, path_points[:, 1].min())
+                    y_max = max(y_max, path_points[:, 1].max())
+                    z_min = min(z_min, path_points[:, 2].min() - 10)
+                except Exception:
+                    pass
+
         bounds = {
-            'x': (positions[:, 0].min() - margin, positions[:, 0].max() + margin),
-            'y': (positions[:, 1].min() - margin, positions[:, 1].max() + margin),
-            'z': (z_min, 10)  # Only 10m above water
+            'x': (x_min - margin, x_max + margin),
+            'y': (y_min - margin, y_max + margin),
+            'z': (z_min, z_max)
         }
 
         # Draw ocean cube
         self._draw_ocean_cube_negative(ax, bounds)
 
-        # Trajectory (uses negative z directly)
+        # Draw reference path (if available)
+        if self.history.reference_path is not None:
+            path = self.history.reference_path
+            # Sample path densely
+            if hasattr(path, 'length') and hasattr(path, '__call__'):
+                try:
+                    u_vals = np.linspace(0, path.length, 200)
+                    path_points = np.array([path(u) for u in u_vals])
+                    ax.plot3D(path_points[:, 0], path_points[:, 1], path_points[:, 2],
+                             color=colors['path'], linestyle='--', linewidth=2.5,
+                             alpha=0.8, label='Reference Path')
+                except Exception as e:
+                    print(f"Warning: Could not sample path: {e}")
+
+            # Draw waypoints
+            if self.history.path_waypoints is not None:
+                wps = self.history.path_waypoints
+                ax.scatter3D(wps[:, 0], wps[:, 1], wps[:, 2],
+                            color=colors['path'], s=80, marker='^',
+                            edgecolors='white', linewidths=1.5,
+                            alpha=0.9, label='Waypoints')
+                # Print waypoint z values for debugging
+                print(f"  Reference path waypoints z: min={wps[:, 2].min():.2f}, max={wps[:, 2].max():.2f}")
+
+        # Draw actual trajectory
         ax.plot3D(positions[:, 0], positions[:, 1], positions[:, 2],
-                 color=colors['trajectory'], linewidth=2, label='Trajectory')
+                 color=colors['trajectory'], linewidth=2, label='Actual Trajectory')
+
+        # Print trajectory z values for debugging
+        print(f"  Actual trajectory z: min={positions[:, 2].min():.2f}, max={positions[:, 2].max():.2f}")
 
         # Start and end markers
         ax.scatter(*positions[0], c=colors['start'], s=150, marker='o',
@@ -1092,14 +1158,14 @@ class AUVVisualizer:
         ax.set_xlabel('North [m]')
         ax.set_ylabel('East [m]')
         ax.set_zlabel('Depth [m]')
-        ax.set_title('3D Trajectory')
+        ax.set_title('3D Trajectory Comparison (Reference vs Actual)')
 
         # Set explicit axis limits
         ax.set_xlim(bounds['x'])
         ax.set_ylim(bounds['y'])
         ax.set_zlim(bounds['z'])
 
-        ax.legend()
+        ax.legend(loc='upper left')
 
         plt.tight_layout()
         return fig

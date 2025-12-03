@@ -25,10 +25,10 @@ from typing import Dict, Optional, Tuple, TYPE_CHECKING
 
 import numpy as np
 
-from ..utils import geomutils
+from ...utils import ssa, Rzyx
 
 if TYPE_CHECKING:
-    from ..core.protocols import PathProtocol
+    from ...core.protocols import PathProtocol
 
 
 class PathFollower:
@@ -148,8 +148,8 @@ class PathFollower:
         vehicle_yaw = vehicle_attitude[2]
         vehicle_pitch = vehicle_attitude[1]
         
-        self.heading_error = geomutils.ssa(vehicle_yaw - desired_heading)
-        self.pitch_error = geomutils.ssa(vehicle_pitch - desired_pitch)
+        self.heading_error = ssa(vehicle_yaw - desired_heading)
+        self.pitch_error = ssa(vehicle_pitch - desired_pitch)
         
         # Build result dictionary
         result = {
@@ -201,7 +201,7 @@ class PathFollower:
         # Rotation matrix from world frame to path (Serret-Frenet) frame
         # Using geomutils.Rzyx(roll, pitch, yaw) with roll=0
         # This matches: SF_rotation = geom.Rzyx(0, upsilon_p, chi_p)
-        R_path = geomutils.Rzyx(0, path_pitch, path_heading)
+        R_path = Rzyx(0, path_pitch, path_heading)
         
         # Transform error to path frame
         # epsilon[0] = along-track error (forward)

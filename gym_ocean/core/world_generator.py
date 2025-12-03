@@ -100,7 +100,8 @@ class WorldGenerator:
         Returns:
             Tuple of (path_object, waypoints_array)
         """
-        from ..utils.QPMI import QPMI, generate_random_waypoints
+        from ..utils.QPMI import QPMI
+        from ..navigation.path_following import generate_waypoints
 
         path_type = config.type
 
@@ -131,81 +132,44 @@ class WorldGenerator:
             if config.waypoints is not None:
                 waypoints = np.array(config.waypoints)
             else:
-                # Default straight line
-                start = np.array([0, 0, -10])
-                end = np.array([100, 0, -10])
-                waypoints = np.array([start, start + (end - start) / 2, end])
+                waypoints = generate_waypoints(
+                    n_waypoints=config.n_waypoints,
+                    mode='straight',
+                    depth_range=config.depth_range,
+                    spread=config.spread,
+                )
             return QPMI(waypoints), waypoints
 
         elif path_type == 'curved':
-            # Curved path with some randomness
-            n_waypoints = config.n_waypoints
-            depth_range = config.depth_range
-            spread = config.spread
-
-            waypoints = self._generate_curved_waypoints(
-                n_waypoints, depth_range, spread, config.complexity
+            # Curved S-curve path
+            waypoints = generate_waypoints(
+                n_waypoints=config.n_waypoints,
+                mode='curved',
+                depth_range=config.depth_range,
+                spread=config.spread,
+                complexity=config.complexity,
             )
             return QPMI(waypoints), waypoints
 
-        else:  # 'random_3d' or default
-            # Random 3D path
-            waypoints = generate_random_waypoints(config.n_waypoints)
+        elif path_type == 'helix':
+            # Helical path
+            waypoints = generate_waypoints(
+                n_waypoints=config.n_waypoints,
+                mode='helix',
+                depth_range=config.depth_range,
+                spread=config.spread,
+            )
             return QPMI(waypoints), waypoints
 
-    def _generate_curved_waypoints(
-        self,
-        n_waypoints: int,
-        depth_range: Tuple[float, float],
-        spread: float,
-        complexity: str
-    ) -> np.ndarray:
-        """
-        Generate curved path waypoints using sinusoidal pattern with random variations.
-        
-        Creates a smooth S-curve or wave pattern in 3D space that clearly demonstrates
-        path following capability.
-        """
-        # Complexity affects curvature amplitude
-        curvature_scale = {'simple': 0.5, 'medium': 1.0, 'complex': 1.5}.get(complexity, 1.0)
-
-        waypoints = []
-        
-        # Calculate segment length
-        segment_length = spread / max(n_waypoints - 1, 1)
-
-        for i in range(n_waypoints):
-            # Progressive x (North)
-            x = i * segment_length
-            
-            # Y with sinusoidal curvature (East)
-            # Use sine wave with amplitude proportional to spread
-            # Multiple frequencies for more interesting curves
-            t = i / max(n_waypoints - 1, 1)  # Normalized parameter [0, 1]
-            
-            # Primary curve: one full sine wave
-            y_curve = curvature_scale * spread * 0.5 * np.sin(2 * np.pi * t)
-            
-            # Add smaller secondary variation for complexity
-            y_variation = curvature_scale * spread * 0.15 * np.sin(4 * np.pi * t + np.pi/4)
-            
-            # Add small random noise
-            y_noise = np.random.uniform(-spread * 0.05, spread * 0.05)
-            
-            y = y_curve + y_variation + y_noise
-            
-            # Z (depth) - vary gradually with some randomness
-            # Create a wave in depth too for true 3D curve
-            z_base = (depth_range[0] + depth_range[1]) / 2  # Middle depth
-            z_amplitude = (depth_range[1] - depth_range[0]) / 3  # Amplitude
-            z_curve = z_base + z_amplitude * np.sin(np.pi * t)
-            z_noise = np.random.uniform(-abs(z_amplitude) * 0.2, abs(z_amplitude) * 0.2)
-            
-            z = z_curve + z_noise
-
-            waypoints.append([x, y, z])
-
-        return np.array(waypoints)
+        else:  # 'random', 'random_3d' or default
+            # Random 3D path
+            waypoints = generate_waypoints(
+                n_waypoints=config.n_waypoints,
+                mode='random',
+                depth_range=config.depth_range,
+                spread=config.spread,
+            )
+            return QPMI(waypoints), waypoints
 
     def _generate_obstacles(
         self,

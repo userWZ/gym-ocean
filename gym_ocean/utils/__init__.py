@@ -11,12 +11,11 @@ Submodules:
 """
 
 from .geomutils import ssa, Rzyx, Tzyx, J, S_skew, move_to_CO
-from .QPMI import QPMI, generate_random_waypoints
+from .QPMI import QPMI
 from .controllers import PI, PID
 
 
 __all__ = [
     'ssa', 'Rzyx', 'Tzyx', 'J', 'S_skew', 'move_to_CO',
-    'QPMI', 'generate_random_waypoints',
-    'PI', 'PID',
+    'PI', 'PID', 'QPMI'
 ]

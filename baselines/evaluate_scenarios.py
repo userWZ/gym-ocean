@@ -5,26 +5,45 @@
 Usage:
     # 评估单个模型
     python baselines/evaluate_scenarios.py --model results/.../best_model.zip
-    
+
     # 评估所有test场景
     python baselines/evaluate_scenarios.py --model-dir results/ --scenario-group tests
+
+    # 启用可视化
+    python baselines/evaluate_scenarios.py --model results/.../best_model.zip --render
+
+    # 保存轨迹图
+    python baselines/evaluate_scenarios.py --model results/.../best_model.zip --save-plots
 """
 
 import argparse
 import sys
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 import numpy as np
 import yaml
 import time
-import matplotlib.pyplot as plt
 
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
 from stable_baselines3 import PPO, SAC
 from gym_ocean.config import create_env_from_config
-from gym_ocean.utils.visualization import AUVVisualizer
+from gym_ocean.utils.visualization import (
+    AUVVisualizer,
+    plot_environment,
+)
+
+# Optional: PyVista 3D viewer
+try:
+    from gym_ocean.utils.visualization import (
+        show_ocean_interactive,
+        plot_ocean_3d,
+        PYVISTA_AVAILABLE,
+    )
+except ImportError:
+    PYVISTA_AVAILABLE = False
+
 
 SCENARIO_GROUPS = {
     'tests': [
@@ -44,145 +63,146 @@ SCENARIO_GROUPS = {
 }
 
 
-def evaluate_model(model, scenario: str, n_episodes: int = 10, seed: int = 0, 
-                   render: bool = False, save_plots: bool = False, output_dir: str = None):
-    """评估模型在单个场景上的表现"""
-    env = create_env_from_config(scenario, render_mode='human' if render else None)
-    
+def evaluate_model(
+    model,
+    scenario: str,
+    n_episodes: int = 10,
+    seed: int = 0,
+    render: bool = False,
+    save_plots: bool = False,
+    output_dir: Optional[str] = None,
+    show_3d: bool = False,
+):
+    """
+    评估模型在单个场景上的表现
+
+    Args:
+        model: 训练好的模型
+        scenario: 场景配置路径
+        n_episodes: 评估episode数
+        seed: 随机种子
+        render: 是否实时渲染
+        save_plots: 是否保存轨迹图
+        output_dir: 输出目录
+        show_3d: 是否显示3D交互视图
+    """
+    # 创建环境
+    render_mode = 'human' if render else None
+    env = create_env_from_config(scenario, render_mode=render_mode)
+
+    # 创建可视化器（用于记录数据和保存图像）
+    viz = AUVVisualizer(render_mode='rgb_array' if save_plots else None)
+
     all_rewards = []
     all_lengths = []
     successes = 0
-    episode_trajectories = []  # 保存轨迹用于后续可视化
-    
+
+    # 准备输出目录
+    if save_plots and output_dir:
+        output_path = Path(output_dir)
+        output_path.mkdir(parents=True, exist_ok=True)
+
     for episode in range(n_episodes):
         obs, info = env.reset(seed=seed + episode)
+        viz.reset()  # 重置可视化器状态
+
         episode_reward = 0
         episode_length = 0
         done = False
-        
-        # 记录轨迹
-        trajectory = {
-            'positions': [],
-            'path': env.path if hasattr(env, 'path') else None,
-            'obstacles': env.obstacles if hasattr(env, 'obstacles') else None,
-        }
-        
+
+        # 显示初始状态（第一个episode）
+        if episode == 0 and save_plots and output_dir:
+            scenario_name = scenario.replace('/', '_')
+            initial_path = output_path / f"{scenario_name}_initial_state.png"
+            viz.plot_initial_state(env, save_path=str(initial_path))
+            print(f"  保存初始状态: {initial_path.name}")
+
+        # 显示3D交互视图（仅第一个episode）
+        if episode == 0 and show_3d and PYVISTA_AVAILABLE:
+            print("  显示3D交互视图...")
+            show_ocean_interactive(env)
+
         while not done:
             action, _ = model.predict(obs, deterministic=True)
             obs, reward, terminated, truncated, info = env.step(action)
-            
-            # 记录位置
-            if hasattr(env, 'vehicle'):
-                trajectory['positions'].append(env.vehicle.position.copy())
-            
+
+            # 更新可视化器数据
+            viz.update(env, action)
+
+            # 实时渲染
             if render:
                 env.render()
                 time.sleep(0.05)
+
             episode_reward += reward
             episode_length += 1
             done = terminated or truncated
-            if done:
-                break
-        
-        trajectory['positions'] = np.array(trajectory['positions'])
-        trajectory['reward'] = episode_reward
-        trajectory['success'] = info.get('task', {}).get('success', False)
-        episode_trajectories.append(trajectory)
-        
+
         all_rewards.append(episode_reward)
         all_lengths.append(episode_length)
-        
-        # 检查是否成功（根据task status）
-        if info.get('task', {}).get('success', False):
+
+        # 检查是否成功
+        task_info = info.get('task', {})
+        if task_info.get('success', False):
             successes += 1
-    
-    # 保存轨迹图
-    if save_plots and output_dir and len(episode_trajectories) > 0:
-        save_trajectory_plots(episode_trajectories, scenario, output_dir)
-    
+
+        # 保存回放结果图（每个episode）
+        if save_plots and output_dir:
+            scenario_name = scenario.replace('/', '_')
+            episode_dir = output_path / f"{scenario_name}_episode_{episode + 1}"
+            episode_dir.mkdir(exist_ok=True)
+
+            success_str = "success" if task_info.get('success', False) else "failed"
+            viz.plot_rollout_results(
+                save_dir=str(episode_dir),
+                show=False,
+            )
+            print(f"  Episode {episode + 1}: {success_str}, reward={episode_reward:.2f}")
+
     env.close()
-    
+
     return {
-        'mean_reward': np.mean(all_rewards),
-        'std_reward': np.std(all_rewards),
-        'min_reward': np.min(all_rewards),
-        'max_reward': np.max(all_rewards),
-        'mean_length': np.mean(all_lengths),
+        'mean_reward': float(np.mean(all_rewards)),
+        'std_reward': float(np.std(all_rewards)),
+        'min_reward': float(np.min(all_rewards)),
+        'max_reward': float(np.max(all_rewards)),
+        'mean_length': float(np.mean(all_lengths)),
         'success_rate': successes / n_episodes,
-        'trajectories': episode_trajectories,
+        'all_rewards': [float(r) for r in all_rewards],
+        'all_lengths': [int(l) for l in all_lengths],
     }
 
 
-def save_trajectory_plots(trajectories: List[Dict], scenario: str, output_dir: str):
-    """保存轨迹可视化图"""
-    output_path = Path(output_dir)
-    output_path.mkdir(parents=True, exist_ok=True)
-    
-    # 为每个episode生成3D轨迹图
-    for i, traj in enumerate(trajectories):
-        fig = plt.figure(figsize=(12, 9))
-        ax = fig.add_subplot(111, projection='3d')
-        
-        # 绘制AUV轨迹
-        positions = traj['positions']
-        ax.plot(positions[:, 0], positions[:, 1], positions[:, 2],
-                'r-', linewidth=2, label='AUV Trajectory', alpha=0.8)
-        
-        # 标记起点和终点
-        ax.scatter(positions[0, 0], positions[0, 1], positions[0, 2],
-                  c='green', s=100, marker='o', label='Start')
-        ax.scatter(positions[-1, 0], positions[-1, 1], positions[-1, 2],
-                  c='red', s=100, marker='x', label='End')
-        
-        # 绘制参考路径
-        if traj['path'] is not None:
-            path = traj['path']
-            if hasattr(path, 'length') and hasattr(path, 'us'):
-                # QPMI路径
-                u_samples = np.linspace(path.us[0], path.us[-1], 200)
-                path_points = np.array([path(u) for u in u_samples])
-                ax.plot(path_points[:, 0], path_points[:, 1], path_points[:, 2],
-                       'g--', linewidth=2, label='Reference Path', alpha=0.6)
-            elif hasattr(path, 'waypoints'):
-                # 航点路径
-                waypoints = np.array(path.waypoints)
-                ax.plot(waypoints[:, 0], waypoints[:, 1], waypoints[:, 2],
-                       'g--', linewidth=2, label='Reference Path', alpha=0.6)
-        
-        # 绘制障碍物
-        if traj['obstacles'] is not None and len(traj['obstacles']) > 0:
-            for obs in traj['obstacles']:
-                if hasattr(obs, 'center') and hasattr(obs, 'radius'):
-                    # 球形障碍物
-                    u = np.linspace(0, 2 * np.pi, 20)
-                    v = np.linspace(0, np.pi, 20)
-                    x = obs.center[0] + obs.radius * np.outer(np.cos(u), np.sin(v))
-                    y = obs.center[1] + obs.radius * np.outer(np.sin(u), np.sin(v))
-                    z = obs.center[2] + obs.radius * np.outer(np.ones(np.size(u)), np.cos(v))
-                    ax.plot_surface(x, y, z, color='purple', alpha=0.3)
-        
-        # 设置标签和标题
-        ax.set_xlabel('North (m)')
-        ax.set_ylabel('East (m)')
-        ax.set_zlabel('Depth (m)')
-        success_str = "Success" if traj['success'] else "Failed"
-        ax.set_title(f'{scenario} - Episode {i+1} ({success_str})\nReward: {traj["reward"]:.2f}')
-        ax.legend()
-        
-        # 反转z轴（深度向下）
-        ax.invert_zaxis()
-        
-        # 保存图像
-        scenario_name = scenario.replace('/', '_')
-        filename = f"{scenario_name}_episode_{i+1}.png"
-        plt.savefig(output_path / filename, dpi=150, bbox_inches='tight')
-        plt.close()
-        
-        print(f"  保存轨迹图: {filename}")
-
-
 def main():
-    parser = argparse.ArgumentParser(description='评估训练好的模型')
+    parser = argparse.ArgumentParser(
+        description='评估训练好的模型',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+示例:
+  # 评估单个场景
+  python baselines/evaluate_scenarios.py \\
+      --model results/.../best_model.zip \\
+      --scenario path_following/curriculum/beginner
+
+  # 评估curriculum所有阶段
+  python baselines/evaluate_scenarios.py \\
+      --model results/.../best_model.zip \\
+      --scenario-group curriculum
+
+  # 启用实时渲染
+  python baselines/evaluate_scenarios.py \\
+      --model results/.../best_model.zip \\
+      --scenario path_following/curriculum/beginner \\
+      --render
+
+  # 保存轨迹图和结果
+  python baselines/evaluate_scenarios.py \\
+      --model results/.../best_model.zip \\
+      --scenario-group curriculum \\
+      --save-plots \\
+      --save-results evaluation.yaml
+        """
+    )
     parser.add_argument(
         '--model',
         type=str,
@@ -196,25 +216,25 @@ def main():
     parser.add_argument(
         '--scenario',
         type=str,
-        help='单个场景'
+        help='单个场景配置路径'
     )
     parser.add_argument(
         '--scenario-group',
         type=str,
         choices=list(SCENARIO_GROUPS.keys()),
-        help='场景组'
+        help='场景组 (tests | curriculum)'
     )
     parser.add_argument(
         '--n-episodes',
         type=int,
         default=10,
-        help='每个场景评估的episode数'
+        help='每个场景评估的episode数 (默认: 10)'
     )
     parser.add_argument(
         '--seed',
         type=int,
         default=42,
-        help='随机种子'
+        help='随机种子 (默认: 42)'
     )
     parser.add_argument(
         '--save-results',
@@ -224,22 +244,33 @@ def main():
     parser.add_argument(
         '--render',
         action='store_true',
-        help='启用实时可视化渲染（动画）'
+        help='启用实时可视化渲染'
     )
     parser.add_argument(
         '--save-plots',
         action='store_true',
-        help='保存轨迹图像（静态图）'
+        help='保存轨迹图像'
     )
     parser.add_argument(
         '--output-dir',
         type=str,
         default='evaluation_plots',
-        help='轨迹图像保存目录'
+        help='轨迹图像保存目录 (默认: evaluation_plots)'
     )
-    
+    parser.add_argument(
+        '--show-3d',
+        action='store_true',
+        help='显示3D交互视图 (需要PyVista)'
+    )
+
     args = parser.parse_args()
-    
+
+    # 检查3D可视化依赖
+    if args.show_3d and not PYVISTA_AVAILABLE:
+        print("警告: PyVista未安装，无法显示3D视图")
+        print("  安装: pip install pyvista")
+        args.show_3d = False
+
     # 加载模型
     if args.model:
         model_path = Path(args.model)
@@ -251,10 +282,15 @@ def main():
             return
     else:
         print("错误: 必须指定 --model 或 --model-dir")
+        parser.print_help()
         return
-    
+
+    if not model_path.exists():
+        print(f"错误: 模型文件不存在: {model_path}")
+        return
+
     print(f"加载模型: {model_path}")
-    
+
     # 尝试加载PPO或SAC
     try:
         model = PPO.load(str(model_path))
@@ -266,9 +302,9 @@ def main():
         except Exception as e:
             print(f"错误: 无法加载模型: {e}")
             return
-    
+
     print(f"算法: {algo}\n")
-    
+
     # 确定要评估的场景
     if args.scenario:
         scenarios = [args.scenario]
@@ -276,76 +312,104 @@ def main():
         scenarios = SCENARIO_GROUPS[args.scenario_group]
     else:
         print("错误: 必须指定 --scenario 或 --scenario-group")
+        parser.print_help()
         return
-    
+
     # 评估
     print("=" * 70)
     print(f"评估 {len(scenarios)} 个场景")
+    print(f"每场景 {args.n_episodes} 个episode")
+    if args.save_plots:
+        print(f"轨迹图保存到: {args.output_dir}/")
     print("=" * 70)
-    
+
     all_results = {}
-    
+
     for i, scenario in enumerate(scenarios, 1):
         print(f"\n[{i}/{len(scenarios)}] 评估场景: {scenario}")
         print("-" * 70)
-        
+
         results = evaluate_model(
-            model, 
-            scenario, 
+            model,
+            scenario,
             n_episodes=args.n_episodes,
             seed=args.seed,
             render=args.render,
             save_plots=args.save_plots,
-            output_dir=args.output_dir
+            output_dir=args.output_dir,
+            show_3d=args.show_3d,
         )
-        
+
+        # 移除详细数据用于显示
+        display_results = {k: v for k, v in results.items()
+                         if k not in ['all_rewards', 'all_lengths']}
         all_results[scenario] = results
-        
-        print(f"  平均奖励: {results['mean_reward']:8.2f} ± {results['std_reward']:.2f}")
-        print(f"  奖励范围: [{results['min_reward']:8.2f}, {results['max_reward']:8.2f}]")
-        print(f"  平均长度: {results['mean_length']:8.1f} steps")
-        print(f"  成功率:   {results['success_rate']*100:6.1f}%")
-    
+
+        print(f"\n  结果汇总:")
+        print(f"    平均奖励: {results['mean_reward']:8.2f} +/- {results['std_reward']:.2f}")
+        print(f"    奖励范围: [{results['min_reward']:8.2f}, {results['max_reward']:8.2f}]")
+        print(f"    平均长度: {results['mean_length']:8.1f} steps")
+        print(f"    成功率:   {results['success_rate']*100:6.1f}%")
+
     # 打印总结
     print("\n" + "=" * 70)
     print("评估总结")
     print("=" * 70)
-    
+
     mean_rewards = [r['mean_reward'] for r in all_results.values()]
     success_rates = [r['success_rate'] for r in all_results.values()]
-    
+
     print(f"\n整体表现:")
-    print(f"  平均奖励: {np.mean(mean_rewards):.2f} ± {np.std(mean_rewards):.2f}")
+    print(f"  平均奖励: {np.mean(mean_rewards):.2f} +/- {np.std(mean_rewards):.2f}")
     print(f"  平均成功率: {np.mean(success_rates)*100:.1f}%")
-    
+
     print(f"\n各场景排名（按平均奖励）:")
     sorted_results = sorted(all_results.items(), key=lambda x: x[1]['mean_reward'], reverse=True)
     for i, (scenario, results) in enumerate(sorted_results, 1):
-        status = "✅" if results['success_rate'] > 0.8 else "⚠️" if results['success_rate'] > 0.5 else "❌"
+        if results['success_rate'] > 0.8:
+            status = "[OK]"
+        elif results['success_rate'] > 0.5:
+            status = "[--]"
+        else:
+            status = "[XX]"
         print(f"  {i}. {status} {scenario:50s} {results['mean_reward']:8.2f} ({results['success_rate']*100:.0f}%)")
-    
+
     # 保存结果
     if args.save_results:
         save_path = Path(args.save_results)
         save_path.parent.mkdir(parents=True, exist_ok=True)
-        
-        with open(save_path, 'w') as f:
-            yaml.dump({
-                'model': str(model_path),
-                'algorithm': algo,
-                'n_episodes': args.n_episodes,
-                'results': all_results,
-                'summary': {
-                    'mean_reward': float(np.mean(mean_rewards)),
-                    'mean_success_rate': float(np.mean(success_rates)),
+
+        # 准备保存数据（移除不可序列化的内容）
+        save_data = {
+            'model': str(model_path),
+            'algorithm': algo,
+            'n_episodes': args.n_episodes,
+            'seed': args.seed,
+            'results': {
+                scenario: {
+                    'mean_reward': r['mean_reward'],
+                    'std_reward': r['std_reward'],
+                    'min_reward': r['min_reward'],
+                    'max_reward': r['max_reward'],
+                    'mean_length': r['mean_length'],
+                    'success_rate': r['success_rate'],
                 }
-            }, f)
-        
+                for scenario, r in all_results.items()
+            },
+            'summary': {
+                'mean_reward': float(np.mean(mean_rewards)),
+                'std_reward': float(np.std(mean_rewards)),
+                'mean_success_rate': float(np.mean(success_rates)),
+            }
+        }
+
+        with open(save_path, 'w') as f:
+            yaml.dump(save_data, f, default_flow_style=False, allow_unicode=True)
+
         print(f"\n结果已保存到: {save_path}")
-    
+
     print("=" * 70)
 
 
 if __name__ == '__main__':
     main()
-

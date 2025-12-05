@@ -16,14 +16,13 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import gymnasium as gym
 import numpy as np
 
-from ..core.base_env import BaseOceanEnv
 from ..tasks import PrimaryTask, get_primary_task, PRIMARY_TASKS
-from ..core.reward_component import RewardComposer
-from ..core.world_config import WorldConfig, get_world_preset
+from .rewards import RewardComposer
+from .world import WorldConfig, get_world_preset
 
-from ..simulation import EpisodeManager
 from ..vehicles import create_vehicle, get_vehicle_info
-from ..navigation import PathFollower, WaypointManager, TrajectoryTracker
+from ..tasks.path_following.navigation import PathFollower, WaypointManager
+from ..tasks.trajectory_tracking.navigation import TrajectoryTracker
 from .components.collision_detector import CollisionDetector
 
 from .components import (
@@ -36,7 +35,7 @@ from .components import (
 )
 
 
-class AUVEnv(BaseOceanEnv):
+class AUVEnv(gym.Env):
     """
     Ocean navigation environment for autonomous underwater vehicles.
 
@@ -125,7 +124,19 @@ class AUVEnv(BaseOceanEnv):
             from gym_ocean.config import get_default_config
             config = get_default_config()
 
-        super().__init__(config, render_mode)
+        # Initialize gymnasium.Env
+        super().__init__()
+        self.config = config
+        self.render_mode = render_mode
+
+        # Initialize renderer if render_mode is specified
+        self.renderer = None
+        if render_mode is not None:
+            from ..utils.visualization.visualizer import AUVVisualizer
+            self.renderer = AUVVisualizer(
+                render_mode=render_mode,
+                render_fps=self.metadata.get('render_fps', 10)
+            )
 
         # Validate and store thrust mode
         if not ThrustControlMode.is_valid(thrust_mode):
@@ -182,7 +193,7 @@ class AUVEnv(BaseOceanEnv):
 
     def _initialize_rewards(self) -> None:
         """Initialize the reward composer."""
-        from ..rewards import create_reward_composer
+        from .rewards import create_reward_composer
         from ..config import load_task_config, get_default_config
 
         # Determine which rewards to use
@@ -235,8 +246,16 @@ class AUVEnv(BaseOceanEnv):
             print(f"Initialized {info['name']} (mass={info['mass']}kg, length={info['length']}m)")
 
     def _initialize_physics(self) -> None:
-        """Initialize episode manager and collision detector."""
-        self.episode_manager = EpisodeManager(self.config)
+        """Initialize episode tracking and collision detector."""
+        # Episode tracking (simplified from EpisodeManager)
+        self._max_steps = self.config.get('max_t_steps', 2000)
+        self._min_reward = self.config.get('min_reward', -50.0)
+        self._step_count = 0
+        self._cumulative_reward = 0.0
+        self._last_action = None
+        self._episode_count = 0
+        self._success_count = 0
+
         self.collision_detector = CollisionDetector(
             vehicle_radius=self.vehicle.config.safety_radius
         )
@@ -342,8 +361,11 @@ class AUVEnv(BaseOceanEnv):
         # Reset vehicle
         self.vehicle.reset(self._world.initial_state)
 
-        # Reset episode manager
-        self.episode_manager.reset()
+        # Reset episode tracking
+        self._step_count = 0
+        self._cumulative_reward = 0.0
+        self._last_action = None
+        self._episode_count += 1
 
         # Reset navigation
         self.current_time = 0.0
@@ -376,10 +398,6 @@ class AUVEnv(BaseOceanEnv):
         # Get initial observation
         current_velocity = np.zeros(6)
         observation = self._get_observation(current_velocity)
-
-        # Reset base env episode tracking
-        self._episode_step = 0
-        self._episode_return = 0.0
 
         if self.renderer is not None:
             self.renderer.reset()
@@ -496,20 +514,13 @@ class AUVEnv(BaseOceanEnv):
         # Get observation
         observation = self._get_observation(current_velocity)
 
-        # Update episode manager (use full_action for logging)
-        self.episode_manager.step(
-            self.vehicle.state,
-            full_action,
-            reward,
-            observation
-        )
-        
-        # Update base env episode tracking
-        self._episode_step += 1
-        self._episode_return += reward
+        # Update episode tracking
+        self._step_count += 1
+        self._cumulative_reward += reward
+        self._last_action = full_action.copy()
 
         # Check truncation
-        truncated = task_status.truncated or self.episode_manager.check_truncation()
+        truncated = task_status.truncated or self._check_truncation()
         terminated = task_status.terminated
 
         # Compile info
@@ -527,10 +538,25 @@ class AUVEnv(BaseOceanEnv):
 
         if terminated or truncated:
             success = terminated and not collision_info['collided']
-            episode_summary = self.episode_manager.finalize_episode(success)
-            info['episode'] = episode_summary
+            if success:
+                self._success_count += 1
+            info['episode'] = {
+                'episode': self._episode_count,
+                'steps': self._step_count,
+                'reward': self._cumulative_reward,
+                'success': success,
+                'success_rate': self._success_count / max(1, self._episode_count),
+            }
 
         return observation, reward, terminated, truncated, info
+
+    def _check_truncation(self) -> bool:
+        """Check if episode should be truncated."""
+        if self._step_count >= self._max_steps:
+            return True
+        if self._cumulative_reward < self._min_reward:
+            return True
+        return False
 
     def _update_moving_obstacles(self) -> None:
         """Update positions of moving obstacles."""
@@ -610,7 +636,7 @@ class AUVEnv(BaseOceanEnv):
     def _update_sensors(self) -> None:
         """Update sensor readings."""
         update_freq = self.sensor_system.update_sensor_step
-        if self.episode_manager.step_count % update_freq == 0:
+        if self._step_count % update_freq == 0:
             self.sensor_system.update_nearby_obstacles(self.vehicle, self.obstacles)
             self.sensor_system.update_sensor_readings(self.vehicle)
 
@@ -698,7 +724,7 @@ class AUVEnv(BaseOceanEnv):
             chi_error,
             upsilon_error,
             sensor_readings,
-            self.episode_manager.step_count,
+            self._step_count,
             self.energy_monitor,
             self.terrain
         )
@@ -771,6 +797,19 @@ class AUVEnv(BaseOceanEnv):
         """
         for name, weight in weights.items():
             self.reward_composer.set_weight(name, weight)
+
+    def render(self) -> Optional[np.ndarray]:
+        """
+        Render the environment.
+
+        Returns:
+            rgb_array if render_mode is 'rgb_array', None otherwise
+        """
+        if self.renderer is None:
+            return None
+
+        self.renderer.update(self, self._last_action)
+        return self.renderer.render(self)
 
     def close(self) -> None:
         """Clean up environment resources."""

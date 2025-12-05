@@ -11,6 +11,9 @@ Available Models:
 
 from typing import Union, Dict, Any
 
+# Base class
+from .vehicle import Vehicle
+
 from .remus100 import (
     Remus100,
     Remus100Config,
@@ -23,6 +26,13 @@ from .ntnu import (
     NTNUConfig,
     NTNUDynamics,
     NTNUActuators,
+)
+
+from .integrators import (
+    Integrator,
+    EulerIntegrator,
+    RK4Integrator,
+    RK45Integrator,
 )
 
 
@@ -152,6 +162,8 @@ def get_vehicle_info(vehicle_type: str = None) -> Dict[str, Any]:
 
 
 __all__ = [
+    # Base class
+    'Vehicle',
     # Remus100 (Fossen's high-fidelity model)
     'Remus100',
     'Remus100Config',
@@ -162,6 +174,11 @@ __all__ = [
     'NTNUConfig',
     'NTNUDynamics',
     'NTNUActuators',
+    # Integrators (moved from simulation/)
+    'Integrator',
+    'EulerIntegrator',
+    'RK4Integrator',
+    'RK45Integrator',
     # Factory functions
     'create_vehicle',
     'get_available_vehicles',

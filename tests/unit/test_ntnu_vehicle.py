@@ -25,15 +25,15 @@ def test_ntnu_initialization():
 def test_ntnu_reset():
     """Test reset functionality."""
     auv = NTNU()
-    
+
     # Reset with default
     state1 = auv.reset()
     assert np.allclose(state1, np.zeros(12))
-    
-    # Reset with custom position
-    custom_eta = np.array([10, 20, -5, 0.1, 0.2, 0.3])
-    state2 = auv.reset(custom_eta)
-    assert np.allclose(state2[:6], custom_eta)
+
+    # Reset with custom state (12D: position + attitude + velocities)
+    custom_state = np.array([10, 20, -5, 0.1, 0.2, 0.3, 0, 0, 0, 0, 0, 0])
+    state2 = auv.reset(custom_state)
+    assert np.allclose(state2[:6], custom_state[:6])
 
 
 def test_ntnu_step():
@@ -94,14 +94,14 @@ def test_ntnu_energy_tracking():
 def test_ntnu_angles():
     """Test angle wrapping and properties."""
     auv = NTNU()
-    
-    # Set attitude with angles > π
-    init_eta = np.array([0, 0, 0, 3.5, 2.8, -4.0])
-    auv.reset(init_eta)
-    
+
+    # Set attitude with angles > π (12D state)
+    init_state = np.array([0, 0, 0, 3.5, 2.8, -4.0, 0, 0, 0, 0, 0, 0])
+    auv.reset(init_state)
+
     # Take a step to trigger angle wrapping
     auv.step(np.array([0.1, 0, 0]), dt=0.1)
-    
+
     # Angles should be wrapped to [-π, π]
     assert -np.pi <= auv.roll <= np.pi
     assert -np.pi <= auv.pitch <= np.pi

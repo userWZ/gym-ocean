@@ -79,7 +79,7 @@ class SafeRLWrapper(gym.Wrapper):
 
     def _init_cost_composer(self):
         """Initialize the cost composer with specified components."""
-        from gym_ocean.rewards import create_cost_composer
+        from gym_ocean.envs.rewards import create_cost_composer
 
         self.cost_composer = create_cost_composer(
             components=self.costs_spec,

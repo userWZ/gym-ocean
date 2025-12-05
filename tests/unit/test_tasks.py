@@ -92,7 +92,7 @@ class TestRewardComposer:
 
     def test_create_composer(self):
         """Test creating reward composer."""
-        from gym_ocean.rewards import create_reward_composer
+        from gym_ocean import create_reward_composer
 
         composer = create_reward_composer(
             components=['tracking', 'energy'],
@@ -132,7 +132,7 @@ class TestCostComposer:
 
     def test_create_cost_composer(self):
         """Test creating cost composer."""
-        from gym_ocean.rewards import create_cost_composer
+        from gym_ocean import create_cost_composer
 
         composer = create_cost_composer(
             components=['collision', 'velocity']

@@ -9,45 +9,7 @@ import numpy as np
 @pytest.mark.integration
 class TestAUVIntegration:
     """Test AUV integration with simulation components."""
-    
-    def test_auv_with_physics_engine(self, auv_instance, physics_engine):
-        """Test AUV working with physics engine."""
-        # Run simulation for a few steps
-        for step in range(10):
-            action = np.array([0.5, 0.1 * np.sin(step * 0.1), -0.05])
-            state = auv_instance.step(action, dt=physics_engine.dt)
-            
-            # Update physics time
-            physics_engine.time += physics_engine.dt
-        
-        # AUV should have moved
-        assert np.linalg.norm(auv_instance.position) > 0
-        assert physics_engine.time > 0
-    
-    def test_auv_with_episode_manager(self, auv_instance, episode_manager):
-        """Test AUV with episode tracking."""
-        episode_manager.reset()
-        
-        # Run a short episode
-        for step in range(20):
-            action = np.array([0.5, 0.0, 0.0])
-            state = auv_instance.step(action, dt=0.1)
-            
-            observation = np.random.randn(252)  # Mock observation
-            reward = np.random.randn()
-            
-            episode_manager.step(state, action, reward, observation)
-        
-        # Check tracking
-        assert episode_manager.step_count == 20
-        assert len(episode_manager.state_history) == 20
-        assert len(episode_manager.action_history) == 20
-        
-        # Get history
-        history = episode_manager.get_history()
-        assert history['states'].shape == (20, 12)
-        assert history['actions'].shape == (20, 3)
-    
+
     def test_auv_energy_consumption(self, auv_instance):
         """Test energy tracking over multiple steps."""
         auv_instance.reset_energy_tracking()

@@ -31,10 +31,10 @@ Example:
 """
 
 from .base import PrimaryTask, TaskStatus
-from .path_following import PathFollowingPrimaryTask
-from .hover import HoverPrimaryTask
-from .trajectory_tracking import TrajectoryTrackingPrimaryTask
-from .docking import DockingPrimaryTask
+from .path_following.task import PathFollowingPrimaryTask
+from .hover.task import HoverPrimaryTask
+from .trajectory_tracking.task import TrajectoryTrackingPrimaryTask
+from .docking.task import DockingPrimaryTask
 from .registry import (
     PRIMARY_TASKS,
     get_primary_task,

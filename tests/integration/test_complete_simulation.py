@@ -13,12 +13,12 @@ import numpy as np
 class TestCompleteSimulation:
     """Test complete simulation with all components."""
 
-    def test_minimal_simulation(self, auv_instance, path_following_primary_task, episode_manager):
+    def test_minimal_simulation(self, auv_instance, path_following_primary_task):
         """Test minimal complete simulation loop."""
         # Reset everything
         auv_instance.reset()
         path_following_primary_task.reset(path_length=100.0)
-        episode_manager.reset()
+        step_count = 0
 
         # Run simulation
         max_steps = 50
@@ -28,6 +28,7 @@ class TestCompleteSimulation:
 
             # Step AUV
             state = auv_instance.step(action, dt=0.1)
+            step_count += 1
 
             # Mock state dict for task
             state_dict = {
@@ -42,18 +43,14 @@ class TestCompleteSimulation:
             # Evaluate task
             status = path_following_primary_task.step(state_dict)
 
-            # Track episode
-            observation = np.random.randn(252)
-            episode_manager.step(state, action, 0.0, observation)
-
             if status.terminated or status.truncated:
                 break
 
         # Verify simulation ran
-        assert episode_manager.step_count > 0
+        assert step_count > 0
         assert auv_instance.total_energy_consumed > 0
 
-    def test_simulation_with_different_tasks(self, auv_instance, episode_manager):
+    def test_simulation_with_different_tasks(self, auv_instance):
         """Test simulation with different task types."""
         from gym_ocean.tasks import (
             PathFollowingPrimaryTask,
@@ -83,7 +80,6 @@ class TestCompleteSimulation:
                 task.reset(target_position=np.array([0, 0, -10]))
             elif task.name == 'trajectory_tracking':
                 task.reset(trajectory_duration=100.0)
-            episode_manager.reset()
 
             # Run short episode
             for step in range(10):
@@ -113,14 +109,14 @@ class TestComponentInteraction:
     """Test interactions between different components."""
 
     def test_all_components_together(self, auv_instance, path_follower, waypoint_manager,
-                                     episode_manager, path_following_primary_task):
+                                     path_following_primary_task):
         """Test all major components working together."""
         # Reset all
         auv_instance.reset()
         path_follower.reset()
         waypoint_manager.reset()
-        episode_manager.reset()
         path_following_primary_task.reset(path_length=200.0)
+        step_count = 0
 
         # Simulate
         for step in range(20):
@@ -129,6 +125,7 @@ class TestComponentInteraction:
 
             # AUV dynamics
             state = auv_instance.step(action, dt=0.1)
+            step_count += 1
 
             # Waypoint tracking
             wp_info = waypoint_manager.update(auv_instance.position)
@@ -144,11 +141,7 @@ class TestComponentInteraction:
             }
             status = path_following_primary_task.step(task_state)
 
-            # Episode tracking
-            observation = np.random.randn(252)
-            episode_manager.step(state, action, 0.0, observation)
-
         # All components should have been updated
-        assert episode_manager.step_count == 20
+        assert step_count == 20
         # Check AUV moved (position should not be all zeros)
         assert not np.allclose(auv_instance.position, np.zeros(3))

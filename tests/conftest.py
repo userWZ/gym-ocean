@@ -60,7 +60,7 @@ def auv_instance(auv_config):
 @pytest.fixture
 def path_follower():
     """Create PathFollower instance for testing."""
-    from gym_ocean.navigation import PathFollower
+    from gym_ocean.tasks.path_following.navigation import PathFollower
     tracker = PathFollower(lookahead_distance=10.0)
     tracker.reset()
     return tracker
@@ -69,7 +69,7 @@ def path_follower():
 @pytest.fixture
 def waypoint_manager():
     """Create WaypointManager with default waypoints."""
-    from gym_ocean.navigation import WaypointManager
+    from gym_ocean.tasks.path_following.navigation import WaypointManager
     waypoints = np.array([
         [0, 0, -10],
         [50, 0, -10],
@@ -78,15 +78,6 @@ def waypoint_manager():
         [200, 50, -20],
     ])
     return WaypointManager(waypoints, acceptance_radius=5.0)
-
-
-@pytest.fixture
-def episode_manager(basic_config):
-    """Create EpisodeManager for testing."""
-    from gym_ocean.simulation import EpisodeManager
-    manager = EpisodeManager(basic_config)
-    manager.reset()
-    return manager
 
 
 @pytest.fixture
@@ -138,7 +129,7 @@ def hover_primary_task(task_config):
 @pytest.fixture
 def reward_composer():
     """Create RewardComposer for testing."""
-    from gym_ocean.rewards import create_reward_composer
+    from gym_ocean import create_reward_composer
     return create_reward_composer(
         components=['tracking', 'energy'],
         weights={'tracking': 1.0, 'energy': 0.1}
@@ -148,7 +139,7 @@ def reward_composer():
 @pytest.fixture
 def cost_composer():
     """Create CostComposer for testing."""
-    from gym_ocean.rewards import create_cost_composer
+    from gym_ocean import create_cost_composer
     return create_cost_composer(
         components=['collision', 'velocity']
     )

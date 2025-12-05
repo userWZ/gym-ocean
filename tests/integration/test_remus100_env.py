@@ -8,20 +8,21 @@ import numpy as np
 import pytest
 
 from gym_ocean.envs import AUVEnv
-from gym_ocean.core import WorldConfig
+from gym_ocean import WorldConfig
 
 
 class TestRemus100Integration:
-    """Integration tests for Remus100 in AUVEnv."""
-    
+    """Integration tests for AUV in AUVEnv."""
+
     def test_env_creation(self):
-        """Test environment creation with default Remus100."""
+        """Test environment creation with default vehicle."""
         env = AUVEnv(task='path_following')
-        
+
         assert env is not None
         assert env.vehicle is not None
         assert hasattr(env.vehicle, 'dynamics')
-        assert hasattr(env.vehicle.dynamics, 'lamb_factors')
+        assert hasattr(env.vehicle, 'mass')
+        assert hasattr(env.vehicle, 'length')
         
     def test_env_reset(self):
         """Test environment reset."""
@@ -120,17 +121,17 @@ class TestRemus100Integration:
         """Test energy tracking through environment."""
         world = WorldConfig.create(ocean='calm')
         env = AUVEnv(task='path_following', world=world)
-        
+
         obs, info = env.reset()
         action = np.array([0.7, 0.1, 0.1])
-        
+
         for _ in range(20):
             obs, reward, terminated, truncated, info = env.step(action)
-        
+
         # Energy should be tracked
         energy_stats = env.vehicle.get_energy_stats()
         assert energy_stats['total_energy'] > 0
-        assert energy_stats['current_power'] > 0
+        assert energy_stats['average_power'] > 0
         
     def test_numerical_stability_long_episode(self):
         """Test numerical stability over long episode."""

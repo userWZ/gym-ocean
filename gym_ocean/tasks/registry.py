@@ -7,10 +7,10 @@ Provides task registration and factory functions.
 from typing import Dict, Type
 
 from .base import PrimaryTask
-from .path_following import PathFollowingPrimaryTask
-from .hover import HoverPrimaryTask
-from .trajectory_tracking import TrajectoryTrackingPrimaryTask
-from .docking import DockingPrimaryTask
+from .path_following.task import PathFollowingPrimaryTask
+from .hover.task import HoverPrimaryTask
+from .trajectory_tracking.task import TrajectoryTrackingPrimaryTask
+from .docking.task import DockingPrimaryTask
 
 
 # Task registry

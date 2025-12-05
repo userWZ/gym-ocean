@@ -29,7 +29,7 @@ class MockPath:
 
 def test_geomutils_integration():
     """Test that PathFollower correctly uses geomutils functions."""
-    from gym_ocean.navigation.path_follower import PathFollower
+    from gym_ocean.tasks.path_following.navigation.path_follower import PathFollower
     from gym_ocean.utils import geomutils
     
     # Test that geomutils.Rzyx produces proper rotation matrices
@@ -66,7 +66,7 @@ def test_geomutils_integration():
 
 def test_position_errors_calculation():
     """Test cross-track and altitude error calculation."""
-    from gym_ocean.navigation.path_follower import PathFollower
+    from gym_ocean.tasks.path_following.navigation.path_follower import PathFollower
     
     tracker = PathFollower(lookahead_distance=10.0)
     
@@ -110,7 +110,7 @@ def test_position_errors_calculation():
 
 def test_guidance_computation():
     """Test guidance command computation."""
-    from gym_ocean.navigation.path_follower import PathFollower
+    from gym_ocean.tasks.path_following.navigation.path_follower import PathFollower
     
     tracker = PathFollower(lookahead_distance=10.0)
     
@@ -157,7 +157,7 @@ def test_guidance_computation():
 
 def test_heading_error_relative_to_desired():
     """Test that heading error is computed relative to desired heading, not path heading."""
-    from gym_ocean.navigation.path_follower import PathFollower
+    from gym_ocean.tasks.path_following.navigation.path_follower import PathFollower
     
     tracker = PathFollower(lookahead_distance=10.0, cruise_speed=1.5)
     path = MockPath()
@@ -183,7 +183,7 @@ def test_heading_error_relative_to_desired():
 
 def test_complete_update_cycle():
     """Test complete update cycle matches expected behavior."""
-    from gym_ocean.navigation.path_follower import PathFollower
+    from gym_ocean.tasks.path_following.navigation.path_follower import PathFollower
     
     tracker = PathFollower(lookahead_distance=10.0, cruise_speed=1.5)
     path = MockPath()
@@ -232,7 +232,7 @@ def test_complete_update_cycle():
 
 def test_speed_error_calculation():
     """Test speed error calculation matches original implementation."""
-    from gym_ocean.navigation.path_follower import PathFollower
+    from gym_ocean.tasks.path_following.navigation.path_follower import PathFollower
     
     # Test with different cruise speeds
     for cruise_speed in [1.0, 1.5, 2.0]:
@@ -274,7 +274,7 @@ def test_speed_error_calculation():
 
 def test_normalized_errors():
     """Test normalized error output for RL observations."""
-    from gym_ocean.navigation.path_follower import PathFollower
+    from gym_ocean.tasks.path_following.navigation.path_follower import PathFollower
     
     tracker = PathFollower(lookahead_distance=10.0, cruise_speed=1.5)
     
@@ -302,7 +302,7 @@ def test_normalized_errors():
 
 def test_speed_control_disabled():
     """Test PathFollower with speed control disabled."""
-    from gym_ocean.navigation.path_follower import PathFollower
+    from gym_ocean.tasks.path_following.navigation.path_follower import PathFollower
     
     # Create PathFollower with speed control disabled
     tracker = PathFollower(
@@ -341,7 +341,7 @@ def test_speed_control_disabled():
 
 def test_speed_control_enabled():
     """Test PathFollower with speed control enabled (default)."""
-    from gym_ocean.navigation.path_follower import PathFollower
+    from gym_ocean.tasks.path_following.navigation.path_follower import PathFollower
     
     # Create PathFollower with speed control enabled (default)
     tracker = PathFollower(
@@ -373,7 +373,7 @@ def test_speed_control_enabled():
 
 def test_speed_control_requires_velocity():
     """Test that speed control requires vehicle_velocity."""
-    from gym_ocean.navigation.path_follower import PathFollower
+    from gym_ocean.tasks.path_following.navigation.path_follower import PathFollower
     
     tracker = PathFollower(
         lookahead_distance=10.0,

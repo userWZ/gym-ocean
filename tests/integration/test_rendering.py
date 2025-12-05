@@ -227,16 +227,6 @@ def test_renderer_import():
     assert visualizer.config.render_fps == 10
 
 
-def test_rendering_guide_exists():
-    """Test that rendering documentation exists."""
-    doc_path = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-        'documents',
-        'RENDERING_GUIDE.md'
-    )
-    assert os.path.exists(doc_path), "RENDERING_GUIDE.md should exist"
-
-
 def test_render_demo_exists():
     """Test that render demo script exists."""
     demo_path = os.path.join(

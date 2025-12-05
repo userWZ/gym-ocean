@@ -17,8 +17,8 @@ from typing import Any, Dict, Optional
 
 import numpy as np
 
-from ...core.vehicle import Vehicle
-from ...simulation.integrators import RK45Integrator
+from ..vehicle import Vehicle
+from ..integrators import RK45Integrator
 
 from .remus100_config import Remus100Config
 from .remus100_dynamics import Remus100Dynamics

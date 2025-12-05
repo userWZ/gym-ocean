@@ -48,15 +48,14 @@ from .envs.auv_env import AUVEnv
 
 # Import core abstractions
 try:
-    from .core.base_env import BaseOceanEnv
-    from .core.vehicle import Vehicle
-    from .core.reward_component import (
+    from .vehicles.vehicle import Vehicle
+    from .envs.rewards import (
         RewardComponent,
         RewardComposer,
         CostComponent,
         CostComposer,
     )
-    from .core.world_config import (
+    from .envs.world import (
         WorldConfig,
         PathConfig,
         OceanConfig,
@@ -86,11 +85,9 @@ except ImportError as e:
 # Import vehicles and navigation
 try:
     from .vehicles import Remus100, Remus100Config
-    from .navigation import PathFollower, WaypointManager, TrajectoryTracker, Trajectory
-    from .simulation import (
-        EpisodeManager,
-        RK45Integrator,
-    )
+    from .tasks.path_following.navigation import PathFollower, WaypointManager
+    from .tasks.trajectory_tracking.navigation import TrajectoryTracker, Trajectory
+    from .vehicles import RK45Integrator
     _VEHICLES_AVAILABLE = True
 except ImportError:
     _VEHICLES_AVAILABLE = False
@@ -99,7 +96,7 @@ except ImportError:
 
 # Import rewards and configs
 try:
-    from .rewards import (
+    from .envs.rewards import (
         create_reward_composer,
         create_cost_composer,
         REWARD_COMPONENTS,
@@ -189,7 +186,6 @@ except ImportError:
 if _CORE_AVAILABLE:
     __all__.extend([
         # Base classes
-        'BaseOceanEnv',
         'Vehicle',
         # Reward system
         'RewardComponent',
@@ -226,7 +222,6 @@ if _VEHICLES_AVAILABLE:
         'WaypointManager',
         'TrajectoryTracker',
         'Trajectory',
-        'EpisodeManager',
         'RK45Integrator',
     ])
 

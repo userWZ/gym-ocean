@@ -13,7 +13,7 @@ from typing import Optional, Tuple, Dict, Any
 from .ntnu_config import NTNUConfig
 from .ntnu_dynamics import NTNUDynamics, J, ssa
 from .ntnu_actuators import NTNUActuators, NTNUEnergyModel
-from ...simulation.integrators import RK45Integrator
+from ..integrators import RK45Integrator
 
 
 class NTNU:

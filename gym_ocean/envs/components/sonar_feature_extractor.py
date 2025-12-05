@@ -253,7 +253,7 @@ class SonarFeatureExtractor:
             return features
 
         # 1. 海底距离 (1维)
-        seafloor_depth = terrain.get_depth_at_position(x, y)
+        seafloor_depth = terrain.get_water_depth(x, y)
         seafloor_distance = seafloor_depth - current_depth  # 正值表示在海底上方
         features[0] = np.clip(seafloor_distance / cfg.max_terrain_distance, -1, 1)
 
@@ -310,17 +310,17 @@ class SonarFeatureExtractor:
         delta = self.config.terrain_sample_radius / 2
 
         # 当前深度
-        depth_center = terrain.get_depth_at_position(x, y)
+        depth_center = terrain.get_water_depth(x, y)
 
         # 前进方向采样点
         x_forward = x + delta * np.cos(yaw)
         y_forward = y + delta * np.sin(yaw)
-        depth_forward = terrain.get_depth_at_position(x_forward, y_forward)
+        depth_forward = terrain.get_water_depth(x_forward, y_forward)
 
         # 横向采样点 (右侧)
         x_lateral = x + delta * np.cos(yaw + np.pi/2)
         y_lateral = y + delta * np.sin(yaw + np.pi/2)
-        depth_lateral = terrain.get_depth_at_position(x_lateral, y_lateral)
+        depth_lateral = terrain.get_water_depth(x_lateral, y_lateral)
 
         # 梯度 = 深度变化 / 距离 (正值表示前方变深/下坡)
         gradient_forward = (depth_forward - depth_center) / delta
@@ -355,7 +355,7 @@ class SonarFeatureExtractor:
         for angle in angles:
             sample_x = x + radius * np.cos(angle)
             sample_y = y + radius * np.sin(angle)
-            depth = terrain.get_depth_at_position(sample_x, sample_y)
+            depth = terrain.get_water_depth(sample_x, sample_y)
             depths.append(depth)
 
         # 粗糙度 = 深度标准差

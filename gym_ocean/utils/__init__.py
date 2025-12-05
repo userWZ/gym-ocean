@@ -7,7 +7,8 @@ Submodules:
     - QPMI: Path interpolation
     - controllers: PID controllers
     - energy_analysis: Energy consumption analysis
-    - seafloor_terrain: Terrain generation
+
+Note: Terrain functionality has been moved to gym_ocean.environment.terrain
 """
 
 from .geomutils import ssa, Rzyx, Tzyx, J, S_skew, move_to_CO

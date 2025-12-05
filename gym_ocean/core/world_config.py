@@ -6,7 +6,7 @@ parameters including path, ocean conditions, obstacles, and terrain.
 """
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
 
 
@@ -111,20 +111,48 @@ class ObstacleConfig:
 
 @dataclass
 class TerrainConfig:
-    """Configuration for seafloor terrain."""
+    """
+    Configuration for seafloor terrain.
 
-    # Preset: 'flat', 'slope', 'hills', 'complex', None (no terrain)
+    Supports multiple preset types and custom configurations.
+    All coordinates use NED convention (negative z for depth).
+    """
+
+    # Preset: 'flat', 'slope', 'seamount', 'canyon', 'ridge', 'complex',
+    #         'coastal', 'abyssal', None (no terrain)
     preset: str = 'flat'
 
-    # Base depth
-    depth: float = 50.0
+    # Seafloor z-coordinate (NED: negative for underwater)
+    # e.g., -50.0 means seafloor is 50m deep
+    seafloor_z: float = -50.0
 
     # For slope terrain
-    slope_angle: float = 5.0  # degrees
+    shallow_z: float = -20.0  # Shallow end z-coordinate
+    deep_z: float = -80.0     # Deep end z-coordinate
+    slope_direction: str = 'north'  # 'north', 'south', 'east', 'west'
 
-    # For hills/complex terrain
-    roughness: float = 5.0  # Height variation amplitude
-    feature_scale: float = 20.0  # Spatial scale of features
+    # For procedural generation
+    features: Optional[List[Dict]] = None  # List of feature definitions
+
+    # Data source for real terrain
+    data_source: Optional[str] = None  # Path to GEBCO/NetCDF file
+    lon_bounds: Optional[Tuple[float, float]] = None
+    lat_bounds: Optional[Tuple[float, float]] = None
+
+    # Grid resolution
+    resolution: int = 100
+
+    # Noise amplitude for natural roughness
+    noise_amplitude: float = 2.0
+
+    # Legacy compatibility (will be converted to seafloor_z)
+    depth: float = 50.0
+
+    def __post_init__(self):
+        """Convert legacy depth to seafloor_z if needed."""
+        # If seafloor_z wasn't explicitly set but depth was changed
+        if self.seafloor_z == -50.0 and self.depth != 50.0:
+            self.seafloor_z = -abs(self.depth)
 
 
 @dataclass

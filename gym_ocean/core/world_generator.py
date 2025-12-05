@@ -341,13 +341,13 @@ class WorldGenerator:
         config: TerrainConfig,
         waypoints: Optional[np.ndarray]
     ) -> Any:
-        """Generate terrain from configuration."""
+        """Generate terrain from configuration using NED coordinates."""
         if config.preset is None:
             return None
 
-        from ..environment.terrain import Terrain
+        from ..environment.terrain import Terrain, TerrainPresets
 
-        # Determine bounds
+        # Determine bounds based on waypoints
         if waypoints is not None:
             x_min = waypoints[:, 0].min() - 50
             x_max = waypoints[:, 0].max() + 50
@@ -357,54 +357,110 @@ class WorldGenerator:
             x_min, x_max = -50, 150
             y_min, y_max = -50, 50
 
-        if config.preset == 'flat':
-            return Terrain(
-                default_depth=config.depth,
-                x_bounds=(x_min, x_max),
-                y_bounds=(y_min, y_max)
+        x_bounds = (x_min, x_max)
+        y_bounds = (y_min, y_max)
+        resolution = config.resolution
+
+        # Load from file if data source specified
+        if config.data_source is not None:
+            if config.lon_bounds is not None and config.lat_bounds is not None:
+                return Terrain.from_gebco(
+                    filepath=config.data_source,
+                    lon_bounds=config.lon_bounds,
+                    lat_bounds=config.lat_bounds,
+                    resolution=resolution
+                )
+            else:
+                return Terrain.from_file(config.data_source, x_bounds, y_bounds)
+
+        # Generate based on preset
+        preset = config.preset.lower()
+
+        if preset == 'flat':
+            return Terrain.generate_flat(
+                x_bounds=x_bounds,
+                y_bounds=y_bounds,
+                seafloor_z=config.seafloor_z,
+                resolution=resolution
             )
 
-        elif config.preset == 'slope':
-            # Generate slope terrain data
-            resolution = 50
-            x = np.linspace(x_min, x_max, resolution)
-            y = np.linspace(y_min, y_max, resolution)
-            X, Y = np.meshgrid(x, y)
-
-            slope_rate = np.tan(np.radians(config.slope_angle))
-            Z = config.depth + slope_rate * (X - x_min)
-
-            return Terrain(
-                terrain_data=Z,
-                x_bounds=(x_min, x_max),
-                y_bounds=(y_min, y_max)
+        elif preset == 'slope':
+            return Terrain.generate_slope(
+                x_bounds=x_bounds,
+                y_bounds=y_bounds,
+                shallow_z=config.shallow_z,
+                deep_z=config.deep_z,
+                direction=config.slope_direction,
+                resolution=resolution
             )
 
-        elif config.preset in ['hills', 'complex']:
-            # Generate random terrain
-            try:
-                from scipy.ndimage import gaussian_filter
+        elif preset == 'seamount':
+            return TerrainPresets.seamount_chain(
+                x_bounds=x_bounds,
+                y_bounds=y_bounds,
+                base_z=config.seafloor_z,
+                resolution=resolution
+            )
 
-                resolution = 50
-                noise = np.random.randn(resolution, resolution) * config.roughness
-                smoothed = gaussian_filter(noise, sigma=3)
-                Z = config.depth + smoothed
+        elif preset == 'canyon':
+            return TerrainPresets.submarine_canyon(
+                x_bounds=x_bounds,
+                y_bounds=y_bounds,
+                base_z=config.seafloor_z,
+                resolution=resolution
+            )
 
-                return Terrain(
-                    terrain_data=Z,
-                    x_bounds=(x_min, x_max),
-                    y_bounds=(y_min, y_max)
-                )
-            except ImportError:
-                # Fallback to flat if scipy not available
-                return Terrain(
-                    default_depth=config.depth,
-                    x_bounds=(x_min, x_max),
-                    y_bounds=(y_min, y_max)
-                )
+        elif preset == 'ridge':
+            return TerrainPresets.mid_ocean_ridge(
+                x_bounds=x_bounds,
+                y_bounds=y_bounds,
+                base_z=config.seafloor_z,
+                resolution=resolution
+            )
+
+        elif preset == 'coastal':
+            return TerrainPresets.coastal_waters(
+                x_bounds=x_bounds,
+                y_bounds=y_bounds,
+                shore_z=config.shallow_z,
+                offshore_z=config.deep_z,
+                resolution=resolution
+            )
+
+        elif preset == 'abyssal':
+            return TerrainPresets.abyssal_plain(
+                x_bounds=x_bounds,
+                y_bounds=y_bounds,
+                seafloor_z=config.seafloor_z,
+                resolution=resolution
+            )
+
+        elif preset in ['hills', 'complex']:
+            return TerrainPresets.complex(
+                x_bounds=x_bounds,
+                y_bounds=y_bounds,
+                base_z=config.seafloor_z,
+                resolution=resolution
+            )
+
+        elif preset == 'custom' and config.features is not None:
+            return Terrain.generate_with_features(
+                x_bounds=x_bounds,
+                y_bounds=y_bounds,
+                base_z=config.seafloor_z,
+                features=config.features,
+                resolution=resolution,
+                noise_amplitude=config.noise_amplitude
+            )
 
         else:
-            return Terrain(default_depth=config.depth)
+            # Default to flat terrain
+            return Terrain.generate_flat(
+                x_bounds=x_bounds,
+                y_bounds=y_bounds,
+                seafloor_z=config.seafloor_z,
+                resolution=resolution
+            )
 
     def _generate_initial_state(
         self,

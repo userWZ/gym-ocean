@@ -1352,35 +1352,6 @@ class AUVVisualizer:
     # Helper Methods: Drawing Primitives
     # =========================================================================
 
-    def _draw_path_3d(self, ax, path, color: str, n_samples: int = 200):
-        """Draw path in 3D axis.
-
-        Note: Path waypoints use negative z for depth (NED convention where
-        z positive is down, but waypoints stored as negative).
-        We convert to positive depth for visualization consistency.
-        """
-        if hasattr(path, 'length') and hasattr(path, '__call__'):
-            # QPMI or similar path - sample densely
-            try:
-                u_vals = np.linspace(0, path.length, n_samples)
-                points = np.array([path(u) for u in u_vals])
-                # Convert negative z to positive depth
-                z_display = -points[:, 2]  # Negate to get positive depth
-                ax.plot3D(points[:, 0], points[:, 1], z_display,
-                         color=color, linestyle='--', linewidth=2, alpha=0.7,
-                         label='Reference Path')
-            except:
-                pass
-
-        # Draw waypoints
-        if hasattr(path, 'waypoints'):
-            wps = np.asarray(path.waypoints)
-            # Convert negative z to positive depth
-            z_display = -wps[:, 2]
-            ax.scatter3D(wps[:, 0], wps[:, 1], z_display,
-                        color=color, s=50, marker='^', alpha=0.8,
-                        edgecolors='white', linewidths=1)
-
     def _draw_path_2d(self, ax, path, color: str, view: str = 'xy', n_samples: int = 200):
         """Draw path in 2D axis."""
         idx1, idx2 = (0, 1) if view == 'xy' else (0, 2)
@@ -1403,21 +1374,18 @@ class AUVVisualizer:
     def _draw_obstacles_3d(self, ax, obstacles, color: str):
         """Draw spherical obstacles in 3D.
 
-        Obstacles use negative z for depth, convert to positive.
+        Obstacles use negative z for depth (z=0 is surface, negative is underwater).
         """
         for obs in obstacles:
             pos = obs.position
             r = obs.radius
 
-            # Convert negative z to positive depth
-            z_center = -pos[2] if pos[2] <= 0 else pos[2]
-
-            # Create sphere mesh
+            # Create sphere mesh (use negative z directly)
             u = np.linspace(0, 2 * np.pi, 15)
             v = np.linspace(0, np.pi, 10)
             x = pos[0] + r * np.outer(np.cos(u), np.sin(v))
             y = pos[1] + r * np.outer(np.sin(u), np.sin(v))
-            z = z_center + r * np.outer(np.ones_like(u), np.cos(v))
+            z = pos[2] + r * np.outer(np.ones_like(u), np.cos(v))
 
             ax.plot_surface(x, y, z, color=color, alpha=0.4, shade=True)
 
@@ -1475,20 +1443,25 @@ class AUVVisualizer:
             pass
 
     def _draw_terrain_profile(self, ax, terrain):
-        """Draw terrain profile (XZ slice) with realistic seafloor appearance."""
+        """Draw terrain profile (XZ slice) with realistic seafloor appearance.
+
+        Uses NED coordinates: z=0 is surface, negative z is underwater.
+        """
         try:
             x = np.linspace(terrain.x_min, terrain.x_max, 100)
             y_mid = (terrain.y_min + terrain.y_max) / 2
-            z = np.array([terrain.get_depth_at_position(xi, y_mid) for xi in x])
+            # NED: get_seafloor_z returns negative z values
+            z = np.array([terrain.get_seafloor_z(xi, y_mid) for xi in x])
 
-            # Create gradient fill for seafloor
-            # Darker at bottom, lighter at top
-            z_max = max(z) + 10
-            ax.fill_between(x, z, z_max,
+            # Create gradient fill for seafloor (fill downward from terrain)
+            # In NED, min(z) is the deepest point (most negative)
+            z_fill_bottom = min(z) - 10
+            ax.fill_between(x, z, z_fill_bottom,
                            color='#4a5568',  # Dark gray for rock
                            alpha=0.6)
 
-            # Add sand/sediment layer on top
+            # Add sand/sediment layer on top (toward surface)
+            # z + 2 moves toward surface (less negative)
             ax.fill_between(x, z, z + 2,
                            color='#d4a574',  # Sandy brown
                            alpha=0.4)

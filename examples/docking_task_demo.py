@@ -10,7 +10,7 @@ This script demonstrates the docking task capabilities in gym-ocean:
 """
 
 import numpy as np
-from gym_ocean import AUVEnv, create_env_from_config
+from gym_ocean import DockingEnv, create_env_from_config
 from gym_ocean.envs.world import WorldConfig, PathConfig
 
 
@@ -30,8 +30,7 @@ def demo_basic_docking():
     )
     world_config = WorldConfig(path=path_config)
 
-    env = AUVEnv(
-        task='docking',
+    env = DockingEnv(
         world=world_config,
         rewards=['position_tracking', 'smoothness'],
         reward_weights={'position_tracking': 1.0, 'smoothness': 0.2}
@@ -141,8 +140,7 @@ def demo_docking_with_custom_rewards():
     )
     world_config = WorldConfig(path=path_config)
 
-    env = AUVEnv(
-        task='docking',
+    env = DockingEnv(
         world=world_config,
         rewards=['position_tracking', 'smoothness', 'energy'],
         reward_weights={
@@ -205,7 +203,7 @@ def demo_docking_approach_phases():
     )
     world_config = WorldConfig(path=path_config)
 
-    env = AUVEnv(task='docking', world=world_config)
+    env = DockingEnv(world=world_config)
     obs, info = env.reset(seed=42)
 
     print("Simulating approach phases...")
@@ -249,7 +247,7 @@ def show_usage():
     print("1. Basic Docking Task:")
     print("-" * 40)
     print("```python")
-    print("from gym_ocean import AUVEnv")
+    print("from gym_ocean import DockingEnv")
     print("from gym_ocean.envs.world import WorldConfig, PathConfig")
     print()
     print("# Create world with docking target")
@@ -260,7 +258,7 @@ def show_usage():
     print("world_config = WorldConfig(path=path_config)")
     print()
     print("# Create environment")
-    print("env = AUVEnv(task='docking', world=world_config)")
+    print("env = DockingEnv(world=world_config)")
     print("```")
     print()
 
@@ -285,8 +283,7 @@ def show_usage():
     print("4. With Custom Rewards:")
     print("-" * 40)
     print("```python")
-    print("env = AUVEnv(")
-    print("    task='docking',")
+    print("env = DockingEnv(")
     print("    rewards=['position_tracking', 'smoothness', 'energy'],")
     print("    reward_weights={")
     print("        'position_tracking': 1.0,")
@@ -302,7 +299,7 @@ def show_usage():
     print("```python")
     print("from stable_baselines3 import PPO")
     print()
-    print("env = AUVEnv(task='docking')")
+    print("env = DockingEnv()")
     print("model = PPO('MlpPolicy', env, verbose=1)")
     print("model.learn(total_timesteps=100000)")
     print("```")

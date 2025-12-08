@@ -33,8 +33,14 @@ from gym_ocean.visualization import (
     MetricsPanel,
 )
 
-# Import environment
-from gym_ocean import AUVEnv
+# Import environments
+from gym_ocean import (
+    PathFollowingEnv,
+    HoverEnv,
+    TrajectoryTrackingEnv,
+    DockingEnv,
+    AreaCoverageEnv,
+)
 from gym_ocean.envs.world import WorldConfig, PathConfig
 
 
@@ -50,12 +56,12 @@ def create_demo_env(task_name: str):
         ])
         path_config = PathConfig(type='waypoints', waypoints=waypoints)
         world_config = WorldConfig(path=path_config)
-        env = AUVEnv(task='path_following', world=world_config)
+        env = PathFollowingEnv(world=world_config)
 
     elif task_name == 'hover':
         path_config = PathConfig(type='hover', hover_position=[30.0, 20.0, -15.0])
         world_config = WorldConfig(path=path_config)
-        env = AUVEnv(task='hover', world=world_config)
+        env = HoverEnv(world=world_config)
 
     elif task_name == 'trajectory_tracking':
         waypoints = np.array([
@@ -70,7 +76,7 @@ def create_demo_env(task_name: str):
             trajectory_duration=100.0  # Set trajectory duration
         )
         world_config = WorldConfig(path=path_config)
-        env = AUVEnv(task='trajectory_tracking', world=world_config)
+        env = TrajectoryTrackingEnv(world=world_config)
 
     elif task_name == 'docking':
         # Docking task uses hover_position for target
@@ -79,7 +85,7 @@ def create_demo_env(task_name: str):
             hover_position=[50.0, 30.0, -12.0]
         )
         world_config = WorldConfig(path=path_config)
-        env = AUVEnv(task='docking', world=world_config)
+        env = DockingEnv(world=world_config)
 
     elif task_name == 'area_coverage':
         # Area coverage uses custom waypoints to define coverage area
@@ -91,7 +97,7 @@ def create_demo_env(task_name: str):
         ])
         path_config = PathConfig(type='waypoints', waypoints=waypoints)
         world_config = WorldConfig(path=path_config)
-        env = AUVEnv(task='area_coverage', world=world_config)
+        env = AreaCoverageEnv(world=world_config)
 
     else:
         raise ValueError(f"Unknown task: {task_name}")

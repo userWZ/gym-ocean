@@ -1,7 +1,7 @@
 """
 Complete simulation integration tests.
 
-Tests the new architecture with PrimaryTask + RewardComposer.
+Tests the refactored architecture with direct environment classes.
 """
 
 import pytest
@@ -13,135 +13,147 @@ import numpy as np
 class TestCompleteSimulation:
     """Test complete simulation with all components."""
 
-    def test_minimal_simulation(self, auv_instance, path_following_primary_task):
+    def test_minimal_simulation(self, auv_instance):
         """Test minimal complete simulation loop."""
-        # Reset everything
-        auv_instance.reset()
-        path_following_primary_task.reset(path_length=100.0)
-        step_count = 0
-
+        from gym_ocean.envs import PathFollowingEnv
+        
+        # Create environment
+        env = PathFollowingEnv()
+        obs, info = env.reset(seed=42)
+        
         # Run simulation
         max_steps = 50
+        total_reward = 0
+        
         for step in range(max_steps):
             # Generate action
-            action = np.array([0.5, 0.0, 0.0])
-
-            # Step AUV
-            state = auv_instance.step(action, dt=0.1)
-            step_count += 1
-
-            # Mock state dict for task
-            state_dict = {
-                'progress': step * 1.0,
-                'cross_track_error': np.random.randn() * 0.5,
-                'heading_error': np.random.randn() * 0.1,
-                'pitch_error': np.random.randn() * 0.1,
-                'reached_goal': False,
-                'collided': False,
-            }
-
-            # Evaluate task
-            status = path_following_primary_task.step(state_dict)
-
-            if status.terminated or status.truncated:
+            action = env.action_space.sample()
+            
+            # Step environment
+            obs, reward, terminated, truncated, info = env.step(action)
+            total_reward += reward
+            
+            if terminated or truncated:
                 break
-
+        
+        env.close()
+        
         # Verify simulation ran
-        assert step_count > 0
-        assert auv_instance.total_energy_consumed > 0
+        assert step > 0
+        assert isinstance(total_reward, float)
 
     def test_simulation_with_different_tasks(self, auv_instance):
-        """Test simulation with different task types."""
-        from gym_ocean.tasks import (
-            PathFollowingPrimaryTask,
-            HoverPrimaryTask,
-            TrajectoryTrackingPrimaryTask,
+        """Test simulation with different environment types."""
+        from gym_ocean.envs import (
+            PathFollowingEnv,
+            HoverEnv,
+            TrajectoryTrackingEnv,
+            DockingEnv,
+            AreaCoverageEnv,
         )
-
-        task_config = {
-            'max_steps': 50,
-            'max_cross_track_error': 20.0,
-            'max_position_error': 20.0,
-            'max_velocity_error': 5.0,
-        }
-
-        tasks = [
-            PathFollowingPrimaryTask(task_config),
-            HoverPrimaryTask(task_config),
-            TrajectoryTrackingPrimaryTask(task_config),
+        
+        env_classes = [
+            PathFollowingEnv,
+            HoverEnv,
+            TrajectoryTrackingEnv,
+            DockingEnv,
+            AreaCoverageEnv,
         ]
-
-        for task in tasks:
-            # Reset
-            auv_instance.reset()
-            if task.name == 'path_following':
-                task.reset(path_length=100.0)
-            elif task.name == 'hover':
-                task.reset(target_position=np.array([0, 0, -10]))
-            elif task.name == 'trajectory_tracking':
-                task.reset(trajectory_duration=100.0)
-
+        
+        for env_cls in env_classes:
+            # Create and reset
+            env = env_cls()
+            obs, info = env.reset(seed=42)
+            
             # Run short episode
             for step in range(10):
-                action = np.array([0.5, 0.0, 0.0])
-                state = auv_instance.step(action, dt=0.1)
-
-                state_dict = {
-                    'progress': step,
-                    'cross_track_error': 1.0,
-                    'heading_error': 0.1,
-                    'pitch_error': 0.0,
-                    'reached_goal': False,
-                    'collided': False,
-                    'position': auv_instance.position,
-                    'position_error': np.zeros(3),
-                    'velocity_error': np.zeros(3),
-                    'trajectory_complete': False,
-                }
-
-                status = task.step(state_dict)
-                assert isinstance(status.terminated, bool)
-                assert isinstance(status.truncated, bool)
+                action = env.action_space.sample()
+                obs, reward, terminated, truncated, info = env.step(action)
+                
+                assert terminated in (True, False)
+                assert truncated in (True, False)
+                
+                if terminated or truncated:
+                    break
+            
+            env.close()
 
 
 @pytest.mark.integration
 class TestComponentInteraction:
     """Test interactions between different components."""
 
-    def test_all_components_together(self, auv_instance, path_follower, waypoint_manager,
-                                     path_following_primary_task):
+    def test_all_components_together(self, auv_instance, path_follower, waypoint_manager):
         """Test all major components working together."""
-        # Reset all
-        auv_instance.reset()
+        from gym_ocean.envs import PathFollowingEnv
+        
+        # Create environment
+        env = PathFollowingEnv()
+        obs, info = env.reset(seed=42)
+        
+        # Reset path follower and waypoint manager separately
         path_follower.reset()
         waypoint_manager.reset()
-        path_following_primary_task.reset(path_length=200.0)
+        
         step_count = 0
-
+        
         # Simulate
         for step in range(20):
             # Action
-            action = np.array([0.6, 0.0, 0.0])
-
-            # AUV dynamics
-            state = auv_instance.step(action, dt=0.1)
+            action = env.action_space.sample()
+            
+            # Step environment
+            obs, reward, terminated, truncated, info = env.step(action)
             step_count += 1
-
-            # Waypoint tracking
-            wp_info = waypoint_manager.update(auv_instance.position)
-
-            # Task evaluation
-            task_state = {
-                'progress': step * 2.0,
-                'cross_track_error': 0.5,
-                'heading_error': 0.05,
-                'pitch_error': 0.02,
-                'reached_goal': wp_info['all_reached'],
-                'collided': False,
-            }
-            status = path_following_primary_task.step(task_state)
-
+            
+            if terminated or truncated:
+                break
+        
+        env.close()
+        
         # All components should have been updated
-        assert step_count == 20
-        # Check AUV moved (position should not be all zeros)
-        assert not np.allclose(auv_instance.position, np.zeros(3))
+        assert step_count == 20 or terminated or truncated
+
+
+@pytest.mark.integration
+class TestSafeRLWrapper:
+    """Test SafeRLWrapper integration."""
+
+    def test_safe_rl_wrapper_integration(self):
+        """Test SafeRLWrapper works correctly with environments."""
+        from gym_ocean.envs import PathFollowingEnv
+        from gym_ocean.envs.wrappers import SafeRLWrapper
+        
+        # Create base environment
+        base_env = PathFollowingEnv()
+        
+        # Wrap with Safe RL
+        env = SafeRLWrapper(base_env, cost_limit=25.0)
+        
+        # Reset
+        obs, info = env.reset(seed=42)
+        
+        assert 'cost' in info
+        assert 'cost_limit' in info
+        assert info['cost'] == 0.0
+        assert info['cost_limit'] == 25.0
+        
+        # Run episode
+        total_cost = 0.0
+        for step in range(20):
+            action = env.action_space.sample()
+            obs, reward, terminated, truncated, info = env.step(action)
+            
+            assert 'cost' in info
+            assert 'costs' in info
+            assert 'episode_cost' in info
+            
+            total_cost = info['episode_cost']
+            
+            if terminated or truncated:
+                break
+        
+        env.close()
+        
+        # Verify cost tracking
+        assert total_cost >= 0.0

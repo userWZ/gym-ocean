@@ -12,11 +12,7 @@ Example:
     env = AUVEnv(task='path_following')
 
     # Wrap with Safe RL costs
-    safe_env = SafeRLWrapper(
-        env,
-        costs=['collision', 'velocity', 'attitude'],
-        cost_limit=25.0,  # Per-episode cost limit
-    )
+    safe_env = SafeRLWrapper(env, cost_limit=25.0)
 
     obs, info = safe_env.reset()
     obs, reward, terminated, truncated, info = safe_env.step(action)
@@ -36,12 +32,10 @@ class SafeRLWrapper(gym.Wrapper):
     This allows using any gym-ocean environment with Safe RL algorithms
     by computing constraint violation costs.
 
-    Available cost components:
-        - 'collision': Cost for collisions (1.0 if collided, 0 otherwise)
-        - 'velocity': Cost for exceeding velocity limits
-        - 'attitude': Cost for exceeding attitude limits
-        - 'depth': Cost for exceeding depth limits
-        - 'energy': Cost for exceeding energy consumption rate
+    Cost components (computed by environment's _compute_cost method):
+        - collision: Cost for collisions (1.0 if collided, 0 otherwise)
+        - velocity: Cost for exceeding velocity limits
+        - attitude: Cost for exceeding attitude limits
 
     Attributes:
         cost_limit: Maximum allowed cumulative cost per episode
@@ -51,40 +45,25 @@ class SafeRLWrapper(gym.Wrapper):
     def __init__(
         self,
         env: gym.Env,
-        costs: List[str] = None,
-        cost_configs: Optional[Dict[str, Dict]] = None,
         cost_limit: float = 25.0,
     ):
         """
         Initialize the Safe RL wrapper.
 
         Args:
-            env: Base Gymnasium environment
-            costs: List of cost component names. Default: ['collision', 'velocity']
-            cost_configs: Configuration for each cost component
+            env: Base Gymnasium environment (must have _compute_cost method)
             cost_limit: Maximum allowed cumulative cost per episode
         """
         super().__init__(env)
 
-        self.costs_spec = costs or ['collision', 'velocity']
-        self.cost_configs = cost_configs or {}
         self.cost_limit = cost_limit
-
-        # Initialize cost composer
-        self._init_cost_composer()
 
         # Episode tracking
         self.episode_cost = 0.0
         self._step_count = 0
-
-    def _init_cost_composer(self):
-        """Initialize the cost composer with specified components."""
-        from gym_ocean.envs.rewards import create_cost_composer
-
-        self.cost_composer = create_cost_composer(
-            components=self.costs_spec,
-            configs=self.cost_configs
-        )
+        
+        # 缓存 state_dict 用于 cost 计算
+        self._last_state_dict: Dict[str, Any] = {}
 
     def reset(
         self,
@@ -97,7 +76,7 @@ class SafeRLWrapper(gym.Wrapper):
         # Reset cost tracking
         self.episode_cost = 0.0
         self._step_count = 0
-        self.cost_composer.reset()
+        self._last_state_dict = {}
 
         # Add Safe RL info
         info['cost'] = 0.0
@@ -129,8 +108,15 @@ class SafeRLWrapper(gym.Wrapper):
         # Build state dict for cost computation
         state_dict = self._extract_state_for_costs(info)
 
-        # Compute cost
-        cost, cost_info = self.cost_composer.compute({}, action, state_dict)
+        # Compute cost using environment's method
+        if hasattr(self.env, '_compute_cost'):
+            cost, cost_info = self.env._compute_cost(state_dict, action)
+        elif hasattr(self.env, 'unwrapped') and hasattr(self.env.unwrapped, '_compute_cost'):
+            cost, cost_info = self.env.unwrapped._compute_cost(state_dict, action)
+        else:
+            # Fallback: simple collision cost
+            cost = 1.0 if state_dict.get('collided', False) else 0.0
+            cost_info = {'collision': cost, 'total': cost}
 
         # Track cumulative cost
         self.episode_cost += cost
@@ -140,7 +126,7 @@ class SafeRLWrapper(gym.Wrapper):
 
         # Update info
         info['cost'] = cost
-        info['costs'] = cost_info.get('cost_components', {})
+        info['costs'] = cost_info
         info['episode_cost'] = self.episode_cost
         info['cost_limit'] = self.cost_limit
         info['cost_limit_exceeded'] = cost_limit_exceeded
@@ -161,21 +147,12 @@ class SafeRLWrapper(gym.Wrapper):
         waypoint_info = info.get('waypoints', {})
         state_dict['goal_distance'] = waypoint_info.get('goal_distance', 0.0)
 
-        # From task info
-        task_info = info.get('task', {})
-        state_dict.update(task_info)
-
         # Try to get vehicle state from env
-        if hasattr(self.env, 'vehicle'):
-            state_dict['velocity'] = self.env.vehicle.velocity
-            state_dict['attitude'] = self.env.vehicle.attitude
-            state_dict['position'] = self.env.vehicle.position
-
-        if hasattr(self.env, 'unwrapped') and hasattr(self.env.unwrapped, 'vehicle'):
-            vehicle = self.env.unwrapped.vehicle
-            state_dict['velocity'] = vehicle.velocity
-            state_dict['attitude'] = vehicle.attitude
-            state_dict['position'] = vehicle.position
+        env = self.env.unwrapped if hasattr(self.env, 'unwrapped') else self.env
+        if hasattr(env, 'vehicle'):
+            state_dict['velocity'] = env.vehicle.velocity
+            state_dict['attitude'] = env.vehicle.attitude
+            state_dict['position'] = env.vehicle.position
 
         return state_dict
 
@@ -188,15 +165,9 @@ class SafeRLWrapper(gym.Wrapper):
             'step_count': self._step_count,
         }
 
-    @property
-    def cost_components(self) -> List[str]:
-        """Get list of active cost component names."""
-        return self.costs_spec
-
 
 def wrap_safe_rl(
     env: gym.Env,
-    costs: List[str] = None,
     cost_limit: float = 25.0,
     **kwargs
 ) -> SafeRLWrapper:
@@ -205,7 +176,6 @@ def wrap_safe_rl(
 
     Args:
         env: Base Gymnasium environment
-        costs: List of cost component names
         cost_limit: Maximum allowed cumulative cost per episode
         **kwargs: Additional arguments passed to SafeRLWrapper
 
@@ -217,6 +187,6 @@ def wrap_safe_rl(
         from gym_ocean.envs.wrappers import wrap_safe_rl
 
         env = AUVEnv(task='path_following')
-        safe_env = wrap_safe_rl(env, costs=['collision', 'velocity'])
+        safe_env = wrap_safe_rl(env, cost_limit=25.0)
     """
-    return SafeRLWrapper(env, costs=costs, cost_limit=cost_limit, **kwargs)
+    return SafeRLWrapper(env, cost_limit=cost_limit, **kwargs)

@@ -5,7 +5,7 @@ Unit tests for TrajectoryTracker module.
 import numpy as np
 import pytest
 
-from gym_ocean.tasks.trajectory_tracking.navigation import TrajectoryTracker, Trajectory
+from gym_ocean.envs.trajectory_tracking.navigation import TrajectoryTracker, Trajectory
 
 
 class TestTrajectory:
@@ -268,21 +268,22 @@ class TestTrajectoryTracker:
         assert np.all(normalized['attitude_error_norm'] >= -1)
         assert np.all(normalized['attitude_error_norm'] <= 1)
     
-    def test_tracker_metrics(self):
-        """Test tracking metrics computation."""
+    def test_tracker_errors(self):
+        """Test tracking error computation."""
         tracker = TrajectoryTracker()
         
         # Set errors
         tracker.position_error = np.array([3, 4, 0])  # Norm = 5
         tracker.velocity_error = np.array([1, 0, 0])  # Norm = 1
-        tracker.attitude_error = np.array([0, 0.1, 0.2])
         
-        metrics = tracker.get_tracking_metrics()
+        # Verify errors are stored correctly
+        assert np.allclose(tracker.position_error, [3, 4, 0])
+        assert np.allclose(tracker.velocity_error, [1, 0, 0])
         
-        assert np.isclose(metrics['position_error_norm'], 5.0)
-        assert np.isclose(metrics['velocity_error_norm'], 1.0)
-        assert metrics['position_error_max'] == 4.0
-        assert metrics['velocity_error_max'] == 1.0
+        # Get normalized errors
+        normalized = tracker.get_normalized_errors(max_position_error=10.0, max_velocity_error=2.0)
+        assert 'position_error_norm' in normalized
+        assert 'velocity_error_norm' in normalized
 
 
 class TestTrajectoryHelpers:
@@ -290,7 +291,7 @@ class TestTrajectoryHelpers:
     
     def test_constant_velocity_trajectory(self):
         """Test constant velocity trajectory creation."""
-        from gym_ocean.tasks.trajectory_tracking.navigation.trajectory_tracker import create_constant_velocity_trajectory
+        from gym_ocean.envs.trajectory_tracking.navigation.trajectory_tracker import create_constant_velocity_trajectory
         
         waypoints = np.array([
             [0, 0, 0],

@@ -1,60 +1,36 @@
 """
-Gym-Ocean: Gymnasium environment for underwater vehicle navigation
+Gym-Ocean: 基于 Gymnasium 的水下航行器强化学习环境。
 
-A modular, professional-quality reinforcement learning environment
-for training autonomous underwater vehicles (AUVs) in 3D path following
-and obstacle avoidance tasks.
+核心环境：
+- PathFollowingEnv
+- HoverEnv
+- TrajectoryTrackingEnv
+- DockingEnv
+- AreaCoverageEnv
 
-Architecture:
-- PrimaryTask: Defines objectives and termination conditions
-- RewardComponent: Composable reward functions
-- CostComponent: Safe RL constraints
-- WorldConfig: Clean environment specification
-
-Example usage:
-    # Simple usage
-    from gym_ocean import AUVEnv
-    env = AUVEnv(task='path_following')
-
-    # Custom rewards
-    env = AUVEnv(
-        task='path_following',
-        rewards=['tracking', 'obstacle_avoidance', 'energy'],
-        reward_weights={'tracking': 1.0, 'obstacle_avoidance': 2.0}
-    )
-
-    # Safe RL
-    env = AUVEnv(
-        task='hover',
-        costs=['collision', 'velocity', 'attitude']
-    )
-
-    # From config preset
-    from gym_ocean import create_env_from_config
-    env = create_env_from_config('curriculum/level_1')
-
-    # Via Gymnasium
-    import gymnasium as gym
-    env = gym.make('Ocean-PathFollowing-v0')
+仍保留 AUVEnv(task=...) 兼容工厂，便于旧代码平滑迁移。
 """
 
 __version__ = "0.2.0"
 
 # Import configuration
 from .config import get_default_config
-
-# Import main environment
-from .envs.auv_env import AUVEnv
+# Import environments
+from .envs import (
+    AUVEnv,
+    BaseAUVEnv,
+    PathFollowingEnv,
+    HoverEnv,
+    TrajectoryTrackingEnv,
+    DockingEnv,
+    AreaCoverageEnv,
+    AutoThrustController,
+    ThrustControlMode,
+)
 
 # Import core abstractions
 try:
     from .vehicles.vehicle import Vehicle
-    from .envs.rewards import (
-        RewardComponent,
-        RewardComposer,
-        CostComponent,
-        CostComposer,
-    )
     from .envs.world import (
         WorldConfig,
         PathConfig,
@@ -64,19 +40,6 @@ try:
         get_world_preset,
         WORLD_PRESETS,
     )
-    from .tasks import (
-        PrimaryTask,
-        TaskStatus,
-        PathFollowingPrimaryTask,
-        HoverPrimaryTask,
-        TrajectoryTrackingPrimaryTask,
-        DockingPrimaryTask,
-        PRIMARY_TASKS,
-        get_primary_task,
-        register_task,
-        list_tasks,
-    )
-    # WorldGenerator is internal, use WorldConfig.generate() instead
     _CORE_AVAILABLE = True
 except ImportError as e:
     print(f"Warning: Core components not fully available: {e}")
@@ -85,8 +48,8 @@ except ImportError as e:
 # Import vehicles and navigation
 try:
     from .vehicles import Remus100, Remus100Config, TTAUV, TTAUVConfig
-    from .tasks.path_following.navigation import PathFollower, WaypointManager
-    from .tasks.trajectory_tracking.navigation import TrajectoryTracker, Trajectory
+    from .envs.path_following.navigation import PathFollower, WaypointManager, Path3D
+    from .envs.trajectory_tracking.navigation import TrajectoryTracker, Trajectory
     from .vehicles import RK45Integrator
     _VEHICLES_AVAILABLE = True
 except ImportError:
@@ -96,32 +59,40 @@ except ImportError:
     TTAUV = None
     TTAUVConfig = None
 
-# Import rewards and configs
+# Import config utilities
 try:
-    from .envs.rewards import (
-        create_reward_composer,
-        create_cost_composer,
-        REWARD_COMPONENTS,
-        COST_COMPONENTS,
-    )
     from .config import (
         load_config,
         list_configs,
         create_env_from_config,
     )
-    _REWARDS_AVAILABLE = True
+    _CONFIG_AVAILABLE = True
 except ImportError:
-    _REWARDS_AVAILABLE = False
+    _CONFIG_AVAILABLE = False
 
 # Register Gymnasium environments
 try:
     from gymnasium.envs.registration import register
 
     # Define available primary task types
-    PRIMARY_TASK_TYPES = ['path_following', 'hover', 'trajectory_tracking', 'docking']
+    PRIMARY_TASK_TYPES = [
+        'path_following',
+        'hover',
+        'trajectory_tracking',
+        'docking',
+        'area_coverage',
+    ]
 
     # Define world presets for registration
     WORLD_PRESET_NAMES = ['beginner', 'intermediate', 'advanced', 'expert']
+
+    ENTRY_POINTS = {
+        'path_following': 'gym_ocean.envs:PathFollowingEnv',
+        'hover': 'gym_ocean.envs:HoverEnv',
+        'trajectory_tracking': 'gym_ocean.envs:TrajectoryTrackingEnv',
+        'docking': 'gym_ocean.envs:DockingEnv',
+        'area_coverage': 'gym_ocean.envs:AreaCoverageEnv',
+    }
 
     # Register task-based environments
     # Format: Ocean-{TaskName}-v0
@@ -129,9 +100,8 @@ try:
         task_name = ''.join(word.capitalize() for word in task_type.split('_'))
         register(
             id=f'Ocean-{task_name}-v0',
-            entry_point='gym_ocean.envs:AUVEnv',
+            entry_point=ENTRY_POINTS[task_type],
             kwargs={
-                'task': task_type,
             },
             max_episode_steps=2000,
         )
@@ -141,9 +111,8 @@ try:
     for preset_name in WORLD_PRESET_NAMES:
         register(
             id=f'Ocean-{preset_name}-v0',
-            entry_point='gym_ocean.envs:AUVEnv',
+            entry_point=ENTRY_POINTS['path_following'],
             kwargs={
-                'task': 'path_following',
                 'world_preset': preset_name,
             },
             max_episode_steps=2000,
@@ -152,10 +121,7 @@ try:
     # Register main environment with default settings
     register(
         id='AUV-v0',
-        entry_point='gym_ocean.envs:AUVEnv',
-        kwargs={
-            'task': 'path_following',
-        },
+        entry_point=ENTRY_POINTS['path_following'],
         max_episode_steps=2000,
     )
 
@@ -169,6 +135,12 @@ __all__ = [
 
     # Main environment
     'AUVEnv',
+    'BaseAUVEnv',
+    'PathFollowingEnv',
+    'HoverEnv',
+    'TrajectoryTrackingEnv',
+    'DockingEnv',
+    'AreaCoverageEnv',
 
     # Configuration
     'get_default_config',
@@ -189,11 +161,6 @@ if _CORE_AVAILABLE:
     __all__.extend([
         # Base classes
         'Vehicle',
-        # Reward system
-        'RewardComponent',
-        'RewardComposer',
-        'CostComponent',
-        'CostComposer',
         # World config
         'WorldConfig',
         'PathConfig',
@@ -202,42 +169,26 @@ if _CORE_AVAILABLE:
         'TerrainConfig',
         'get_world_preset',
         'WORLD_PRESETS',
-        # Primary tasks
-        'PrimaryTask',
-        'TaskStatus',
-        'PathFollowingPrimaryTask',
-        'HoverPrimaryTask',
-        'TrajectoryTrackingPrimaryTask',
-        'DockingPrimaryTask',
-        'PRIMARY_TASKS',
-        'get_primary_task',
-        'register_task',
-        'list_tasks',
     ])
 
 # Add vehicle exports if available
 if _VEHICLES_AVAILABLE:
     __all__.extend([
-        'AUV',
-        'AUVConfig',
         'Remus100',
         'Remus100Config',
         'TTAUV',
         'TTAUVConfig',
         'PathFollower',
         'WaypointManager',
+        'Path3D',
         'TrajectoryTracker',
         'Trajectory',
         'RK45Integrator',
     ])
 
-# Add reward/config exports if available
-if _REWARDS_AVAILABLE:
+# Add config exports if available
+if _CONFIG_AVAILABLE:
     __all__.extend([
-        'create_reward_composer',
-        'create_cost_composer',
-        'REWARD_COMPONENTS',
-        'COST_COMPONENTS',
         'load_config',
         'list_configs',
         'create_env_from_config',

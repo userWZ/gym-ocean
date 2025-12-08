@@ -1,0 +1,584 @@
+"""
+数据采集（Data Collection）环境。
+
+目标：AUV 前往目标传感器节点收集数据。
+成功：成功到达目标节点并收集数据。
+失败：碰撞、越界或超时。
+
+改编自多 AUV 数据采集任务，简化为单 AUV 版本。
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Tuple
+
+import numpy as np
+
+from ..base_env import BaseAUVEnv
+
+
+@dataclass
+class SensorNodeConfig:
+    """传感器节点配置。"""
+
+    # 节点数量
+    n_nodes: int = 10
+
+    # 数据到达率（泊松参数）选项
+    lambda_options: List[int] = field(default_factory=lambda: [4, 6, 9, 12])
+
+    # 缓冲区容量
+    buffer_capacity: float = 5000.0
+
+    # 数据收集半径
+    collection_radius: float = 15.0
+
+    # 通信参数
+    frequency_khz: float = 20.0  # 通信频率
+    bandwidth: float = 1.0  # 带宽
+    transmit_power: float = 9e-2  # 发射功率
+
+
+class SensorNode:
+    """传感器节点，模拟数据缓冲和收集。"""
+
+    def __init__(
+        self,
+        position: np.ndarray,
+        lambda_rate: float,
+        buffer_capacity: float = 5000.0,
+    ):
+        """
+        初始化传感器节点。
+
+        Args:
+            position: 节点位置 [x, y, z]
+            lambda_rate: 数据到达率（泊松参数）
+            buffer_capacity: 缓冲区容量
+        """
+        self.position = np.asarray(position, dtype=np.float64)
+        self.lambda_rate = lambda_rate
+        self.buffer_capacity = buffer_capacity
+
+        # 当前缓冲区数据量
+        self.buffer_size = np.random.uniform(0, buffer_capacity * 0.2)
+
+        # 数据溢出标志
+        self.overflowed = False
+
+    def update(self) -> float:
+        """
+        更新数据缓冲（泊松到达）。
+
+        Returns:
+            新到达的数据量
+        """
+        # 泊松到达
+        new_data = np.random.poisson(self.lambda_rate)
+        self.buffer_size += new_data
+
+        # 检查溢出
+        if self.buffer_size >= self.buffer_capacity:
+            self.buffer_size = self.buffer_capacity
+            self.overflowed = True
+
+        return new_data
+
+    def collect_data(self) -> float:
+        """
+        收集数据（清空缓冲区）。
+
+        Returns:
+            收集到的数据量
+        """
+        collected = self.buffer_size
+        self.buffer_size = 0.0
+        self.overflowed = False
+        return collected
+
+    @property
+    def buffer_ratio(self) -> float:
+        """缓冲区占用率。"""
+        return self.buffer_size / self.buffer_capacity
+
+    @property
+    def priority(self) -> float:
+        """节点优先级（基于数据量和到达率）。"""
+        return self.lambda_rate * self.buffer_ratio
+
+
+class DataCollectionEnv(BaseAUVEnv):
+    """
+    数据采集任务环境（单 AUV）。
+
+    Objective: Navigate to sensor nodes and collect data.
+    Success: Collect data from target node.
+    Failure: Collision, boundary violation, or timeout.
+
+    Configuration (via config dict):
+        border_x: 200.0
+        border_y: 200.0
+        border_z: 100.0
+        safe_dist: 10.0
+        n_nodes: 10
+        collection_radius: 15.0
+        max_collections: 5
+        
+        reward_weights:
+            distance: 40.0
+            collection: 40.0
+            collision: 10.0
+            boundary: 6.0
+            terrain: 12.0
+            energy: 0.1
+            overflow: 5.0
+    """
+
+    task_name = 'data_collection'
+    
+    REWARD_SCHEMA = {
+        'distance': (40.0, True),
+        'collection': (40.0, False),
+        'collision': (10.0, True),
+        'boundary': (6.0, True),
+        'terrain': (12.0, True),
+        'energy': (0.1, True),
+        'overflow': (5.0, True),
+    }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # 环境边界
+        self._border_x = self.config.get('border_x', 200.0)
+        self._border_y = self.config.get('border_y', 200.0)
+        self._border_z = self.config.get('border_z', 100.0)
+        self._border = np.array([self._border_x, self._border_y, self._border_z])
+
+        # 安全距离
+        self._safe_dist = self.config.get('safe_dist', 10.0)
+
+        # 传感器节点配置
+        self._n_nodes = self.config.get('n_nodes', 10)
+        self._lambda_options = self.config.get('lambda_options', [4, 6, 9, 12])
+        self._buffer_capacity = self.config.get('buffer_capacity', 5000.0)
+        self._collection_radius = self.config.get('collection_radius', 15.0)
+
+        # 通信参数
+        self._freq_khz = self.config.get('frequency_khz', 20.0)
+        self._bandwidth = self.config.get('bandwidth', 1.0)
+        self._transmit_power = self.config.get('transmit_power', 9e-2)
+
+        # 任务参数
+        self._max_collections = self.config.get('max_collections', 5)
+        self._target_selection_lambda = self.config.get('target_selection_lambda', 0.05)
+
+        # 奖励权重
+        self._reward_weights = self._load_reward_weights()
+
+        # 运行时状态
+        self._sensor_nodes: List[SensorNode] = []
+        self._target_node_idx: int = 0
+        self._collection_count: int = 0
+        self._overflow_count: int = 0
+        self._current_velocity_h: np.ndarray = np.zeros(2)
+
+    def _load_reward_weights(self) -> Dict[str, float]:
+        config_weights = self.config.get('reward_weights', {})
+        weights = {}
+        for name, (default, is_penalty) in self.REWARD_SCHEMA.items():
+            value = config_weights.get(name, default)
+            weights[name] = -abs(value) if is_penalty else abs(value)
+        return weights
+
+    def _task_observation_space_size(self) -> int:
+        """任务额外观测维度。"""
+        return 12
+
+    def _task_reset(self) -> Dict[str, Any]:
+        """重置数据采集任务状态。"""
+        # 重置计数
+        self._collection_count = 0
+        self._overflow_count = 0
+        self._current_velocity_h = np.zeros(2)
+
+        # 设置 AUV 初始位置（在安全区域内）
+        self._reset_vehicle_position()
+
+        # 生成传感器节点
+        self._sensor_nodes = self._generate_sensor_nodes()
+
+        # 选择初始目标节点
+        self._target_node_idx = self._select_target_node()
+
+        return {
+            'task_name': self.task_name,
+            'n_nodes': self._n_nodes,
+            'collection_radius': self._collection_radius,
+            'max_collections': self._max_collections,
+            'target_node': self._target_node_idx,
+            'target_position': self._sensor_nodes[self._target_node_idx].position.tolist(),
+        }
+
+    def _reset_vehicle_position(self) -> None:
+        """重置 AUV 到安全的初始位置。"""
+        # 随机位置（避开边界）
+        x = np.random.uniform(self._safe_dist * 2, self._border_x - self._safe_dist * 2)
+        y = np.random.uniform(self._safe_dist * 2, self._border_y - self._safe_dist * 2)
+
+        # z 坐标：基于地形（如果有）
+        if self.terrain is not None:
+            terrain_z = self.terrain.get_seafloor_z(x, y)
+            z = terrain_z + np.random.uniform(10, 30)  # 离海底 10-30m
+        else:
+            z = -np.random.uniform(15, self._border_z * 0.5)
+
+        # 设置初始状态
+        initial_state = np.zeros(12)
+        initial_state[0] = x
+        initial_state[1] = y
+        initial_state[2] = z
+
+        self.vehicle.reset(initial_state)
+
+    def _generate_sensor_nodes(self) -> List[SensorNode]:
+        """生成传感器节点。"""
+        nodes = []
+        for _ in range(self._n_nodes):
+            # 随机位置（避开边界）
+            x = np.random.uniform(self._safe_dist, self._border_x - self._safe_dist)
+            y = np.random.uniform(self._safe_dist, self._border_y - self._safe_dist)
+
+            # z 坐标：基于地形（如果有）
+            if self.terrain is not None:
+                terrain_z = self.terrain.get_seafloor_z(x, y)
+                z = terrain_z + np.random.uniform(5, 20)  # 离海底 5-20m
+            else:
+                z = -np.random.uniform(10, self._border_z - 10)
+
+            position = np.array([x, y, z])
+
+            # 随机数据到达率
+            lambda_rate = np.random.choice(self._lambda_options)
+
+            node = SensorNode(
+                position=position,
+                lambda_rate=lambda_rate,
+                buffer_capacity=self._buffer_capacity,
+            )
+            nodes.append(node)
+
+        return nodes
+
+    def _select_target_node(self, exclude_idx: Optional[int] = None) -> int:
+        """
+        选择目标传感器节点。
+
+        基于优先级（数据量 * 到达率）和距离加权选择。
+        """
+        position = self.vehicle.position
+        scores = []
+
+        for i, node in enumerate(self._sensor_nodes):
+            if exclude_idx is not None and i == exclude_idx:
+                scores.append(-np.inf)
+                continue
+
+            # 距离
+            dist = np.linalg.norm(node.position - position)
+
+            # 优先级分数：数据量 * 到达率 - 距离权重
+            score = node.priority - self._target_selection_lambda * dist
+            scores.append(score)
+
+        return int(np.argmax(scores))
+
+    def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
+        """执行数据采集任务步骤。"""
+        # 更新所有传感器节点的数据缓冲
+        overflow_this_step = 0
+        for node in self._sensor_nodes:
+            node.update()
+            if node.overflowed:
+                overflow_this_step += 1
+
+        self._overflow_count = overflow_this_step
+
+        # 获取目标节点
+        target_node = self._sensor_nodes[self._target_node_idx]
+        target_position = target_node.position
+
+        # 计算到目标的距离
+        position = self.vehicle.position
+        distance_to_target = float(np.linalg.norm(position - target_position))
+
+        # 检查是否到达目标节点
+        collected = False
+        data_collected = 0.0
+        data_rate = 0.0
+
+        if distance_to_target < self._collection_radius:
+            # 收集数据
+            data_collected = target_node.collect_data()
+            data_rate = self._calc_data_rate(distance_to_target)
+            collected = True
+            self._collection_count += 1
+
+            # 选择新目标
+            self._target_node_idx = self._select_target_node(exclude_idx=self._target_node_idx)
+
+        # 更新海流速度记录
+        if self.current is not None:
+            current_vel = self.current(self.vehicle.state)
+            self._current_velocity_h = current_vel[:2]
+
+        progress = self._collection_count / self._max_collections
+
+        return progress, {
+            'target_node': self._target_node_idx,
+            'target_position': target_position,
+            'distance_to_target': distance_to_target,
+            'collected': collected,
+            'data_collected': data_collected,
+            'data_rate': data_rate,
+            'collection_count': self._collection_count,
+            'overflow_count': self._overflow_count,
+        }
+
+    def _build_task_state(
+        self,
+        base_state: Dict[str, Any],
+        progress: float,
+        task_step_info: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """构建任务状态字典。"""
+        target_position = task_step_info.get('target_position', np.zeros(3))
+        if isinstance(target_position, np.ndarray):
+            target_position = target_position.copy()
+        else:
+            target_position = np.asarray(target_position)
+
+        return {
+            'target_position': target_position,
+            'target_node': task_step_info.get('target_node', 0),
+            'distance_to_target': task_step_info.get('distance_to_target', 0.0),
+            'collected': task_step_info.get('collected', False),
+            'data_collected': task_step_info.get('data_collected', 0.0),
+            'collection_count': task_step_info.get('collection_count', 0),
+            'overflow_count': task_step_info.get('overflow_count', 0),
+            'progress': progress,
+        }
+
+    def _get_task_observation(self) -> Optional[np.ndarray]:
+        """获取任务特定观测。"""
+        position = self.vehicle.position
+        target_node = self._sensor_nodes[self._target_node_idx]
+        target_position = target_node.position
+
+        obs = []
+
+        # 1. 到目标节点的相对位置（归一化）: 3
+        rel_pos = (target_position - position) / self._border
+        obs.extend(rel_pos.tolist())
+
+        # 2. AUV 位置（归一化）: 3
+        norm_pos = position / self._border
+        obs.extend(norm_pos.tolist())
+
+        # 3. 海流速度: 2
+        obs.extend(self._current_velocity_h.tolist())
+
+        # 4. 地形距离（归一化）: 1
+        if self.terrain is not None:
+            terrain_z = self.terrain.get_seafloor_z(position[0], position[1])
+            terrain_dist = (position[2] - terrain_z) / self._border_z
+        else:
+            terrain_dist = 1.0
+        obs.append(terrain_dist)
+
+        # 5. 航向角（归一化）: 1
+        yaw = self.vehicle.attitude[2]
+        obs.append(yaw / np.pi)
+
+        # 6. 任务进度: 2
+        collection_progress = self._collection_count / self._max_collections
+        overflow_ratio = self._overflow_count / self._n_nodes
+        obs.extend([collection_progress, overflow_ratio])
+
+        return np.array(obs, dtype=np.float32)
+
+    def _compute_reward(
+        self,
+        state_dict: Dict[str, Any],
+        action: np.ndarray
+    ) -> Tuple[float, Dict[str, float]]:
+        """计算数据采集奖励。"""
+        reward = 0.0
+        info = {}
+
+        # 1. 到目标距离惩罚（归一化）
+        distance = state_dict.get('distance_to_target', 0.0)
+        norm_distance = distance / np.linalg.norm(self._border)
+        r_distance = self._w_distance * norm_distance
+        reward += r_distance
+        info['r_distance'] = r_distance
+
+        # 2. 数据收集奖励
+        if state_dict.get('collected', False):
+            reward += self._w_collection
+            info['r_collection'] = self._w_collection
+
+        # 3. 碰撞惩罚
+        if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
+            reward += self._w_collision
+            info['r_collision'] = self._w_collision
+
+        # 4. 边界惩罚
+        position = state_dict.get('position', np.zeros(3))
+        boundary_penalty = self._calc_boundary_penalty(position)
+        if boundary_penalty > 0:
+            r_boundary = self._w_boundary * boundary_penalty
+            reward += r_boundary
+            info['r_boundary'] = r_boundary
+
+        # 5. 地形距离惩罚
+        terrain_penalty = self._calc_terrain_penalty(position)
+        if terrain_penalty > 0:
+            r_terrain = self._w_terrain * terrain_penalty
+            reward += r_terrain
+            info['r_terrain'] = r_terrain
+
+        # 6. 能耗惩罚
+        energy = state_dict.get('energy_step', 0.0)
+        r_energy = self._w_energy * energy
+        reward += r_energy
+        info['r_energy'] = r_energy
+
+        # 7. 数据溢出惩罚
+        overflow_count = state_dict.get('overflow_count', 0)
+        if overflow_count > 0:
+            r_overflow = self._w_overflow * (overflow_count / self._n_nodes)
+            reward += r_overflow
+            info['r_overflow'] = r_overflow
+
+        info['total'] = reward
+        return reward, info
+
+    def _calc_boundary_penalty(self, position: np.ndarray) -> float:
+        """计算边界惩罚。"""
+        penalty = 0.0
+        threshold = 1.5 * self._safe_dist
+
+        # X 边界
+        x_dist = min(position[0], self._border_x - position[0])
+        if x_dist < threshold:
+            penalty += (threshold - x_dist) / threshold
+
+        # Y 边界
+        y_dist = min(position[1], self._border_y - position[1])
+        if y_dist < threshold:
+            penalty += (threshold - y_dist) / threshold
+
+        return penalty
+
+    def _calc_terrain_penalty(self, position: np.ndarray) -> float:
+        """计算地形距离惩罚。"""
+        if self.terrain is None:
+            return 0.0
+
+        terrain_z = self.terrain.get_seafloor_z(position[0], position[1])
+        terrain_dist = position[2] - terrain_z  # 距离海底（NED 坐标系中 z 向下为正）
+
+        # terrain_dist > 0 表示在海底上方（正常）
+        # terrain_dist < 0 表示在海底下方（危险）
+        if terrain_dist < self._safe_dist:
+            return max(0.0, (self._safe_dist - terrain_dist) / self._safe_dist)
+
+        return 0.0
+
+    def _calc_data_rate(self, distance: float) -> float:
+        """
+        计算数据传输速率。
+
+        基于声学通信模型。
+        """
+        f = self._freq_khz
+        b = self._bandwidth
+        d = max(distance, 0.1)  # 避免除零
+
+        # 噪声级计算
+        f1 = f - b / 2
+        lg_nt = 17 - 30 * math.log10(f1)
+        lg_ns = 40 + 26 * math.log10(f1) - 60 * math.log10(f + 0.03)
+        lg_nw = 50 + 20 * math.log10(f1) - 40 * math.log10(f + 0.4)
+        lg_nth = -15 + 20 * math.log10(f1)
+
+        nl = 10 * math.log10(
+            1000 * b * (10 ** (lg_nt / 10) + 10 ** (lg_ns / 10) +
+                        10 ** (lg_nw / 10) + 10 ** (lg_nth / 10))
+        )
+
+        # 传输损耗
+        alpha = (0.11 * (f1 ** 2) / (1 + f1 ** 2) +
+                 44 * (f1 ** 2) / (4100 + f1 ** 2) +
+                 2.75e-4 * (f1 ** 2) + 0.003)
+        tl = 15 * math.log10(d) + alpha * 0.001 * d
+
+        # 信号级
+        sl = 10 * math.log10(self._transmit_power) + 170.77
+
+        # 数据速率
+        rate = 0.001 * b * math.log(1 + 10 ** ((sl - tl - nl) / 10), 2)
+        return max(rate, 0.0)
+
+    def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
+        """成功终止：完成所有数据收集。"""
+        return self._collection_count >= self._max_collections
+
+    def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
+        """截断：碰撞、越界或超时。"""
+        # 碰撞
+        if state_dict.get('collided', False):
+            return True
+        if state_dict.get('seafloor_collision', False):
+            return True
+
+        # 越界检查
+        position = state_dict.get('position', np.zeros(3))
+        if self._is_out_of_bounds(position):
+            return True
+
+        # 基础截断（步数、奖励）
+        return self._check_base_truncation()
+
+    def _is_out_of_bounds(self, position: np.ndarray) -> bool:
+        """检查是否越界。"""
+        if position[0] < 0 or position[0] > self._border_x:
+            return True
+        if position[1] < 0 or position[1] > self._border_y:
+            return True
+        return False
+
+    def get_sensor_nodes_info(self) -> List[Dict[str, Any]]:
+        """获取所有传感器节点信息（用于可视化）。"""
+        return [
+            {
+                'position': node.position.tolist(),
+                'buffer_ratio': node.buffer_ratio,
+                'lambda_rate': node.lambda_rate,
+                'overflowed': node.overflowed,
+            }
+            for node in self._sensor_nodes
+        ]
+
+    def get_target_node_info(self) -> Dict[str, Any]:
+        """获取当前目标节点信息。"""
+        node = self._sensor_nodes[self._target_node_idx]
+        return {
+            'index': self._target_node_idx,
+            'position': node.position.tolist(),
+            'buffer_ratio': node.buffer_ratio,
+            'lambda_rate': node.lambda_rate,
+        }

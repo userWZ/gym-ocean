@@ -17,27 +17,37 @@ import os
 # 添加项目路径
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from gym_ocean import AUVEnv, get_default_config
+from gym_ocean import (
+    PathFollowingEnv,
+    HoverEnv,
+    TrajectoryTrackingEnv,
+    DockingEnv,
+    AreaCoverageEnv,
+    get_default_config,
+)
 
 
 class OceanTaskVisualizer:
     """带洋流和地形的任务可视化器"""
     
-    def __init__(self, task_type='energy_efficiency', max_steps=500):
+    def __init__(self, task_type='path_following', max_steps=500):
         """初始化可视化器"""
-        self.task_type = task_type
+        self.requested_task = task_type
         self.max_steps = max_steps
         
         # 获取配置
         config = get_default_config()
         
-        # 创建环境
-        if task_type == 'energy_efficiency':
-            self.env = AUVEnv(config=config, task_type='energy_efficiency', scenario='energy_efficient')
-        elif task_type == 'path_following':
-            self.env = AUVEnv(config=config, task_type='path_following', scenario='beginner')
-        else:
-            self.env = AUVEnv(config=config, task_type=task_type, scenario='beginner')
+        env_map = {
+            'path_following': PathFollowingEnv,
+            'hover': HoverEnv,
+            'trajectory_tracking': TrajectoryTrackingEnv,
+            'docking': DockingEnv,
+            'area_coverage': AreaCoverageEnv,
+        }
+        env_cls = env_map.get(task_type, PathFollowingEnv)
+        self.env = env_cls(config=config)
+        self.task_type = self.env.task_name
         
         # 数据记录
         self.trajectory = []  # (x, y, z, t)
@@ -55,7 +65,7 @@ class OceanTaskVisualizer:
         
         for step in range(self.max_steps):
             # 控制策略
-            if self.task_type == 'energy_efficiency':
+            if self.requested_task == 'energy_efficiency':
                 action = np.array([0.3, 0.05 * np.sin(step * 0.1), 0.0])
             else:
                 action = np.array([0.5, 0.05 * np.sin(step * 0.1), 0.0])
@@ -89,7 +99,7 @@ class OceanTaskVisualizer:
                                      0.05*np.sin(step*0.03)])
             
             # 能量
-            if self.task_type == 'energy_efficiency':
+            if self.requested_task == 'energy_efficiency':
                 energy = info.get('total_energy_used', 0)
                 self.energy_consumed.append(energy)
             
@@ -114,7 +124,7 @@ class OceanTaskVisualizer:
     def visualize_full(self):
         """完整可视化"""
         fig = plt.figure(figsize=(20, 12))
-        fig.suptitle(f'{self.task_type.replace("_", " ").title()} Task with Ocean Environment', 
+        fig.suptitle(f'{self.requested_task.replace("_", " ").title()} Task with Ocean Environment', 
                     fontsize=18, fontweight='bold')
         
         # 创建子图
@@ -141,7 +151,7 @@ class OceanTaskVisualizer:
         self._plot_velocity_vs_current(ax5)
         
         # 6. 任务特定指标
-        if self.task_type == 'energy_efficiency':
+        if self.requested_task == 'energy_efficiency':
             ax6 = fig.add_subplot(gs[2, 0])
             self._plot_energy_consumption(ax6)
         else:
@@ -503,4 +513,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

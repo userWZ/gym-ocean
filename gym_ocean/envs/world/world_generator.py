@@ -101,7 +101,7 @@ class WorldGenerator:
             Tuple of (path_object, waypoints_array)
         """
         from ...utils.QPMI import QPMI
-        from ...tasks.path_following.navigation import generate_waypoints
+        from ..path_following.navigation import generate_waypoints
 
         path_type = config.type
 

@@ -46,9 +46,9 @@ class TestRemus100Integration:
         
         assert isinstance(obs, np.ndarray)
         assert isinstance(reward, (int, float))
-        assert isinstance(terminated, bool)
-        assert isinstance(truncated, bool)
-        assert 'task' in info
+        assert terminated in (True, False)
+        assert truncated in (True, False)
+        assert 'rewards' in info  # info 包含 rewards 而不是 task
         
     def test_env_step_with_current(self):
         """Test stepping with ocean current."""

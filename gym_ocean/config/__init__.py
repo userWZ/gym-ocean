@@ -49,7 +49,7 @@ except ImportError:
 CONFIG_DIR = Path(__file__).parent
 
 # Available tasks (folders with default.yaml)
-TASKS = ['path_following', 'hover', 'trajectory_tracking', 'docking']
+TASKS = ['path_following', 'hover', 'trajectory_tracking', 'docking', 'area_coverage', 'data_collection']
 
 
 def _load_yaml(path: Path) -> Dict[str, Any]:

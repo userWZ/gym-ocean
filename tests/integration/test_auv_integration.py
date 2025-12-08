@@ -56,33 +56,25 @@ class TestNavigationIntegration:
 
 
 @pytest.mark.integration
-class TestTaskIntegration:
-    """Test tasks with other components."""
+class TestEnvironmentIntegration:
+    """Test environment integration with AUV."""
 
-    def test_task_with_auv(self, path_following_primary_task, auv_instance):
-        """Test task working with AUV."""
-        path_following_primary_task.reset(path_length=100.0)
+    def test_env_with_auv(self, auv_instance):
+        """Test environment working with AUV."""
+        from gym_ocean.envs import PathFollowingEnv
+        
+        env = PathFollowingEnv()
+        obs, info = env.reset(seed=42)
 
         # Simulate a few steps
         for step in range(5):
-            action = np.array([0.5, 0.0, 0.0])
-            auv_instance.step(action, dt=0.1)
+            action = env.action_space.sample()
+            obs, reward, terminated, truncated, info = env.step(action)
 
-            state = {
-                'progress': step * 2,
-                'cross_track_error': 1.0,
-                'heading_error': 0.1,
-                'pitch_error': 0.05,
-                'reached_goal': False,
-                'collided': False,
-            }
+            assert terminated in (True, False)
+            assert truncated in (True, False)
+            
+            if terminated or truncated:
+                break
 
-            status = path_following_primary_task.step(state)
-
-            assert isinstance(status.terminated, bool)
-            assert isinstance(status.truncated, bool)
-
-        # Task should be active
-        assert path_following_primary_task.is_active == True
-        assert path_following_primary_task.step_count == 5
-
+        env.close()

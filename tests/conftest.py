@@ -60,7 +60,7 @@ def auv_instance(auv_config):
 @pytest.fixture
 def path_follower():
     """Create PathFollower instance for testing."""
-    from gym_ocean.tasks.path_following.navigation import PathFollower
+    from gym_ocean.envs.path_following.navigation import PathFollower
     tracker = PathFollower(lookahead_distance=10.0)
     tracker.reset()
     return tracker
@@ -69,7 +69,7 @@ def path_follower():
 @pytest.fixture
 def waypoint_manager():
     """Create WaypointManager with default waypoints."""
-    from gym_ocean.tasks.path_following.navigation import WaypointManager
+    from gym_ocean.envs.path_following.navigation import WaypointManager
     waypoints = np.array([
         [0, 0, -10],
         [50, 0, -10],
@@ -89,7 +89,7 @@ def collision_detector():
 
 
 # ============================================================================
-# Primary Task Fixtures (New Architecture)
+# Environment Fixtures
 # ============================================================================
 
 @pytest.fixture
@@ -102,47 +102,6 @@ def task_config():
         'progress_weight': 5.0,
         'accuracy_weight': 2.0,
     }
-
-
-@pytest.fixture
-def path_following_primary_task(task_config):
-    """Create PathFollowingPrimaryTask for testing."""
-    from gym_ocean.tasks import PathFollowingPrimaryTask
-    task = PathFollowingPrimaryTask(task_config)
-    task.reset(path_length=100.0)
-    return task
-
-
-@pytest.fixture
-def hover_primary_task(task_config):
-    """Create HoverPrimaryTask for testing."""
-    from gym_ocean.tasks import HoverPrimaryTask
-    task = HoverPrimaryTask(task_config)
-    task.reset(target_position=np.array([0, 0, -10]))
-    return task
-
-
-# ============================================================================
-# Reward/Cost Component Fixtures
-# ============================================================================
-
-@pytest.fixture
-def reward_composer():
-    """Create RewardComposer for testing."""
-    from gym_ocean import create_reward_composer
-    return create_reward_composer(
-        components=['tracking', 'energy'],
-        weights={'tracking': 1.0, 'energy': 0.1}
-    )
-
-
-@pytest.fixture
-def cost_composer():
-    """Create CostComposer for testing."""
-    from gym_ocean import create_cost_composer
-    return create_cost_composer(
-        components=['collision', 'velocity']
-    )
 
 
 # ============================================================================

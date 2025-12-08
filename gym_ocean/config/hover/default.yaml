@@ -1,14 +1,20 @@
-# Task: Hover
-# Maintain position at a target point
-
+# Hover 默认配置
 task: hover
 
-rewards:
-  - position_tracking
-  - obstacle_avoidance
-  - smoothness
+# 任务参数
+position_tolerance: 1.0
+hold_duration: 100
+max_position_error: 20.0
 
+# 奖励权重
 reward_weights:
-  position_tracking: 1.0
-  obstacle_avoidance: 0.5
-  smoothness: 0.1
+  position: 0.1
+  velocity: 0.05
+  stable: 0.1
+  collision: 10.0
+  success: 10.0
+
+# 世界配置
+world:
+  obstacles: none
+  ocean: calm

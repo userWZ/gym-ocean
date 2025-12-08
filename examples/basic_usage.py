@@ -2,7 +2,7 @@
 Basic usage examples for gym-ocean.
 
 This script demonstrates the new architecture:
-1. Using AUVEnv with different tasks
+1. 使用按任务划分的环境类
 2. Using AUV class independently
 3. Using navigation components
 4. Using preset system
@@ -16,16 +16,16 @@ import numpy as np
 
 
 def test_basic_environment():
-    """Test the basic AUVEnv environment."""
+    """Test the basic PathFollowingEnv environment."""
     print("=" * 60)
-    print("Test 1: Basic AUVEnv Environment")
+    print("Test 1: Basic PathFollowingEnv Environment")
     print("=" * 60)
 
     try:
-        from gym_ocean import AUVEnv
+        from gym_ocean import PathFollowingEnv
 
         # Create environment with default settings
-        env = AUVEnv(task='path_following')
+        env = PathFollowingEnv()
 
         print(f"Environment created: {env.__class__.__name__}")
         print(f"  Task: {env.task_name}")
@@ -66,11 +66,10 @@ def test_custom_rewards():
     print("=" * 60)
 
     try:
-        from gym_ocean import AUVEnv
+        from gym_ocean import PathFollowingEnv
 
         # Create environment with custom rewards
-        env = AUVEnv(
-            task='path_following',
+        env = PathFollowingEnv(
             rewards=['tracking', 'obstacle_avoidance', 'energy', 'smoothness'],
             reward_weights={
                 'tracking': 1.0,
@@ -109,11 +108,11 @@ def test_safe_rl():
     print("=" * 60)
 
     try:
-        from gym_ocean import AUVEnv
+        from gym_ocean import PathFollowingEnv
         from gym_ocean.envs.wrappers import SafeRLWrapper, wrap_safe_rl
 
         # Create base environment
-        base_env = AUVEnv(task='path_following', rewards=['tracking'])
+        base_env = PathFollowingEnv(rewards=['tracking'])
 
         # Wrap with SafeRLWrapper for Safe RL support
         env = SafeRLWrapper(
@@ -139,7 +138,7 @@ def test_safe_rl():
         print(f"    Cost breakdown: {info['costs']}")
 
         # Alternative: use wrap_safe_rl helper
-        base_env2 = AUVEnv(task='path_following')
+        base_env2 = PathFollowingEnv()
         env2 = wrap_safe_rl(base_env2, costs=['collision'], cost_limit=50.0)
         print(f"\nAlso works with wrap_safe_rl() helper")
 
@@ -302,6 +301,8 @@ def test_gymnasium_registration():
             'Ocean-PathFollowing-v0',
             'Ocean-Hover-v0',
             'Ocean-TrajectoryTracking-v0',
+            'Ocean-Docking-v0',
+            'Ocean-AreaCoverage-v0',
         ]
 
         for env_id in env_ids:

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+from __future__ import annotations
+
 """
 3D Ocean Environment Viewer using PyVista.
 
@@ -24,6 +26,7 @@ try:
     import pyvista as pv
     PYVISTA_AVAILABLE = True
 except ImportError:
+    pv = None  # type: ignore
     PYVISTA_AVAILABLE = False
     print("PyVista not available. Install with: pip install pyvista")
 

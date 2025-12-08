@@ -53,6 +53,39 @@ class DockingEnv(BaseAUVEnv):
         self._docking_position = self._external_docking_position
         self._approach_phase = 'approach'
         self._last_distance = None
+        
+        # 加载对接站配置
+        self._load_docking_station_config()
+    
+    def _load_docking_station_config(self) -> None:
+        """加载对接站可视化配置。"""
+        station_config = self.config.get('docking_station', {})
+        
+        self.docking_station = {
+            'type': station_config.get('type', 'cylinder'),
+            'radius': station_config.get('radius', 3.0),
+            'height': station_config.get('height', 2.0),
+            'dock_opening': station_config.get('dock_opening', {
+                'radius': 1.5,
+                'depth': 2.0,
+            }),
+            'approach_cone': station_config.get('approach_cone', {
+                'length': 15.0,
+                'angle': 30,
+                'visible': True,
+            }),
+            'beacons': station_config.get('beacons', {
+                'count': 4,
+                'radius': 0.4,
+                'color': 'yellow',
+            }),
+            'approach_direction': np.array([1, 0, 0]),  # 将在 reset 时更新
+            'randomization': station_config.get('randomization', {
+                'enabled': False,
+                'position': {'x_range': [30, 100], 'y_range': [-50, 50], 'z_range': [-40, -15]},
+                'direction': {'mode': 'fixed', 'fixed_direction': [1, 0, 0]},
+            }),
+        }
 
     def _load_reward_weights(self) -> Dict[str, float]:
         config_weights = self.config.get('reward_weights', {})
@@ -63,14 +96,9 @@ class DockingEnv(BaseAUVEnv):
         return weights
 
     def _task_reset(self) -> Dict[str, Any]:
-        if self._external_docking_position is None:
-            if self.path is not None and hasattr(self.path, 'waypoints'):
-                self._docking_position = np.asarray(self.path.waypoints[-1])
-            else:
-                self._docking_position = np.zeros(3)
-        else:
-            self._docking_position = np.asarray(self._external_docking_position)
-
+        # 随机化对接站位置和方向
+        self._randomize_docking_station()
+        
         self._approach_phase = 'approach'
         self._last_distance = None
 
@@ -80,9 +108,65 @@ class DockingEnv(BaseAUVEnv):
             'docking_distance_threshold': self._docking_distance_threshold,
             'alignment_threshold': np.rad2deg(self._alignment_threshold),
             'max_distance': self._max_distance,
+            'approach_direction': self.docking_station['approach_direction'].tolist(),
         }
+    
+    def _randomize_docking_station(self) -> None:
+        """随机初始化对接站位置和方向。"""
+        rand_config = self.docking_station.get('randomization', {})
+        
+        if self._external_docking_position is not None:
+            # 使用外部指定的位置
+            self._docking_position = np.asarray(self._external_docking_position)
+        elif rand_config.get('enabled', False):
+            # 随机生成位置
+            pos_config = rand_config.get('position', {})
+            x_range = pos_config.get('x_range', [30, 100])
+            y_range = pos_config.get('y_range', [-50, 50])
+            z_range = pos_config.get('z_range', [-40, -15])
+            
+            x = self.np_random.uniform(x_range[0], x_range[1])
+            y = self.np_random.uniform(y_range[0], y_range[1])
+            z = self.np_random.uniform(z_range[0], z_range[1])
+            self._docking_position = np.array([x, y, z])
+        elif self.path is not None and hasattr(self.path, 'waypoints'):
+            self._docking_position = np.asarray(self.path.waypoints[-1])
+        else:
+            self._docking_position = np.zeros(3)
+        
+        # 随机化方向
+        if rand_config.get('enabled', False):
+            dir_config = rand_config.get('direction', {})
+            mode = dir_config.get('mode', 'fixed')
+            
+            if mode == 'random_horizontal':
+                # 水平面内随机方向
+                angle = self.np_random.uniform(0, 2 * np.pi)
+                self.docking_station['approach_direction'] = np.array([np.cos(angle), np.sin(angle), 0])
+            elif mode == 'random_3d':
+                # 3D 随机方向
+                yaw = self.np_random.uniform(0, 2 * np.pi)
+                pitch_range = dir_config.get('pitch_range', [-15, 15])
+                pitch = np.deg2rad(self.np_random.uniform(pitch_range[0], pitch_range[1]))
+                self.docking_station['approach_direction'] = np.array([
+                    np.cos(yaw) * np.cos(pitch),
+                    np.sin(yaw) * np.cos(pitch),
+                    np.sin(pitch)
+                ])
+            else:
+                # 固定方向
+                fixed_dir = dir_config.get('fixed_direction', [1, 0, 0])
+                self.docking_station['approach_direction'] = np.array(fixed_dir)
+        else:
+            self.docking_station['approach_direction'] = np.array([1, 0, 0])
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
+        """
+        计算与对接点的距离/姿态误差并推进阶段：
+        - approach: 远距离接近
+        - alignment: 距离/姿态均进入粗对准区
+        - docking: 近距离精对准，可触发完成判定
+        """
         distance = float(np.linalg.norm(self.vehicle.position - self._docking_position))
         alignment_error = self._compute_alignment_error()
 
@@ -106,6 +190,7 @@ class DockingEnv(BaseAUVEnv):
         progress: float,
         task_step_info: Dict[str, Any],
     ) -> Dict[str, Any]:
+        """汇总距离、对准误差和阶段信息供奖励/终止使用。"""
         return {
             'docking_distance': task_step_info.get('docking_distance', 0.0),
             'docking_alignment': task_step_info.get('docking_alignment', 0.0),
@@ -122,6 +207,7 @@ class DockingEnv(BaseAUVEnv):
         state_dict: Dict[str, Any],
         action: np.ndarray
     ) -> Tuple[float, Dict[str, float]]:
+        """基于距离缩减、姿态对准与安全事件累加奖励。"""
         reward = 0.0
         info = {}
         w = self._reward_weights
@@ -154,6 +240,7 @@ class DockingEnv(BaseAUVEnv):
         return reward, info
 
     def _compute_alignment_error(self) -> float:
+        """使用期望航向/俯仰与当前姿态的最坏差值作为对准误差。"""
         if self._docking_position is None:
             return 0.0
 

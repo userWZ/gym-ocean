@@ -317,7 +317,136 @@ class GEBCOManager:
         from .seafloor import Terrain
 
         return Terrain(
-            x_grid=self.x_mesh,
-            y_grid=self.y_mesh,
-            terrain_data=self.terrain_data
+            terrain_data=self.terrain_data,
+            x_bounds=(self.x_coords.min(), self.x_coords.max()),
+            y_bounds=(self.y_coords.min(), self.y_coords.max()),
+            use_ned=True
         )
+
+    def extract_subregion(
+        self,
+        center_x: float,
+        center_y: float,
+        size_x: float = 500.0,
+        size_y: float = 500.0,
+        resolution: int = 100
+    ) -> 'Terrain':
+        """
+        Extract a small subregion for AUV simulation.
+
+        Args:
+            center_x: Center x coordinate in local meters
+            center_y: Center y coordinate in local meters
+            size_x: Width of region in meters (default 500m)
+            size_y: Height of region in meters (default 500m)
+            resolution: Grid resolution for output terrain
+
+        Returns:
+            Terrain object for the subregion
+        """
+        from .seafloor import Terrain
+        from scipy.interpolate import RegularGridInterpolator
+
+        # Calculate bounds
+        x_min = center_x - size_x / 2
+        x_max = center_x + size_x / 2
+        y_min = center_y - size_y / 2
+        y_max = center_y + size_y / 2
+
+        # Clamp to available data range
+        x_min = max(x_min, self.x_coords.min())
+        x_max = min(x_max, self.x_coords.max())
+        y_min = max(y_min, self.y_coords.min())
+        y_max = min(y_max, self.y_coords.max())
+
+        # Create new grid
+        x_new = np.linspace(x_min, x_max, resolution)
+        y_new = np.linspace(y_min, y_max, resolution)
+        X_new, Y_new = np.meshgrid(x_new, y_new, indexing='ij')
+
+        # Interpolate terrain data
+        points = np.column_stack([X_new.ravel(), Y_new.ravel()])
+        terrain_values = self.depth_interp(points).reshape(resolution, resolution)
+
+        # Handle NaN values
+        if np.any(np.isnan(terrain_values)):
+            mean_val = np.nanmean(terrain_values)
+            terrain_values = np.nan_to_num(terrain_values, nan=mean_val)
+
+        return Terrain(
+            terrain_data=terrain_values,
+            x_bounds=(x_min, x_max),
+            y_bounds=(y_min, y_max),
+            use_ned=True
+        )
+
+    def extract_subregion_latlon(
+        self,
+        center_lon: float,
+        center_lat: float,
+        size_m: float = 500.0,
+        resolution: int = 100
+    ) -> 'Terrain':
+        """
+        Extract subregion by geographic coordinates.
+
+        Args:
+            center_lon: Center longitude in degrees
+            center_lat: Center latitude in degrees
+            size_m: Size of region in meters (square)
+            resolution: Grid resolution
+
+        Returns:
+            Terrain object for the subregion (coordinates in local meters)
+        """
+        # Convert lat/lon to local coordinates
+        center_x = (center_lon - self.lon_bounds[0]) * \
+                   111000 * np.cos(np.radians(self.lat_bounds[0]))
+        center_y = (center_lat - self.lat_bounds[0]) * 111000
+
+        return self.extract_subregion(
+            center_x=center_x,
+            center_y=center_y,
+            size_x=size_m,
+            size_y=size_m,
+            resolution=resolution
+        )
+
+    def find_deep_ocean_center(
+        self,
+        min_depth: float = 100.0,
+        margin: float = 1000.0
+    ) -> Optional[Tuple[float, float]]:
+        """
+        Find a good center point in deep ocean for AUV simulation.
+
+        Args:
+            min_depth: Minimum required depth in meters
+            margin: Margin from edges in meters
+
+        Returns:
+            (center_x, center_y) or None if not found
+        """
+        # Create mask for deep ocean areas
+        deep_mask = self.terrain_data < -min_depth
+
+        # Apply margin from edges
+        margin_idx_x = int(margin / (self.x_coords[1] - self.x_coords[0]))
+        margin_idx_y = int(margin / (self.y_coords[1] - self.y_coords[0]))
+
+        if margin_idx_x > 0 and margin_idx_y > 0:
+            inner_mask = np.zeros_like(deep_mask)
+            inner_mask[margin_idx_x:-margin_idx_x, margin_idx_y:-margin_idx_y] = True
+            deep_mask = deep_mask & inner_mask
+
+        if not np.any(deep_mask):
+            return None
+
+        # Find deepest point in valid area
+        masked_terrain = np.where(deep_mask, self.terrain_data, 0)
+        min_idx = np.unravel_index(np.argmin(masked_terrain), masked_terrain.shape)
+
+        center_x = self.x_coords[min_idx[0]]
+        center_y = self.y_coords[min_idx[1]]
+
+        return center_x, center_y

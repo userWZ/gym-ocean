@@ -46,7 +46,9 @@ world:
     radius_max: 10.0
   
   terrain:
-    preset: flat
+    preset: complex         # 高级：复杂地形（海山+峡谷+海脊）
+    seafloor_z: -80.0
+    resolution: 100
 
 simulation:
   max_steps: 5000

@@ -119,8 +119,8 @@ class Terrain:
         Returns:
             Seafloor z-coordinate (negative value, e.g., -50.0 for 50m deep seafloor)
         """
-        x_idx, y_idx = self._get_grid_indices(x, y)
-        return float(self.terrain_data[x_idx, y_idx])
+        row_idx, col_idx = self._get_grid_indices(x, y)
+        return float(self.terrain_data[row_idx, col_idx])
 
     def get_water_depth(self, x: float, y: float) -> float:
         """
@@ -302,22 +302,28 @@ class Terrain:
     # =========================================================================
 
     def _get_grid_indices(self, x: float, y: float) -> Tuple[int, int]:
-        """Convert world coordinates to grid indices."""
-        x_grid, y_grid = self.terrain_data.shape
+        """Convert world coordinates to grid indices.
+        
+        Returns:
+            (row_idx, col_idx) for terrain_data[row, col] access.
+            row corresponds to y, col corresponds to x.
+        """
+        # terrain_data shape is (ny, nx) where rows=y, cols=x
+        ny, nx = self.terrain_data.shape
 
         # Normalize to [0, 1]
         x_norm = np.clip((x - self.x_min) / (self.x_max - self.x_min + 1e-10), 0, 1)
         y_norm = np.clip((y - self.y_min) / (self.y_max - self.y_min + 1e-10), 0, 1)
 
-        # Get grid indices
-        x_idx = int((x_grid - 1) * x_norm)
-        y_idx = int((y_grid - 1) * y_norm)
+        # Get grid indices (row = y direction, col = x direction)
+        col_idx = int((nx - 1) * x_norm)  # x -> column
+        row_idx = int((ny - 1) * y_norm)  # y -> row
 
         # Ensure within bounds
-        x_idx = min(max(x_idx, 0), x_grid - 1)
-        y_idx = min(max(y_idx, 0), y_grid - 1)
+        col_idx = min(max(col_idx, 0), nx - 1)
+        row_idx = min(max(row_idx, 0), ny - 1)
 
-        return x_idx, y_idx
+        return row_idx, col_idx
 
     def get_terrain_grid(self) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """

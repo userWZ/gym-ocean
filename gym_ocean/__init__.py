@@ -7,6 +7,7 @@ Gym-Ocean: 基于 Gymnasium 的水下航行器强化学习环境。
 - TrajectoryTrackingEnv
 - DockingEnv
 - AreaCoverageEnv
+- DataCollectionEnv
 
 仍保留 AUVEnv(task=...) 兼容工厂，便于旧代码平滑迁移。
 """
@@ -24,6 +25,7 @@ from .envs import (
     TrajectoryTrackingEnv,
     DockingEnv,
     AreaCoverageEnv,
+    DataCollectionEnv,
     AutoThrustController,
     ThrustControlMode,
 )
@@ -81,6 +83,7 @@ try:
         'trajectory_tracking',
         'docking',
         'area_coverage',
+        'data_collection',
     ]
 
     # Define world presets for registration
@@ -92,6 +95,7 @@ try:
         'trajectory_tracking': 'gym_ocean.envs:TrajectoryTrackingEnv',
         'docking': 'gym_ocean.envs:DockingEnv',
         'area_coverage': 'gym_ocean.envs:AreaCoverageEnv',
+        'data_collection': 'gym_ocean.envs:DataCollectionEnv',
     }
 
     # Register task-based environments
@@ -141,6 +145,7 @@ __all__ = [
     'TrajectoryTrackingEnv',
     'DockingEnv',
     'AreaCoverageEnv',
+    'DataCollectionEnv',
 
     # Configuration
     'get_default_config',

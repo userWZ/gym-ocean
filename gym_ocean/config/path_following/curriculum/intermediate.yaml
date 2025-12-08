@@ -46,7 +46,11 @@ world:
     # 自动重叠检测（WorldGenerator已实现）
   
   terrain:
-    preset: flat
+    preset: slope           # 中级：添加斜坡地形，测试深度控制
+    seafloor_z: -60.0
+    shallow_z: -30.0
+    deep_z: -80.0
+    slope_direction: north
 
 simulation:
   max_steps: 3000

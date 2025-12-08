@@ -18,3 +18,8 @@ reward_weights:
 world:
   obstacles: none
   ocean: calm
+  terrain:
+    preset: slope           # 悬停任务：斜坡地形，测试定点保持
+    seafloor_z: -60.0
+    shallow_z: -40.0
+    deep_z: -80.0

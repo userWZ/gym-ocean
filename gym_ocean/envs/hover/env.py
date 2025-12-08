@@ -79,6 +79,10 @@ class HoverEnv(BaseAUVEnv):
         }
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
+        """
+        计算到目标点的误差并统计连续稳定步数。
+        progress 使用当前时间，便于与持时长达成条件结合。
+        """
         position_error = 0.0
         if self._target_position is not None:
             position_error = float(np.linalg.norm(self.vehicle.position - self._target_position))
@@ -100,6 +104,7 @@ class HoverEnv(BaseAUVEnv):
         progress: float,
         task_step_info: Dict[str, Any],
     ) -> Dict[str, Any]:
+        """聚合稳定计数与误差，用于奖励和终止判定。"""
         return {
             'target_position': task_step_info.get('target_position', self._target_position),
             'position_error': task_step_info.get('position_error', 0.0),
@@ -116,6 +121,7 @@ class HoverEnv(BaseAUVEnv):
         state_dict: Dict[str, Any],
         action: np.ndarray
     ) -> Tuple[float, Dict[str, float]]:
+        """围绕位置/速度误差、稳定保持和安全性累加奖励。"""
         reward = 0.0
         info = {}
         w = self._reward_weights
@@ -147,6 +153,7 @@ class HoverEnv(BaseAUVEnv):
         return reward, info
 
     def _is_stable(self) -> bool:
+        """判断当前位置是否落在容差内，用于稳定计数。"""
         if self._target_position is None:
             return False
         return np.linalg.norm(self.vehicle.position - self._target_position) <= self._position_tolerance

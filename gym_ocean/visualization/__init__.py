@@ -1,85 +1,42 @@
 """
 Gym-Ocean Visualization Module.
 
-Provides comprehensive visualization support for all tasks:
-- Task-specific visualizers (path following, hover, trajectory tracking, docking, area coverage)
-- Reusable components (vehicle, ocean, metrics)
-- Base utilities and configuration
+Provides real-time rendering for env.render():
+- AUVVisualizer: 2D Matplotlib renderer
+- PyVistaRenderer: 3D PyVista renderer
 
 Usage:
-    from gym_ocean.visualization import get_task_visualizer, VisualizationConfig
-    from gym_ocean.visualization.components import VehicleRenderer, OceanRenderer
-
-    # Get task-specific visualizer
-    viz = get_task_visualizer('path_following')
-    viz.draw_3d(ax, env)
-
-    # Use components
-    vehicle_renderer = VehicleRenderer()
-    vehicle_renderer.draw_top_view(ax, position, attitude)
+    from gym_ocean.visualization import AUVVisualizer, PyVistaRenderer
+    
+    # Or use via environment
+    env = PathFollowingEnv(render_mode='pyvista')
+    env.render()
 """
 
-from .base import (
+from .renderers import (
+    AUVVisualizer,
     VisualizationConfig,
-    draw_sphere,
-    draw_circle_2d,
-    draw_arrow_2d,
-    draw_bounds_2d,
-    draw_progress_bar,
-    get_bounds_from_path,
-    normalize_angle,
-    get_heatmap_color,
-    blend_colors,
+    DataHistory,
+    plot_environment,
+    create_visualizer,
+    HAS_PYVISTA,
 )
 
-from .tasks import (
-    TaskVisualizer,
-    PathFollowingVisualizer,
-    HoverVisualizer,
-    TrajectoryTrackingVisualizer,
-    DockingVisualizer,
-    AreaCoverageVisualizer,
-    TASK_VISUALIZERS,
-    get_task_visualizer,
-    register_task_visualizer,
-    list_task_visualizers,
-)
-
-from .components import (
-    VehicleRenderer,
-    OceanRenderer,
-    MetricsPanel,
-)
+# PyVista renderer (optional)
+try:
+    from .renderers import PyVistaRenderer
+except ImportError:
+    PyVistaRenderer = None
 
 __all__ = [
-    # Configuration
+    # Matplotlib renderer
+    'AUVVisualizer',
     'VisualizationConfig',
-
-    # Base utilities
-    'draw_sphere',
-    'draw_circle_2d',
-    'draw_arrow_2d',
-    'draw_bounds_2d',
-    'draw_progress_bar',
-    'get_bounds_from_path',
-    'normalize_angle',
-    'get_heatmap_color',
-    'blend_colors',
-
-    # Task visualizers
-    'TaskVisualizer',
-    'PathFollowingVisualizer',
-    'HoverVisualizer',
-    'TrajectoryTrackingVisualizer',
-    'DockingVisualizer',
-    'AreaCoverageVisualizer',
-    'TASK_VISUALIZERS',
-    'get_task_visualizer',
-    'register_task_visualizer',
-    'list_task_visualizers',
-
-    # Components
-    'VehicleRenderer',
-    'OceanRenderer',
-    'MetricsPanel',
+    'DataHistory',
+    'plot_environment',
+    'create_visualizer',
+    
+    # PyVista renderer
+    'PyVistaRenderer',
+    'HAS_PYVISTA',
 ]

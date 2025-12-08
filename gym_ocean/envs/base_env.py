@@ -51,6 +51,15 @@ class BaseAUVEnv(gym.Env, ABC):
         config: Optional[Dict[str, Any]] = None,
         render_mode: Optional[str] = None,
     ):
+        """
+        构造环境：合并配置、选择世界预设并初始化通用子系统。
+        
+        参数说明：
+        - world/world_preset：显式传入世界配置或使用预设名称生成
+        - thrust_mode：推力控制模式（手动/自动），决定动作维度
+        - config：外部配置覆盖默认配置，采用深度合并
+        - render_mode：human/rgb_array，存在时初始化可视化器
+        """
         # 合并默认配置和用户配置
         default_config = get_default_config()
         if config is not None:
@@ -63,14 +72,15 @@ class BaseAUVEnv(gym.Env, ABC):
         self.config = merged_config
         self.render_mode = render_mode
 
-        # 渲染器
+        # 渲染器 (只有 PyVista 支持实时渲染)
         self.renderer = None
         if render_mode is not None:
-            from ..utils.visualization.visualizer import AUVVisualizer
-            self.renderer = AUVVisualizer(
-                render_mode=render_mode,
-                render_fps=self.metadata.get('render_fps', 10)
-            )
+            if render_mode in ('pyvista', 'pyvista_human', 'pyvista_rgb', 'human', 'rgb_array'):
+                from ..visualization.renderers import PyVistaRenderer
+                self.renderer = PyVistaRenderer(
+                    render_mode='human' if render_mode not in ('pyvista_rgb', 'rgb_array') else 'rgb_array',
+                    off_screen=(render_mode in ('pyvista_rgb', 'rgb_array')),
+                )
 
         # 推力模式校验
         if not ThrustControlMode.is_valid(thrust_mode):
@@ -108,6 +118,7 @@ class BaseAUVEnv(gym.Env, ABC):
 
     # ---------- 初始化 ----------
     def _initialize_vehicle(self) -> None:
+        """根据配置创建载具实例并缓存基础信息。"""
         vehicle_type = self.config.get('vehicle', {}).get('type', 'ntnu')
         vehicle_config = {'step_size': self.config.get('step_size', 0.1)}
 
@@ -124,6 +135,7 @@ class BaseAUVEnv(gym.Env, ABC):
             )
 
     def _initialize_physics(self) -> None:
+        """初始化仿真计数器、奖励下界和碰撞检测器。"""
         self._max_steps = self.config.get('max_t_steps', 2000)
         self._min_reward = self.config.get('min_reward', -50.0)
         self._step_count = 0
@@ -137,6 +149,7 @@ class BaseAUVEnv(gym.Env, ABC):
         )
 
     def _initialize_navigation(self) -> None:
+        """初始化通用导航器，用于路径/轨迹跟踪辅助控制。"""
         from .path_following.navigation import PathFollower, WaypointManager
         from .trajectory_tracking.navigation import TrajectoryTracker
 
@@ -153,6 +166,7 @@ class BaseAUVEnv(gym.Env, ABC):
         self.trajectory = None
 
     def _initialize_observation_system(self) -> None:
+        """初始化观测、传感器与约束评估组件。"""
         self.observation_manager = ObservationManager(self.config)
         self.sensor_system = SensorSystem(self.config)
 
@@ -164,6 +178,7 @@ class BaseAUVEnv(gym.Env, ABC):
         self.constraint_evaluator = ConstraintEvaluator(self.config)
 
     def _initialize_thrust_controller(self) -> None:
+        """在自动推力模式下创建前馈+PI 推力控制器。"""
         if self.thrust_mode == ThrustControlMode.AUTO:
             thrust_config = {
                 'cruise_speed': self.config.get('cruise_speed', 1.5),
@@ -176,6 +191,13 @@ class BaseAUVEnv(gym.Env, ABC):
             self.thrust_controller = None
 
     def _setup_spaces(self) -> None:
+        """
+        配置动作/观测空间。
+        
+        - 自动推力：动作只包含俯仰/偏航指令，推力由控制器补全
+        - 手动推力：动作包含推力+两个角度控制通道
+        - 观测：通用观测向量与任务观测拼接
+        """
         if self.thrust_mode == ThrustControlMode.AUTO:
             self.action_space = gym.spaces.Box(
                 low=np.array([-1.0, -1.0], dtype=np.float32),
@@ -204,6 +226,12 @@ class BaseAUVEnv(gym.Env, ABC):
         seed: Optional[int] = None,
         options: Optional[Dict[str, Any]] = None
     ) -> Tuple[np.ndarray, Dict[str, Any]]:
+        """
+        重置环境：
+        1) 设定随机种子，生成世界（路径、障碍、海流、地形）
+        2) 重置载具、导航器、推力控制器
+        3) 调用任务特定初始化，返回首帧观测与元信息
+        """
         if seed is not None:
             np.random.seed(seed)
             self.action_space.seed(seed)
@@ -251,6 +279,13 @@ class BaseAUVEnv(gym.Env, ABC):
         self,
         action: np.ndarray
     ) -> Tuple[np.ndarray, float, bool, bool, Dict[str, Any]]:
+        """
+        单步仿真流程：
+        - 处理动作（自动推力模式会扩展为完整推力指令）
+        - 驱动动态场景（移动障碍、海流）、积分动力学
+        - 刷新传感器、碰撞检测、任务逻辑与奖励
+        - 依据任务/基础规则判定终止或截断
+        """
         full_action, action_for_reward = self._prepare_action(action)
         self._update_moving_obstacles()
         current_velocity = self._simulate_current()
@@ -323,6 +358,7 @@ class BaseAUVEnv(gym.Env, ABC):
 
     # ---------- 通用子流程 ----------
     def _prepare_action(self, action: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        """根据推力模式补全/裁剪动作，并返回奖励计算使用的原始动作。"""
         if self.thrust_mode == ThrustControlMode.AUTO:
             full_action = self.thrust_controller.augment_action(action, self.vehicle)
             action_for_reward = action
@@ -333,12 +369,14 @@ class BaseAUVEnv(gym.Env, ABC):
         return self.vehicle.validate_action(full_action), action_for_reward
 
     def _update_moving_obstacles(self) -> None:
+        """驱动可移动障碍物更新位置，保持碰撞检测一致性。"""
         dt = self.config.get('step_size', 0.1)
         for obstacle in self.obstacles:
             if hasattr(obstacle, 'update'):
                 obstacle.update(dt)
 
     def _simulate_current(self) -> np.ndarray:
+        """推进海流模型并返回当前位置的 6D 流速矢量。"""
         if self.current is not None:
             if hasattr(self.current, 'simulate_step'):
                 self.current.simulate_step()
@@ -348,12 +386,14 @@ class BaseAUVEnv(gym.Env, ABC):
         return np.zeros(6)
 
     def _update_sensors(self) -> None:
+        """按设定频率刷新传感器数据及邻近障碍信息。"""
         update_freq = self.sensor_system.update_sensor_step
         if self._step_count % update_freq == 0:
             self.sensor_system.update_nearby_obstacles(self.vehicle, self.obstacles)
             self.sensor_system.update_sensor_readings(self.vehicle)
 
     def _build_base_state(self, collision_info: dict) -> Dict[str, Any]:
+        """构建任务共享的基础状态字典，包含动力学、碰撞与能耗信息。"""
         dt = self.config.get('step_size', 0.1)
         state_dict: Dict[str, Any] = {
             'position': self.vehicle.position,
@@ -390,6 +430,7 @@ class BaseAUVEnv(gym.Env, ABC):
         self,
         state_dict: Dict[str, Any]
     ) -> Tuple[float, Dict[str, Any]]:
+        """兼容 _task_step 返回值（仅进度或进度+info）。"""
         result = self._task_step(state_dict)
         if isinstance(result, tuple):
             progress, info = result
@@ -406,11 +447,13 @@ class BaseAUVEnv(gym.Env, ABC):
         return False
 
     def _get_heading_errors(self) -> Tuple[float, float]:
+        """获取路径跟踪器计算的航向/俯仰误差，用于观测构建。"""
         chi_error = getattr(self.path_follower, 'heading_error', 0.0)
         upsilon_error = getattr(self.path_follower, 'pitch_error', 0.0)
         return chi_error, upsilon_error
 
     def _get_observation(self, current_velocity: np.ndarray) -> np.ndarray:
+        """拼接通用观测与任务观测，保证 dtype/shape 与空间一致。"""
         chi_error, upsilon_error = self._get_heading_errors()
         sensor_readings = self.sensor_system.get_sensor_readings()
 

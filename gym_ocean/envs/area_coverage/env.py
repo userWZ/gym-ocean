@@ -102,6 +102,11 @@ class AreaCoverageEnv(BaseAUVEnv):
         }
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
+        """
+        驱动覆盖地图更新：
+        - 记录航迹距离与当前覆盖率
+        - 检查新的覆盖里程碑（如 25%、50% 等）
+        """
         position = self.vehicle.position
         self.coverage_map.update(position)
         
@@ -128,6 +133,7 @@ class AreaCoverageEnv(BaseAUVEnv):
         progress: float,
         task_step_info: Dict[str, Any],
     ) -> Dict[str, Any]:
+        """封装当前覆盖率、里程碑与累计里程。"""
         return {
             'progress': progress,
             'current_coverage': task_step_info.get('coverage_rate', progress),
@@ -136,6 +142,12 @@ class AreaCoverageEnv(BaseAUVEnv):
         }
 
     def _get_task_observation(self) -> Optional[np.ndarray]:
+        """
+        任务观测由三部分拼接：
+        - local_coverage: 以 AUV 为中心的局部覆盖网格
+        - uncovered_direction: 未覆盖区域的指向向量（单位平面）
+        - coverage_rate: 全局覆盖率
+        """
         coverage_obs = self._get_coverage_observation(self.vehicle.position, local_size=self.coverage_local_size)
         local_map = coverage_obs['local_coverage'].flatten()
         uncovered_dir = coverage_obs['uncovered_direction']
@@ -153,6 +165,7 @@ class AreaCoverageEnv(BaseAUVEnv):
         }
 
     def _format_obstacles_for_task(self) -> Optional[List[Tuple[float, float, float]]]:
+        """提取圆形障碍物参数，供覆盖地图屏蔽网格使用。"""
         formatted = []
         for obs in self.obstacles:
             if hasattr(obs, 'position') and hasattr(obs, 'radius'):
@@ -194,6 +207,7 @@ class AreaCoverageEnv(BaseAUVEnv):
         return reward, info
 
     def _check_bounds_violation(self, position: np.ndarray) -> bool:
+        """计算到边界的最近距离，超出容忍距离则视为越界。"""
         x, y = position[0], position[1]
         x_min, x_max, y_min, y_max = self._bounds
         dx = max(x_min - x, 0, x - x_max)

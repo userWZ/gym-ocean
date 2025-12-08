@@ -90,7 +90,12 @@ class PathFollowingEnv(BaseAUVEnv):
         }
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
-        """执行路径跟踪任务步骤。"""
+        """
+        执行路径跟踪任务步骤：
+        - 计算沿路径的进度参数 u（0~path_length）
+        - 更新纯跟踪控制器获取偏航/俯仰误差
+        - 更新航路点状态（已达/剩余距离）
+        """
         if self.path is None:
             self._last_waypoint_info = self._empty_waypoint_info()
             return 0.0, {'waypoints': self._last_waypoint_info}
@@ -195,6 +200,7 @@ class PathFollowingEnv(BaseAUVEnv):
         return self._check_base_truncation()
 
     def _update_waypoints(self, progress: float) -> Dict[str, Any]:
+        """推进航路点管理器并返回当前航路点信息。"""
         if self.waypoint_manager is not None:
             info = self.waypoint_manager.update(self.vehicle.position, progress)
             info['goal_distance'] = self.waypoint_manager.get_distance_to_goal(self.vehicle.position)
@@ -202,4 +208,5 @@ class PathFollowingEnv(BaseAUVEnv):
         return self._empty_waypoint_info()
 
     def _empty_waypoint_info(self) -> Dict[str, Any]:
+        """空航路点信息占位，避免 None 判定分支。"""
         return {'current_waypoint': 0, 'total_waypoints': 0, 'all_reached': False, 'goal_distance': 0.0}

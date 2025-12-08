@@ -32,4 +32,8 @@ reward_weights:
 # 世界配置
 world:
   obstacles: none
-  ocean: calm
+  ocean: moderate
+  terrain:
+    preset: complex         # 数据采集：复杂地形
+    seafloor_z: -80.0
+    resolution: 100

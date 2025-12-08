@@ -33,7 +33,8 @@ world:
     preset: none          # gym_auv: 无障碍物
   
   terrain:
-    preset: flat
+    preset: flat          # 初学者使用平坦地形
+    seafloor_z: -50.0
 
 # 仿真参数
 simulation:

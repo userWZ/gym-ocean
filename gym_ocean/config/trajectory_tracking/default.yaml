@@ -15,3 +15,9 @@ reward_weights:
 world:
   obstacles: none
   ocean: calm
+  terrain:
+    preset: slope           # 轨迹跟踪：斜坡地形
+    seafloor_z: -70.0
+    shallow_z: -40.0
+    deep_z: -100.0
+    slope_direction: north

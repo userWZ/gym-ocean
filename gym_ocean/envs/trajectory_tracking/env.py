@@ -72,6 +72,12 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         }
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
+        """
+        驱动轨迹跟踪器：
+        - 使用世界坐标速度（将机体速度旋转到世界系）
+        - 计算位置/速度误差并缓存在 tracker 中
+        progress 使用当前时间，便于和轨迹时长对齐。
+        """
         if self.trajectory is None:
             return self.current_time, {}
 
@@ -111,6 +117,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         state_dict: Dict[str, Any],
         action: np.ndarray
     ) -> Tuple[float, Dict[str, float]]:
+        """根据位置/速度误差、碰撞与完成状态累加奖励。"""
         reward = 0.0
         info = {}
         w = self._reward_weights

@@ -151,12 +151,6 @@ class DataCollectionEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        # 环境边界
-        self._border_x = self.config.get('border_x', 200.0)
-        self._border_y = self.config.get('border_y', 200.0)
-        self._border_z = self.config.get('border_z', 100.0)
-        self._border = np.array([self._border_x, self._border_y, self._border_z])
-
         # 安全距离
         self._safe_dist = self.config.get('safe_dist', 10.0)
 
@@ -199,6 +193,20 @@ class DataCollectionEnv(BaseAUVEnv):
 
     def _task_reset(self) -> Dict[str, Any]:
         """重置数据采集任务状态。"""
+        # 使用地形边界（和其他环境一致）
+        self._x_min = self.terrain.x_min
+        self._x_max = self.terrain.x_max
+        self._y_min = self.terrain.y_min
+        self._y_max = self.terrain.y_max
+        self._z_min = self.terrain.terrain_data.min()
+        self._z_max = 0  # 海面
+        
+        # 兼容旧代码的边界变量
+        self._border_x = self._x_max - self._x_min
+        self._border_y = self._y_max - self._y_min
+        self._border_z = abs(self._z_min)
+        self._border = np.array([self._border_x, self._border_y, self._border_z])
+        
         # 重置计数
         self._collection_count = 0
         self._overflow_count = 0
@@ -224,16 +232,16 @@ class DataCollectionEnv(BaseAUVEnv):
 
     def _reset_vehicle_position(self) -> None:
         """重置 AUV 到安全的初始位置。"""
-        # 随机位置（避开边界）
-        x = np.random.uniform(self._safe_dist * 2, self._border_x - self._safe_dist * 2)
-        y = np.random.uniform(self._safe_dist * 2, self._border_y - self._safe_dist * 2)
+        # 随机位置（使用地形边界）
+        x = np.random.uniform(self._x_min + self._safe_dist, self._x_max - self._safe_dist)
+        y = np.random.uniform(self._y_min + self._safe_dist, self._y_max - self._safe_dist)
 
         # z 坐标：基于地形（如果有）
         if self.terrain is not None:
             terrain_z = self.terrain.get_seafloor_z(x, y)
-            z = terrain_z + np.random.uniform(10, 30)  # 离海底 10-30m
+            z = terrain_z + np.random.uniform(10, 25)  # 离海底 10-25m
         else:
-            z = -np.random.uniform(15, self._border_z * 0.5)
+            z = self._z_min + np.random.uniform(15, abs(self._z_min) * 0.5)
 
         # 设置初始状态
         initial_state = np.zeros(12)
@@ -247,16 +255,16 @@ class DataCollectionEnv(BaseAUVEnv):
         """生成传感器节点。"""
         nodes = []
         for _ in range(self._n_nodes):
-            # 随机位置（避开边界）
-            x = np.random.uniform(self._safe_dist, self._border_x - self._safe_dist)
-            y = np.random.uniform(self._safe_dist, self._border_y - self._safe_dist)
+            # 随机位置（使用地形边界）
+            x = np.random.uniform(self._x_min + self._safe_dist, self._x_max - self._safe_dist)
+            y = np.random.uniform(self._y_min + self._safe_dist, self._y_max - self._safe_dist)
 
-            # z 坐标：基于地形（如果有）
+            # z 坐标：放置在海底地表上
             if self.terrain is not None:
                 terrain_z = self.terrain.get_seafloor_z(x, y)
-                z = terrain_z + np.random.uniform(5, 20)  # 离海底 5-20m
+                z = terrain_z + 1.5  # 稍微高于海底（传感器高度的一半）
             else:
-                z = -np.random.uniform(10, self._border_z - 10)
+                z = self._z_min + 5  # 无地形时放在底部附近
 
             position = np.array([x, y, z])
 
@@ -296,7 +304,12 @@ class DataCollectionEnv(BaseAUVEnv):
         return int(np.argmax(scores))
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
-        """执行数据采集任务步骤。"""
+        """
+        执行数据采集任务步骤：
+        - 推进所有节点数据到达过程，并统计溢出节点数
+        - 判断是否进入采集半径并完成数据拉取/目标切换
+        - 记录距离、收集次数、海流水平速度等运行信息
+        """
         # 更新所有传感器节点的数据缓冲
         overflow_this_step = 0
         for node in self._sensor_nodes:
@@ -417,49 +430,51 @@ class DataCollectionEnv(BaseAUVEnv):
         """计算数据采集奖励。"""
         reward = 0.0
         info = {}
-
+        w = self._reward_weights
+        
         # 1. 到目标距离惩罚（归一化）
         distance = state_dict.get('distance_to_target', 0.0)
         norm_distance = distance / np.linalg.norm(self._border)
-        r_distance = self._w_distance * norm_distance
+        r_distance = w['distance'] * norm_distance
         reward += r_distance
         info['r_distance'] = r_distance
 
         # 2. 数据收集奖励
         if state_dict.get('collected', False):
-            reward += self._w_collection
-            info['r_collection'] = self._w_collection
+            reward += w['collection']
+            info['r_collection'] = w['collection']
 
         # 3. 碰撞惩罚
         if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
-            reward += self._w_collision
-            info['r_collision'] = self._w_collision
+            reward += w['collision']
+            info['r_collision'] = w['collision']
 
         # 4. 边界惩罚
         position = state_dict.get('position', np.zeros(3))
         boundary_penalty = self._calc_boundary_penalty(position)
         if boundary_penalty > 0:
-            r_boundary = self._w_boundary * boundary_penalty
+            r_boundary = w['boundary'] * boundary_penalty
             reward += r_boundary
             info['r_boundary'] = r_boundary
 
         # 5. 地形距离惩罚
         terrain_penalty = self._calc_terrain_penalty(position)
         if terrain_penalty > 0:
-            r_terrain = self._w_terrain * terrain_penalty
+            r_terrain = w['terrain'] * terrain_penalty
             reward += r_terrain
             info['r_terrain'] = r_terrain
 
+
         # 6. 能耗惩罚
         energy = state_dict.get('energy_step', 0.0)
-        r_energy = self._w_energy * energy
+        r_energy = w['energy'] * energy
         reward += r_energy
         info['r_energy'] = r_energy
 
         # 7. 数据溢出惩罚
         overflow_count = state_dict.get('overflow_count', 0)
         if overflow_count > 0:
-            r_overflow = self._w_overflow * (overflow_count / self._n_nodes)
+            r_overflow = w['overflow'] * (overflow_count / self._n_nodes)
             reward += r_overflow
             info['r_overflow'] = r_overflow
 
@@ -472,12 +487,12 @@ class DataCollectionEnv(BaseAUVEnv):
         threshold = 1.5 * self._safe_dist
 
         # X 边界
-        x_dist = min(position[0], self._border_x - position[0])
+        x_dist = min(position[0] - self._x_min, self._x_max - position[0])
         if x_dist < threshold:
             penalty += (threshold - x_dist) / threshold
 
         # Y 边界
-        y_dist = min(position[1], self._border_y - position[1])
+        y_dist = min(position[1] - self._y_min, self._y_max - position[1])
         if y_dist < threshold:
             penalty += (threshold - y_dist) / threshold
 
@@ -555,9 +570,9 @@ class DataCollectionEnv(BaseAUVEnv):
 
     def _is_out_of_bounds(self, position: np.ndarray) -> bool:
         """检查是否越界。"""
-        if position[0] < 0 or position[0] > self._border_x:
+        if position[0] < self._x_min or position[0] > self._x_max:
             return True
-        if position[1] < 0 or position[1] > self._border_y:
+        if position[1] < self._y_min or position[1] > self._y_max:
             return True
         return False
 

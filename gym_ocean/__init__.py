@@ -84,7 +84,7 @@ except ImportError as e:
 
 # Import vehicles and navigation
 try:
-    from .vehicles import Remus100, Remus100Config
+    from .vehicles import Remus100, Remus100Config, TTAUV, TTAUVConfig
     from .tasks.path_following.navigation import PathFollower, WaypointManager
     from .tasks.trajectory_tracking.navigation import TrajectoryTracker, Trajectory
     from .vehicles import RK45Integrator
@@ -93,6 +93,8 @@ except ImportError:
     _VEHICLES_AVAILABLE = False
     Remus100 = None
     Remus100Config = None
+    TTAUV = None
+    TTAUVConfig = None
 
 # Import rewards and configs
 try:
@@ -218,6 +220,10 @@ if _VEHICLES_AVAILABLE:
     __all__.extend([
         'AUV',
         'AUVConfig',
+        'Remus100',
+        'Remus100Config',
+        'TTAUV',
+        'TTAUVConfig',
         'PathFollower',
         'WaypointManager',
         'TrajectoryTracker',

@@ -1,0 +1,28 @@
+# Benchmark: Docking with Obstacles
+# Tests docking capability with obstacle avoidance
+
+task: docking
+
+rewards:
+  - position_tracking
+  - smoothness
+  - obstacle_avoidance
+
+reward_weights:
+  position_tracking: 1.0
+  smoothness: 0.2
+  obstacle_avoidance: 0.8
+
+task_config:
+  docking_distance: 1.0
+  alignment_threshold: 10.0
+  max_distance: 50.0
+
+world:
+  path:
+    type: docking
+    docking_position: [35, 35, -12]
+  ocean:
+    preset: moderate
+  obstacles:
+    preset: sparse  # Some obstacles around

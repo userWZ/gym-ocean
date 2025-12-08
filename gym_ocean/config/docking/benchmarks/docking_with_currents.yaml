@@ -1,0 +1,28 @@
+# Benchmark: Docking with Currents
+# Tests docking capability in challenging ocean conditions
+
+task: docking
+
+rewards:
+  - position_tracking
+  - smoothness
+  - energy
+
+reward_weights:
+  position_tracking: 1.0
+  smoothness: 0.2
+  energy: 0.1
+
+task_config:
+  docking_distance: 1.5  # Relaxed tolerance for challenging conditions
+  alignment_threshold: 15.0  # 15 degrees
+  max_distance: 60.0
+
+world:
+  path:
+    type: docking
+    docking_position: [40, 40, -15]
+  ocean:
+    preset: challenging  # Strong currents
+  obstacles:
+    preset: none

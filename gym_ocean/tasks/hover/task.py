@@ -94,7 +94,7 @@ class HoverPrimaryTask(PrimaryTask):
 
         info['position_error'] = position_error
         info['consecutive_stable_steps'] = self.consecutive_stable_steps
-        info['stability_progress'] = self.consecutive_stable_steps / self.hold_duration
+        info['stability_progress'] = min(self.consecutive_stable_steps / self.hold_duration, 1.0)
         info['target_position'] = self.target_position.tolist() if self.target_position is not None else None
 
         return info

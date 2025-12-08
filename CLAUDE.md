@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Gym-Ocean is a Gymnasium environment for underwater vehicle (AUV) navigation and control. It provides a modular, extensible framework for reinforcement learning research in underwater robotics, featuring 6-DOF AUV dynamics, realistic ocean currents (including JONSWAP wave spectrum), and multiple task types.
+Gym-Ocean is a Gymnasium environment for underwater vehicle (AUV) navigation and control. It provides a modular, extensible framework for reinforcement learning research in underwater robotics, featuring 6-DOF AUV dynamics, realistic ocean currents (including JONSWAP wave spectrum), Safe RL support, and multiple task types.
 
 ## Build and Development Commands
 
@@ -60,39 +60,79 @@ The codebase follows SOLID principles with clear separation of concerns:
 
 ```
 gym_ocean/
-├── core/                    # Abstract interfaces (Task, Vehicle, PhysicsEngine)
-├── simulation/              # Physics engine, integrators (Euler, RK4, RK45), episode manager
-├── vehicles/auv/            # Modular AUV: dynamics, kinematics, actuators, config
-├── navigation/              # PathFollower, TrajectoryTracker, WaypointManager
-├── environment/             # Ocean currents (Simple, JONSWAP), terrain, obstacles
-├── envs/                    # Gymnasium environments
-│   ├── auv_env.py           # Main environment (AUVEnv class)
-│   ├── tasks/               # Strategy pattern: PathFollowing, ObstacleAvoidance, EnergyEfficiency, TrajectoryTracking
-│   ├── scenarios/           # Training (beginner, intermediate, expert), test, missions, moving
-│   └── components/          # ObservationManager, SensorSystem, RewardCalculator, ConstraintEvaluator
-└── utils/                   # Visualization, geometry, controllers
+├── config/                      # YAML-based configuration system (Hydra-like)
+│   ├── defaults.yaml            # Global simulation parameters
+│   ├── path_following/          # Path following task configs
+│   │   ├── default.yaml         # Task defaults
+│   │   ├── curriculum/          # Training progression (beginner → expert)
+│   │   ├── benchmarks/          # Performance benchmarks
+│   │   ├── safe_rl/             # Constrained RL configs
+│   │   └── tests/               # Test scenarios
+│   ├── hover/                   # Hover task configs
+│   ├── trajectory_tracking/     # Trajectory tracking configs
+│   └── docking/                 # Docking task configs
+├── environment/                 # Environmental models
+│   ├── ocean/                   # Ocean currents (Simple, JONSWAP)
+│   │   ├── components/          # Wave spectrum, current models
+│   │   └── configs/             # Ocean presets
+│   ├── terrain/                 # Seafloor terrain (GEBCO support)
+│   └── obstacles/               # Obstacle definitions
+├── envs/                        # Gymnasium environments
+│   ├── auv_env.py               # Main environment (AUVEnv class)
+│   ├── components/              # AutoThrustController, ThrustControlMode
+│   ├── rewards/                 # RewardComponent, CostComponent composers
+│   ├── world/                   # WorldConfig, PathConfig, OceanConfig
+│   └── wrappers/                # SafeRLWrapper for constrained RL
+├── tasks/                       # Primary task definitions
+│   ├── base.py                  # PrimaryTask, TaskStatus abstractions
+│   ├── registry.py              # Task factory and registry
+│   ├── path_following/          # Path following task
+│   │   ├── task.py              # PathFollowingPrimaryTask
+│   │   ├── navigation/          # PathFollower, WaypointManager
+│   │   └── rewards/             # Task-specific rewards
+│   ├── hover/                   # Station-keeping task
+│   ├── trajectory_tracking/     # Time-parameterized trajectory task
+│   │   └── navigation/          # TrajectoryTracker, Trajectory
+│   └── docking/                 # Docking task
+├── vehicles/                    # Vehicle models and integrators
+│   ├── vehicle.py               # Base Vehicle class
+│   ├── integrators.py           # Euler, RK4, RK45 integrators
+│   ├── ntnu/                    # NTNU AUV (recommended for RL)
+│   │   ├── ntnu.py              # NTNU vehicle class
+│   │   ├── dynamics.py          # NTNUDynamics
+│   │   └── actuators.py         # NTNUActuators
+│   └── remus100/                # Remus100 (high-fidelity)
+│       ├── remus100.py          # Remus100 vehicle class
+│       ├── dynamics.py          # Remus100Dynamics
+│       └── actuators.py         # Remus100Actuators
+├── resources/                   # Static resources
+│   ├── models/                  # 3D models for rendering
+│   └── gebco/                   # GEBCO terrain data
+└── utils/                       # Utilities
+    └── visualization/           # Rendering and visualization
 ```
 
 ### Key Design Patterns
 
-- **Strategy Pattern**: Tasks (PathFollowingTask, ObstacleAvoidanceTask, etc.) implement the abstract `Task` interface
-- **Composition over Inheritance**: AUV composes AUVDynamics, AUVKinematics, AUVActuators
-- **Factory Pattern**: Scenarios created via registry in `envs/scenarios/registry.py`
+- **Strategy Pattern**: Tasks (PathFollowingPrimaryTask, HoverPrimaryTask, etc.) implement the abstract `PrimaryTask` interface
+- **Composition over Inheritance**: Vehicles compose Dynamics, Kinematics, Actuators
+- **Factory Pattern**: Tasks via `get_primary_task()`, vehicles via `create_vehicle()`, configs via `create_env_from_config()`
+- **Composable Rewards**: RewardComponent and CostComponent for flexible reward shaping
 
 ### Data Flow
 
-1. Action → AUVActuators (force/moment computation)
-2. → AUVDynamics (6-DOF acceleration: M⁻¹(τ - Cv - Dv - g))
+1. Action → Vehicle Actuators (force/moment computation)
+2. → Vehicle Dynamics (6-DOF acceleration: M⁻¹(τ - Cv - Dv - g))
 3. → Integrator (RK45/RK4/Euler → velocities, positions)
-4. → AUVKinematics (coordinate transforms)
-5. → Task (reward, termination)
-6. → ObservationManager → Agent
+4. → PrimaryTask (success/failure check, reward, termination)
+5. → RewardComposer (aggregate reward components)
+6. → Observation → Agent
 
 ### State Vector
 
 AUV state is 12-dimensional: `[x, y, z, φ, θ, ψ, u, v, w, p, q, r]`
 
-- Position: x, y, z (inertial frame)
+- Position: x, y, z (NED inertial frame)
 - Orientation: roll (φ), pitch (θ), yaw (ψ)
 - Linear velocity: u, v, w (body frame)
 - Angular velocity: p, q, r (body frame)
@@ -104,102 +144,208 @@ AUV state is 12-dimensional: `[x, y, z, φ, θ, ψ, u, v, w, p, q, r]`
 ```python
 import gymnasium as gym
 
-# Environment naming convention: Ocean-{TaskName}-{scenario}-v0
 # Task-based environments (recommended)
-env = gym.make('gym_ocean/Ocean-PathFollowing-v0')           # Default scenario (beginner)
-env = gym.make('gym_ocean/Ocean-PathFollowing-beginner-v0')  # Explicit scenario
-env = gym.make('gym_ocean/Ocean-ObstacleAvoidance-v0')
-env = gym.make('gym_ocean/Ocean-EnergyEfficiency-v0')
-env = gym.make('gym_ocean/Ocean-TrajectoryTracking-v0')
+env = gym.make('Ocean-PathFollowing-v0')      # Path following task
+env = gym.make('Ocean-Hover-v0')              # Station-keeping task
+env = gym.make('Ocean-TrajectoryTracking-v0') # Time-parameterized trajectory
+env = gym.make('Ocean-Docking-v0')            # Docking task
 
-# Backward-compatible scenario-only environments (uses PathFollowing task)
-env = gym.make('gym_ocean/Ocean-beginner-v0')
-env = gym.make('gym_ocean/Ocean-expert-v0')
+# World preset environments (uses PathFollowing task)
+env = gym.make('Ocean-beginner-v0')           # Easy scenario
+env = gym.make('Ocean-intermediate-v0')       # Medium difficulty
+env = gym.make('Ocean-advanced-v0')           # Hard scenario
+env = gym.make('Ocean-expert-v0')             # Expert level
 
 # Main environment with default settings
-env = gym.make('gym_ocean/AUV-v0')
+env = gym.make('AUV-v0')
 
-# Direct instantiation (recommended for custom configuration)
-from gym_ocean import AUVEnv, get_default_config
-config = get_default_config()
-env = AUVEnv(config=config, task_type='path_following', scenario='beginner')
+# Direct instantiation with custom configuration
+from gym_ocean import AUVEnv
+env = AUVEnv(task='path_following')
+
+# With custom rewards
+env = AUVEnv(
+    task='path_following',
+    rewards=['tracking', 'obstacle_avoidance', 'energy'],
+    reward_weights={'tracking': 1.0, 'obstacle_avoidance': 2.0}
+)
+
+# Safe RL with cost constraints
+env = AUVEnv(
+    task='hover',
+    costs=['collision', 'velocity', 'attitude']
+)
+
+# From YAML config preset
+from gym_ocean import create_env_from_config
+env = create_env_from_config('path_following/curriculum/beginner')
+env = create_env_from_config('hover/benchmarks/hover_stability')
 ```
 
-### Using AUV Directly
+### Thrust Control Modes
 
 ```python
-from gym_ocean.vehicles import AUV, AUVConfig
+# Manual thrust control (3D action space: [thrust, rudder, elevator])
+env = AUVEnv(task='path_following', thrust_mode='manual')
 
-config = AUVConfig(mass=30.5, max_thrust=100.0, step_size=0.1)
-auv = AUV(config)
-auv.reset()
-state = auv.step(action=np.array([0.5, 0.1, -0.05]), dt=0.1)
+# Auto thrust control (2D action space: [rudder, elevator])
+# Recommended for RL training - thrust maintained by PI controller
+env = AUVEnv(task='path_following', thrust_mode='auto')
+```
+
+### Using Vehicles Directly
+
+```python
+from gym_ocean.vehicles import create_vehicle, NTNU, NTNUConfig, Remus100, Remus100Config
+
+# Factory function (recommended)
+vehicle = create_vehicle('ntnu')  # NTNU model (fast, good for RL)
+vehicle = create_vehicle('remus100')  # High-fidelity model
+
+# With custom config
+vehicle = create_vehicle('ntnu', step_size=0.05)
+
+# Direct instantiation
+config = NTNUConfig(step_size=0.1)
+vehicle = NTNU(config)
+
+# Remus100 for high-fidelity simulation
+config = Remus100Config(max_thrust=3.0)
+vehicle = Remus100(config)
+
+# Step simulation
+vehicle.reset()
+state = vehicle.step(action=np.array([0.5, 0.1, -0.05]), dt=0.1)
 ```
 
 ### Navigation Components
 
 ```python
-from gym_ocean.navigation import PathFollower, WaypointManager, TrajectoryTracker
-
 # Path following (geometric path, no time)
-tracker = PathFollower(lookahead_distance=10.0)
+from gym_ocean.tasks.path_following.navigation import PathFollower, WaypointManager
 
-# Waypoint management
+tracker = PathFollower(lookahead_distance=10.0)
 wp_manager = WaypointManager(waypoints, acceptance_radius=5.0)
 
 # Trajectory tracking (time-parameterized path)
-from gym_ocean.navigation import Trajectory
+from gym_ocean.tasks.trajectory_tracking.navigation import TrajectoryTracker, Trajectory
+
 traj = Trajectory(waypoints, total_time=100.0)
 traj_tracker = TrajectoryTracker(trajectory=traj)
 ```
 
-## Available Scenarios
+### Safe RL Wrapper
 
-Training progression: `beginner` → `intermediate` → `expert`
+```python
+from gym_ocean import AUVEnv, wrap_safe_rl
 
-Test scenarios: `horizontal` (simple straight-line)
+# Create base environment with costs
+env = AUVEnv(
+    task='path_following',
+    costs=['collision', 'velocity']
+)
 
-Mission scenarios: `energy_efficient`, `moving_linear`, `moving_obstacles`
+# Wrap for Safe RL (adds cost to info dict)
+safe_env = wrap_safe_rl(env)
 
-## Task Types
+# Step returns cost in info
+obs, reward, terminated, truncated, info = safe_env.step(action)
+cost = info['cost']  # Aggregated cost for Safe RL algorithms
+```
+
+## Available Tasks
 
 - **PathFollowing**: Follow a geometric path (cross-track error minimization)
-- **ObstacleAvoidance**: Navigate while avoiding obstacles
-- **EnergyEfficiency**: Complete path with minimal energy consumption
+- **Hover**: Station-keeping at a target position
 - **TrajectoryTracking**: Follow time-parameterized trajectory (position + timing)
+- **Docking**: Approach and dock with target
 
-## Configuration
+## Available Vehicles
 
-Default config via `gym_ocean.get_default_config()`. Key parameters:
+| Vehicle | Description | Recommended For |
+|---------|-------------|-----------------|
+| **NTNU** | Lightweight 3D AUV from gym_auv | RL training, fast prototyping |
+| **Remus100** | High-fidelity Remus 100 model | Advanced simulation, testing |
 
-- `max_steps`: Episode length
-- `time_step`: Simulation timestep (default 0.1s)
-- Integrator: `'euler'` (fast), `'rk4'` (balanced), `'rk45'` (accurate)
-- Current model: `'simple'` (uniform flow) or `'jonswap'` (realistic waves)
+## Configuration System
 
-## Testing Fixtures
+Hydra-like YAML configuration with composition:
 
-Key fixtures in `tests/conftest.py`:
+```
+defaults.yaml → {task}/default.yaml → preset.yaml → runtime overrides
+```
 
-- `auv_instance`, `auv_config` - AUV setup
-- `path_follower`, `waypoint_manager` - Navigation
-- `episode_manager`, `physics_engine` - Simulation
-- `path_following_task`, `obstacle_avoidance_task`, `energy_efficiency_task` - Tasks
-- `sample_state`, `sample_action`, `sample_waypoints` - Test data
+### Loading Configs
+
+```python
+from gym_ocean.config import load_config, compose_config, list_configs, create_env_from_config
+
+# List available presets
+presets = list_configs()
+# ['path_following/curriculum/beginner', 'path_following/benchmarks/energy_efficiency', ...]
+
+# Load and compose config
+config = compose_config('path_following/curriculum/beginner')
+
+# Create environment from config
+env = create_env_from_config('path_following/curriculum/beginner', render_mode='human')
+```
+
+### Available Config Presets
+
+**Curriculum** (training progression):
+- `path_following/curriculum/beginner`
+- `path_following/curriculum/intermediate`
+- `path_following/curriculum/advanced`
+- `path_following/curriculum/proficient`
+- `path_following/curriculum/expert`
+
+**Benchmarks**:
+- `path_following/benchmarks/path_accuracy`
+- `path_following/benchmarks/energy_efficiency`
+- `path_following/benchmarks/obstacle_avoidance`
+- `hover/benchmarks/hover_stability`
+
+**Safe RL**:
+- `path_following/safe_rl/constrained_navigation`
+- `path_following/safe_rl/energy_constrained`
+- `hover/safe_rl/hover_with_constraints`
+
+## Testing
+
+Key test files in `tests/`:
+
+**Unit Tests** (`tests/unit/`):
+- `test_auv.py` - AUV configuration and state
+- `test_ntnu_vehicle.py` - NTNU vehicle model
+- `test_remus100.py` - Remus100 vehicle model
+- `test_vehicle_factory.py` - Vehicle factory function
+- `test_tasks.py` - Task definitions
+- `test_navigation.py` - Navigation components
+- `test_trajectory_tracker.py` - Trajectory tracking
+- `test_ocean.py` - Ocean current models
+- `test_simulation.py` - Simulation components
+
+**Integration Tests** (`tests/integration/`):
+- `test_auv_integration.py` - Full environment integration
+- `test_complete_simulation.py` - End-to-end simulation
+- `test_remus100_env.py` - Remus100 environment
+- `test_rendering.py` - Visualization
 
 ## Environment Registration
 
-Environments are registered using a Task × Scenario matrix pattern:
+Environments are registered using a Task × WorldPreset matrix:
 
-- `Ocean-{TaskName}-v0` - Task with default scenario (beginner)
-- `Ocean-{TaskName}-{scenario}-v0` - Task with specific scenario
-- `Ocean-{scenario}-v0` - Backward-compatible (PathFollowing task)
-- `AUV-v0` - Main environment (PathFollowing + beginner)
+- `Ocean-{TaskName}-v0` - Task with default world (PathFollowing, Hover, TrajectoryTracking, Docking)
+- `Ocean-{preset}-v0` - World preset with PathFollowing task (beginner, intermediate, advanced, expert)
+- `AUV-v0` - Main environment (PathFollowing + default world)
 
 ## Notes
 
 - When running examples, use `python examples/basic_usage.py` from the project root
 - The project uses `gymnasium` (not `gym`) for the environment API
+- Use `thrust_mode='auto'` for RL training (2D action space, automatic thrust control)
+- NTNU vehicle is recommended for RL training due to faster simulation
 
 ## Documentation Guidelines
 
@@ -230,5 +376,3 @@ When generating documents, save them to the appropriate category folder under `d
 - **ALL files MUST have a timestamp prefix**: `YYYY-MM-DD_{topic}.md`
 - Use `snake_case` for the topic portion (e.g., `2025-12-02_control_methods_guide.md`)
 - The timestamp tracks when the document was created for progress tracking
-
-

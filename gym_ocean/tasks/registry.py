@@ -11,6 +11,7 @@ from .path_following.task import PathFollowingPrimaryTask
 from .hover.task import HoverPrimaryTask
 from .trajectory_tracking.task import TrajectoryTrackingPrimaryTask
 from .docking.task import DockingPrimaryTask
+from .area_coverage.task import AreaCoveragePrimaryTask
 
 
 # Task registry
@@ -19,6 +20,7 @@ PRIMARY_TASKS: Dict[str, Type[PrimaryTask]] = {
     'hover': HoverPrimaryTask,
     'trajectory_tracking': TrajectoryTrackingPrimaryTask,
     'docking': DockingPrimaryTask,
+    'area_coverage': AreaCoveragePrimaryTask,
 }
 
 
@@ -27,7 +29,7 @@ def get_primary_task(name: str, config: dict = None) -> PrimaryTask:
     Get a primary task by name.
 
     Args:
-        name: Task name ('path_following', 'hover', 'trajectory_tracking', 'docking')
+        name: Task name ('path_following', 'hover', 'trajectory_tracking', 'docking', 'area_coverage')
         config: Task configuration
 
     Returns:

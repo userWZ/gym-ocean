@@ -1,3 +1,4 @@
+<!-- DEPRECATED: Based on legacy gym_auv-style registration structure; current environment registration lives under gym_ocean/envs. -->
 # Gymnasium环境注册完整指南
 
 ## 概述

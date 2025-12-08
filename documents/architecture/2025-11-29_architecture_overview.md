@@ -1,3 +1,4 @@
+<!-- DEPRECATED: Reflects legacy core/simulation/navigation layout; current code uses gym_ocean/envs + tasks + vehicles paths. Keep for historical reference only. -->
 # Gym-Ocean 架构文档
 
 **版本**: 0.2.0

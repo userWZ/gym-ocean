@@ -1,3 +1,4 @@
+<!-- DEPRECATED: Describes migration from objects/core/navigation dirs no longer present; kept only for historical context. -->
 # 2025-11-30 Architecture Refactoring
 
 ## Overview

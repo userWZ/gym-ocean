@@ -6,9 +6,10 @@
 # Vehicle Configuration
 # =============================================================================
 vehicle:
-  type: ntnu              # Vehicle type: 'ntnu' (recommended) or 'remus100'
+  type: ntnu              # Vehicle type: 'ntnu' (recommended), 'remus100', or 'tt_auv'
                           # - ntnu: Lightweight AUV from gym_auv (18kg, 1.08m, fast training)
                           # - remus100: High-fidelity model (31.9kg, 1.6m, accurate simulation)
+                          # - tt_auv: TT_OA dynamics (2.38m, 167kg), compatible with TT_OA controllers
 
 # =============================================================================
 # Task Configuration

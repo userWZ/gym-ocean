@@ -1,3 +1,4 @@
+<!-- DEPRECATED: Legacy architecture draft (core/simulation/navigation stack); current repo uses gym_ocean/envs + tasks + vehicles. -->
 # Gym-Ocean 架构设计文档
 
 ## 概述

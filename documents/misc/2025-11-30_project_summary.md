@@ -1,3 +1,4 @@
+<!-- DEPRECATED: Reflects legacy core/simulation/envs/scenarios layout; see current repo and CLAUDE.md for up-to-date architecture. -->
 # Gym-Ocean 项目开发总结
 
 ## 📊 项目概览
@@ -406,5 +407,4 @@ MIT License
 **Status**: Phase 1 Complete ✅  
 **Quality**: Production Ready 🚀  
 **Last Updated**: October 2024
-
 

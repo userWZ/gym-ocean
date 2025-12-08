@@ -1,0 +1,26 @@
+# Benchmark: Docking Precision
+# Tests precise docking capability with tight tolerances
+
+task: docking
+
+rewards:
+  - position_tracking
+  - smoothness
+
+reward_weights:
+  position_tracking: 1.0
+  smoothness: 0.3
+
+task_config:
+  docking_distance: 0.5  # Tight tolerance (0.5m)
+  alignment_threshold: 5.0  # 5 degrees
+  max_distance: 50.0
+
+world:
+  path:
+    type: docking
+    docking_position: [30, 30, -12]
+  ocean:
+    preset: calm
+  obstacles:
+    preset: none

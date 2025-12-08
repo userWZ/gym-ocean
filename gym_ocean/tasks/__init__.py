@@ -9,6 +9,7 @@ Available Tasks:
     - hover: Station-keeping at a target position
     - trajectory_tracking: Follow time-parameterized trajectory
     - docking: Approach and dock with target
+    - area_coverage: Complete coverage of designated area
 
 Example:
     from gym_ocean.core.tasks import get_primary_task, PathFollowingPrimaryTask
@@ -35,6 +36,8 @@ from .path_following.task import PathFollowingPrimaryTask
 from .hover.task import HoverPrimaryTask
 from .trajectory_tracking.task import TrajectoryTrackingPrimaryTask
 from .docking.task import DockingPrimaryTask
+from .area_coverage.task import AreaCoveragePrimaryTask
+from .area_coverage.coverage_map import CoverageMap, CoverageMapConfig
 from .registry import (
     PRIMARY_TASKS,
     get_primary_task,
@@ -51,6 +54,9 @@ __all__ = [
     'HoverPrimaryTask',
     'TrajectoryTrackingPrimaryTask',
     'DockingPrimaryTask',
+    'AreaCoveragePrimaryTask',
+    'CoverageMap',
+    'CoverageMapConfig',
     # Registry
     'PRIMARY_TASKS',
     'get_primary_task',

@@ -339,7 +339,7 @@ def create_env_from_config(name: str, task: Optional[str] = None, render_mode: O
         env = create_env_from_config('path_following/tests/reward_test', render_mode='human')
     """
     from ..envs import AUVEnv
-    from ..core import WorldConfig
+    from ..envs.world import WorldConfig
 
     # Use compose_config for proper merging
     composed = compose_config(name, task=task, **overrides)

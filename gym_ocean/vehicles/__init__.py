@@ -28,6 +28,13 @@ from .ntnu import (
     NTNUActuators,
 )
 
+from .tt_auv import (
+    TTAUV,
+    TTAUVConfig,
+    TTAUVDynamics,
+    TTAUVActuators,
+)
+
 from .integrators import (
     Integrator,
     EulerIntegrator,
@@ -40,6 +47,7 @@ from .integrators import (
 VEHICLE_REGISTRY = {
     'ntnu': (NTNU, NTNUConfig),
     'remus100': (Remus100, Remus100Config),
+    'tt_auv': (TTAUV, TTAUVConfig),
 }
 
 
@@ -47,7 +55,7 @@ def create_vehicle(
     vehicle_type: str = 'ntnu',
     config: Union[Dict[str, Any], None] = None,
     **kwargs
-) -> Union[NTNU, Remus100]:
+) -> Union[NTNU, Remus100, TTAUV]:
     """
     Factory function to create vehicle instances.
     
@@ -148,6 +156,16 @@ def get_vehicle_info(vehicle_type: str = None) -> Dict[str, Any]:
             'max_speed': 2.5,
             'recommended_for': 'Advanced simulation, high-fidelity testing',
             'config_class': 'Remus100Config'
+        },
+        'tt_auv': {
+            'name': 'TT-OA AUV',
+            'description': 'AUV model adapted from TT_OA project dynamics',
+            'mass': 167.0,
+            'length': 2.38,
+            'max_thrust': 500.0,
+            'max_speed': 2.5,
+            'recommended_for': 'TT_OA compatibility, alternative dynamics',
+            'config_class': 'TTAUVConfig'
         }
     }
     
@@ -174,6 +192,11 @@ __all__ = [
     'NTNUConfig',
     'NTNUDynamics',
     'NTNUActuators',
+    # TT-OA AUV model
+    'TTAUV',
+    'TTAUVConfig',
+    'TTAUVDynamics',
+    'TTAUVActuators',
     # Integrators (moved from simulation/)
     'Integrator',
     'EulerIntegrator',

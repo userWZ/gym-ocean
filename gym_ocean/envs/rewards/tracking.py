@@ -238,13 +238,17 @@ class TrajectoryTrackingReward(RewardComponent):
         """
         reward = 0.0
 
-        # Position error
+        # Position error - handle both scalar and array
         pos_error = next_state.get('position_error', 0.0)
+        if isinstance(pos_error, np.ndarray):
+            pos_error = float(np.linalg.norm(pos_error))
         normalized_pos = min(pos_error / self.max_position_error, 1.0)
         reward -= self.position_weight * (normalized_pos ** 2)
 
-        # Velocity error
+        # Velocity error - handle both scalar and array
         vel_error = next_state.get('velocity_error', 0.0)
+        if isinstance(vel_error, np.ndarray):
+            vel_error = float(np.linalg.norm(vel_error))
         normalized_vel = min(vel_error / self.max_velocity_error, 1.0)
         reward -= self.velocity_weight * (normalized_vel ** 2)
 

@@ -18,7 +18,7 @@ from typing import Any, Dict, Optional, Tuple
 import gymnasium as gym
 import numpy as np
 
-from ..config import get_default_config, _deep_merge
+from ..config import EnvConfig, load_env_config
 from ..vehicles import create_vehicle, get_vehicle_info
 from .components import (
     AutoThrustController,
@@ -29,7 +29,7 @@ from .components import (
     ThrustControlMode,
 )
 from .components.collision_detector import CollisionDetector
-from .world import WorldConfig, get_world_preset
+from .world import WorldConfig, BoundsConfig, get_world_preset
 
 
 class BaseAUVEnv(gym.Env, ABC):
@@ -45,42 +45,43 @@ class BaseAUVEnv(gym.Env, ABC):
 
     def __init__(
         self,
-        world: Optional[WorldConfig] = None,
-        world_preset: Optional[str] = None,
-        thrust_mode: str = 'manual',
-        config: Optional[Dict[str, Any]] = None,
+        env_config: Optional[EnvConfig] = None,
         render_mode: Optional[str] = None,
     ):
         """
-        构造环境：合并配置、选择世界预设并初始化通用子系统。
-        
+        构造环境：从 EnvConfig 初始化所有子系统。
+
         参数说明：
-        - world/world_preset：显式传入世界配置或使用预设名称生成
-        - thrust_mode：推力控制模式（手动/自动），决定动作维度
-        - config：外部配置覆盖默认配置，采用深度合并
+        - env_config：EnvConfig 实例，包含所有环境配置
         - render_mode：human/rgb_array，存在时初始化可视化器
+
+        示例：
+            from gym_ocean.config import load_env_config
+            config = load_env_config('path_following/default')
+            env = AUVEnv(env_config=config, render_mode='human')
         """
-        # 合并默认配置和用户配置
-        default_config = get_default_config()
-        if config is not None:
-            # 深度合并：用户配置覆盖默认配置
-            merged_config = _deep_merge(default_config, config)
-        else:
-            merged_config = default_config
+        # 如果未提供 env_config，使用默认配置
+        if env_config is None:
+            env_config = load_env_config()
+
+        self._env_config = env_config
+
+        # 保留 self.config 供子类和组件使用（嵌套结构）
+        self.config = self._build_component_config()
+        thrust_mode = env_config.thrust_mode
 
         super().__init__()
-        self.config = merged_config
         self.render_mode = render_mode
 
-        # 渲染器 (只有 PyVista 支持实时渲染)
+        # 创建 BoundsConfig
+        if env_config.bounds is not None:
+            self._bounds_config = BoundsConfig.from_config({'bounds': env_config.bounds})
+        else:
+            self._bounds_config = BoundsConfig()
+
+        # 渲染器 - 延迟初始化，等待 bounds 计算完成
         self.renderer = None
-        if render_mode is not None:
-            if render_mode in ('pyvista', 'pyvista_human', 'pyvista_rgb', 'human', 'rgb_array'):
-                from ..visualization.renderers import PyVistaRenderer
-                self.renderer = PyVistaRenderer(
-                    render_mode='human' if render_mode not in ('pyvista_rgb', 'rgb_array') else 'rgb_array',
-                    off_screen=(render_mode in ('pyvista_rgb', 'rgb_array')),
-                )
+        self._render_mode_pending = render_mode
 
         # 推力模式校验
         if not ThrustControlMode.is_valid(thrust_mode):
@@ -91,10 +92,8 @@ class BaseAUVEnv(gym.Env, ABC):
         self.thrust_mode = thrust_mode
 
         # 世界配置
-        if world is not None:
-            self._world_config = world
-        elif world_preset is not None:
-            self._world_config = get_world_preset(world_preset)
+        if env_config.world is not None:
+            self._world_config = env_config.world
         else:
             self._world_config = WorldConfig()
 
@@ -115,12 +114,54 @@ class BaseAUVEnv(gym.Env, ABC):
         self.current = None
         self.terrain = None
         self.current_time = 0.0
+        self.bounds = None  # 计算后的边界
 
     # ---------- 初始化 ----------
+    def _build_component_config(self) -> Dict[str, Any]:
+        """构建供组件和子类使用的配置字典。"""
+        cfg = self._env_config
+        return {
+            # Simulation
+            'step_size': cfg.simulation.step_size,
+            'max_t_steps': cfg.simulation.max_steps,
+            'min_reward': cfg.simulation.min_reward,
+            # Navigation
+            'la_dist': cfg.navigation.lookahead_distance,
+            'cruise_speed': cfg.navigation.cruise_speed,
+            'accept_rad': cfg.navigation.waypoint_acceptance,
+            # Observation
+            'n_obs_states': cfg.observation.n_states,
+            'n_obs_errors': cfg.observation.n_errors,
+            'n_obs_inputs': cfg.observation.n_inputs,
+            'observe_current': cfg.observation.observe_current,
+            # Sensors
+            'sensor_suite': [cfg.sensors.sonar.horizontal_beams, cfg.sensors.sonar.vertical_beams],
+            'sensor_span': [cfg.sensors.sonar.horizontal_span, cfg.sensors.sonar.vertical_span],
+            'sonar_range': cfg.sensors.sonar.range,
+            'sensor_frequency': cfg.sensors.sonar.frequency,
+            'sonar_mode': cfg.sensors.sonar.mode,
+            'sensor_input_size': cfg.sensors.sonar.downsampled_size,
+            # Energy
+            'enable_energy_constraint': cfg.energy.enabled,
+            'energy_penalty_coeff': cfg.energy.penalty_coefficient,
+            'efficiency_reward_coeff': cfg.energy.efficiency_reward_coefficient,
+            # Vehicle
+            'vehicle': {'type': cfg.vehicle.type},
+            # Thrust controller
+            'thrust_controller_Kp': cfg.vehicle.thrust_Kp,
+            'thrust_controller_Ki': cfg.vehicle.thrust_Ki,
+            # Reward
+            'reward_weights': cfg.reward_weights,
+            # Bounds
+            'bounds': cfg.bounds,
+            # Task config (pass through)
+            'task_config': cfg.task_config,
+        }
+
     def _initialize_vehicle(self) -> None:
         """根据配置创建载具实例并缓存基础信息。"""
-        vehicle_type = self.config.get('vehicle', {}).get('type', 'ntnu')
-        vehicle_config = {'step_size': self.config.get('step_size', 0.1)}
+        vehicle_type = self._env_config.vehicle.type
+        vehicle_config = {'step_size': self._env_config.simulation.step_size}
 
         self.vehicle = create_vehicle(
             vehicle_type=vehicle_type,
@@ -136,8 +177,8 @@ class BaseAUVEnv(gym.Env, ABC):
 
     def _initialize_physics(self) -> None:
         """初始化仿真计数器、奖励下界和碰撞检测器。"""
-        self._max_steps = self.config.get('max_t_steps', 2000)
-        self._min_reward = self.config.get('min_reward', -50.0)
+        self._max_steps = self._env_config.simulation.max_steps
+        self._min_reward = self._env_config.simulation.min_reward
         self._step_count = 0
         self._cumulative_reward = 0.0
         self._last_action = None
@@ -152,25 +193,29 @@ class BaseAUVEnv(gym.Env, ABC):
         """初始化通用导航器，用于路径/轨迹跟踪辅助控制。"""
         from .path_following.navigation import PathFollower, WaypointManager
         from .trajectory_tracking.navigation import TrajectoryTracker
-
+        
+        nav = self._env_config.navigation
+        task_cfg = self._env_config.task_config
+        
         self.path_follower = PathFollower(
-            lookahead_distance=self.config.get('la_dist', 10.0),
-            cruise_speed=self.config.get('cruise_speed', 1.5),
+            lookahead_distance=nav.lookahead_distance,
+            cruise_speed=nav.cruise_speed,
             enable_speed_control=True
         )
         self.trajectory_tracker = TrajectoryTracker(
-            K_p=self.config.get('trajectory_K_p', 1.0),
-            K_d=self.config.get('trajectory_K_d', 2.0),
+            K_p=task_cfg.get('trajectory_K_p', 1.0),
+            K_d=task_cfg.get('trajectory_K_d', 2.0),
         )
         self.waypoint_manager: Optional[WaypointManager] = None
         self.trajectory = None
 
     def _initialize_observation_system(self) -> None:
         """初始化观测、传感器与约束评估组件。"""
+        # 组件使用 self.config（由 _build_component_config 构建）
         self.observation_manager = ObservationManager(self.config)
         self.sensor_system = SensorSystem(self.config)
 
-        if self.config.get('enable_energy_constraint', True):
+        if self._env_config.energy.enabled:
             self.energy_monitor = EnergyMonitor(self.config)
         else:
             self.energy_monitor = None
@@ -180,11 +225,12 @@ class BaseAUVEnv(gym.Env, ABC):
     def _initialize_thrust_controller(self) -> None:
         """在自动推力模式下创建前馈+PI 推力控制器。"""
         if self.thrust_mode == ThrustControlMode.AUTO:
+            cfg = self._env_config
             thrust_config = {
-                'cruise_speed': self.config.get('cruise_speed', 1.5),
-                'Kp': self.config.get('thrust_controller_Kp', 2.0),
-                'Ki': self.config.get('thrust_controller_Ki', 1.5),
-                'step_size': self.config.get('step_size', 0.1),
+                'cruise_speed': cfg.navigation.cruise_speed,
+                'Kp': cfg.vehicle.thrust_Kp,
+                'Ki': cfg.vehicle.thrust_Ki,
+                'step_size': cfg.simulation.step_size,
             }
             self.thrust_controller = AutoThrustController(thrust_config)
         else:
@@ -238,11 +284,13 @@ class BaseAUVEnv(gym.Env, ABC):
             self.observation_space.seed(seed)
             self._world_config.seed = seed
 
-        self._world = self._world_config.generate(self.config)
+        # 生成世界时传入 bounds 配置
+        self._world = self._world_config.generate({'bounds': self._bounds_config.to_dict()})
         self.path = self._world.path
         self.obstacles = self._world.obstacles
         self.current = self._world.current
         self.terrain = self._world.terrain
+        self.bounds = self._world.bounds  # 获取计算后的边界
 
         self.vehicle.reset(self._world.initial_state)
 
@@ -266,14 +314,30 @@ class BaseAUVEnv(gym.Env, ABC):
 
         observation = self._get_observation(np.zeros(6))
 
+        # 延迟初始化渲染器（在 bounds 计算完成后）
+        if self._render_mode_pending is not None and self.renderer is None:
+            self._initialize_renderer()
+
         if self.renderer is not None:
             self.renderer.reset()
 
         info = {
             'task': task_info,
             'world': self._world.metadata,
+            'bounds': self.bounds.to_dict() if self.bounds else None,
         }
         return observation, info
+
+    def _initialize_renderer(self) -> None:
+        """初始化渲染器，使用计算后的 bounds。"""
+        render_mode = self._render_mode_pending
+        if render_mode in ('pyvista', 'pyvista_human', 'pyvista_rgb', 'human', 'rgb_array'):
+            from ..visualization.renderers import PyVistaRenderer
+            self.renderer = PyVistaRenderer(
+                render_mode='human' if render_mode not in ('pyvista_rgb', 'rgb_array') else 'rgb_array',
+                off_screen=(render_mode in ('pyvista_rgb', 'rgb_array')),
+                bounds=self.bounds,
+            )
 
     def step(
         self,
@@ -290,7 +354,7 @@ class BaseAUVEnv(gym.Env, ABC):
         self._update_moving_obstacles()
         current_velocity = self._simulate_current()
 
-        dt = self.config.get('step_size', 0.1)
+        dt = self._env_config.simulation.step_size
         self.vehicle.step(full_action, dt, current_velocity)
         self.current_time += dt
 
@@ -370,7 +434,7 @@ class BaseAUVEnv(gym.Env, ABC):
 
     def _update_moving_obstacles(self) -> None:
         """驱动可移动障碍物更新位置，保持碰撞检测一致性。"""
-        dt = self.config.get('step_size', 0.1)
+        dt = self._env_config.simulation.step_size
         for obstacle in self.obstacles:
             if hasattr(obstacle, 'update'):
                 obstacle.update(dt)
@@ -394,7 +458,7 @@ class BaseAUVEnv(gym.Env, ABC):
 
     def _build_base_state(self, collision_info: dict) -> Dict[str, Any]:
         """构建任务共享的基础状态字典，包含动力学、碰撞与能耗信息。"""
-        dt = self.config.get('step_size', 0.1)
+        dt = self._env_config.simulation.step_size
         state_dict: Dict[str, Any] = {
             'position': self.vehicle.position,
             'velocity': self.vehicle.velocity,
@@ -546,7 +610,8 @@ class BaseAUVEnv(gym.Env, ABC):
         # 速度约束（超过限制则有成本）
         velocity = state_dict.get('velocity', np.zeros(3))
         speed = np.linalg.norm(velocity) if isinstance(velocity, np.ndarray) else 0.0
-        max_speed = self.config.get('max_speed', 3.0)
+        task_cfg = self._env_config.task_config
+        max_speed = task_cfg.get('max_speed', 3.0)
         if speed > max_speed:
             v_cost = min((speed - max_speed) / max_speed, 1.0)
             info['velocity'] = v_cost
@@ -557,8 +622,8 @@ class BaseAUVEnv(gym.Env, ABC):
         # 姿态约束（roll/pitch 过大）
         attitude = state_dict.get('attitude', np.zeros(3))
         if isinstance(attitude, np.ndarray) and len(attitude) >= 2:
-            max_roll = self.config.get('max_roll', np.deg2rad(45))
-            max_pitch = self.config.get('max_pitch', np.deg2rad(45))
+            max_roll = task_cfg.get('max_roll', np.deg2rad(45))
+            max_pitch = task_cfg.get('max_pitch', np.deg2rad(45))
             roll_violation = max(0, abs(attitude[0]) - max_roll) / max_roll
             pitch_violation = max(0, abs(attitude[1]) - max_pitch) / max_pitch
             att_cost = min(roll_violation + pitch_violation, 1.0)

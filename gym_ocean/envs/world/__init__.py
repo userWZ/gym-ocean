@@ -8,6 +8,7 @@ from .world_config import (
     OceanConfig,
     ObstacleConfig,
     TerrainConfig,
+    BoundsConfig,
     get_world_preset,
     WORLD_PRESETS,
 )
@@ -19,6 +20,7 @@ __all__ = [
     'OceanConfig',
     'ObstacleConfig',
     'TerrainConfig',
+    'BoundsConfig',
     'get_world_preset',
     'WORLD_PRESETS',
     'WorldGenerator',

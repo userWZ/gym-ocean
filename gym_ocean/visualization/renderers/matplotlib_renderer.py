@@ -708,15 +708,36 @@ class AUVVisualizer:
     # =========================================================================
 
     def _get_bounds(self, env) -> Dict:
-        """Get bounds from environment."""
-        bounds = {'x': (-10, 50), 'y': (-30, 30), 'z': (-50, 10)}
+        """Get bounds from environment using unified BoundsConfig."""
+        # 优先使用环境的 bounds 属性（BoundsConfig）
+        if hasattr(env, 'bounds') and env.bounds is not None:
+            return {
+                'x': env.bounds.x_bounds,
+                'y': env.bounds.y_bounds,
+                'z': env.bounds.z_bounds,
+            }
+
+        # 次优先：从地形获取
+        if hasattr(env, 'terrain') and env.terrain is not None:
+            terrain = env.terrain
+            return {
+                'x': (terrain.x_min, terrain.x_max),
+                'y': (terrain.y_min, terrain.y_max),
+                'z': (terrain.terrain_data.min(), 10),
+            }
+
+        # 后备：从路径计算
         if hasattr(env, 'path') and env.path is not None and hasattr(env.path, 'waypoints'):
             wps = np.asarray(env.path.waypoints)
             margin = 20
-            bounds['x'] = (wps[:, 0].min() - margin, wps[:, 0].max() + margin)
-            bounds['y'] = (wps[:, 1].min() - margin, wps[:, 1].max() + margin)
-            bounds['z'] = (wps[:, 2].min() - 10, 10)
-        return bounds
+            return {
+                'x': (wps[:, 0].min() - margin, wps[:, 0].max() + margin),
+                'y': (wps[:, 1].min() - margin, wps[:, 1].max() + margin),
+                'z': (wps[:, 2].min() - 10, 10),
+            }
+
+        # 默认值
+        return {'x': (-100, 100), 'y': (-100, 100), 'z': (-50, 10)}
 
     def _get_bounds_from_data(self, data: Dict) -> Dict:
         """Get bounds from trajectory data."""

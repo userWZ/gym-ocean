@@ -1,9 +1,16 @@
 # Path Following 默认配置
 task: path_following
 
+# 边界配置（覆盖全局默认）
+bounds:
+  margin:
+    x: 50.0
+    y: 50.0
+
 # 任务参数
-max_cross_track_error: 15.0
-goal_threshold: 5.0
+task_config:
+  max_cross_track_error: 15.0
+  goal_threshold: 5.0
 
 # 奖励权重（正值，惩罚项会自动转负）
 reward_weights:

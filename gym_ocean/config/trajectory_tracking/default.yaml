@@ -1,6 +1,12 @@
 # Trajectory Tracking 默认配置
 task: trajectory_tracking
 
+# 边界配置
+bounds:
+  margin:
+    x: 50.0
+    y: 50.0
+
 # 任务参数
 max_position_error: 10.0
 

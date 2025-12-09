@@ -15,6 +15,7 @@ from .world_config import (
     OceanConfig,
     ObstacleConfig,
     TerrainConfig,
+    BoundsConfig,
 )
 
 
@@ -26,6 +27,7 @@ class GeneratedWorld:
     current: Any  # OceanEnvironment object
     terrain: Any  # Terrain object
     initial_state: np.ndarray  # Initial vehicle state
+    bounds: BoundsConfig  # Computed bounds
     metadata: Dict[str, Any]  # Generation metadata
 
 
@@ -61,14 +63,35 @@ class WorldGenerator:
         if world_config.seed is not None:
             np.random.seed(world_config.seed)
 
-        # Generate components
+        # Create bounds config from base_config
+        bounds = BoundsConfig.from_config(self.base_config)
+
+        # Generate path first (needed for bounds computation)
         path, waypoints = self._generate_path(world_config.path)
-        obstacles = self._generate_obstacles(world_config.obstacles, path, waypoints)
+
+        # Compute bounds based on path type
+        path_type = world_config.path.type
+        if path_type == 'hover' and world_config.path.hover_position is not None:
+            # Hover task: compute bounds centered on hover position
+            hover_pos = np.array(world_config.path.hover_position)
+            bounds.compute_from_center(hover_pos)
+        elif waypoints is not None and len(waypoints) == 2:
+            # Two-point path (e.g., docking): use two-point bounds
+            bounds.compute_from_two_points(waypoints[0], waypoints[-1])
+        elif waypoints is not None:
+            # General path: compute from all waypoints
+            bounds.compute_from_points(waypoints)
+
+        # Generate terrain using computed bounds
+        terrain = self._generate_terrain(world_config.terrain, bounds)
+
+        # Generate other components
+        obstacles = self._generate_obstacles(world_config.obstacles, path, waypoints, bounds)
         current = self._generate_current(world_config.ocean)
-        terrain = self._generate_terrain(world_config.terrain, waypoints)
 
         # Generate initial state
         initial_state = self._generate_initial_state(path, waypoints, world_config)
+        self._validate_initial_state(initial_state, bounds, obstacles, terrain)
 
         # Metadata
         metadata = {
@@ -79,6 +102,7 @@ class WorldGenerator:
             'n_obstacles': len(obstacles),
             'n_waypoints': len(waypoints) if waypoints is not None else 0,
             'seed': world_config.seed,
+            'bounds': bounds.to_dict(),
         }
 
         return GeneratedWorld(
@@ -87,6 +111,7 @@ class WorldGenerator:
             current=current,
             terrain=terrain,
             initial_state=initial_state,
+            bounds=bounds,
             metadata=metadata
         )
 
@@ -175,7 +200,8 @@ class WorldGenerator:
         self,
         config: ObstacleConfig,
         path: Any,
-        waypoints: Optional[np.ndarray]
+        waypoints: Optional[np.ndarray],
+        bounds: BoundsConfig
     ) -> List[Any]:
         """Generate obstacles from configuration."""
         from ...environment.obstacles import Obstacle
@@ -218,7 +244,7 @@ class WorldGenerator:
             elif config.placement == 'around_goal' and waypoints is not None:
                 pos = self._generate_obstacle_around_goal(waypoints, config)
             else:
-                pos = self._generate_random_obstacle_position(waypoints, config)
+                pos = self._generate_random_obstacle_position(waypoints, config, bounds)
 
             # Generate radius
             radius = np.random.uniform(config.radius_min, config.radius_max)
@@ -268,18 +294,20 @@ class WorldGenerator:
     def _generate_random_obstacle_position(
         self,
         waypoints: Optional[np.ndarray],
-        config: ObstacleConfig
+        config: ObstacleConfig,
+        bounds: BoundsConfig
     ) -> np.ndarray:
-        """Generate random obstacle position."""
-        if waypoints is not None:
-            # Within bounds of waypoints
-            mins = waypoints.min(axis=0) - 20
-            maxs = waypoints.max(axis=0) + 20
-        else:
-            mins = np.array([-50, -50, -50])
-            maxs = np.array([150, 50, -5])
+        """Generate random obstacle position using bounds."""
+        # Use computed bounds
+        x_min, x_max = bounds.x_bounds
+        y_min, y_max = bounds.y_bounds
+        z_min, z_max = bounds.operational_z_range
 
-        pos = np.random.uniform(mins, maxs)
+        pos = np.array([
+            np.random.uniform(x_min, x_max),
+            np.random.uniform(y_min, y_max),
+            np.random.uniform(z_min, z_max)
+        ])
         return pos
 
     def _check_obstacle_overlap(
@@ -339,27 +367,21 @@ class WorldGenerator:
     def _generate_terrain(
         self,
         config: TerrainConfig,
-        waypoints: Optional[np.ndarray]
+        bounds: BoundsConfig
     ) -> Any:
-        """Generate terrain from configuration using NED coordinates."""
+        """Generate terrain from configuration using BoundsConfig."""
         if config.preset is None:
             return None
 
         from ...environment.terrain import Terrain, TerrainPresets
 
-        # Determine bounds based on waypoints
-        if waypoints is not None:
-            x_min = waypoints[:, 0].min() - 50
-            x_max = waypoints[:, 0].max() + 50
-            y_min = waypoints[:, 1].min() - 50
-            y_max = waypoints[:, 1].max() + 50
-        else:
-            x_min, x_max = -50, 150
-            y_min, y_max = -50, 50
-
-        x_bounds = (x_min, x_max)
-        y_bounds = (y_min, y_max)
+        # Use bounds from BoundsConfig
+        x_bounds = bounds.x_bounds
+        y_bounds = bounds.y_bounds
         resolution = config.resolution
+
+        # Use seafloor_z from config if specified, otherwise from bounds
+        seafloor_z = config.seafloor_z if config.seafloor_z != -50.0 else bounds.z_seafloor
 
         # Load from file if data source specified
         if config.data_source is not None:
@@ -380,7 +402,7 @@ class WorldGenerator:
             return Terrain.generate_flat(
                 x_bounds=x_bounds,
                 y_bounds=y_bounds,
-                seafloor_z=config.seafloor_z,
+                seafloor_z=seafloor_z,
                 resolution=resolution
             )
 
@@ -398,7 +420,7 @@ class WorldGenerator:
             return TerrainPresets.seamount_chain(
                 x_bounds=x_bounds,
                 y_bounds=y_bounds,
-                base_z=config.seafloor_z,
+                base_z=seafloor_z,
                 resolution=resolution
             )
 
@@ -406,7 +428,7 @@ class WorldGenerator:
             return TerrainPresets.submarine_canyon(
                 x_bounds=x_bounds,
                 y_bounds=y_bounds,
-                base_z=config.seafloor_z,
+                base_z=seafloor_z,
                 resolution=resolution
             )
 
@@ -414,7 +436,7 @@ class WorldGenerator:
             return TerrainPresets.mid_ocean_ridge(
                 x_bounds=x_bounds,
                 y_bounds=y_bounds,
-                base_z=config.seafloor_z,
+                base_z=seafloor_z,
                 resolution=resolution
             )
 
@@ -431,7 +453,7 @@ class WorldGenerator:
             return TerrainPresets.abyssal_plain(
                 x_bounds=x_bounds,
                 y_bounds=y_bounds,
-                seafloor_z=config.seafloor_z,
+                seafloor_z=seafloor_z,
                 resolution=resolution
             )
 
@@ -439,7 +461,7 @@ class WorldGenerator:
             return TerrainPresets.complex(
                 x_bounds=x_bounds,
                 y_bounds=y_bounds,
-                base_z=config.seafloor_z,
+                base_z=seafloor_z,
                 resolution=resolution
             )
 
@@ -447,7 +469,7 @@ class WorldGenerator:
             return Terrain.generate_with_features(
                 x_bounds=x_bounds,
                 y_bounds=y_bounds,
-                base_z=config.seafloor_z,
+                base_z=seafloor_z,
                 features=config.features,
                 resolution=resolution,
                 noise_amplitude=config.noise_amplitude
@@ -458,7 +480,7 @@ class WorldGenerator:
             return Terrain.generate_flat(
                 x_bounds=x_bounds,
                 y_bounds=y_bounds,
-                seafloor_z=config.seafloor_z,
+                seafloor_z=seafloor_z,
                 resolution=resolution
             )
 
@@ -491,3 +513,42 @@ class WorldGenerator:
         initial_state[6] = 0.5  # u
 
         return initial_state
+
+    def _validate_initial_state(
+        self,
+        state: np.ndarray,
+        bounds: BoundsConfig,
+        obstacles: List[Any],
+        terrain: Any
+    ) -> None:
+        """确保初始位姿不与障碍/地形/水面冲突并位于安全水柱内。"""
+        if state.shape[0] < 3 or not np.isfinite(state[:3]).all():
+            raise ValueError("Initial state position must contain 3 finite values.")
+
+        position = state[:3]
+        z_min, z_max = bounds.operational_z_range
+        if position[2] < z_min or position[2] > z_max:
+            raise ValueError(
+                f"Initial depth {position[2]:.2f} outside operational range [{z_min}, {z_max}]."
+            )
+
+        safety_radius = 1.0
+        vehicle_cfg = self.base_config.get('vehicle') if isinstance(self.base_config, dict) else None
+        if isinstance(vehicle_cfg, dict):
+            safety_radius = float(vehicle_cfg.get('safety_radius', safety_radius))
+
+        for obs in obstacles:
+            if not hasattr(obs, 'position'):
+                continue
+            distance = np.linalg.norm(position - obs.position) - getattr(obs, 'radius', 0.0)
+            if distance < safety_radius:
+                raise ValueError(
+                    f"Initial position {position} overlaps obstacle (clearance {distance:.2f} < safety radius {safety_radius})."
+                )
+
+        if terrain is not None and hasattr(terrain, 'get_clearance'):
+            clearance = terrain.get_clearance(position[0], position[1], position[2])
+            if clearance < safety_radius:
+                raise ValueError(
+                    f"Initial position too close to seafloor (clearance {clearance:.2f} < safety radius {safety_radius})."
+                )

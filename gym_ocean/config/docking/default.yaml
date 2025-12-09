@@ -1,6 +1,12 @@
 # Docking 默认配置
 task: docking
 
+# 边界配置（基于 AUV 和 Docking 位置）
+bounds:
+  margin:
+    x: 50.0
+    y: 50.0
+
 # 任务参数
 docking_distance: 1.0
 alignment_threshold: 10    # 度

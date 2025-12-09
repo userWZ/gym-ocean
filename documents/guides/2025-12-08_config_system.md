@@ -252,8 +252,9 @@ env = AUVEnv(task='hover', config={'position_tolerance': 2.0})
 task: path_following
 
 # 任务参数
-max_cross_track_error: 15.0
-goal_threshold: 5.0
+task_config:
+  max_cross_track_error: 15.0
+  goal_threshold: 5.0
 
 # 奖励权重
 reward_weights:

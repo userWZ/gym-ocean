@@ -16,9 +16,12 @@ Supports multiple task types:
 - TrajectoryTracking: reference trajectory
 """
 
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, TYPE_CHECKING
 from pathlib import Path
 import numpy as np
+
+if TYPE_CHECKING:
+    from ...envs.world import BoundsConfig
 
 try:
     import pyvista as pv
@@ -30,7 +33,7 @@ except ImportError:
 class PyVistaRenderer:
     """
     PyVista-based 3D renderer for AUV environments.
-    
+
     Usage:
         env = PathFollowingEnv(render_mode='pyvista')
         env.reset()
@@ -39,7 +42,7 @@ class PyVistaRenderer:
             obs, reward, done, truncated, info = env.step(action)
             env.render()  # 3D visualization
     """
-    
+
     def __init__(
         self,
         render_mode: str = 'human',
@@ -48,10 +51,11 @@ class PyVistaRenderer:
         show_current: bool = True,
         show_vortex: bool = True,
         show_trajectory: bool = True,
+        bounds: Optional['BoundsConfig'] = None,
     ):
         """
         Initialize PyVista renderer.
-        
+
         Args:
             render_mode: 'human' for interactive, 'rgb_array' for image array
             window_size: Window size (width, height)
@@ -59,34 +63,38 @@ class PyVistaRenderer:
             show_current: Whether to show ocean current arrows
             show_vortex: Whether to show vortex spirals
             show_trajectory: Whether to show AUV trajectory
+            bounds: BoundsConfig object for environment boundaries
         """
         if not HAS_PYVISTA:
             raise ImportError("PyVista is required. Install with: pip install pyvista")
-        
+
         self.render_mode = render_mode
         self.window_size = window_size
         self.off_screen = off_screen or (render_mode == 'rgb_array')
         self.show_current = show_current
         self.show_vortex = show_vortex
         self.show_trajectory = show_trajectory
-        
+
+        # 存储传入的 BoundsConfig
+        self._initial_bounds = bounds
+
         # State
         self.plotter: Optional[pv.Plotter] = None
         self.initialized = False
         self.trajectory: List[np.ndarray] = []
         self.frame_count = 0
-        
+
         # Actors for dynamic updates
         self.auv_actor = None
         self.trajectory_actor = None
         self.current_actors = []
         self.vortex_actors = []
-        
+
         # Cached environment data
         self._terrain_mesh = None
         self._wave_mesh = None
         self._bounds = None
-    
+
     def _init_plotter(self, env) -> None:
         """Initialize the plotter with static elements."""
         self.plotter = pv.Plotter(
@@ -94,23 +102,49 @@ class PyVistaRenderer:
             off_screen=self.off_screen
         )
         self.plotter.set_background('#87CEEB', top='#E0F4FF')
-        
-        # Get bounds
-        terrain = env.terrain
-        self._bounds = {
-            'x': (terrain.x_min, terrain.x_max),
-            'y': (terrain.y_min, terrain.y_max),
-            'z': (terrain.terrain_data.min(), 10)
-        }
-        
+
+        # 获取 bounds - 优先使用传入的 BoundsConfig，然后是环境的 bounds，最后从地形获取
+        if self._initial_bounds is not None:
+            # 使用传入的 BoundsConfig
+            self._bounds = {
+                'x': self._initial_bounds.x_bounds,
+                'y': self._initial_bounds.y_bounds,
+                'z': self._initial_bounds.z_bounds,
+            }
+        elif hasattr(env, 'bounds') and env.bounds is not None:
+            # 使用环境的 bounds
+            self._bounds = {
+                'x': env.bounds.x_bounds,
+                'y': env.bounds.y_bounds,
+                'z': env.bounds.z_bounds,
+            }
+        else:
+            # 从地形获取（后备方案）
+            terrain = env.terrain
+            if terrain is not None:
+                self._bounds = {
+                    'x': (terrain.x_min, terrain.x_max),
+                    'y': (terrain.y_min, terrain.y_max),
+                    'z': (terrain.terrain_data.min(), 10)
+                }
+            else:
+                # 使用默认值
+                self._bounds = {
+                    'x': (-100, 100),
+                    'y': (-100, 100),
+                    'z': (-50, 10)
+                }
+
         # Add terrain
-        self._terrain_mesh = self._create_terrain_mesh(terrain)
-        self.plotter.add_mesh(
-            self._terrain_mesh,
-            scalars=self._terrain_mesh.points[:, 2],
-            cmap='gist_earth',
-            show_scalar_bar=False
-        )
+        terrain = env.terrain
+        if terrain is not None:
+            self._terrain_mesh = self._create_terrain_mesh(terrain)
+            self.plotter.add_mesh(
+                self._terrain_mesh,
+                scalars=self._terrain_mesh.points[:, 2],
+                cmap='gist_earth',
+                show_scalar_bar=False
+            )
         
         # Add wave surface
         self._wave_mesh = self._create_wave_mesh(self._bounds, t=0)

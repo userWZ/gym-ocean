@@ -48,12 +48,15 @@ class PathFollowingEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         
-        # 任务参数（从 self.config 读取）
-        self._max_cross_track_error = self.config.get('max_cross_track_error', 15.0)
-        self._goal_threshold = self.config.get('goal_threshold', 5.0)
+        # 任务参数（优先从 task_config 读取，兼容顶层覆盖）
+        self._max_cross_track_error = self._get_task_param('max_cross_track_error', 15.0)
+        self._goal_threshold = self._get_task_param('goal_threshold', 5.0)
+        self._acceptance_radius = self.config.get('accept_rad', 5.0)
         
         # 奖励权重
         self._reward_weights = self._load_reward_weights()
+
+        self._validate_task_config()
         
         self._last_waypoint_info: Dict[str, Any] = self._empty_waypoint_info()
         self._last_progress = 0.0
@@ -69,13 +72,40 @@ class PathFollowingEnv(BaseAUVEnv):
         
         return weights
 
+    def _validate_task_config(self) -> None:
+        """校验任务基础配置与奖励权重，防止无效参数导致 NaN 或除零。"""
+        if not np.isfinite(self._max_cross_track_error) or self._max_cross_track_error <= 0:
+            raise ValueError(
+                f"max_cross_track_error must be positive finite, got {self._max_cross_track_error}"
+            )
+        if not np.isfinite(self._acceptance_radius) or self._acceptance_radius <= 0:
+            raise ValueError(
+                f"accept_rad must be positive finite, got {self._acceptance_radius}"
+            )
+        if not np.isfinite(self._goal_threshold) or self._goal_threshold <= 0:
+            raise ValueError(
+                f"goal_threshold must be positive finite, got {self._goal_threshold}"
+            )
+
+        for name, value in self._reward_weights.items():
+            if not np.isfinite(value):
+                raise ValueError(f"reward_weights['{name}'] must be finite, got {value}")
+
+    def _get_task_param(self, key: str, default: float) -> float:
+        """优先从 task_config 读取任务参数，兼容旧的顶层写法。"""
+        task_cfg = self.config.get('task_config', {})
+        if isinstance(task_cfg, dict) and key in task_cfg:
+            return task_cfg[key]
+        return self.config.get(key, default)
+
     def _task_reset(self) -> Dict[str, Any]:
         """重置路径跟踪任务状态。"""
+        self._validate_task_setup()
         self.path_follower.reset()
         if self.path is not None and hasattr(self.path, 'waypoints'):
             self.waypoint_manager = WaypointManager(
                 self.path.waypoints,
-                acceptance_radius=self.config.get('accept_rad', 5.0)
+                acceptance_radius=self._acceptance_radius
             )
         else:
             self.waypoint_manager = None
@@ -210,3 +240,33 @@ class PathFollowingEnv(BaseAUVEnv):
     def _empty_waypoint_info(self) -> Dict[str, Any]:
         """空航路点信息占位，避免 None 判定分支。"""
         return {'current_waypoint': 0, 'total_waypoints': 0, 'all_reached': False, 'goal_distance': 0.0}
+
+    def _validate_task_setup(self) -> None:
+        """在 reset 时校验路径与航点约束，确保任务可运行。"""
+        if self.path is None:
+            raise ValueError("PathFollowingEnv requires a generated path, got None. Check world.path config.")
+
+        waypoints = getattr(self.path, 'waypoints', None)
+        if waypoints is None:
+            raise ValueError("PathFollowingEnv requires path.waypoints to be available.")
+
+        if len(waypoints) < 2:
+            raise ValueError(f"At least 2 waypoints are required, got {len(waypoints)}")
+
+        if not np.isfinite(waypoints).all():
+            raise ValueError("Waypoints contain non-finite values.")
+
+        # 确保航点在安全水柱范围内，避免出水或撞底
+        if self.bounds is not None:
+            z_min, z_max = self.bounds.operational_z_range
+            z_vals = waypoints[:, 2]
+            if (z_vals < z_min).any() or (z_vals > z_max).any():
+                raise ValueError(
+                    f"Waypoints z out of operational range [{z_min}, {z_max}]. "
+                    f"Observed range [{z_vals.min()}, {z_vals.max()}]."
+                )
+
+        # 禁止零长度路径段，避免后续方向角计算失败
+        segment_lengths = np.linalg.norm(np.diff(waypoints, axis=0), axis=1)
+        if (segment_lengths <= 0).any():
+            raise ValueError("Waypoints must not contain zero-length segments.")

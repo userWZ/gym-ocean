@@ -52,7 +52,14 @@ class AreaCoverageEnv(BaseAUVEnv):
         self.coverage_local_size = coverage_local_size
         super().__init__(*args, **kwargs)
         
-        bounds = self.config.get('bounds', [0.0, 100.0, 0.0, 100.0])
+        # 从配置中提取边界，支持两种格式：
+        # 1. 嵌套格式: bounds.area = [x_min, x_max, y_min, y_max]
+        # 2. 列表格式: bounds = [x_min, x_max, y_min, y_max]
+        bounds_cfg = self.config.get('bounds', {})
+        if isinstance(bounds_cfg, dict):
+            bounds = bounds_cfg.get('area', [0.0, 100.0, 0.0, 100.0])
+        else:
+            bounds = bounds_cfg
         self._bounds: Tuple[float, float, float, float] = tuple(bounds)
         self._resolution = self.config.get('resolution', 5.0)
         self._sensor_radius = self.config.get('sensor_radius', 10.0)

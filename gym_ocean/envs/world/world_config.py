@@ -11,6 +11,150 @@ import numpy as np
 
 
 @dataclass
+class BoundsConfig:
+    """
+    Configuration for world bounds.
+
+    Defines spatial boundaries for the simulation environment.
+    X/Y bounds are computed from task elements + margin.
+    Z bounds define the water column (surface to seafloor).
+    """
+
+    # X/Y margin (added to task element bounds)
+    margin_x: float = 100.0
+    margin_y: float = 100.0
+
+    # Z direction (NED coordinate system)
+    z_surface: float = 0.0        # Sea surface
+    z_seafloor: float = -50.0     # Default seafloor depth
+    surface_margin: float = 2.0   # Safety margin from surface
+    seafloor_margin: float = 3.0  # Safety margin from seafloor
+
+    # Computed bounds (set after initialization)
+    x_min: Optional[float] = None
+    x_max: Optional[float] = None
+    y_min: Optional[float] = None
+    y_max: Optional[float] = None
+
+    @classmethod
+    def from_config(cls, config: Dict[str, Any]) -> 'BoundsConfig':
+        """
+        Create BoundsConfig from YAML-style nested config dict.
+
+        Expected format:
+            {'bounds': {'margin': {'x': 50, 'y': 50}, 'z': {'surface': 0, 'seafloor': -50}}}
+        """
+        bounds_cfg = config.get('bounds', {})
+        margin = bounds_cfg.get('margin', {})
+        z_cfg = bounds_cfg.get('z', {})
+
+        return cls(
+            margin_x=margin.get('x', 100.0) if isinstance(margin, dict) else 100.0,
+            margin_y=margin.get('y', 100.0) if isinstance(margin, dict) else 100.0,
+            z_surface=z_cfg.get('surface', 0.0) if isinstance(z_cfg, dict) else 0.0,
+            z_seafloor=z_cfg.get('seafloor', -50.0) if isinstance(z_cfg, dict) else -50.0,
+            surface_margin=z_cfg.get('surface_margin', 2.0) if isinstance(z_cfg, dict) else 2.0,
+            seafloor_margin=z_cfg.get('seafloor_margin', 3.0) if isinstance(z_cfg, dict) else 3.0,
+        )
+
+    def compute_from_points(self, points: np.ndarray) -> 'BoundsConfig':
+        """
+        Compute X/Y bounds from a set of points (e.g., waypoints, positions).
+
+        Args:
+            points: Array of shape (n, 2) or (n, 3) with x, y coordinates
+
+        Returns:
+            Self with computed x_min, x_max, y_min, y_max
+        """
+        points = np.atleast_2d(points)
+        self.x_min = float(points[:, 0].min() - self.margin_x)
+        self.x_max = float(points[:, 0].max() + self.margin_x)
+        self.y_min = float(points[:, 1].min() - self.margin_y)
+        self.y_max = float(points[:, 1].max() + self.margin_y)
+        return self
+
+    def compute_from_center(self, center: np.ndarray) -> 'BoundsConfig':
+        """
+        Compute X/Y bounds centered on a single point (e.g., for Hover task).
+
+        Args:
+            center: Array of shape (2,) or (3,) with x, y coordinates
+
+        Returns:
+            Self with computed x_min, x_max, y_min, y_max
+        """
+        center = np.atleast_1d(center)
+        self.x_min = float(center[0] - self.margin_x)
+        self.x_max = float(center[0] + self.margin_x)
+        self.y_min = float(center[1] - self.margin_y)
+        self.y_max = float(center[1] + self.margin_y)
+        return self
+
+    def compute_from_two_points(self, p1: np.ndarray, p2: np.ndarray) -> 'BoundsConfig':
+        """
+        Compute X/Y bounds from two points as diagonal corners (e.g., for Docking).
+
+        Args:
+            p1: First point (e.g., AUV position)
+            p2: Second point (e.g., docking position)
+
+        Returns:
+            Self with computed x_min, x_max, y_min, y_max
+        """
+        p1 = np.atleast_1d(p1)
+        p2 = np.atleast_1d(p2)
+        self.x_min = float(min(p1[0], p2[0]) - self.margin_x)
+        self.x_max = float(max(p1[0], p2[0]) + self.margin_x)
+        self.y_min = float(min(p1[1], p2[1]) - self.margin_y)
+        self.y_max = float(max(p1[1], p2[1]) + self.margin_y)
+        return self
+
+    @property
+    def x_bounds(self) -> Tuple[float, float]:
+        """Get X bounds tuple."""
+        if self.x_min is None or self.x_max is None:
+            return (-self.margin_x, self.margin_x)
+        return (self.x_min, self.x_max)
+
+    @property
+    def y_bounds(self) -> Tuple[float, float]:
+        """Get Y bounds tuple."""
+        if self.y_min is None or self.y_max is None:
+            return (-self.margin_y, self.margin_y)
+        return (self.y_min, self.y_max)
+
+    @property
+    def z_bounds(self) -> Tuple[float, float]:
+        """Get Z bounds tuple (seafloor, surface)."""
+        return (self.z_seafloor, self.z_surface)
+
+    @property
+    def operational_z_range(self) -> Tuple[float, float]:
+        """Get safe operational Z range (with margins)."""
+        z_min = self.z_seafloor + self.seafloor_margin
+        z_max = self.z_surface - self.surface_margin
+        return (z_min, z_max)
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary."""
+        return {
+            'x': self.x_bounds,
+            'y': self.y_bounds,
+            'z': self.z_bounds,
+            'margin': {'x': self.margin_x, 'y': self.margin_y},
+            'surface_margin': self.surface_margin,
+            'seafloor_margin': self.seafloor_margin,
+        }
+
+    def __repr__(self) -> str:
+        return (
+            f"BoundsConfig(x={self.x_bounds}, y={self.y_bounds}, "
+            f"z={self.z_bounds}, margin=({self.margin_x}, {self.margin_y}))"
+        )
+
+
+@dataclass
 class PathConfig:
     """Configuration for path/trajectory generation."""
 

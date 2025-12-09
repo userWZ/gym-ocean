@@ -1,10 +1,13 @@
 # Data Collection 默认配置
 task: data_collection
 
-# 环境边界
-border_x: 200.0
-border_y: 200.0
-border_z: 100.0
+# 边界配置
+bounds:
+  margin:
+    x: 50.0
+    y: 50.0
+  z:
+    seafloor: -100.0       # 数据采集任务需要更深的海底
 
 # 安全距离
 safe_dist: 10.0

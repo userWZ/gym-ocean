@@ -523,16 +523,13 @@ class TestEnvironmentIntegration:
         """Test environments work with custom config."""
         from gym_ocean.envs import HoverEnv, DockingEnv, AreaCoverageEnv, DataCollectionEnv
         
-        config = {
-            'max_steps': 100,
-            'step_size': 0.1,
-        }
+        from gym_ocean.config import load_env_config
         
         envs = [
-            HoverEnv(config=config, render_mode=None),
-            DockingEnv(config=config, render_mode=None),
-            AreaCoverageEnv(config=config, render_mode=None),
-            DataCollectionEnv(config=config, render_mode=None),
+            HoverEnv(env_config=load_env_config(task='hover', simulation={'max_steps': 100})),
+            DockingEnv(env_config=load_env_config(task='docking', simulation={'max_steps': 100})),
+            AreaCoverageEnv(env_config=load_env_config(task='area_coverage', simulation={'max_steps': 100})),
+            DataCollectionEnv(env_config=load_env_config(task='data_collection', simulation={'max_steps': 100})),
         ]
         
         for env in envs:

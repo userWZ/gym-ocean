@@ -10,7 +10,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 
 
-def render_environment(env_class, task_name, world_config=None, config=None, n_steps=50):
+def render_environment(env_class, task_name, env_config=None, n_steps=50):
     """渲染单个环境并保存截图"""
     
     print(f"\n{'='*60}")
@@ -19,13 +19,12 @@ def render_environment(env_class, task_name, world_config=None, config=None, n_s
     
     try:
         # 创建环境
-        kwargs = {'render_mode': 'rgb_array'}
-        if world_config:
-            kwargs['world'] = world_config
-        if config:
-            kwargs['config'] = config
+        from gym_ocean.config import EnvConfig
+        
+        if env_config is None:
+            env_config = EnvConfig()
             
-        env = env_class(**kwargs)
+        env = env_class(env_config=env_config, render_mode='rgb_array')
         
         # 重置环境
         obs, info = env.reset(seed=42)
@@ -104,7 +103,8 @@ def main():
         DockingEnv,
     )
     from gym_ocean.envs.data_collection import DataCollectionEnv
-    from gym_ocean.envs.world import WorldConfig, TerrainConfig
+    from gym_ocean.envs.world import WorldConfig
+    from gym_ocean.config import EnvConfig
     
     print("="*60)
     print("AUV 环境渲染")
@@ -112,65 +112,75 @@ def main():
     
     # 定义要渲染的环境 - 全部使用最复杂配置
     environments = [
-        # (环境类, 任务名, WorldConfig, 额外配置)
+        # (环境类, 任务名, EnvConfig)
         (
             DataCollectionEnv,
             "DataCollection (full complexity)",
-            WorldConfig.create(
-                ocean='rough',              # 强洋流
-                obstacles='dense',          # 密集障碍物
-                terrain='complex'           # 复杂地形
-            ),
-            None
+            EnvConfig(
+                task='data_collection',
+                world=WorldConfig.create(
+                    ocean='rough',
+                    obstacles='dense',
+                    terrain='complex'
+                )
+            )
         ),
         (
             PathFollowingEnv,
             "PathFollowing (full complexity)",
-            WorldConfig.create(
-                path='random_3d',
-                ocean='rough',              # 强洋流
-                obstacles='dense',          # 密集障碍物
-                terrain='complex'           # 复杂地形
-            ),
-            None
+            EnvConfig(
+                task='path_following',
+                world=WorldConfig.create(
+                    path='random_3d',
+                    ocean='rough',
+                    obstacles='dense',
+                    terrain='complex'
+                )
+            )
         ),
         (
             HoverEnv,
             "Hover (full complexity)",
-            WorldConfig.create(
-                ocean='rough',              # 强洋流
-                obstacles='dense',          # 密集障碍物
-                terrain='complex'           # 复杂地形
-            ),
-            None
+            EnvConfig(
+                task='hover',
+                world=WorldConfig.create(
+                    ocean='rough',
+                    obstacles='dense',
+                    terrain='complex'
+                )
+            )
         ),
         (
             TrajectoryTrackingEnv,
             "TrajectoryTracking (full complexity)",
-            WorldConfig.create(
-                path={'type': 'curved', 'n_waypoints': 10},
-                ocean='rough',              # 强洋流
-                obstacles='dense',          # 密集障碍物
-                terrain='complex'           # 复杂地形
-            ),
-            None
+            EnvConfig(
+                task='trajectory_tracking',
+                world=WorldConfig.create(
+                    path={'type': 'curved', 'n_waypoints': 10},
+                    ocean='rough',
+                    obstacles='dense',
+                    terrain='complex'
+                )
+            )
         ),
         (
             DockingEnv,
             "Docking (full complexity)",
-            WorldConfig.create(
-                ocean='rough',              # 强洋流
-                obstacles='sparse',         # 稀疏障碍物（对接需要空间）
-                terrain='complex'           # 复杂地形
-            ),
-            None
+            EnvConfig(
+                task='docking',
+                world=WorldConfig.create(
+                    ocean='rough',
+                    obstacles='sparse',
+                    terrain='complex'
+                )
+            )
         ),
     ]
     
     # 渲染每个环境
     results = []
-    for env_class, task_name, world_config, config in environments:
-        filepath = render_environment(env_class, task_name, world_config, config)
+    for env_class, task_name, env_config in environments:
+        filepath = render_environment(env_class, task_name, env_config)
         results.append((task_name, filepath))
     
     # 总结

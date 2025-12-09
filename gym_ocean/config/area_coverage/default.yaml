@@ -1,8 +1,15 @@
 # Area Coverage 默认配置
 task: area_coverage
 
+# 边界配置（区域覆盖使用显式边界）
+bounds:
+  # 覆盖区域范围 [x_min, x_max, y_min, y_max]
+  area: [0, 100, 0, 100]
+  margin:
+    x: 20.0
+    y: 20.0
+
 # 任务参数
-bounds: [0, 100, 0, 100]
 resolution: 5.0
 sensor_radius: 10.0
 target_coverage: 0.95

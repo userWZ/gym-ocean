@@ -193,13 +193,23 @@ class DataCollectionEnv(BaseAUVEnv):
 
     def _task_reset(self) -> Dict[str, Any]:
         """重置数据采集任务状态。"""
-        # 使用地形边界（和其他环境一致）
-        self._x_min = self.terrain.x_min
-        self._x_max = self.terrain.x_max
-        self._y_min = self.terrain.y_min
-        self._y_max = self.terrain.y_max
-        self._z_min = self.terrain.terrain_data.min()
-        self._z_max = 0  # 海面
+        # 使用统一的 bounds（优先），回退到 terrain
+        if self.bounds is not None:
+            self._x_min, self._x_max = self.bounds.x_bounds
+            self._y_min, self._y_max = self.bounds.y_bounds
+            self._z_min, self._z_max = self.bounds.z_bounds
+        elif self.terrain is not None:
+            self._x_min = self.terrain.x_min
+            self._x_max = self.terrain.x_max
+            self._y_min = self.terrain.y_min
+            self._y_max = self.terrain.y_max
+            self._z_min = self.terrain.terrain_data.min()
+            self._z_max = 0
+        else:
+            # 默认边界
+            self._x_min, self._x_max = -100.0, 100.0
+            self._y_min, self._y_max = -100.0, 100.0
+            self._z_min, self._z_max = -50.0, 0.0
         
         # 兼容旧代码的边界变量
         self._border_x = self._x_max - self._x_min

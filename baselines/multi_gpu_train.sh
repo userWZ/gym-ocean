@@ -7,6 +7,10 @@
 #   ./baselines/multi_gpu_train.sh                    # 并行训练所有阶段
 #   ./baselines/multi_gpu_train.sh --seeds            # 同一场景多种子训练
 #
+# 后台运行（关闭终端后继续）:
+#   nohup ./baselines/multi_gpu_train.sh > train.log 2>&1 &
+#   # 或使用 screen/tmux
+#
 
 set -e
 cd "$(dirname "$0")/.."
@@ -14,6 +18,13 @@ cd "$(dirname "$0")/.."
 N_ENVS=${N_ENVS:-16}    # 3090 显存充足，默认 16 个并行环境
 SEED=${SEED:-42}
 MODE=${1:-"curriculum"}
+
+# 检测是否在后台运行
+if [ -t 0 ]; then
+    INTERACTIVE=true
+else
+    INTERACTIVE=false
+fi
 
 echo "========================================"
 echo "Multi-GPU Training (4x 3090)"

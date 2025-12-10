@@ -102,6 +102,27 @@ python baselines/evaluate_scenarios.py [OPTIONS]
   --n-episodes N          每个场景的episode数 [默认: 10]
   --seed N                随机种子 [默认: 42]
   --save-results PATH     保存结果到YAML文件
+  --render MODE           渲染模式: pyvista (3D) | matplotlib (2D) | none
+  --save-plots            保存 2D 轨迹图像
+  --save-screenshot       保存 3D 截图（需要 --render pyvista）
+  --output-dir DIR        图像保存目录 [默认: evaluation_plots]
+```
+
+#### 可视化评估示例
+
+```bash
+# 使用 PyVista 3D 可视化评估
+python baselines/evaluate_scenarios.py \\
+    --model results/.../best_model.zip \\
+    --scenario path_following/curriculum/beginner \\
+    --render pyvista
+
+# 保存 3D 截图和 2D 轨迹图
+python baselines/evaluate_scenarios.py \\
+    --model results/.../best_model.zip \\
+    --render pyvista \\
+    --save-plots \\
+    --save-screenshot
 ```
 
 ---

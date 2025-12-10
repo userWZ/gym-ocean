@@ -1,32 +1,39 @@
 # PPO Configuration for gym-ocean baselines
-# Using stable-baselines3 defaults with minor adjustments
+# 优化的路径跟踪训练配置
 
 algorithm: PPO
 
 # Training settings
-total_timesteps: 500000
-n_envs: 8
+total_timesteps: 200000   # 每个 curriculum 级别的训练步数
+n_envs: 8                 # 并行环境数
 
-# PPO hyperparameters (SB3 defaults)
+# PPO hyperparameters
 policy: MlpPolicy
-learning_rate: 0.0003
-n_steps: 2048
-batch_size: 64
-n_epochs: 10
-gamma: 0.99
-gae_lambda: 0.95
-clip_range: 0.2
-ent_coef: 0.0
-vf_coef: 0.5
-max_grad_norm: 0.5
+learning_rate: 0.0003     # 学习率
+n_steps: 2048             # 每次更新的步数
+batch_size: 64            # mini-batch 大小
+n_epochs: 10              # 每次更新的 epoch 数
+gamma: 0.99               # 折扣因子
+gae_lambda: 0.95          # GAE lambda
+clip_range: 0.2           # PPO clip 范围
+ent_coef: 0.01            # 熔正则系数（鼓励探索）
+vf_coef: 0.5              # 价值函数系数
+max_grad_norm: 0.5        # 梯度裁剪
 
 # Network architecture
 policy_kwargs:
   net_arch:
-    pi: [256, 256]
-    vf: [256, 256]
+    pi: [256, 256]        # 策略网络
+    vf: [256, 256]        # 价值网络
 
 # Saving settings
-save_freq: 50000  # Save checkpoint every N timesteps
-eval_freq: 10000  # Evaluate every N timesteps
-n_eval_episodes: 10
+save_freq: 20000          # 每 20k 步保存 checkpoint
+eval_freq: 5000           # 每 5k 步评估
+n_eval_episodes: 5        # 评估 episode 数
+
+# Curriculum 推荐训练步数:
+#   beginner:     100k-200k
+#   intermediate: 200k-300k
+#   proficient:   300k-500k
+#   advanced:     500k-800k
+#   expert:       500k-1M

@@ -22,7 +22,6 @@ from .docking import DockingEnv
 from .hover import HoverEnv
 from .path_following import (
     PathFollowingEnv,
-    Path3D,
     PathFollower,
     WaypointManager,
     generate_waypoints,
@@ -51,7 +50,6 @@ __all__ = [
     'AutoThrustController',
     'ThrustControlMode',
     # 导航组件
-    'Path3D',
     'PathFollower',
     'WaypointManager',
     'generate_waypoints',

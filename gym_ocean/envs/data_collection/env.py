@@ -152,23 +152,25 @@ class DataCollectionEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
+        task_cfg = self._env_config.task_config
+        
         # 安全距离
-        self._safe_dist = self.config.get('safe_dist', 10.0)
+        self._safe_dist = task_cfg.get('safe_dist', 10.0)
 
         # 传感器节点配置
-        self._n_nodes = self.config.get('n_nodes', 10)
-        self._lambda_options = self.config.get('lambda_options', [4, 6, 9, 12])
-        self._buffer_capacity = self.config.get('buffer_capacity', 5000.0)
-        self._collection_radius = self.config.get('collection_radius', 15.0)
+        self._n_nodes = task_cfg.get('n_nodes', 10)
+        self._lambda_options = task_cfg.get('lambda_options', [4, 6, 9, 12])
+        self._buffer_capacity = task_cfg.get('buffer_capacity', 5000.0)
+        self._collection_radius = task_cfg.get('collection_radius', 15.0)
 
         # 通信参数
-        self._freq_khz = self.config.get('frequency_khz', 20.0)
-        self._bandwidth = self.config.get('bandwidth', 1.0)
-        self._transmit_power = self.config.get('transmit_power', 9e-2)
+        self._freq_khz = task_cfg.get('frequency_khz', 20.0)
+        self._bandwidth = task_cfg.get('bandwidth', 1.0)
+        self._transmit_power = task_cfg.get('transmit_power', 9e-2)
 
         # 任务参数
-        self._max_collections = self.config.get('max_collections', 5)
-        self._target_selection_lambda = self.config.get('target_selection_lambda', 0.05)
+        self._max_collections = task_cfg.get('max_collections', 5)
+        self._target_selection_lambda = task_cfg.get('target_selection_lambda', 0.05)
 
         # 奖励权重
         self._reward_weights = self._load_reward_weights()
@@ -183,7 +185,7 @@ class DataCollectionEnv(BaseAUVEnv):
         self._current_velocity_h: np.ndarray = np.zeros(2)
 
     def _load_reward_weights(self) -> Dict[str, float]:
-        config_weights = self.config.get('reward_weights', {})
+        config_weights = self._env_config.reward_weights or {}
         weights = {}
         for name, (default, is_penalty) in self.REWARD_SCHEMA.items():
             value = config_weights.get(name, default)

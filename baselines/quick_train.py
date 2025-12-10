@@ -101,7 +101,7 @@ def train_stage(stage_name: str, stage_info: dict, args, load_model: str = None)
     scenario = stage_info['scenario']
     timesteps = stage_info['timesteps']
 
-    # PPO configuration (optimized for 2D action space)
+    # PPO configuration (optimized for curriculum training)
     algo_kwargs = {
         'learning_rate': 3e-4,
         'n_steps': 2048,
@@ -110,7 +110,7 @@ def train_stage(stage_name: str, stage_info: dict, args, load_model: str = None)
         'gamma': 0.99,
         'gae_lambda': 0.95,
         'clip_range': 0.2,
-        'ent_coef': 0.0,
+        'ent_coef': 0.01,      # 鼓励探索
         'vf_coef': 0.5,
         'max_grad_norm': 0.5,
         'policy_kwargs': {

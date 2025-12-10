@@ -14,17 +14,24 @@ rewards:
   - tracking
   - obstacle_avoidance
   - roll_stability
-  - rudder_usage
-  - elevator_usage
-  # - energy
+  - smoothness
+  - energy
 
 reward_weights:
   tracking: 0.6
   obstacle_avoidance: 0.4
   roll_stability: 1.0
-  rudder_usage: 0.1       # gym_auv: reward_use_rudder = -0.1
-  elevator_usage: 0.1     # gym_auv: reward_use_elevator = -0.1
-  # energy: 1.0
+  smoothness: 0.15        # 高级场景增加控制惩罚
+  energy: 0.5             # 开始关注能耗
+
+# 奖励参数
+reward_configs:
+  tracking:
+    k_cross_track: 0.001  # 开始使用 cross_track
+    k_heading: 2.0
+    k_pitch: 2.0
+    k_progress: 0.0
+    k_smoothness: 0.15
 
 world:
   path:

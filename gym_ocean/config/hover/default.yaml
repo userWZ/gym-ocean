@@ -8,24 +8,54 @@ bounds:
     y: 50.0
 
 # 任务参数
-position_tolerance: 1.0
-hold_duration: 100
-max_position_error: 20.0
+task_config:
+  position_tolerance: 1.0
+  hold_duration: 100
+  max_position_error: 20.0
+
+# 奖励组件（启用列表）
+rewards:
+  - position_tracking
+  - attitude_stability
+  - smoothness
+  - energy
 
 # 奖励权重
 reward_weights:
-  position: 0.1
-  velocity: 0.05
-  stable: 0.1
+  position_tracking: 1.0
+  attitude_stability: 0.3
+  smoothness: 0.1
+  energy: 0.5
+  obstacle_avoidance: 0.4
   collision: 10.0
-  success: 10.0
+  success: 100.0
+
+# 奖励组件配置
+reward_configs:
+  position_tracking:
+    k_position: 1.0              # 位置误差权重
+    k_velocity: 0.5              # 速度惩罚权重
+    k_stability_bonus: 0.1       # 稳定奖励
+    k_stability_progress: 0.5    # 稳定进度奖励
+    k_smoothness: 0.1            # 动作平滑度
+    k_control_efficiency: 0.05   # 控制效率
+    success_bonus: 100.0         # 任务完成奖励
+
+  attitude_stability:
+    k_attitude: 0.1              # 姿态稳定权重 (roll, pitch)
+    k_yaw_rate: 0.05             # 偏航率权重
+
+  obstacle_avoidance:
+    sonar_range: 25.0
+    sensor_span: [140, 140]      # [horizontal, vertical] degrees
+    sensor_suite: [15, 15]       # [horizontal, vertical] sensors
 
 # 世界配置
 world:
   obstacles: none
   ocean: calm
   terrain:
-    preset: slope           # 悬停任务：斜坡地形，测试定点保持
+    preset: slope                # 悬停任务：斜坡地形，测试定点保持
     seafloor_z: -60.0
     shallow_z: -40.0
     deep_z: -80.0

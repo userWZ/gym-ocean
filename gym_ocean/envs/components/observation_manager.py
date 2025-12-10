@@ -2,12 +2,17 @@
 ObservationManager - Handles all observation-related logic for PathColav3d
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
 
 import numpy as np
 
 from .sonar_feature_extractor import SonarFeatureExtractor, SonarFeatureConfig
+
+if TYPE_CHECKING:
+    from ...config import EnvConfig
 
 
 @dataclass
@@ -53,35 +58,29 @@ class ObservationManager:
     # 默认归一化配置
     DEFAULT_NORM_CONFIG = ObservationNormalizationConfig()
 
-    def __init__(self, config, norm_config: Optional[ObservationNormalizationConfig] = None):
+    def __init__(self, config: 'EnvConfig', norm_config: Optional[ObservationNormalizationConfig] = None):
         """
         初始化观测管理器
 
         Args:
-            config: 包含以下键的配置字典:
-                - n_obs_states: 状态观测维度
-                - n_obs_errors: 误差观测维度
-                - n_obs_inputs: 输入观测维度
-                - sensor_input_size: 传感器输入维度 (height, width)
-                - enable_energy_constraint: 是否启用能量约束
-                - observe_current: 是否观测海流速度 (默认True)
-                - sonar_mode: 声纳模式 'raw' 或 'features' (默认'raw')
-                - sonar_range: 声纳最大探测距离
-                - sensor_span: 传感器扫描范围 [h_deg, v_deg]
-            norm_config: 可选的归一化配置，使用默认值如果未提供
+            config: EnvConfig 实例
+            norm_config: 可选的归一化配置
         """
-        self.n_obs_states = config['n_obs_states']
-        self.n_obs_errors = config['n_obs_errors']
-        self.n_obs_inputs = config['n_obs_inputs']
-        self.sensor_input_size = config['sensor_input_size']
-        self.enable_energy_constraint = config.get('enable_energy_constraint', True)
-        self.observe_current = config.get('observe_current', True)
+        obs = config.observation
+        sensors = config.sensors.sonar
+        
+        self.n_obs_states = obs.n_states
+        self.n_obs_errors = obs.n_errors
+        self.n_obs_inputs = obs.n_inputs
+        self.sensor_input_size = sensors.downsampled_size
+        self.enable_energy_constraint = config.energy.enabled
+        self.observe_current = obs.observe_current
 
         # 声纳模式配置
-        self.sonar_mode = config.get('sonar_mode', 'raw')
-        self.sonar_range = config.get('sonar_range', 30.0)
-        self.sensor_span = config.get('sensor_span', [120, 40])
-        self.step_size = config.get('step_size', 0.1)
+        self.sonar_mode = sensors.mode
+        self.sonar_range = sensors.range
+        self.sensor_span = [sensors.horizontal_span, sensors.vertical_span]
+        self.step_size = config.simulation.step_size
 
         # 归一化配置
         self.norm = norm_config if norm_config is not None else self.DEFAULT_NORM_CONFIG
@@ -107,8 +106,8 @@ class ObservationManager:
                               current_obs_size + sonar_obs_size + energy_obs_size)
 
         # 传感器配置
-        self.sensor_suite = config.get('sensor_suite', (15, 15))
-        self.update_sensor_step = config.get('update_sensor_step', 1)
+        self.sensor_suite = (sensors.horizontal_beams, sensors.vertical_beams)
+        self.update_sensor_step = max(1, int(1 / (self.step_size * sensors.frequency)))
 
         # 用于下采样的缓存
         self.sonar_observations = np.zeros(self.sensor_input_size, dtype=float)

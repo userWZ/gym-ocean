@@ -121,7 +121,7 @@ class EnergyConfig:
     """Energy monitoring configuration."""
     enabled: bool = True
     penalty_coefficient: float = 0.1
-    efficiency_reward_coefficient: float = 0.2
+    efficiency_coefficient: float = 0.05  # 与 reward_configs.energy 保持一致
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'EnergyConfig':
@@ -129,7 +129,7 @@ class EnergyConfig:
         return cls(
             enabled=data.get('enabled', True),
             penalty_coefficient=data.get('penalty_coefficient', 0.1),
-            efficiency_reward_coefficient=data.get('efficiency_reward_coefficient', 0.2),
+            efficiency_coefficient=data.get('efficiency_coefficient', 0.05),
         )
 
 

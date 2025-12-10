@@ -1,61 +1,41 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 import numpy as np
 
 
-@dataclass
-class PathFollowingRewardParams:
-    """奖励参数容器，简化初始化调用。"""
-
-    reward_cfg: Dict[str, Any]
-    accept_rad: float
-    sonar_range: float
-    sensor_span: Any
-    sensor_suite: Any
-
-    @classmethod
-    def from_config(cls, config: Dict[str, Any], accept_rad: float) -> 'PathFollowingRewardParams':
-        reward_cfg = {}
-        if isinstance(config, dict):
-            reward_cfg = config.get('reward_configs', {}).get('tracking', {}) or {}
-        sonar_range = config.get('sonar_range', 25.0)
-        sensor_span = config.get('sensor_span', [140, 140])
-        sensor_suite = config.get('sensor_suite', [15, 15])
-        return cls(
-            reward_cfg=reward_cfg,
-            accept_rad=accept_rad,
-            sonar_range=sonar_range,
-            sensor_span=sensor_span,
-            sensor_suite=sensor_suite,
-        )
-
-
 class PathFollowingReward:
-    """基于 gym_auv RewardCalculator 的路径跟踪奖励实现。"""
+    """路径跟踪奖励计算器。"""
 
-    def __init__(self, params: PathFollowingRewardParams):
-        self.params = params
-        reward_cfg = params.reward_cfg
-
-        # 核心权重（保持与 RewardCalculator 默认值一致，可由 reward_configs 覆盖）
-        self.k_cross_track = reward_cfg.get('k_cross_track', 1.0)
-        self.k_heading = reward_cfg.get('k_heading', 2.0)
-        self.k_pitch = reward_cfg.get('k_pitch', 2.0)
-        self.k_progress = reward_cfg.get('k_progress', 5.0)
-        self.k_smoothness = reward_cfg.get('k_smoothness', 0.1)
-        self.k_control_efficiency = reward_cfg.get('k_control_efficiency', 0.05)
-        self.k_attitude = reward_cfg.get('k_attitude', 0.1)
-        self.k_yaw_rate = reward_cfg.get('k_yaw_rate', 0.05)
-        self.completion_bonus = reward_cfg.get('completion_bonus', 100.0)
-        self.accept_rad = params.accept_rad
+    def __init__(
+        self,
+        tracking_cfg: Dict[str, Any],
+        obstacle_cfg: Dict[str, Any],
+        accept_rad: float,
+    ):
+        """
+        Args:
+            tracking_cfg: reward_configs.tracking 配置
+            obstacle_cfg: reward_configs.obstacle_avoidance 配置
+            accept_rad: 航点接受半径
+        """
+        # 路径跟踪参数
+        self.k_cross_track = tracking_cfg.get('k_cross_track', 1.0)
+        self.k_heading = tracking_cfg.get('k_heading', 2.0)
+        self.k_pitch = tracking_cfg.get('k_pitch', 2.0)
+        self.k_progress = tracking_cfg.get('k_progress', 5.0)
+        self.k_smoothness = tracking_cfg.get('k_smoothness', 0.1)
+        self.k_control_efficiency = tracking_cfg.get('k_control_efficiency', 0.05)
+        self.k_attitude = tracking_cfg.get('k_attitude', 0.1)
+        self.k_yaw_rate = tracking_cfg.get('k_yaw_rate', 0.05)
+        self.completion_bonus = tracking_cfg.get('completion_bonus', 100.0)
+        self.accept_rad = accept_rad
 
         # 避障参数
-        self.sonar_range = reward_cfg.get('sonar_range', params.sonar_range)
-        self.sensor_span = reward_cfg.get('sensor_span', params.sensor_span)
-        self.sensor_suite = reward_cfg.get('sensor_suite', params.sensor_suite)
+        self.sonar_range = obstacle_cfg.get('sonar_range', 25.0)
+        self.sensor_span = obstacle_cfg.get('sensor_span', [140, 140])
+        self.sensor_suite = obstacle_cfg.get('sensor_suite', [15, 15])
 
         self.reset()
 
@@ -69,7 +49,7 @@ class PathFollowingReward:
         action: np.ndarray,
         energy_monitor=None,
     ):
-        """计算一步奖励。"""
+        """计算一步奖励，返回标准组件命名。"""
         e = state_dict.get('cross_track_error', 0.0)
         chi_error = state_dict.get('chi_error', 0.0)
         upsilon_error = state_dict.get('upsilon_error', 0.0)
@@ -77,12 +57,14 @@ class PathFollowingReward:
 
         reward_components: Dict[str, float] = {}
 
-        reward_components['path_tracking'] = self._compute_path_tracking_reward(
+        reward_components['tracking'] = self._compute_path_tracking_reward(
             e, chi_error, upsilon_error, prog
         )
         reward_components['completion'] = self._compute_completion_reward(state_dict)
-        reward_components['control_quality'] = self._compute_control_quality_reward(action, energy_monitor)
-        reward_components['motion_stability'] = self._compute_motion_stability_reward(state_dict)
+        smoothness_reward, energy_reward = self._compute_control_quality_reward(action, energy_monitor)
+        reward_components['smoothness'] = smoothness_reward
+        reward_components['energy'] = energy_reward
+        reward_components['roll_stability'] = self._compute_motion_stability_reward(state_dict)
 
         if 'sensor_readings' in state_dict:
             reward_components['obstacle_avoidance'] = self._penalize_obstacle_closeness(
@@ -94,13 +76,10 @@ class PathFollowingReward:
         else:
             reward_components['obstacle_avoidance'] = 0.0
 
-        total = sum(reward_components.values())
-        reward_components['total'] = total
-
         # 更新状态
         self.prev_prog = prog
         self._last_action = np.array(action, copy=True)
-        return total, reward_components
+        return reward_components
 
     def _compute_path_tracking_reward(
         self,
@@ -126,7 +105,7 @@ class PathFollowingReward:
             return self.completion_bonus
         return 0.0
 
-    def _compute_control_quality_reward(self, action: np.ndarray, energy_monitor=None) -> float:
+    def _compute_control_quality_reward(self, action: np.ndarray, energy_monitor=None) -> tuple[float, float]:
         smoothness_reward = 0.0
         if self._last_action is not None:
             action_change = np.linalg.norm(action - self._last_action)
@@ -139,7 +118,7 @@ class PathFollowingReward:
         if energy_monitor is not None:
             energy_reward = energy_monitor.calculate_energy_reward()
 
-        return smoothness_reward + efficiency_reward + energy_reward
+        return smoothness_reward + efficiency_reward, energy_reward
 
     def _compute_motion_stability_reward(self, state_dict: Dict[str, Any]) -> float:
         roll = state_dict.get('roll', 0.0)

@@ -2,7 +2,14 @@
 EnergyMonitor - Handles energy consumption tracking and efficiency calculations
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import numpy as np
+
+if TYPE_CHECKING:
+    from ...config import EnvConfig
 
 
 class EnergyMonitor:
@@ -16,19 +23,18 @@ class EnergyMonitor:
     - 能量历史记录
     """
 
-    def __init__(self, config):
+    def __init__(self, config: 'EnvConfig'):
         """
         初始化能量监控器
 
         Args:
-            config: 包含以下键的配置字典:
-                - enable_energy_constraint: 是否启用能量约束
-                - energy_penalty_coeff: 能量惩罚系数
-                - efficiency_reward_coeff: 效率奖励系数
+            config: EnvConfig 实例
         """
-        self.enable_energy_constraint = config.get('enable_energy_constraint', True)
-        self.energy_penalty_coeff = config.get('energy_penalty_coeff', 0.1)
-        self.efficiency_reward_coeff = config.get('efficiency_reward_coeff', 0.2)
+        energy = config.energy
+        
+        self.enable_energy_constraint = energy.enabled
+        self.energy_penalty_coeff = energy.penalty_coefficient
+        self.efficiency_reward_coeff = energy.efficiency_coefficient
 
         # 能量状态
         self.energy_consumption = 0.0       # 当前功率消耗

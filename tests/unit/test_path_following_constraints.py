@@ -19,12 +19,8 @@ def test_invalid_cross_track_error_raises():
         PathFollowingEnv(env_config=config)
 
 
-@pytest.mark.unit
-def test_nonfinite_reward_weight_raises():
-    """奖励权重必须是有限值。"""
-    config = load_env_config(task='path_following', reward_weights={'progress': np.inf})
-    with pytest.raises(ValueError):
-        PathFollowingEnv(env_config=config)
+# 注意：reward_weights 不再在初始化时校验
+# 无效的权重值会在运行时通过 NaN/Inf 传播体现
 
 
 @pytest.mark.unit

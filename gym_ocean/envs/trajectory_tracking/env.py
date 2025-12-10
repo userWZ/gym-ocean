@@ -21,45 +21,41 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
     """
     时间参数化轨迹跟踪环境。
 
-    Configuration (via config dict):
-        max_position_error: 10.0
-        
-        reward_weights:
-            position: 0.1
-            velocity: 0.05
-            collision: 10.0
-            complete: 10.0
+    奖励组件（TrajectoryTrackingReward.compute 返回）:
+        - position_tracking: 位���跟踪奖励（position_error + progress）
+        - velocity_tracking: 速度跟踪奖励（velocity_error）
+        - attitude_tracking: 姿态跟踪奖励（pitch + yaw + stability）
+        - smoothness: 动作平滑度
+        - energy: 能量效率
+        - obstacle_avoidance: 避障（如有传感器或距离信息）
+        - collision: 碰撞惩罚
+        - completion: 轨迹完成奖励
+
+    配置示例见 config/trajectory_tracking/default.yaml
     """
 
     task_name = 'trajectory_tracking'
-    
-    REWARD_SCHEMA = {
-        'position': (0.1, True),
-        'velocity': (0.05, True),
-        'collision': (10.0, True),
-        'complete': (10.0, False),
-    }
 
     def __init__(self, trajectory: Optional[Any] = None, *args, **kwargs):
         self._external_trajectory = trajectory
         super().__init__(*args, **kwargs)
-        
-        self._max_position_error = self.config.get('max_position_error', 10.0)
+
+        # 任务参数
+        cfg = self._env_config
+        task_cfg = cfg.task_config
+        self._max_position_error = task_cfg.get('max_position_error', 10.0)
         self._trajectory_duration = 0.0
-        self._reward_weights = self._load_reward_weights()
         self.trajectory = self._external_trajectory
+
+        # 奖励模型
+        reward_configs = cfg.reward_configs
         self.reward_model = TrajectoryTrackingReward(
-            weights=self._reward_weights,
+            position_tracking_cfg=reward_configs.get('position_tracking', {}),
+            velocity_tracking_cfg=reward_configs.get('velocity_tracking', {}),
+            attitude_tracking_cfg=reward_configs.get('attitude_tracking', {}),
+            obstacle_cfg=reward_configs.get('obstacle_avoidance', {}),
             max_position_error=self._max_position_error,
         )
-
-    def _load_reward_weights(self) -> Dict[str, float]:
-        config_weights = self.config.get('reward_weights', {})
-        weights = {}
-        for name, (default, is_penalty) in self.REWARD_SCHEMA.items():
-            value = config_weights.get(name, default)
-            weights[name] = -abs(value) if is_penalty else abs(value)
-        return weights
 
     def _task_reset(self) -> Dict[str, Any]:
         self.trajectory_tracker.reset()
@@ -123,8 +119,47 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         state_dict: Dict[str, Any],
         action: np.ndarray
     ) -> Tuple[float, Dict[str, float]]:
-        """根据位置/速度误差、碰撞与完成状态累加奖励。"""
-        return self.reward_model.compute(state_dict, action)
+        """
+        计算奖励（使用二级架构）。
+
+        Returns:
+            total_reward: 加权后的总奖励
+            reward_info: 包含所有组件的详细信息
+        """
+        # 获取奖励组件和详细信息
+        reward_components, detail_info = self.reward_model.compute(
+            state_dict,
+            action,
+            energy_monitor=self.energy_monitor,
+        )
+
+        # 应用权重
+        reward_weights = self._env_config.reward_weights or {}
+        enabled_rewards = set(self._env_config.rewards or [])
+
+        total_reward = 0.0
+        reward_info = {}
+
+        for component_name, component_value in reward_components.items():
+            # 检查是否启用该组件
+            if component_name in ('collision', 'completion'):
+                # collision 和 completion 始终计算
+                weight = reward_weights.get(component_name, 1.0)
+            elif component_name not in enabled_rewards:
+                weight = 0.0
+            else:
+                weight = reward_weights.get(component_name, 1.0)
+
+            weighted_value = component_value * weight
+            total_reward += weighted_value
+            reward_info[f'r_{component_name}'] = weighted_value
+            reward_info[f'r_{component_name}_raw'] = component_value
+
+        # 添加详细信息
+        reward_info.update(detail_info)
+        reward_info['total'] = total_reward
+
+        return total_reward, reward_info
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         return state_dict.get('trajectory_complete', False)

@@ -46,9 +46,10 @@ class DockingEnv(BaseAUVEnv):
         self._external_docking_position = docking_position
         super().__init__(*args, **kwargs)
         
-        self._docking_distance_threshold = self.config.get('docking_distance', 1.0)
-        self._alignment_threshold = np.deg2rad(self.config.get('alignment_threshold', 10))
-        self._max_distance = self.config.get('max_distance', 50.0)
+        task_cfg = self._env_config.task_config
+        self._docking_distance_threshold = task_cfg.get('docking_distance', 1.0)
+        self._alignment_threshold = np.deg2rad(task_cfg.get('alignment_threshold', 10))
+        self._max_distance = task_cfg.get('max_distance', 50.0)
         self._reward_weights = self._load_reward_weights()
         self.reward_model = DockingReward(
             weights=self._reward_weights,
@@ -66,7 +67,7 @@ class DockingEnv(BaseAUVEnv):
     
     def _load_docking_station_config(self) -> None:
         """加载对接站可视化配置。"""
-        station_config = self.config.get('docking_station', {})
+        station_config = self._env_config.task_config.get('docking_station', {})
         
         self.docking_station = {
             'type': station_config.get('type', 'cylinder'),
@@ -95,7 +96,7 @@ class DockingEnv(BaseAUVEnv):
         }
 
     def _load_reward_weights(self) -> Dict[str, float]:
-        config_weights = self.config.get('reward_weights', {})
+        config_weights = self._env_config.reward_weights or {}
         weights = {}
         for name, (default, is_penalty) in self.REWARD_SCHEMA.items():
             value = config_weights.get(name, default)

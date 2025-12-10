@@ -181,15 +181,28 @@ class PyVistaRenderer:
                 wp_mesh = pv.PolyData(wp)
                 self.plotter.add_mesh(wp_mesh, color='#228B22', point_size=8, render_points_as_spheres=True)
         
-        # Hover: target position
+        # Hover: target position (圆环 + 圆柱样式)
         if hasattr(env, '_target_position') and env._target_position is not None:
             target = env._target_position
-            target_sphere = pv.Sphere(radius=2, center=target)
-            self.plotter.add_mesh(target_sphere, color='#FF6600', opacity=0.8)
-            # Tolerance zone
-            tolerance = getattr(env, '_position_tolerance', 1.0)
-            zone = pv.Sphere(radius=tolerance * 3, center=target)
-            self.plotter.add_mesh(zone, color='#FFAA00', opacity=0.2)
+            tolerance = getattr(env, '_position_tolerance', 5.0)
+            
+            # 1. 中心小球
+            center_sphere = pv.Sphere(radius=0.8, center=target)
+            self.plotter.add_mesh(center_sphere, color='#FF6600', opacity=0.9)
+            
+            # 2. 多层圆环（容差范围指示）
+            for i, (r_factor, alpha) in enumerate([(1.0, 0.6), (2.0, 0.4), (3.0, 0.25)]):
+                ring_radius = tolerance * r_factor
+                disc = pv.Disc(center=target, inner=ring_radius - 0.3, outer=ring_radius + 0.3, 
+                              normal=(0, 0, 1), r_res=1, c_res=32)
+                self.plotter.add_mesh(disc, color='#FF4500', opacity=alpha)
+            
+            # 3. 垂直圆柱（向上的位置标记杆）
+            pole_height = 8.0
+            pole_center = np.array([target[0], target[1], target[2] + pole_height / 2])
+            pole = pv.Cylinder(center=pole_center, direction=(0, 0, 1), 
+                              radius=0.3, height=pole_height)
+            self.plotter.add_mesh(pole, color='#DAA520', opacity=0.8)
         
         # Docking: docking station (使用环境配置)
         if hasattr(env, '_docking_position') and env._docking_position is not None:

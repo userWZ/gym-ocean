@@ -20,55 +20,43 @@ class HoverEnv(BaseAUVEnv):
     """
     悬停任务环境。
 
-    Configuration (via config dict):
-        # 任务参数
-        position_tolerance: 1.0
-        hold_duration: 100
-        max_position_error: 20.0
-        
-        # 奖励权重
-        reward_weights:
-            position: 0.1      # 位置误差惩罚
-            velocity: 0.05     # 速度惩罚
-            stable: 0.1        # 稳定奖励
-            collision: 10.0    # 碰撞惩罚
-            success: 10.0      # 成功奖励
+    奖励组件（HoverReward.compute 返回）:
+        - position_tracking: 位置跟踪奖励（position + velocity + stability）
+        - attitude_stability: 姿态稳定性（roll + pitch + yaw_rate）
+        - smoothness: 动作平滑度
+        - energy: 能量效率
+        - obstacle_avoidance: 避障（如有传感器）
+        - collision: 碰撞惩罚
+        - success: 任务完成奖励
+
+    配置示例见 config/hover/default.yaml
     """
 
     task_name = 'hover'
-    
-    REWARD_SCHEMA = {
-        'position': (0.1, True),
-        'velocity': (0.05, True),
-        'stable': (0.1, False),
-        'collision': (10.0, True),
-        'success': (10.0, False),
-    }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        
-        self._position_tolerance = self.config.get('position_tolerance', 1.0)
-        self._hold_duration = self.config.get('hold_duration', 100)
-        self._max_position_error = self.config.get('max_position_error', 20.0)
-        self._reward_weights = self._load_reward_weights()
+
+        # 任务参数
+        cfg = self._env_config
+        task_cfg = cfg.task_config
+        self._position_tolerance = task_cfg.get('position_tolerance', 1.0)
+        self._hold_duration = task_cfg.get('hold_duration', 100)
+        self._max_position_error = task_cfg.get('max_position_error', 20.0)
+
+        # 奖励模型
+        reward_configs = cfg.reward_configs
         self.reward_model = HoverReward(
-            weights=self._reward_weights,
+            position_tracking_cfg=reward_configs.get('position_tracking', {}),
+            attitude_cfg=reward_configs.get('attitude_stability', {}),
+            obstacle_cfg=reward_configs.get('obstacle_avoidance', {}),
             position_tolerance=self._position_tolerance,
             hold_duration=self._hold_duration,
             max_position_error=self._max_position_error,
         )
-        
+
         self._target_position: Optional[np.ndarray] = None
         self._consecutive_stable_steps = 0
-
-    def _load_reward_weights(self) -> Dict[str, float]:
-        config_weights = self.config.get('reward_weights', {})
-        weights = {}
-        for name, (default, is_penalty) in self.REWARD_SCHEMA.items():
-            value = config_weights.get(name, default)
-            weights[name] = -abs(value) if is_penalty else abs(value)
-        return weights
 
     def _task_reset(self) -> Dict[str, Any]:
         hover_pos = self._world_config.path.hover_position
@@ -129,8 +117,47 @@ class HoverEnv(BaseAUVEnv):
         state_dict: Dict[str, Any],
         action: np.ndarray
     ) -> Tuple[float, Dict[str, float]]:
-        """围绕位置/速度误差、稳定保持和安全性累加奖励。"""
-        return self.reward_model.compute(state_dict, action)
+        """
+        计算奖励（使用二级架构）。
+
+        Returns:
+            total_reward: 加权后的总奖励
+            reward_info: 包含所有组件的详细信息
+        """
+        # 获取奖励组件和详细信息
+        reward_components, detail_info = self.reward_model.compute(
+            state_dict,
+            action,
+            energy_monitor=self.energy_monitor,
+        )
+
+        # 应用权重
+        reward_weights = self._env_config.reward_weights or {}
+        enabled_rewards = set(self._env_config.rewards or [])
+
+        total_reward = 0.0
+        reward_info = {}
+
+        for component_name, component_value in reward_components.items():
+            # 检查是否启用该组件
+            if component_name in ('collision', 'success'):
+                # collision 和 success 始终计算
+                weight = reward_weights.get(component_name, 1.0)
+            elif component_name not in enabled_rewards:
+                weight = 0.0
+            else:
+                weight = reward_weights.get(component_name, 1.0)
+
+            weighted_value = component_value * weight
+            total_reward += weighted_value
+            reward_info[f'r_{component_name}'] = weighted_value
+            reward_info[f'r_{component_name}_raw'] = component_value
+
+        # 添加详细信息
+        reward_info.update(detail_info)
+        reward_info['total'] = total_reward
+
+        return total_reward, reward_info
 
     def _is_stable(self) -> bool:
         """判断当前位置是否落在容差内，用于稳定计数。"""

@@ -198,7 +198,7 @@ class SonarConfig:
 class EnergyConfig:
     enabled: bool = True                      # 是否启用能量监控
     penalty_coefficient: float = 0.1          # 能耗惩罚系数
-    efficiency_reward_coefficient: float = 0.2 # 效率奖励系数
+    efficiency_coefficient: float = 0.05      # 效率奖励系数
 ```
 
 ## YAML 配置格式

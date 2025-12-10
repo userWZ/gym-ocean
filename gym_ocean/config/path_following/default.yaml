@@ -12,13 +12,30 @@ task_config:
   max_cross_track_error: 15.0
   goal_threshold: 5.0
 
-# 奖励权重（正值，惩罚项会自动转负）
+# 奖励配置
+# 如需启用 completion 奖励，添加到 rewards 列表中
+rewards:
+  - tracking
+  - obstacle_avoidance
+  - roll_stability
+  - smoothness
+  - energy
+
 reward_weights:
-  progress: 1.0
-  cross_track: 0.1
-  heading: 0.05
-  collision: 10.0
-  goal: 10.0
+  tracking: 0.6
+  obstacle_avoidance: 0.4
+  roll_stability: 1.0
+  smoothness: 0.1
+  energy: 1.0
+  completion: 1.0
+
+# 覆盖 defaults.yaml 中的 tracking 参数
+reward_configs:
+  tracking:
+    k_cross_track: 0.0001  # 较小的 cross_track 权重
+    k_heading: 1.0
+    k_pitch: 1.0
+    k_progress: 0.0        # 不使用进度奖励
 
 # 世界配置
 world:

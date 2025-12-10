@@ -187,13 +187,13 @@ def adaptive_curriculum(model, levels, success_threshold=0.7):
 
 ## 与gym_auv场景的对应关系
 
-| gym_auv场景 | gym_ocean配置 | 障碍物数量 | 海流 | 训练时长 |
-|------------|--------------|-----------|------|---------|
-| beginner | beginner.yaml | 0 | 否 | 100k |
-| intermediate | intermediate.yaml | 4 | 否 | 200k |
-| proficient | proficient.yaml | 8 | 否 | 300k |
-| advanced | advanced.yaml | 12 | 否 | 500k |
-| expert | expert.yaml | 12 | ✅ 是 | 500k |
+| gym_auv场景 | gym_ocean配置 | 障碍物 | 海流 | 奖励组件 | 训练时长 |
+|------------|--------------|------|------|---------|--------|
+| beginner | beginner.yaml | 0 | 否 | tracking, roll | 100k |
+| intermediate | intermediate.yaml | 4 | 否 | + obstacle, smoothness | 200k |
+| proficient | proficient.yaml | 8 | 否 | 同上 | 300k |
+| advanced | advanced.yaml | 12 | 否 | + energy, cross_track | 500k |
+| expert | expert.yaml | 12 | ✅ 是 | 全部启用 | 500k |
 
 ---
 

@@ -65,10 +65,6 @@ class BaseAUVEnv(gym.Env, ABC):
             env_config = load_env_config()
 
         self._env_config = env_config
-
-        # 保留 self.config 为 EnvConfig 的原始嵌套结构；组件使用扁平配置
-        self.config = env_config.to_dict()
-        self._component_config = self._build_component_config()
         thrust_mode = env_config.thrust_mode
 
         super().__init__()
@@ -118,47 +114,6 @@ class BaseAUVEnv(gym.Env, ABC):
         self.bounds = None  # 计算后的边界
 
     # ---------- 初始化 ----------
-    def _build_component_config(self) -> Dict[str, Any]:
-        """构建供组件和子类使用的配置字典。"""
-        cfg = self._env_config
-        return {
-            # Simulation
-            'step_size': cfg.simulation.step_size,
-            'max_t_steps': cfg.simulation.max_steps,
-            'min_reward': cfg.simulation.min_reward,
-            # Navigation
-            'la_dist': cfg.navigation.lookahead_distance,
-            'cruise_speed': cfg.navigation.cruise_speed,
-            'accept_rad': cfg.navigation.waypoint_acceptance,
-            # Observation
-            'n_obs_states': cfg.observation.n_states,
-            'n_obs_errors': cfg.observation.n_errors,
-            'n_obs_inputs': cfg.observation.n_inputs,
-            'observe_current': cfg.observation.observe_current,
-            # Sensors
-            'sensor_suite': [cfg.sensors.sonar.horizontal_beams, cfg.sensors.sonar.vertical_beams],
-            'sensor_span': [cfg.sensors.sonar.horizontal_span, cfg.sensors.sonar.vertical_span],
-            'sonar_range': cfg.sensors.sonar.range,
-            'sensor_frequency': cfg.sensors.sonar.frequency,
-            'sonar_mode': cfg.sensors.sonar.mode,
-            'sensor_input_size': cfg.sensors.sonar.downsampled_size,
-            # Energy
-            'enable_energy_constraint': cfg.energy.enabled,
-            'energy_penalty_coeff': cfg.energy.penalty_coefficient,
-            'efficiency_reward_coeff': cfg.energy.efficiency_reward_coefficient,
-            # Vehicle
-            'vehicle': {'type': cfg.vehicle.type},
-            # Thrust controller
-            'thrust_controller_Kp': cfg.vehicle.thrust_Kp,
-            'thrust_controller_Ki': cfg.vehicle.thrust_Ki,
-            # Reward
-            'reward_weights': cfg.reward_weights,
-            # Bounds
-            'bounds': cfg.bounds,
-            # Task config (pass through)
-            'task_config': cfg.task_config,
-        }
-
     def _initialize_vehicle(self) -> None:
         """根据配置创建载具实例并缓存基础信息。"""
         vehicle_type = self._env_config.vehicle.type
@@ -212,16 +167,16 @@ class BaseAUVEnv(gym.Env, ABC):
 
     def _initialize_observation_system(self) -> None:
         """初始化观测、传感器与约束评估组件。"""
-        # 组件使用 self.config（由 _build_component_config 构建）
-        self.observation_manager = ObservationManager(self._component_config)
-        self.sensor_system = SensorSystem(self._component_config)
+        cfg = self._env_config
+        self.observation_manager = ObservationManager(cfg)
+        self.sensor_system = SensorSystem(cfg)
 
-        if self._env_config.energy.enabled:
-            self.energy_monitor = EnergyMonitor(self._component_config)
+        if cfg.energy.enabled:
+            self.energy_monitor = EnergyMonitor(cfg)
         else:
             self.energy_monitor = None
 
-        self.constraint_evaluator = ConstraintEvaluator(self._component_config)
+        self.constraint_evaluator = ConstraintEvaluator(cfg)
 
     def _initialize_thrust_controller(self) -> None:
         """在自动推力模式下创建前馈+PI 推力控制器。"""

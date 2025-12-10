@@ -2,7 +2,14 @@
 ConstraintEvaluator - Handles safety constraint evaluation for PathColav3d
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import numpy as np
+
+if TYPE_CHECKING:
+    from ...config import EnvConfig
 
 
 class ConstraintEvaluator:
@@ -16,31 +23,25 @@ class ConstraintEvaluator:
     - 姿态约束
     """
 
-    def __init__(self, config):
+    def __init__(self, config: 'EnvConfig'):
         """
         初始化约束评估器
 
         Args:
-            config: 包含以下键的配置字典:
-                - safety_distance: 安全距离阈值
-                - critical_distance: 临界距离阈值
-                - max_power: 最大功率限制
-                - energy_budget: 能量预算
-                - max_speed: 最大速度限制
-                - max_angular_velocity: 最大角速度限制
-                - max_roll: 最大横滚角限制
-                - max_pitch: 最大俯仰角限制
-                - enable_energy_constraint: 是否启用能量约束
+            config: EnvConfig 实例
         """
-        self.safety_distance = config.get('safety_distance', 3.0)
-        self.critical_distance = config.get('critical_distance', 1.5)
-        self.max_power = config.get('max_power', 200.0)
-        self.energy_budget = config.get('energy_budget', 50000.0)
-        self.max_speed = config.get('max_speed', 3.0)
-        self.max_angular_velocity = config.get('max_angular_velocity', 0.5)
-        self.max_roll = config.get('max_roll', np.pi / 3)
-        self.max_pitch = config.get('max_pitch', np.pi / 4)
-        self.enable_energy_constraint = config.get('enable_energy_constraint', True)
+        task_cfg = config.task_config
+        
+        # 从 task_config 读取约束参数，提供默认值
+        self.safety_distance = task_cfg.get('safety_distance', 3.0)
+        self.critical_distance = task_cfg.get('critical_distance', 1.5)
+        self.max_power = task_cfg.get('max_power', 200.0)
+        self.energy_budget = task_cfg.get('energy_budget', 50000.0)
+        self.max_speed = task_cfg.get('max_speed', 3.0)
+        self.max_angular_velocity = task_cfg.get('max_angular_velocity', 0.5)
+        self.max_roll = task_cfg.get('max_roll', np.pi / 3)
+        self.max_pitch = task_cfg.get('max_pitch', np.pi / 4)
+        self.enable_energy_constraint = config.energy.enabled
 
     def evaluate_all_constraints(self, vessel, nearby_obstacles, action, energy_monitor=None):
         """

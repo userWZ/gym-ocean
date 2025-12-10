@@ -90,16 +90,16 @@ def create_vec_env(scenario: str, n_envs: int = 1, seed: int = 0):
 
 def train_single_scenario(scenario: str, args):
     """Train on a single scenario."""
-    # PPO配置（针对2D动作空间优化）
+    # PPO配置（针对 curriculum 训练优化）
     algo_kwargs = {
         'learning_rate': 3e-4,
-        'n_steps': 2048,      # gym_auv标准配置
+        'n_steps': 2048,
         'batch_size': 64,
         'n_epochs': 10,
         'gamma': 0.99,
         'gae_lambda': 0.95,
         'clip_range': 0.2,
-        'ent_coef': 0.0,      # gym_auv默认
+        'ent_coef': 0.01,     # 鼓励探索
         'vf_coef': 0.5,
         'max_grad_norm': 0.5,
         'policy_kwargs': {
@@ -166,14 +166,14 @@ def train_single_scenario(scenario: str, args):
         eval_env,
         best_model_save_path=str(results_dir),
         log_path=str(log_dir),
-        eval_freq=max(10000 // args.n_envs, 1),
-        n_eval_episodes=10,
+        eval_freq=max(5000 // args.n_envs, 1),   # 更频繁评估
+        n_eval_episodes=5,
         deterministic=True,
         render=False,
     )
     
     checkpoint_callback = CheckpointCallback(
-        save_freq=max(50000 // args.n_envs, 1),
+        save_freq=max(20000 // args.n_envs, 1),  # 更频繁保存
         save_path=str(checkpoint_dir),
         name_prefix=f'{args.algo}_checkpoint',
     )

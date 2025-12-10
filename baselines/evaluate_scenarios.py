@@ -9,11 +9,17 @@ Usage:
     # 评估所有test场景
     python baselines/evaluate_scenarios.py --model-dir results/ --scenario-group tests
 
-    # 启用可视化
-    python baselines/evaluate_scenarios.py --model results/.../best_model.zip --render
+    # 启用 PyVista 3D 可视化
+    python baselines/evaluate_scenarios.py --model results/.../best_model.zip --render pyvista
+
+    # 启用 2D 可视化
+    python baselines/evaluate_scenarios.py --model results/.../best_model.zip --render matplotlib
 
     # 保存轨迹图
     python baselines/evaluate_scenarios.py --model results/.../best_model.zip --save-plots
+    
+    # 保存 3D 截图
+    python baselines/evaluate_scenarios.py --model results/.../best_model.zip --save-screenshot
 """
 
 import argparse
@@ -29,20 +35,15 @@ sys.path.insert(0, str(project_root))
 
 from stable_baselines3 import PPO, SAC
 from gym_ocean.config import create_env_from_config
-from gym_ocean.utils.visualization import (
+from gym_ocean.visualization import (
     AUVVisualizer,
     plot_environment,
+    HAS_PYVISTA,
 )
 
-# Optional: PyVista 3D viewer
-try:
-    from gym_ocean.utils.visualization import (
-        show_ocean_interactive,
-        plot_ocean_3d,
-        PYVISTA_AVAILABLE,
-    )
-except ImportError:
-    PYVISTA_AVAILABLE = False
+# PyVista 3D renderer (optional)
+if HAS_PYVISTA:
+    from gym_ocean.visualization import PyVistaRenderer
 
 
 SCENARIO_GROUPS = {
@@ -68,10 +69,10 @@ def evaluate_model(
     scenario: str,
     n_episodes: int = 10,
     seed: int = 0,
-    render: bool = False,
+    render_mode: Optional[str] = None,
     save_plots: bool = False,
+    save_screenshot: bool = False,
     output_dir: Optional[str] = None,
-    show_3d: bool = False,
 ):
     """
     评估模型在单个场景上的表现
@@ -81,14 +82,19 @@ def evaluate_model(
         scenario: 场景配置路径
         n_episodes: 评估episode数
         seed: 随机种子
-        render: 是否实时渲染
-        save_plots: 是否保存轨迹图
+        render_mode: 渲染模式 ('pyvista', 'matplotlib', None)
+        save_plots: 是否保存 2D 轨迹图
+        save_screenshot: 是否保存 3D 截图
         output_dir: 输出目录
-        show_3d: 是否显示3D交互视图
     """
-    # 创建环境
-    render_mode = 'human' if render else None
-    env = create_env_from_config(scenario, render_mode=render_mode)
+    # 确定环境渲染模式
+    env_render_mode = None
+    if render_mode == 'pyvista' and HAS_PYVISTA:
+        env_render_mode = 'pyvista'
+    elif render_mode == 'matplotlib':
+        env_render_mode = 'human'
+    
+    env = create_env_from_config(scenario, render_mode=env_render_mode)
 
     # 创建可视化器（用于记录数据和保存图像）
     viz = AUVVisualizer(render_mode='rgb_array' if save_plots else None)
@@ -110,17 +116,12 @@ def evaluate_model(
         episode_length = 0
         done = False
 
-        # 显示初始状态（第一个episode）
+        # 保存初始状态（第一个episode）
         if episode == 0 and save_plots and output_dir:
             scenario_name = scenario.replace('/', '_')
             initial_path = output_path / f"{scenario_name}_initial_state.png"
             viz.plot_initial_state(env, save_path=str(initial_path))
             print(f"  保存初始状态: {initial_path.name}")
-
-        # 显示3D交互视图（仅第一个episode）
-        if episode == 0 and show_3d and PYVISTA_AVAILABLE:
-            print("  显示3D交互视图...")
-            show_ocean_interactive(env)
 
         while not done:
             action, _ = model.predict(obs, deterministic=True)
@@ -130,9 +131,10 @@ def evaluate_model(
             viz.update(env, action)
 
             # 实时渲染
-            if render:
+            if render_mode:
                 env.render()
-                time.sleep(0.05)
+                if render_mode == 'matplotlib':
+                    time.sleep(0.02)
 
             episode_reward += reward
             episode_length += 1
@@ -147,17 +149,31 @@ def evaluate_model(
             successes += 1
 
         # 保存回放结果图（每个episode）
+        success_str = "success" if task_info.get('success', False) else "failed"
+        
         if save_plots and output_dir:
             scenario_name = scenario.replace('/', '_')
             episode_dir = output_path / f"{scenario_name}_episode_{episode + 1}"
             episode_dir.mkdir(exist_ok=True)
-
-            success_str = "success" if task_info.get('success', False) else "failed"
             viz.plot_rollout_results(
                 save_dir=str(episode_dir),
                 show=False,
             )
-            print(f"  Episode {episode + 1}: {success_str}, reward={episode_reward:.2f}")
+        
+        # 保存 3D 截图（最后一帧）
+        if save_screenshot and output_dir and render_mode == 'pyvista':
+            scenario_name = scenario.replace('/', '_')
+            screenshot_path = output_path / f"{scenario_name}_ep{episode + 1}_3d.png"
+            try:
+                frame = env.render()
+                if frame is not None:
+                    import matplotlib.pyplot as plt
+                    plt.imsave(str(screenshot_path), frame)
+                    print(f"  保存 3D 截图: {screenshot_path.name}")
+            except Exception as e:
+                print(f"  截图失败: {e}")
+        
+        print(f"  Episode {episode + 1}: {success_str}, reward={episode_reward:.2f}")
 
     env.close()
 
@@ -189,17 +205,24 @@ def main():
       --model results/.../best_model.zip \\
       --scenario-group curriculum
 
-  # 启用实时渲染
+  # 启用 PyVista 3D 可视化
   python baselines/evaluate_scenarios.py \\
       --model results/.../best_model.zip \\
       --scenario path_following/curriculum/beginner \\
-      --render
+      --render pyvista
 
-  # 保存轨迹图和结果
+  # 启用 Matplotlib 2D 可视化
+  python baselines/evaluate_scenarios.py \\
+      --model results/.../best_model.zip \\
+      --render matplotlib
+
+  # 保存轨迹图和 3D 截图
   python baselines/evaluate_scenarios.py \\
       --model results/.../best_model.zip \\
       --scenario-group curriculum \\
+      --render pyvista \\
       --save-plots \\
+      --save-screenshot \\
       --save-results evaluation.yaml
         """
     )
@@ -243,33 +266,38 @@ def main():
     )
     parser.add_argument(
         '--render',
-        action='store_true',
-        help='启用实时可视化渲染'
+        type=str,
+        choices=['pyvista', 'matplotlib', 'none'],
+        default='none',
+        help='渲染模式: pyvista (3D), matplotlib (2D), none (无)'
     )
     parser.add_argument(
         '--save-plots',
         action='store_true',
-        help='保存轨迹图像'
+        help='保存 2D 轨迹图像'
+    )
+    parser.add_argument(
+        '--save-screenshot',
+        action='store_true',
+        help='保存 3D 截图 (需要 --render pyvista)'
     )
     parser.add_argument(
         '--output-dir',
         type=str,
         default='evaluation_plots',
-        help='轨迹图像保存目录 (默认: evaluation_plots)'
-    )
-    parser.add_argument(
-        '--show-3d',
-        action='store_true',
-        help='显示3D交互视图 (需要PyVista)'
+        help='图像保存目录 (默认: evaluation_plots)'
     )
 
     args = parser.parse_args()
 
-    # 检查3D可视化依赖
-    if args.show_3d and not PYVISTA_AVAILABLE:
-        print("警告: PyVista未安装，无法显示3D视图")
+    # 检查 PyVista 依赖
+    if args.render == 'pyvista' and not HAS_PYVISTA:
+        print("警告: PyVista 未安装，回退到 matplotlib")
         print("  安装: pip install pyvista")
-        args.show_3d = False
+        args.render = 'matplotlib'
+    
+    # 转换 render 参数
+    render_mode = None if args.render == 'none' else args.render
 
     # 加载模型
     if args.model:
@@ -319,8 +347,12 @@ def main():
     print("=" * 70)
     print(f"评估 {len(scenarios)} 个场景")
     print(f"每场景 {args.n_episodes} 个episode")
+    if render_mode:
+        print(f"渲染模式: {render_mode}")
     if args.save_plots:
-        print(f"轨迹图保存到: {args.output_dir}/")
+        print(f"2D 轨迹图保存到: {args.output_dir}/")
+    if args.save_screenshot:
+        print(f"3D 截图保存到: {args.output_dir}/")
     print("=" * 70)
 
     all_results = {}
@@ -334,10 +366,10 @@ def main():
             scenario,
             n_episodes=args.n_episodes,
             seed=args.seed,
-            render=args.render,
+            render_mode=render_mode,
             save_plots=args.save_plots,
+            save_screenshot=args.save_screenshot,
             output_dir=args.output_dir,
-            show_3d=args.show_3d,
         )
 
         # 移除详细数据用于显示

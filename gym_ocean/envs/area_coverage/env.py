@@ -53,20 +53,15 @@ class AreaCoverageEnv(BaseAUVEnv):
         self.coverage_local_size = coverage_local_size
         super().__init__(*args, **kwargs)
         
-        # 从配置中提取边界，支持两种格式：
-        # 1. 嵌套格式: bounds.area = [x_min, x_max, y_min, y_max]
-        # 2. 列表格式: bounds = [x_min, x_max, y_min, y_max]
-        bounds_cfg = self.config.get('bounds', {})
-        if isinstance(bounds_cfg, dict):
-            bounds = bounds_cfg.get('area', [0.0, 100.0, 0.0, 100.0])
-        else:
-            bounds = bounds_cfg
+        # 从 task_config 提取任务参数
+        task_cfg = self._env_config.task_config
+        bounds = task_cfg.get('area', [0.0, 100.0, 0.0, 100.0])
         self._bounds: Tuple[float, float, float, float] = tuple(bounds)
-        self._resolution = self.config.get('resolution', 5.0)
-        self._sensor_radius = self.config.get('sensor_radius', 10.0)
-        self._target_coverage = self.config.get('target_coverage', 0.95)
-        self._max_bounds_violation = self.config.get('max_bounds_violation', 20.0)
-        self._coverage_milestones: List[float] = self.config.get('coverage_milestones', [0.25, 0.5, 0.75, 0.9, 0.95])
+        self._resolution = task_cfg.get('resolution', 5.0)
+        self._sensor_radius = task_cfg.get('sensor_radius', 10.0)
+        self._target_coverage = task_cfg.get('target_coverage', 0.95)
+        self._max_bounds_violation = task_cfg.get('max_bounds_violation', 20.0)
+        self._coverage_milestones: List[float] = task_cfg.get('coverage_milestones', [0.25, 0.5, 0.75, 0.9, 0.95])
         
         self._reward_weights = self._load_reward_weights()
         self.reward_model = AreaCoverageReward(
@@ -87,7 +82,7 @@ class AreaCoverageEnv(BaseAUVEnv):
         self._last_coverage = 0.0
 
     def _load_reward_weights(self) -> Dict[str, float]:
-        config_weights = self.config.get('reward_weights', {})
+        config_weights = self._env_config.reward_weights or {}
         weights = {}
         for name, (default, is_penalty) in self.REWARD_SCHEMA.items():
             value = config_weights.get(name, default)

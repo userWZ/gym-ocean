@@ -2,8 +2,16 @@
 SensorSystem - Handles sensor operations for PathColav3d
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import numpy as np
+
 from ...utils import geomutils as geom
+
+if TYPE_CHECKING:
+    from ...config import EnvConfig
 
 
 class SensorSystem:
@@ -17,23 +25,20 @@ class SensorSystem:
     - 障碍物距离计算
     """
 
-    def __init__(self, config):
+    def __init__(self, config: 'EnvConfig'):
         """
         初始化传感器系统
 
         Args:
-            config: 包含以下键的配置字典:
-                - sensor_suite: 传感器阵列大小 (horizontal, vertical)
-                - sensor_span: 传感器扫描范围 [horizontal_deg, vertical_deg]
-                - sonar_range: 声纳最大探测距离
-                - sensor_frequency: 传感器更新频率
-                - step_size: 仿真时间步长
+            config: EnvConfig 实例
         """
-        self.sensor_suite = config.get('sensor_suite', (15, 15))
-        self.sensor_span = config.get('sensor_span', [120, 40])
-        self.sonar_range = config.get('sonar_range', 30.0)
-        self.sensor_frequency = config.get('sensor_frequency', 2.0)
-        self.step_size = config.get('step_size', 0.2)
+        sonar = config.sensors.sonar
+        
+        self.sensor_suite = (sonar.horizontal_beams, sonar.vertical_beams)
+        self.sensor_span = [sonar.horizontal_span, sonar.vertical_span]
+        self.sonar_range = sonar.range
+        self.sensor_frequency = sonar.frequency
+        self.step_size = config.simulation.step_size
 
         # 计算传感器扫描方向
         max_horizontal_angle = self.sensor_span[0] / 2  # 水平扫描角度

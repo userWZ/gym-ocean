@@ -14,92 +14,46 @@ import numpy as np
 
 from ..base_env import BaseAUVEnv
 from .navigation import WaypointManager
-from .rewards import PathFollowingReward, PathFollowingRewardParams
+from .rewards import PathFollowingReward
 
 
 class PathFollowingEnv(BaseAUVEnv):
     """
     路径跟踪环境。
     
-    Configuration (via config dict):
-        # 任务参数
-        max_cross_track_error: 15.0
-        goal_threshold: 5.0
-        
-        # 奖励权重
-        reward_weights:
-            progress: 1.0      # 前进奖励
-            cross_track: 0.1   # 横向误差惩罚
-            heading: 0.05      # 航向误差惩罚
-            collision: 10.0    # 碰撞惩罚
-            goal: 10.0         # 到达目标奖励
+    奖励组件（PathFollowingReward.compute 返回）:
+        - tracking: 路径跟踪奖励（cross_track + heading + pitch + progress）
+        - obstacle_avoidance: 基于声纳的避障惩罚
+        - roll_stability: 姿态稳定性惩罚
+        - smoothness: 动作平滑度惩罚
+        - energy: 能耗惩罚/效率奖励
+        - completion: 到达终点奖励（默认不启用）
+    
+    配置示例见 config/path_following/default.yaml
     """
 
     task_name = 'path_following'
-    
-    # 奖励组件: {名称: (默认值, 是否为惩罚)}
-    REWARD_SCHEMA = {
-        'progress': (1.0, False),
-        'cross_track': (0.1, True),
-        'heading': (0.05, True),
-        'collision': (10.0, True),
-        'goal': (10.0, False),
-    }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         
-        # 任务参数（优先从 task_config 读取，兼容顶层覆盖）
-        self._max_cross_track_error = self._get_task_param('max_cross_track_error', 15.0)
-        self._goal_threshold = self._get_task_param('goal_threshold', 5.0)
-        self._acceptance_radius = self.config.get('accept_rad', 5.0)
+        # 任务参数
+        cfg = self._env_config
+        task_cfg = cfg.task_config
+        self._max_cross_track_error = task_cfg.get('max_cross_track_error', 15.0)
+        self._goal_threshold = task_cfg.get('goal_threshold', 5.0)
+        self._acceptance_radius = cfg.navigation.waypoint_acceptance
         
-        # 奖励权重
-        self._reward_weights = self._load_reward_weights()
-        reward_params = PathFollowingRewardParams.from_config(self.config, self._acceptance_radius)
-        self.reward_model = PathFollowingReward(reward_params)
-
-        self._validate_task_config()
+        # 奖励模型
+        reward_configs = cfg.reward_configs
+        self.reward_model = PathFollowingReward(
+            tracking_cfg=reward_configs.get('tracking', {}),
+            obstacle_cfg=reward_configs.get('obstacle_avoidance', {}),
+            accept_rad=self._acceptance_radius,
+        )
         
         self._last_waypoint_info: Dict[str, Any] = self._empty_waypoint_info()
         self._last_progress = 0.0
-
-    def _load_reward_weights(self) -> Dict[str, float]:
-        """从 config.reward_weights 加载奖励权重。"""
-        config_weights = self.config.get('reward_weights', {})
-        
-        weights = {}
-        for name, (default, is_penalty) in self.REWARD_SCHEMA.items():
-            value = config_weights.get(name, default)
-            weights[name] = -abs(value) if is_penalty else abs(value)
-        
-        return weights
-
-    def _validate_task_config(self) -> None:
-        """校验任务基础配置与奖励权重，防止无效参数导致 NaN 或除零。"""
-        if not np.isfinite(self._max_cross_track_error) or self._max_cross_track_error <= 0:
-            raise ValueError(
-                f"max_cross_track_error must be positive finite, got {self._max_cross_track_error}"
-            )
-        if not np.isfinite(self._acceptance_radius) or self._acceptance_radius <= 0:
-            raise ValueError(
-                f"accept_rad must be positive finite, got {self._acceptance_radius}"
-            )
-        if not np.isfinite(self._goal_threshold) or self._goal_threshold <= 0:
-            raise ValueError(
-                f"goal_threshold must be positive finite, got {self._goal_threshold}"
-            )
-
-        for name, value in self._reward_weights.items():
-            if not np.isfinite(value):
-                raise ValueError(f"reward_weights['{name}'] must be finite, got {value}")
-
-    def _get_task_param(self, key: str, default: float) -> float:
-        """优先从 task_config 读取任务参数，兼容旧的顶层写法。"""
-        task_cfg = self.config.get('task_config', {})
-        if isinstance(task_cfg, dict) and key in task_cfg:
-            return task_cfg[key]
-        return self.config.get(key, default)
 
     def _task_reset(self) -> Dict[str, Any]:
         """重置路径跟踪任务状态。"""
@@ -183,7 +137,26 @@ class PathFollowingEnv(BaseAUVEnv):
         action: np.ndarray
     ) -> Tuple[float, Dict[str, float]]:
         """计算路径跟踪奖励（委托 PathFollowingReward）。"""
-        return self.reward_model.compute(state_dict, action, energy_monitor=self.energy_monitor)
+        components = self.reward_model.compute(state_dict, action, energy_monitor=self.energy_monitor)
+
+        # 从配置读取启用的组件和权重
+        cfg = self._env_config
+        enabled = cfg.rewards or list(components.keys())
+        weights = cfg.reward_weights or {}
+
+        reward = 0.0
+        info: Dict[str, float] = {}
+
+        for name, raw_val in components.items():
+            info[f'raw_{name}'] = raw_val
+            if name in enabled:
+                w = weights.get(name, 1.0)
+                weighted = w * raw_val
+                reward += weighted
+                info[f'weighted_{name}'] = weighted
+
+        info['total'] = reward
+        return reward, info
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         return state_dict.get('reached_goal', False)

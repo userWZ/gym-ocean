@@ -90,11 +90,11 @@ def create_vec_env(scenario: str, n_envs: int = 1, seed: int = 0):
 
 def train_single_scenario(scenario: str, args):
     """Train on a single scenario."""
-    # PPO配置（针对 curriculum 训练优化）
+    # PPO配置（针对 3090 GPU 优化）
     algo_kwargs = {
         'learning_rate': 3e-4,
         'n_steps': 2048,
-        'batch_size': 64,
+        'batch_size': 128,    # 3090 显存充足，增大 batch
         'n_epochs': 10,
         'gamma': 0.99,
         'gae_lambda': 0.95,

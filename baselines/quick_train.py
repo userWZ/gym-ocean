@@ -101,11 +101,11 @@ def train_stage(stage_name: str, stage_info: dict, args, load_model: str = None)
     scenario = stage_info['scenario']
     timesteps = stage_info['timesteps']
 
-    # PPO configuration (optimized for curriculum training)
+    # PPO configuration (optimized for 3090 GPU)
     algo_kwargs = {
         'learning_rate': 3e-4,
         'n_steps': 2048,
-        'batch_size': 64,
+        'batch_size': 128,     # 3090 显存充足，增大 batch
         'n_epochs': 10,
         'gamma': 0.99,
         'gae_lambda': 0.95,

@@ -11,7 +11,7 @@ n_envs: 8                 # 并行环境数
 policy: MlpPolicy
 learning_rate: 0.0003     # 学习率
 n_steps: 2048             # 每次更新的步数
-batch_size: 64            # mini-batch 大小
+batch_size: 128           # mini-batch 大小（3090 优化）
 n_epochs: 10              # 每次更新的 epoch 数
 gamma: 0.99               # 折扣因子
 gae_lambda: 0.95          # GAE lambda

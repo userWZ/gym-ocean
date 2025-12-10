@@ -14,6 +14,7 @@ import numpy as np
 
 from ..base_env import BaseAUVEnv
 from .navigation import WaypointManager
+from .rewards import PathFollowingReward, PathFollowingRewardParams
 
 
 class PathFollowingEnv(BaseAUVEnv):
@@ -55,6 +56,8 @@ class PathFollowingEnv(BaseAUVEnv):
         
         # 奖励权重
         self._reward_weights = self._load_reward_weights()
+        reward_params = PathFollowingRewardParams.from_config(self.config, self._acceptance_radius)
+        self.reward_model = PathFollowingReward(reward_params)
 
         self._validate_task_config()
         
@@ -111,6 +114,8 @@ class PathFollowingEnv(BaseAUVEnv):
             self.waypoint_manager = None
         self._last_waypoint_info = self._empty_waypoint_info()
         self._last_progress = 0.0
+        if hasattr(self, 'reward_model'):
+            self.reward_model.reset()
 
         return {
             'task_name': self.task_name,
@@ -177,45 +182,8 @@ class PathFollowingEnv(BaseAUVEnv):
         state_dict: Dict[str, Any],
         action: np.ndarray
     ) -> Tuple[float, Dict[str, float]]:
-        """计算路径跟踪奖励。"""
-        reward = 0.0
-        info = {}
-        w = self._reward_weights
-
-        # 进度奖励
-        progress = state_dict.get('progress', 0.0)
-        path_length = state_dict.get('path_length', 1.0)
-        progress_normalized = progress / max(path_length, 1.0)
-        delta_progress = progress_normalized - self._last_progress
-        r_progress = w['progress'] * delta_progress * 10
-        self._last_progress = progress_normalized
-        reward += r_progress
-        info['r_progress'] = r_progress
-
-        # 横向误差惩罚
-        cte = abs(state_dict.get('cross_track_error', 0.0))
-        r_cross_track = w['cross_track'] * cte / self._max_cross_track_error
-        reward += r_cross_track
-        info['r_cross_track'] = r_cross_track
-
-        # 航向误差惩罚
-        heading_error = abs(state_dict.get('chi_error', 0.0))
-        r_heading = w['heading'] * heading_error
-        reward += r_heading
-        info['r_heading'] = r_heading
-
-        # 碰撞惩罚
-        if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
-            reward += w['collision']
-            info['r_collision'] = w['collision']
-
-        # 到达目标奖励
-        if state_dict.get('reached_goal', False):
-            reward += w['goal']
-            info['r_goal'] = w['goal']
-
-        info['total'] = reward
-        return reward, info
+        """计算路径跟踪奖励（委托 PathFollowingReward）。"""
+        return self.reward_model.compute(state_dict, action, energy_monitor=self.energy_monitor)
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         return state_dict.get('reached_goal', False)

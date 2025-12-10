@@ -14,6 +14,7 @@ import numpy as np
 
 from ..base_env import BaseAUVEnv
 from .coverage_map import CoverageMap, CoverageMapConfig
+from .rewards import AreaCoverageReward
 
 
 class AreaCoverageEnv(BaseAUVEnv):
@@ -68,6 +69,10 @@ class AreaCoverageEnv(BaseAUVEnv):
         self._coverage_milestones: List[float] = self.config.get('coverage_milestones', [0.25, 0.5, 0.75, 0.9, 0.95])
         
         self._reward_weights = self._load_reward_weights()
+        self.reward_model = AreaCoverageReward(
+            weights=self._reward_weights,
+            target_coverage=self._target_coverage,
+        )
         
         map_config = CoverageMapConfig(
             bounds=self._bounds,
@@ -97,6 +102,7 @@ class AreaCoverageEnv(BaseAUVEnv):
         self._total_distance = 0.0
         self._last_position = None
         self._last_coverage = 0.0
+        self.reward_model.reset()
         
         return {
             'task_name': self.task_name,
@@ -184,34 +190,7 @@ class AreaCoverageEnv(BaseAUVEnv):
         state_dict: Dict[str, Any],
         action: np.ndarray
     ) -> Tuple[float, Dict[str, float]]:
-        reward = 0.0
-        info = {}
-        w = self._reward_weights
-
-        current_coverage = state_dict.get('current_coverage', 0.0)
-        
-        delta_coverage = current_coverage - self._last_coverage
-        r_coverage = w['coverage'] * delta_coverage * 10
-        self._last_coverage = current_coverage
-        reward += r_coverage
-        info['r_coverage'] = r_coverage
-
-        new_milestones = state_dict.get('new_milestones', [])
-        if new_milestones:
-            r_milestone = w['milestone'] * len(new_milestones)
-            reward += r_milestone
-            info['r_milestone'] = r_milestone
-
-        if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
-            reward += w['collision']
-            info['r_collision'] = w['collision']
-
-        if current_coverage >= self._target_coverage:
-            reward += w['complete']
-            info['r_complete'] = w['complete']
-
-        info['total'] = reward
-        return reward, info
+        return self.reward_model.compute(state_dict, action)
 
     def _check_bounds_violation(self, position: np.ndarray) -> bool:
         """计算到边界的最近距离，超出容忍距离则视为越界。"""

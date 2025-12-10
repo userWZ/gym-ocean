@@ -204,6 +204,8 @@ class EnvConfig:
 
     # Task-specific configuration
     task_config: Dict[str, Any] = field(default_factory=dict)
+    # Extra user-defined keys (kept verbatim for task-specific params)
+    extra: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'EnvConfig':
@@ -243,6 +245,14 @@ class EnvConfig:
             elif isinstance(world_data, WorldConfig):
                 world = world_data
 
+        # Collect unknown / extra keys to preserve task-specific params
+        known_keys = {
+            'task', 'thrust_mode', 'vehicle', 'simulation', 'navigation', 'observation',
+            'sensors', 'energy', 'world', 'bounds', 'rewards', 'reward_weights',
+            'reward_configs', 'task_config', 'thrust_controller',
+        }
+        extra = {k: v for k, v in data.items() if k not in known_keys}
+
         return cls(
             task=data.get('task', 'path_following'),
             thrust_mode=data.get('thrust_mode', 'manual'),
@@ -258,6 +268,7 @@ class EnvConfig:
             reward_weights=data.get('reward_weights', {}),
             reward_configs=data.get('reward_configs', {}),
             task_config=data.get('task_config', {}),
+            extra=extra,
         )
 
     @classmethod
@@ -308,6 +319,9 @@ class EnvConfig:
 
         if self.bounds is not None:
             result['bounds'] = self.bounds
+
+        # Merge extra user-defined keys (task-specific params at top-level)
+        result.update(self.extra)
 
         return result
 

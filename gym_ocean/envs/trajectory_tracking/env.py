@@ -14,6 +14,7 @@ import numpy as np
 
 from ..base_env import BaseAUVEnv
 from ...utils import geomutils
+from .rewards import TrajectoryTrackingReward
 
 
 class TrajectoryTrackingEnv(BaseAUVEnv):
@@ -47,6 +48,10 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         self._trajectory_duration = 0.0
         self._reward_weights = self._load_reward_weights()
         self.trajectory = self._external_trajectory
+        self.reward_model = TrajectoryTrackingReward(
+            weights=self._reward_weights,
+            max_position_error=self._max_position_error,
+        )
 
     def _load_reward_weights(self) -> Dict[str, float]:
         config_weights = self.config.get('reward_weights', {})
@@ -65,6 +70,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             duration = self._world_config.path.trajectory_duration or 0.0
         
         self._trajectory_duration = duration
+        self.reward_model.reset()
         return {
             'task_name': self.task_name,
             'trajectory_duration': duration,
@@ -118,32 +124,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         action: np.ndarray
     ) -> Tuple[float, Dict[str, float]]:
         """根据位置/速度误差、碰撞与完成状态累加奖励。"""
-        reward = 0.0
-        info = {}
-        w = self._reward_weights
-
-        position_error = state_dict.get('position_error', np.zeros(3))
-        pos_norm = np.linalg.norm(position_error) if isinstance(position_error, np.ndarray) else position_error
-        r_position = w['position'] * pos_norm / self._max_position_error
-        reward += r_position
-        info['r_position'] = r_position
-
-        velocity_error = state_dict.get('velocity_error', np.zeros(3))
-        vel_norm = np.linalg.norm(velocity_error) if isinstance(velocity_error, np.ndarray) else velocity_error
-        r_velocity = w['velocity'] * vel_norm
-        reward += r_velocity
-        info['r_velocity'] = r_velocity
-
-        if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
-            reward += w['collision']
-            info['r_collision'] = w['collision']
-
-        if state_dict.get('trajectory_complete', False):
-            reward += w['complete']
-            info['r_complete'] = w['complete']
-
-        info['total'] = reward
-        return reward, info
+        return self.reward_model.compute(state_dict, action)
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         return state_dict.get('trajectory_complete', False)

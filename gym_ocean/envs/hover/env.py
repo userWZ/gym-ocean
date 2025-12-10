@@ -13,6 +13,7 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 
 from ..base_env import BaseAUVEnv
+from .rewards import HoverReward
 
 
 class HoverEnv(BaseAUVEnv):
@@ -51,6 +52,12 @@ class HoverEnv(BaseAUVEnv):
         self._hold_duration = self.config.get('hold_duration', 100)
         self._max_position_error = self.config.get('max_position_error', 20.0)
         self._reward_weights = self._load_reward_weights()
+        self.reward_model = HoverReward(
+            weights=self._reward_weights,
+            position_tolerance=self._position_tolerance,
+            hold_duration=self._hold_duration,
+            max_position_error=self._max_position_error,
+        )
         
         self._target_position: Optional[np.ndarray] = None
         self._consecutive_stable_steps = 0
@@ -70,6 +77,7 @@ class HoverEnv(BaseAUVEnv):
 
         self._target_position = np.asarray(hover_pos) if hover_pos is not None else None
         self._consecutive_stable_steps = 0
+        self.reward_model.reset()
 
         return {
             'task_name': self.task_name,
@@ -122,35 +130,7 @@ class HoverEnv(BaseAUVEnv):
         action: np.ndarray
     ) -> Tuple[float, Dict[str, float]]:
         """围绕位置/速度误差、稳定保持和安全性累加奖励。"""
-        reward = 0.0
-        info = {}
-        w = self._reward_weights
-
-        position_error = state_dict.get('position_error', 0.0)
-        r_position = w['position'] * position_error / self._max_position_error
-        reward += r_position
-        info['r_position'] = r_position
-
-        velocity = state_dict.get('velocity', np.zeros(3))
-        speed = np.linalg.norm(velocity)
-        r_velocity = w['velocity'] * speed
-        reward += r_velocity
-        info['r_velocity'] = r_velocity
-
-        if self._is_stable():
-            reward += w['stable']
-            info['r_stable'] = w['stable']
-
-        if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
-            reward += w['collision']
-            info['r_collision'] = w['collision']
-
-        if self._consecutive_stable_steps >= self._hold_duration:
-            reward += w['success']
-            info['r_success'] = w['success']
-
-        info['total'] = reward
-        return reward, info
+        return self.reward_model.compute(state_dict, action)
 
     def _is_stable(self) -> bool:
         """判断当前位置是否落在容差内，用于稳定计数。"""

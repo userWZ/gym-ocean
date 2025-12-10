@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from ..base_env import BaseAUVEnv
+from .rewards import DataCollectionReward
 
 
 @dataclass
@@ -171,6 +172,8 @@ class DataCollectionEnv(BaseAUVEnv):
 
         # 奖励权重
         self._reward_weights = self._load_reward_weights()
+        # reward_model 的边界与地形依赖 reset 后更新
+        self.reward_model = None
 
         # 运行时状态
         self._sensor_nodes: List[SensorNode] = []
@@ -216,11 +219,34 @@ class DataCollectionEnv(BaseAUVEnv):
         self._border_y = self._y_max - self._y_min
         self._border_z = abs(self._z_min)
         self._border = np.array([self._border_x, self._border_y, self._border_z])
+        # 初始化/更新奖励模型（依赖边界/地形）
+        if self.reward_model is None:
+            self.reward_model = DataCollectionReward(
+                weights=self._reward_weights,
+                x_min=self._x_min,
+                x_max=self._x_max,
+                y_min=self._y_min,
+                y_max=self._y_max,
+                border=self._border,
+                safe_dist=self._safe_dist,
+                n_nodes=self._n_nodes,
+                terrain=self.terrain,
+            )
+        else:
+            self.reward_model.update_bounds(
+                x_min=self._x_min,
+                x_max=self._x_max,
+                y_min=self._y_min,
+                y_max=self._y_max,
+                border=self._border,
+            )
+            self.reward_model.update_terrain(self.terrain)
         
         # 重置计数
         self._collection_count = 0
         self._overflow_count = 0
         self._current_velocity_h = np.zeros(2)
+        self.reward_model.reset()
 
         # 设置 AUV 初始位置（在安全区域内）
         self._reset_vehicle_position()
@@ -438,58 +464,7 @@ class DataCollectionEnv(BaseAUVEnv):
         action: np.ndarray
     ) -> Tuple[float, Dict[str, float]]:
         """计算数据采集奖励。"""
-        reward = 0.0
-        info = {}
-        w = self._reward_weights
-        
-        # 1. 到目标距离惩罚（归一化）
-        distance = state_dict.get('distance_to_target', 0.0)
-        norm_distance = distance / np.linalg.norm(self._border)
-        r_distance = w['distance'] * norm_distance
-        reward += r_distance
-        info['r_distance'] = r_distance
-
-        # 2. 数据收集奖励
-        if state_dict.get('collected', False):
-            reward += w['collection']
-            info['r_collection'] = w['collection']
-
-        # 3. 碰撞惩罚
-        if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
-            reward += w['collision']
-            info['r_collision'] = w['collision']
-
-        # 4. 边界惩罚
-        position = state_dict.get('position', np.zeros(3))
-        boundary_penalty = self._calc_boundary_penalty(position)
-        if boundary_penalty > 0:
-            r_boundary = w['boundary'] * boundary_penalty
-            reward += r_boundary
-            info['r_boundary'] = r_boundary
-
-        # 5. 地形距离惩罚
-        terrain_penalty = self._calc_terrain_penalty(position)
-        if terrain_penalty > 0:
-            r_terrain = w['terrain'] * terrain_penalty
-            reward += r_terrain
-            info['r_terrain'] = r_terrain
-
-
-        # 6. 能耗惩罚
-        energy = state_dict.get('energy_step', 0.0)
-        r_energy = w['energy'] * energy
-        reward += r_energy
-        info['r_energy'] = r_energy
-
-        # 7. 数据溢出惩罚
-        overflow_count = state_dict.get('overflow_count', 0)
-        if overflow_count > 0:
-            r_overflow = w['overflow'] * (overflow_count / self._n_nodes)
-            reward += r_overflow
-            info['r_overflow'] = r_overflow
-
-        info['total'] = reward
-        return reward, info
+        return self.reward_model.compute(state_dict, action)
 
     def _calc_boundary_penalty(self, position: np.ndarray) -> float:
         """计算边界惩罚。"""

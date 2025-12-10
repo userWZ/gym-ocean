@@ -53,6 +53,14 @@ class WorldGenerator:
         """
         Generate world objects from configuration.
 
+        生成顺序和约束检查:
+        1. Path → Bounds (航点决定边界)
+        2. Terrain (使用边界)
+        3. Path 约束调整 (确保航点在地形上方)
+        4. Obstacles (考虑地形约束)
+        5. Ocean/Eddy (考虑地形深度、障碍物位置)
+        6. Initial State + 验证
+
         Args:
             world_config: World configuration
 
@@ -66,30 +74,42 @@ class WorldGenerator:
         # Create bounds config from base_config
         bounds = BoundsConfig.from_config(self.base_config)
 
-        # Generate path first (needed for bounds computation)
+        # Phase 1: Generate path first (needed for bounds computation)
         path, waypoints = self._generate_path(world_config.path)
 
-        # Compute bounds based on path type
+        # Phase 2: Compute bounds based on path type
         path_type = world_config.path.type
         if path_type == 'hover' and world_config.path.hover_position is not None:
-            # Hover task: compute bounds centered on hover position
             hover_pos = np.array(world_config.path.hover_position)
             bounds.compute_from_center(hover_pos)
         elif waypoints is not None and len(waypoints) == 2:
-            # Two-point path (e.g., docking): use two-point bounds
             bounds.compute_from_two_points(waypoints[0], waypoints[-1])
         elif waypoints is not None:
-            # General path: compute from all waypoints
             bounds.compute_from_points(waypoints)
 
-        # Generate terrain using computed bounds
+        # Phase 3: Generate terrain using computed bounds
         terrain = self._generate_terrain(world_config.terrain, bounds)
 
-        # Generate other components
-        obstacles = self._generate_obstacles(world_config.obstacles, path, waypoints, bounds)
-        current = self._generate_current(world_config.ocean)
+        # Phase 4: Constrain waypoints to terrain (航点不能在地形下面)
+        if terrain is not None and waypoints is not None:
+            waypoints = self._constrain_waypoints_to_terrain(waypoints, terrain, bounds)
+            # Regenerate path with constrained waypoints
+            from ...utils.QPMI import QPMI
+            path = QPMI(waypoints)
 
-        # Generate initial state
+        # Phase 5: Generate obstacles with terrain constraint
+        obstacles = self._generate_obstacles_with_terrain(
+            world_config.obstacles, path, waypoints, bounds, terrain
+        )
+
+        # Phase 6: Generate ocean current with constraints
+        # 涡流需要考虑: 地形深度、障碍物位置、AUV初始位置
+        initial_auv_pos = waypoints[0] if waypoints is not None else np.array([0, 0, -10])
+        current = self._generate_current_with_constraints(
+            world_config.ocean, bounds, terrain, obstacles, initial_auv_pos
+        )
+
+        # Phase 7: Generate and validate initial state
         initial_state = self._generate_initial_state(path, waypoints, world_config)
         self._validate_initial_state(initial_state, bounds, obstacles, terrain)
 
@@ -103,6 +123,11 @@ class WorldGenerator:
             'n_waypoints': len(waypoints) if waypoints is not None else 0,
             'seed': world_config.seed,
             'bounds': bounds.to_dict(),
+            'constraints_applied': {
+                'waypoints_terrain_constrained': terrain is not None,
+                'obstacles_terrain_constrained': terrain is not None,
+                'eddy_constraints_applied': True,
+            },
         }
 
         return GeneratedWorld(
@@ -196,67 +221,50 @@ class WorldGenerator:
             )
             return QPMI(waypoints), waypoints
 
-    def _generate_obstacles(
+    def _constrain_waypoints_to_terrain(
         self,
-        config: ObstacleConfig,
-        path: Any,
-        waypoints: Optional[np.ndarray],
-        bounds: BoundsConfig
-    ) -> List[Any]:
-        """Generate obstacles from configuration."""
-        from ...environment.obstacles import Obstacle
+        waypoints: np.ndarray,
+        terrain: Any,
+        bounds: BoundsConfig,
+        seafloor_margin: float = 5.0,
+        surface_margin: float = 2.0
+    ) -> np.ndarray:
+        """
+        确保航点在地形上方，不穿透海底。
 
-        # Use custom obstacles if provided (takes priority)
-        if config.custom_obstacles:
-            obstacles = []
-            for obs_def in config.custom_obstacles:
-                pos = np.array(obs_def['position'])
-                radius = obs_def.get('radius', 5.0)
-                obstacles.append(Obstacle(pos, radius))
-            return obstacles
+        对于每个航点，检查其深度是否在地形安全范围内。
+        如果航点太深（接近或低于海底），则将其抬升到安全高度。
 
-        # Determine number of obstacles
-        if config.count is not None:
-            n_obstacles = config.count
-        else:
-            preset_counts = {
-                'none': 0,
-                'sparse': 5,
-                'dense': 15,
-                'very_dense': 30,
-            }
-            n_obstacles = preset_counts.get(config.preset, 0)
+        Args:
+            waypoints: 原始航点数组 (n, 3)
+            terrain: 地形对象
+            bounds: 边界配置
+            seafloor_margin: 距海底最小安全距离 (m)
+            surface_margin: 距水面最小安全距离 (m)
 
-        if n_obstacles == 0:
-            return []
+        Returns:
+            调整后的航点数组
+        """
+        waypoints = waypoints.copy()
 
-        # Generate random obstacles
-        obstacles = []
-        max_attempts = n_obstacles * 10
+        for i in range(len(waypoints)):
+            x, y, z = waypoints[i]
 
-        for _ in range(max_attempts):
-            if len(obstacles) >= n_obstacles:
-                break
+            # 获取该位置的海底深度
+            seafloor_z = terrain.get_seafloor_z(x, y)
 
-            # Generate position based on placement strategy
-            if config.placement == 'on_path' and path is not None:
-                pos = self._generate_obstacle_on_path(path, config)
-            elif config.placement == 'around_goal' and waypoints is not None:
-                pos = self._generate_obstacle_around_goal(waypoints, config)
-            else:
-                pos = self._generate_random_obstacle_position(waypoints, config, bounds)
+            # 计算安全深度范围
+            z_min = seafloor_z + seafloor_margin  # 最深安全深度
+            z_max = bounds.z_surface - surface_margin  # 最浅安全深度
 
-            # Generate radius
-            radius = np.random.uniform(config.radius_min, config.radius_max)
+            # 如果航点太深，抬升到安全高度
+            if z < z_min:
+                waypoints[i, 2] = z_min
+            # 如果航点太浅，降低到安全深度
+            elif z > z_max:
+                waypoints[i, 2] = z_max
 
-            # Create obstacle
-            obstacle = Obstacle(pos, radius)
-
-            # Check overlap
-            if not self._check_obstacle_overlap(obstacle, obstacles, path, waypoints):
-                obstacles.append(obstacle)
-
-        return obstacles
+        return waypoints
 
     def _generate_obstacle_on_path(
         self,
@@ -332,37 +340,445 @@ class WorldGenerator:
 
         return False
 
-    def _generate_current(self, config: OceanConfig) -> Any:
-        """Generate ocean current from configuration."""
+    def _generate_obstacles_with_terrain(
+        self,
+        config: ObstacleConfig,
+        path: Any,
+        waypoints: Optional[np.ndarray],
+        bounds: BoundsConfig,
+        terrain: Any
+    ) -> List[Any]:
+        """
+        生成障碍物，确保不穿透地形。
+
+        障碍物约束:
+        1. 不能与目标重叠 (距离 > radius + 10m)
+        2. 障碍物之间最小间距 3m
+        3. 障碍物底部不能低于海底 (考虑地形)
+        4. 障碍物不能与起点重叠
+
+        Args:
+            config: 障碍物配置
+            path: 路径对象
+            waypoints: 航点数组
+            bounds: 边界配置
+            terrain: 地形对象
+
+        Returns:
+            障碍物列表
+        """
+        from ...environment.obstacles import Obstacle
+
+        # Use custom obstacles if provided (takes priority)
+        if config.custom_obstacles:
+            obstacles = []
+            for obs_def in config.custom_obstacles:
+                pos = np.array(obs_def['position'])
+                radius = obs_def.get('radius', 5.0)
+
+                # 检查并调整自定义障碍物位置（如果需要）
+                if terrain is not None:
+                    pos = self._adjust_obstacle_to_terrain(pos, radius, terrain, bounds)
+
+                obstacles.append(Obstacle(pos, radius))
+            return obstacles
+
+        # Determine number of obstacles
+        if config.count is not None:
+            n_obstacles = config.count
+        else:
+            preset_counts = {
+                'none': 0,
+                'sparse': 5,
+                'dense': 15,
+                'very_dense': 30,
+            }
+            n_obstacles = preset_counts.get(config.preset, 0)
+
+        if n_obstacles == 0:
+            return []
+
+        # Generate random obstacles
+        obstacles = []
+        max_attempts = n_obstacles * 20  # 增加尝试次数以处理地形约束
+
+        for _ in range(max_attempts):
+            if len(obstacles) >= n_obstacles:
+                break
+
+            # Generate position based on placement strategy
+            if config.placement == 'on_path' and path is not None:
+                pos = self._generate_obstacle_on_path(path, config)
+            elif config.placement == 'around_goal' and waypoints is not None:
+                pos = self._generate_obstacle_around_goal(waypoints, config)
+            else:
+                pos = self._generate_random_obstacle_position(waypoints, config, bounds)
+
+            # Generate radius
+            radius = np.random.uniform(config.radius_min, config.radius_max)
+
+            # 调整位置以满足地形约束
+            if terrain is not None:
+                pos = self._adjust_obstacle_to_terrain(pos, radius, terrain, bounds)
+                if pos is None:
+                    continue  # 无法找到有效位置，跳过
+
+            # Create obstacle
+            obstacle = Obstacle(pos, radius)
+
+            # Check overlap (包括起点检查)
+            if not self._check_obstacle_overlap_extended(
+                obstacle, obstacles, path, waypoints, terrain
+            ):
+                obstacles.append(obstacle)
+
+        return obstacles
+
+    def _adjust_obstacle_to_terrain(
+        self,
+        pos: np.ndarray,
+        radius: float,
+        terrain: Any,
+        bounds: BoundsConfig,
+        seafloor_margin: float = 2.0
+    ) -> Optional[np.ndarray]:
+        """
+        调整障碍物位置以确保不穿透地形。
+
+        Args:
+            pos: 原始位置
+            radius: 障碍物半径
+            terrain: 地形对象
+            bounds: 边界配置
+            seafloor_margin: 距海底最小安全距离
+
+        Returns:
+            调整后的位置，如果无法调整则返回 None
+        """
+        x, y, z = pos
+
+        # 获取该位置的海底深度
+        seafloor_z = terrain.get_seafloor_z(x, y)
+
+        # 障碍物底部不能低于海底 + margin
+        min_z = seafloor_z + radius + seafloor_margin
+
+        # 障碍物顶部不能高于水面
+        max_z = bounds.z_surface - radius - bounds.surface_margin
+
+        # 如果无法放置（水太浅），返回 None
+        if min_z > max_z:
+            return None
+
+        # 如果当前位置太深，抬升
+        if z < min_z:
+            z = min_z
+        # 如果当前位置太浅，降低
+        elif z > max_z:
+            z = max_z
+
+        return np.array([x, y, z])
+
+    def _check_obstacle_overlap_extended(
+        self,
+        new_obstacle: Any,
+        existing: List[Any],
+        path: Any,
+        waypoints: Optional[np.ndarray],
+        terrain: Any
+    ) -> bool:
+        """
+        扩展的障碍物重叠检查，包括起点检查。
+
+        Args:
+            new_obstacle: 新障碍物
+            existing: 已有障碍物列表
+            path: 路径对象
+            waypoints: 航点数组
+            terrain: 地形对象
+
+        Returns:
+            True 如果有重叠/冲突
+        """
+        # 基本检查
+        if self._check_obstacle_overlap(new_obstacle, existing, path, waypoints):
+            return True
+
+        # 检查与起点的距离
+        if waypoints is not None and len(waypoints) > 0:
+            start = waypoints[0]
+            dist_to_start = np.linalg.norm(start - new_obstacle.position)
+            if dist_to_start < new_obstacle.radius + 5:  # 起点周围 5m 安全距离
+                return True
+
+        return False
+
+    def _generate_current_with_constraints(
+        self,
+        config: OceanConfig,
+        bounds: BoundsConfig,
+        terrain: Any,
+        obstacles: List[Any],
+        initial_auv_pos: np.ndarray
+    ) -> Any:
+        """
+        生成海流环境，涡流需要满足以下约束:
+
+        1. 涡流深度范围与地形配合
+        2. 涡流不能在障碍物附近
+        3. 涡流不能在 AUV 初始位置附近
+        4. 涡流之间保持合理间距（避免过密）
+        5. 涡流密度不能过高，确保任务可完成
+
+        Args:
+            config: 海流配置
+            bounds: 边界配置
+            terrain: 地形对象
+            obstacles: 障碍物列表
+            initial_auv_pos: AUV 初始位置
+
+        Returns:
+            OceanEnvironment 对象
+        """
         from ...environment.ocean import OceanEnvironment
-        from ...environment.ocean.configs import get_ocean_preset
+        from ...environment.ocean.configs import (
+            get_ocean_preset,
+            OceanConfig as FullOceanConfig,
+            EddyFieldConfig,
+            EddyConfig,
+        )
 
         # Get base preset config
         preset = config.preset
-        
-        # Get preset configuration (returns environment/ocean OceanConfig)
         ocean_config = get_ocean_preset(preset)
-        
-        # Apply any overrides from world config
-        # The world_config.OceanConfig may have additional nested parameters
-        # that should override the preset
-        overrides = {}
-        
-        # Check if config has attributes beyond the simple OceanConfig
-        if hasattr(config, '__dict__'):
-            config_dict = vars(config)
-            # Extract parameters that should be passed to the full OceanEnvironment
-            for key in ['mean_current', 'eddy_field', 'turbulence', 'seed', 'dt', 'bounds']:
-                if key in config_dict and config_dict[key] is not None:
-                    overrides[key] = config_dict[key]
-        
-        # Create ocean environment with preset + overrides
-        if overrides:
-            current = OceanEnvironment.from_preset(preset, overrides=overrides)
-        else:
-            current = OceanEnvironment.from_preset(preset)
 
-        return current
+        # 如果涡流未启用，直接返回
+        if not ocean_config.eddy_field.enabled:
+            return OceanEnvironment(config=ocean_config)
+
+        # 计算地形约束的深度范围
+        if terrain is not None:
+            # 获取地形的最深点
+            min_seafloor_z = terrain.min_seafloor_z
+            # 涡流深度范围应该在水面和海底之间
+            eddy_depth_range = (min_seafloor_z + 5.0, bounds.z_surface - 2.0)
+        else:
+            eddy_depth_range = (bounds.z_seafloor + 5.0, bounds.z_surface - 2.0)
+
+        # 计算约束后的涡流
+        constrained_eddies = self._generate_constrained_eddies(
+            ocean_config.eddy_field,
+            bounds,
+            obstacles,
+            initial_auv_pos,
+            eddy_depth_range
+        )
+
+        # 创建新的涡流场配置
+        new_eddy_config = EddyFieldConfig(
+            enabled=True,
+            model=ocean_config.eddy_field.model,
+            count=0,  # 使用固定的 eddies 列表
+            strength_range=ocean_config.eddy_field.strength_range,
+            radius_range=ocean_config.eddy_field.radius_range,
+            eddies=constrained_eddies if constrained_eddies else None,
+            cutoff_factor=ocean_config.eddy_field.cutoff_factor,
+        )
+
+        # 如果没有有效的涡流，禁用涡流场
+        if not constrained_eddies:
+            new_eddy_config.enabled = False
+
+        # 创建新的海流配置
+        new_ocean_config = FullOceanConfig(
+            mean_current=ocean_config.mean_current,
+            eddy_field=new_eddy_config,
+            turbulence=ocean_config.turbulence,
+            seed=ocean_config.seed,
+            dt=ocean_config.dt,
+            bounds=(bounds.x_bounds, bounds.y_bounds),
+        )
+
+        return OceanEnvironment(config=new_ocean_config)
+
+    def _generate_constrained_eddies(
+        self,
+        eddy_config: Any,
+        bounds: BoundsConfig,
+        obstacles: List[Any],
+        initial_auv_pos: np.ndarray,
+        depth_range: Tuple[float, float],
+        auv_safety_distance: float = 30.0,
+        obstacle_safety_distance: float = 20.0,
+        min_eddy_separation_factor: float = 2.5,
+        max_eddy_density: float = 0.0001,  # 每平方米最多涡流数
+    ) -> List[Any]:
+        """
+        生成满足约束条件的涡流列表。
+
+        约束条件:
+        1. 涡流中心不能在 AUV 初始位置附近 (auv_safety_distance)
+        2. 涡流中心不能在障碍物附近 (obstacle_safety_distance)
+        3. 涡流之间间距 >= min_eddy_separation_factor * (r1 + r2)
+        4. 总涡流数量受区域面积限制 (max_eddy_density)
+        5. 涡流深度范围适配地形
+
+        Args:
+            eddy_config: 涡流场配置
+            bounds: 边界配置
+            obstacles: 障碍物列表
+            initial_auv_pos: AUV 初始位置
+            depth_range: 涡流深度范围 (z_min, z_max)
+            auv_safety_distance: 距 AUV 初始位置最小距离
+            obstacle_safety_distance: 距障碍物最小距离
+            min_eddy_separation_factor: 涡流间距因子
+            max_eddy_density: 最大涡流密度
+
+        Returns:
+            EddyConfig 列表
+        """
+        from ...environment.ocean.configs import EddyConfig
+
+        # 如果配置了固定涡流，验证并返回
+        if eddy_config.eddies is not None:
+            return self._validate_fixed_eddies(
+                eddy_config.eddies,
+                obstacles,
+                initial_auv_pos,
+                depth_range,
+                auv_safety_distance,
+                obstacle_safety_distance
+            )
+
+        # 计算区域面积和最大涡流数
+        x_min, x_max = bounds.x_bounds
+        y_min, y_max = bounds.y_bounds
+        area = (x_max - x_min) * (y_max - y_min)
+
+        # 限制涡流数量（避免过密）
+        max_count = max(1, int(area * max_eddy_density))
+        target_count = min(eddy_config.count, max_count)
+
+        if target_count == 0:
+            return []
+
+        eddies = []
+        max_radius = eddy_config.radius_range[1]
+        margin = max_radius * 1.5
+
+        # 提取障碍物位置用于快速检查
+        obstacle_positions = []
+        for obs in obstacles:
+            if hasattr(obs, 'position'):
+                obstacle_positions.append(obs.position[:2])
+
+        for _ in range(target_count):
+            for attempt in range(100):  # 增加尝试次数
+                # 随机参数
+                radius = np.random.uniform(*eddy_config.radius_range)
+                strength = np.random.uniform(*eddy_config.strength_range)
+                rotation = np.random.choice([-1, 1])
+
+                # 随机位置（带边界 margin）
+                x = np.random.uniform(x_min + margin, x_max - margin)
+                y = np.random.uniform(y_min + margin, y_max - margin)
+                center = np.array([x, y])
+
+                # 检查与 AUV 初始位置的距离
+                dist_to_auv = np.linalg.norm(center - initial_auv_pos[:2])
+                if dist_to_auv < auv_safety_distance:
+                    continue
+
+                # 检查与障碍物的距离
+                too_close_to_obstacle = False
+                for obs_pos in obstacle_positions:
+                    if np.linalg.norm(center - obs_pos) < obstacle_safety_distance + radius:
+                        too_close_to_obstacle = True
+                        break
+                if too_close_to_obstacle:
+                    continue
+
+                # 检查与已有涡流的间距
+                too_close_to_eddy = False
+                for existing in eddies:
+                    dist = np.linalg.norm(center - existing.center)
+                    min_separation = min_eddy_separation_factor * (radius + existing.radius)
+                    if dist < min_separation:
+                        too_close_to_eddy = True
+                        break
+                if too_close_to_eddy:
+                    continue
+
+                # 所有约束都满足，添加涡流
+                eddy = EddyConfig(
+                    center=center,
+                    strength=strength,
+                    radius=radius,
+                    rotation=rotation,
+                    depth_range=depth_range,
+                )
+                eddies.append(eddy)
+                break
+
+        return eddies
+
+    def _validate_fixed_eddies(
+        self,
+        eddies: List[Any],
+        obstacles: List[Any],
+        initial_auv_pos: np.ndarray,
+        depth_range: Tuple[float, float],
+        auv_safety_distance: float,
+        obstacle_safety_distance: float
+    ) -> List[Any]:
+        """
+        验证并调整固定配置的涡流。
+
+        对于配置文件中指定的固定涡流，检查约束并过滤不合适的。
+
+        Args:
+            eddies: 原始涡流列表
+            obstacles: 障碍物列表
+            initial_auv_pos: AUV 初始位置
+            depth_range: 涡流深度范围
+            auv_safety_distance: 距 AUV 最小距离
+            obstacle_safety_distance: 距障碍物最小距离
+
+        Returns:
+            过滤后的涡流列表
+        """
+        from ...environment.ocean.configs import EddyConfig
+
+        validated = []
+        obstacle_positions = [obs.position[:2] for obs in obstacles if hasattr(obs, 'position')]
+
+        for eddy in eddies:
+            center = eddy.center
+
+            # 检查与 AUV 的距离
+            if np.linalg.norm(center - initial_auv_pos[:2]) < auv_safety_distance:
+                continue
+
+            # 检查与障碍物的距离
+            too_close = False
+            for obs_pos in obstacle_positions:
+                if np.linalg.norm(center - obs_pos) < obstacle_safety_distance:
+                    too_close = True
+                    break
+            if too_close:
+                continue
+
+            # 更新深度范围
+            new_eddy = EddyConfig(
+                center=eddy.center,
+                strength=eddy.strength,
+                radius=eddy.radius,
+                rotation=eddy.rotation,
+                depth_range=depth_range,
+            )
+            validated.append(new_eddy)
+
+        return validated
 
     def _generate_terrain(
         self,

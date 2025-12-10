@@ -14,6 +14,7 @@ import numpy as np
 
 from ..base_env import BaseAUVEnv
 from ...utils import geomutils
+from .rewards import DockingReward
 
 
 class DockingEnv(BaseAUVEnv):
@@ -49,6 +50,12 @@ class DockingEnv(BaseAUVEnv):
         self._alignment_threshold = np.deg2rad(self.config.get('alignment_threshold', 10))
         self._max_distance = self.config.get('max_distance', 50.0)
         self._reward_weights = self._load_reward_weights()
+        self.reward_model = DockingReward(
+            weights=self._reward_weights,
+            docking_distance_threshold=self._docking_distance_threshold,
+            alignment_threshold=self._alignment_threshold,
+            max_distance=self._max_distance,
+        )
         
         self._docking_position = self._external_docking_position
         self._approach_phase = 'approach'
@@ -101,6 +108,7 @@ class DockingEnv(BaseAUVEnv):
         
         self._approach_phase = 'approach'
         self._last_distance = None
+        self.reward_model.reset()
 
         return {
             'task_name': self.task_name,
@@ -208,36 +216,7 @@ class DockingEnv(BaseAUVEnv):
         action: np.ndarray
     ) -> Tuple[float, Dict[str, float]]:
         """基于距离缩减、姿态对准与安全事件累加奖励。"""
-        reward = 0.0
-        info = {}
-        w = self._reward_weights
-
-        distance = state_dict.get('docking_distance', self._max_distance)
-        alignment = state_dict.get('docking_alignment', np.pi)
-
-        # 距离减少奖励
-        if self._last_distance is not None:
-            delta = self._last_distance - distance
-            r_distance = w['distance'] * delta
-            reward += r_distance
-            info['r_distance'] = r_distance
-        self._last_distance = distance
-
-        # 对准惩罚
-        r_alignment = w['alignment'] * alignment / np.pi
-        reward += r_alignment
-        info['r_alignment'] = r_alignment
-
-        if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
-            reward += w['collision']
-            info['r_collision'] = w['collision']
-
-        if distance <= self._docking_distance_threshold and alignment <= self._alignment_threshold:
-            reward += w['docked']
-            info['r_docked'] = w['docked']
-
-        info['total'] = reward
-        return reward, info
+        return self.reward_model.compute(state_dict, action)
 
     def _compute_alignment_error(self) -> float:
         """使用期望航向/俯仰与当前姿态的最坏差值作为对准误差。"""

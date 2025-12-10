@@ -66,8 +66,9 @@ class BaseAUVEnv(gym.Env, ABC):
 
         self._env_config = env_config
 
-        # 保留 self.config 供子类和组件使用（嵌套结构）
-        self.config = self._build_component_config()
+        # 保留 self.config 为 EnvConfig 的原始嵌套结构；组件使用扁平配置
+        self.config = env_config.to_dict()
+        self._component_config = self._build_component_config()
         thrust_mode = env_config.thrust_mode
 
         super().__init__()
@@ -212,15 +213,15 @@ class BaseAUVEnv(gym.Env, ABC):
     def _initialize_observation_system(self) -> None:
         """初始化观测、传感器与约束评估组件。"""
         # 组件使用 self.config（由 _build_component_config 构建）
-        self.observation_manager = ObservationManager(self.config)
-        self.sensor_system = SensorSystem(self.config)
+        self.observation_manager = ObservationManager(self._component_config)
+        self.sensor_system = SensorSystem(self._component_config)
 
         if self._env_config.energy.enabled:
-            self.energy_monitor = EnergyMonitor(self.config)
+            self.energy_monitor = EnergyMonitor(self._component_config)
         else:
             self.energy_monitor = None
 
-        self.constraint_evaluator = ConstraintEvaluator(self.config)
+        self.constraint_evaluator = ConstraintEvaluator(self._component_config)
 
     def _initialize_thrust_controller(self) -> None:
         """在自动推力模式下创建前馈+PI 推力控制器。"""
@@ -470,6 +471,7 @@ class BaseAUVEnv(gym.Env, ABC):
             'time_progress': self.current_time,
             'roll': self.vehicle.roll,
             'roll_rate': self.vehicle.angular_velocity[0],
+            'yaw_rate': self.vehicle.angular_velocity[2] if hasattr(self.vehicle, 'angular_velocity') else 0.0,
             'dt': dt,
         }
 

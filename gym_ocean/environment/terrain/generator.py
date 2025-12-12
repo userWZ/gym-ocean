@@ -316,6 +316,123 @@ class TerrainGenerator:
 
         return self
 
+    def add_rocks(
+        self,
+        n_rocks: int = 10,
+        height_range: Tuple[float, float] = (3.0, 15.0),
+        radius_range: Tuple[float, float] = (5.0, 20.0),
+        positions: Optional[np.ndarray] = None,
+        seed: Optional[int] = None
+    ) -> 'TerrainGenerator':
+        """
+        添加海底岩石群（作为静态障碍物的替代方案）。
+        
+        岩石是地形的一部分，更符合海洋实际情况。
+        悬浮的静态障碍物在海洋中不太现实。
+        
+        Args:
+            n_rocks: 岩石数量
+            height_range: 岩石高度范围 (min, max) 米
+            radius_range: 岩石半径范围 (min, max) 米
+            positions: 可选的指定位置数组 (n, 2)，如果为 None 则随机生成
+            seed: 随机种子
+            
+        Returns:
+            Self for method chaining
+            
+        Example:
+            terrain = TerrainGenerator(base_terrain)
+                .add_rocks(n_rocks=15, height_range=(5, 12))
+                .build()
+        """
+        if seed is not None:
+            np.random.seed(seed)
+        
+        # 生成或使用指定位置
+        if positions is not None:
+            positions = np.asarray(positions)
+            n_rocks = len(positions)
+        else:
+            # 随机位置，避开边缘
+            margin = max(radius_range) * 2
+            x_positions = np.random.uniform(
+                self.terrain.x_min + margin, 
+                self.terrain.x_max - margin, 
+                n_rocks
+            )
+            y_positions = np.random.uniform(
+                self.terrain.y_min + margin, 
+                self.terrain.y_max - margin, 
+                n_rocks
+            )
+            positions = np.column_stack([x_positions, y_positions])
+        
+        # 为每块岩石生成参数并添加
+        for i in range(n_rocks):
+            cx, cy = positions[i]
+            height = np.random.uniform(*height_range)
+            radius = np.random.uniform(*radius_range)
+            
+            # 随机选择岩石形状
+            shape = np.random.choice(['gaussian', 'cone', 'plateau'], p=[0.5, 0.3, 0.2])
+            
+            # 使用 seamount 方法添加岩石（岩石本质上是小型海山）
+            self.add_seamount(center=(cx, cy), height=height, radius=radius, shape=shape)
+        
+        return self
+
+    def add_rock_field(
+        self,
+        center: Position2D,
+        field_radius: float = 50.0,
+        n_rocks: int = 20,
+        height_range: Tuple[float, float] = (2.0, 10.0),
+        radius_range: Tuple[float, float] = (3.0, 12.0),
+        density_falloff: bool = True,
+        seed: Optional[int] = None
+    ) -> 'TerrainGenerator':
+        """
+        在指定区域添加岩石群（岩石密度从中心向外递减）。
+        
+        Args:
+            center: 岩石群中心位置 (x, y)
+            field_radius: 岩石群分布半径
+            n_rocks: 岩石数量
+            height_range: 岩石高度范围
+            radius_range: 岩石半径范围
+            density_falloff: 如果为 True，岩石密度从中心向外递减
+            seed: 随机种子
+            
+        Returns:
+            Self for method chaining
+        """
+        if seed is not None:
+            np.random.seed(seed)
+        
+        cx, cy = center
+        positions = []
+        
+        for _ in range(n_rocks):
+            if density_falloff:
+                # 使用高斯分布使岩石集中在中心
+                r = np.abs(np.random.normal(0, field_radius / 2))
+                r = min(r, field_radius)  # 限制在半径内
+            else:
+                r = np.random.uniform(0, field_radius)
+            
+            theta = np.random.uniform(0, 2 * np.pi)
+            x = cx + r * np.cos(theta)
+            y = cy + r * np.sin(theta)
+            positions.append([x, y])
+        
+        return self.add_rocks(
+            n_rocks=n_rocks,
+            height_range=height_range,
+            radius_range=radius_range,
+            positions=np.array(positions),
+            seed=None  # 已经设置过种子
+        )
+
     def add_fractal(
         self,
         scale: float = 10.0,

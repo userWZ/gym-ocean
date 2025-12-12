@@ -257,12 +257,33 @@ class AUVVisualizer:
         # 2. Water surface
         self._draw_water_surface(ax, bounds)
 
-        # 3. Obstacles (more visible)
+        # 3. Obstacles (different colors for different movement patterns)
         if hasattr(env, 'obstacles') and env.obstacles:
+            pattern_colors = {
+                'random_walk': '#22c55e',      # 绿色 - 鱼群
+                'current_drift': '#0ea5e9',    # 蓝色 - 漂浮物
+                'linear': '#f97316',           # 橙色 - 船只
+                'waypoint_path': '#f97316',    # 橙色 - 船只
+                'oscillating': '#eab308',      # 黄色 - 浮标
+                'static': '#7c3aed',           # 紫色 - 静态
+            }
+            pattern_markers = {
+                'random_walk': 'o',
+                'current_drift': 's',
+                'linear': '^',
+                'waypoint_path': '^',
+                'oscillating': 'd',
+                'static': 'x',
+            }
             for i, obs in enumerate(env.obstacles):
-                self._draw_obstacle_3d(ax, obs.position, obs.radius, colors['obstacle'])
-                label = 'Obstacle' if i == 0 else None
-                ax.scatter(*obs.position, c='red', s=100, marker='x', zorder=20, label=label)
+                pattern = getattr(obs, 'movement_pattern', None)
+                pattern_name = pattern.value if pattern else 'static'
+                color = pattern_colors.get(pattern_name, colors['obstacle'])
+                marker = pattern_markers.get(pattern_name, 'x')
+                self._draw_obstacle_3d(ax, obs.position, obs.radius, color)
+                label = pattern_name if i == 0 else None
+                ax.scatter(*obs.position, c=color, s=100, marker=marker, 
+                          zorder=20, edgecolors='white', linewidths=1, label=label)
 
         # 4. Path
         if hasattr(env, 'path') and env.path is not None:

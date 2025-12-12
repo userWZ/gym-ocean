@@ -229,9 +229,14 @@ class OceanConfig:
 
 @dataclass
 class ObstacleConfig:
-    """Configuration for obstacles."""
+    """
+    Configuration for obstacles (dynamic entities).
+    
+    海洋中的障碍物主要是动态实体（船只、鱼群、漂浮物等）。
+    静态障碍物（礁石）应通过地形特征实现。
+    """
 
-    # Preset: 'none', 'sparse', 'dense', 'very_dense'
+    # Preset: 'none', 'sparse', 'dense', 'very_dense', 'dynamic'
     preset: str = 'none'
 
     # Number of obstacles (overrides preset)
@@ -244,12 +249,17 @@ class ObstacleConfig:
     radius_min: float = 3.0
     radius_max: float = 8.0
 
-    # Moving obstacles
-    moving: bool = False
-    moving_ratio: float = 0.3  # Ratio of obstacles that move
-    max_speed: float = 0.5
+    # Moving obstacles - 默认启用移动障碍物
+    moving: bool = True
+    moving_ratio: float = 1.0  # 默认全部为移动障碍物
+    max_speed: float = 1.0  # 最大速度 (m/s)
+    min_speed: float = 0.3  # 最小速度 (m/s)
 
-    # Custom obstacles: list of {'position': [x,y,z], 'radius': r}
+    # 洋流耦合（用于漂浮物）
+    current_coupling: float = 0.8  # 洋流影响系数 0-1
+
+    # Custom obstacles: list of {'position': [x,y,z], 'radius': r, 'moving': bool, 'pattern': str, ...}
+    # pattern: 'random_walk', 'current_drift', 'linear', 'oscillating', 'waypoint_path'
     custom_obstacles: Optional[List[Dict]] = None
 
 
@@ -260,10 +270,13 @@ class TerrainConfig:
 
     Supports multiple preset types and custom configurations.
     All coordinates use NED convention (negative z for depth).
+    
+    岩石特征（rock_features）用于替代悬浮的静态障碍物，
+    更符合海洋实际情况。
     """
 
     # Preset: 'flat', 'slope', 'seamount', 'canyon', 'ridge', 'complex',
-    #         'coastal', 'abyssal', None (no terrain)
+    #         'coastal', 'abyssal', 'rocky', None (no terrain)
     preset: str = 'flat'
 
     # Seafloor z-coordinate (NED: negative for underwater)
@@ -277,6 +290,10 @@ class TerrainConfig:
 
     # For procedural generation
     features: Optional[List[Dict]] = None  # List of feature definitions
+
+    # 岩石特征配置（替代静态障碍物）
+    # 岩石是地形的一部分，比悬浮的静态障碍物更符合海洋实际
+    rock_features: Optional[Dict] = None  # {'count': 10, 'height_range': [3, 10], 'radius_range': [5, 15]}
 
     # Data source for real terrain
     data_source: Optional[str] = None  # Path to GEBCO/NetCDF file

@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Read:gym_ocean/tasks/*",
+      "Write:gym_ocean/tasks/*/navigation/*",
+      "Edit:gym_ocean/tasks/*/navigation/*",
+      "Bash(python3:*)",
+      "Bash(pytest:tests/unit/test_navigation*)",
+      "Bash(pytest:tests/unit/test_trajectory*)"
+    ]
+  },
+  "tools": ["Read", "Write", "Edit", "Bash", "Glob", "Grep"],
+  "context_limit": 16000,
+  "temperature": 0.4
+}

@@ -350,6 +350,9 @@ class WorldGenerator:
     ) -> List[Any]:
         """
         生成障碍物，确保不穿透地形。
+        
+        默认生成移动障碍物（更符合海洋实际情况）。
+        静态障碍物应通过地形特征实现（礁石等）。
 
         障碍物约束:
         1. 不能与目标重叠 (距离 > radius + 10m)
@@ -365,14 +368,14 @@ class WorldGenerator:
             terrain: 地形对象
 
         Returns:
-            障碍物列表
+            障碍物列表（MovingObstacle 或 Obstacle）
         """
-        from ...environment.obstacles import Obstacle
+        from ...environment.obstacles import Obstacle, MovingObstacle, MovementPattern
 
         # Use custom obstacles if provided (takes priority)
         if config.custom_obstacles:
             obstacles = []
-            for obs_def in config.custom_obstacles:
+            for i, obs_def in enumerate(config.custom_obstacles):
                 pos = np.array(obs_def['position'])
                 radius = obs_def.get('radius', 5.0)
 
@@ -380,7 +383,14 @@ class WorldGenerator:
                 if terrain is not None:
                     pos = self._adjust_obstacle_to_terrain(pos, radius, terrain, bounds)
 
-                obstacles.append(Obstacle(pos, radius))
+                # 支持自定义障碍物的运动模式
+                if obs_def.get('moving', config.moving):
+                    obstacle = self._create_moving_obstacle(
+                        pos, radius, i, obs_def, config, bounds
+                    )
+                else:
+                    obstacle = Obstacle(pos, radius, obstacle_id=i)
+                obstacles.append(obstacle)
             return obstacles
 
         # Determine number of obstacles
@@ -398,9 +408,13 @@ class WorldGenerator:
         if n_obstacles == 0:
             return []
 
+        # 计算移动障碍物数量
+        n_moving = int(n_obstacles * config.moving_ratio) if config.moving else 0
+
         # Generate random obstacles
         obstacles = []
-        max_attempts = n_obstacles * 20  # 增加尝试次数以处理地形约束
+        max_attempts = n_obstacles * 20
+        obstacle_id = 0
 
         for _ in range(max_attempts):
             if len(obstacles) >= n_obstacles:
@@ -421,18 +435,133 @@ class WorldGenerator:
             if terrain is not None:
                 pos = self._adjust_obstacle_to_terrain(pos, radius, terrain, bounds)
                 if pos is None:
-                    continue  # 无法找到有效位置，跳过
+                    continue
 
-            # Create obstacle
-            obstacle = Obstacle(pos, radius)
+            # 决定是否为移动障碍物
+            is_moving = len(obstacles) < n_moving
+            
+            if is_moving:
+                obstacle = self._create_moving_obstacle(
+                    pos, radius, obstacle_id, {}, config, bounds
+                )
+            else:
+                obstacle = Obstacle(pos, radius, obstacle_id=obstacle_id)
 
-            # Check overlap (包括起点检查)
+            # Check overlap
             if not self._check_obstacle_overlap_extended(
                 obstacle, obstacles, path, waypoints, terrain
             ):
                 obstacles.append(obstacle)
+                obstacle_id += 1
 
         return obstacles
+
+    def _create_moving_obstacle(
+        self,
+        position: np.ndarray,
+        radius: float,
+        obstacle_id: int,
+        obs_def: Dict[str, Any],
+        config: ObstacleConfig,
+        bounds: BoundsConfig
+    ) -> Any:
+        """
+        创建移动障碍物。
+        
+        根据配置随机选择运动模式：
+        - RANDOM_WALK: 鱼群、海洋生物
+        - CURRENT_DRIFT: 漂浮物、海藻
+        - LINEAR: 其他船只（简单）
+        - WAYPOINT_PATH: 其他船只（复杂路径）
+        - OSCILLATING: 浮标
+        
+        Args:
+            position: 初始位置
+            radius: 半径
+            obstacle_id: ID
+            obs_def: 自定义障碍物定义（可为空）
+            config: 障碍物配置
+            bounds: 边界配置
+            
+        Returns:
+            MovingObstacle 实例
+        """
+        from ...environment.obstacles import MovingObstacle, MovementPattern
+        
+        # 从自定义定义或随机选择运动模式
+        pattern_str = obs_def.get('pattern', None)
+        
+        if pattern_str:
+            try:
+                pattern = MovementPattern(pattern_str)
+            except ValueError:
+                pattern = MovementPattern.RANDOM_WALK
+        else:
+            # 随机选择运动模式（权重分配）
+            patterns = [
+                (MovementPattern.RANDOM_WALK, 0.35),      # 鱼群
+                (MovementPattern.CURRENT_DRIFT, 0.30),   # 漂浮物
+                (MovementPattern.LINEAR, 0.20),          # 船只
+                (MovementPattern.OSCILLATING, 0.15),     # 浮标
+            ]
+            weights = [p[1] for p in patterns]
+            pattern = np.random.choice(
+                [p[0] for p in patterns],
+                p=weights
+            )
+        
+        # 速度范围
+        speed = obs_def.get('speed', np.random.uniform(0.3, config.max_speed))
+        
+        # 构建运动参数
+        movement_params = obs_def.get('movement_params', {})
+        
+        if pattern == MovementPattern.RANDOM_WALK:
+            movement_params.setdefault('change_interval', np.random.uniform(3.0, 8.0))
+            
+        elif pattern == MovementPattern.CURRENT_DRIFT:
+            movement_params.setdefault('current_coupling', np.random.uniform(0.6, 1.0))
+            # 小的基础漂移
+            movement_params.setdefault('base_drift', np.random.uniform(-0.1, 0.1, 3))
+            
+        elif pattern == MovementPattern.LINEAR:
+            # 随机方向
+            if 'velocity' not in obs_def:
+                direction = np.random.randn(3)
+                direction[2] *= 0.3  # 减少垂直运动
+                direction = direction / np.linalg.norm(direction)
+                speed = speed * direction
+            else:
+                speed = np.array(obs_def['velocity'])
+                
+        elif pattern == MovementPattern.OSCILLATING:
+            movement_params.setdefault('frequency', np.random.uniform(0.1, 0.3))
+            # 振幅作为速度
+            if not isinstance(speed, np.ndarray):
+                amplitude = np.random.uniform(2, 8)
+                speed = np.array([amplitude, 0, amplitude * 0.3])
+                
+        elif pattern == MovementPattern.WAYPOINT_PATH:
+            if 'waypoints' not in movement_params:
+                # 生成简单的来回路径
+                offset = np.random.uniform(30, 60)
+                direction = np.random.randn(2)
+                direction = direction / np.linalg.norm(direction)
+                wp1 = position.copy()
+                wp2 = position.copy()
+                wp2[0] += offset * direction[0]
+                wp2[1] += offset * direction[1]
+                movement_params['waypoints'] = [wp1.tolist(), wp2.tolist()]
+            movement_params.setdefault('loop', True)
+        
+        return MovingObstacle(
+            position=position,
+            velocity=speed,
+            radius=radius,
+            obstacle_id=obstacle_id,
+            movement_pattern=pattern,
+            movement_params=movement_params
+        )
 
     def _adjust_obstacle_to_terrain(
         self,
@@ -874,15 +1003,36 @@ class WorldGenerator:
             )
 
         elif preset in ['hills', 'complex']:
-            return TerrainPresets.complex(
+            terrain = TerrainPresets.complex(
                 x_bounds=x_bounds,
                 y_bounds=y_bounds,
                 base_z=seafloor_z,
                 resolution=resolution
             )
 
+        elif preset == 'rocky':
+            # 岩石地形 - 平坦基础 + 岩石特征
+            from ...environment.terrain import TerrainGenerator
+            terrain = Terrain.generate_flat(
+                x_bounds=x_bounds,
+                y_bounds=y_bounds,
+                seafloor_z=seafloor_z,
+                resolution=resolution
+            )
+            rock_cfg = config.rock_features or {}
+            terrain = (
+                TerrainGenerator(terrain)
+                .add_rocks(
+                    n_rocks=rock_cfg.get('count', 15),
+                    height_range=tuple(rock_cfg.get('height_range', [3.0, 12.0])),
+                    radius_range=tuple(rock_cfg.get('radius_range', [5.0, 15.0])),
+                )
+                .add_noise(amplitude=config.noise_amplitude)
+                .build()
+            )
+
         elif preset == 'custom' and config.features is not None:
-            return Terrain.generate_with_features(
+            terrain = Terrain.generate_with_features(
                 x_bounds=x_bounds,
                 y_bounds=y_bounds,
                 base_z=seafloor_z,
@@ -893,12 +1043,28 @@ class WorldGenerator:
 
         else:
             # Default to flat terrain
-            return Terrain.generate_flat(
+            terrain = Terrain.generate_flat(
                 x_bounds=x_bounds,
                 y_bounds=y_bounds,
                 seafloor_z=seafloor_z,
                 resolution=resolution
             )
+
+        # 如果配置了岩石特征，添加到地形上
+        if config.rock_features is not None and preset != 'rocky':
+            from ...environment.terrain import TerrainGenerator
+            rock_cfg = config.rock_features
+            terrain = (
+                TerrainGenerator(terrain)
+                .add_rocks(
+                    n_rocks=rock_cfg.get('count', 10),
+                    height_range=tuple(rock_cfg.get('height_range', [3.0, 10.0])),
+                    radius_range=tuple(rock_cfg.get('radius_range', [5.0, 12.0])),
+                )
+                .build()
+            )
+
+        return terrain
 
     def _generate_initial_state(
         self,

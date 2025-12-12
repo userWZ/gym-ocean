@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Read:gym_ocean/vehicles/*",
+      "Write:gym_ocean/vehicles/*/",
+      "Edit:gym_ocean/vehicles/*",
+      "Bash(python3:*)",
+      "Bash(pytest:tests/unit/test_*_vehicle*)",
+      "Bash(pytest:tests/integration/test_*_vehicle*)"
+    ]
+  },
+  "tools": ["Read", "Write", "Edit", "Bash", "Glob", "Grep"],
+  "context_limit": 16000,
+  "temperature": 0.4
+}

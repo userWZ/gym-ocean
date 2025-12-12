@@ -1,0 +1,60 @@
+{
+  "subagents": [
+    {
+      "id": "arxiv-researcher",
+      "name": "ArXiv Research Assistant",
+      "description": "Searches academic papers, summarizes research, and suggests citations for underwater robotics and reinforcement learning",
+      "enabled": true,
+      "model": "claude-sonnet-4-5"
+    },
+    {
+      "id": "training-optimizer",
+      "name": "RL Training Optimizer",
+      "description": "Designs training pipelines, optimizes hyperparameters, manages multi-GPU training, and implements curriculum learning",
+      "enabled": true,
+      "model": "claude-sonnet-4-5"
+    },
+    {
+      "id": "config-manager",
+      "name": "Environment Configuration Manager",
+      "description": "Creates and modifies YAML configs, designs benchmarks, composes reward functions, and manages environment presets",
+      "enabled": true,
+      "model": "claude-sonnet-4-5"
+    },
+    {
+      "id": "visualization-expert",
+      "name": "Visualization & Analysis Expert",
+      "description": "Generates plots, visualizes trajectories, analyzes training data, and creates experiment reports",
+      "enabled": true,
+      "model": "claude-sonnet-4-5"
+    },
+    {
+      "id": "navigation-specialist",
+      "name": "Navigation & Control Specialist",
+      "description": "Implements guidance laws (LOS, MPC, PID), optimizes controllers, designs trajectories, and tests control stability",
+      "enabled": true,
+      "model": "claude-sonnet-4-5"
+    },
+    {
+      "id": "vehicle-dynamics-expert",
+      "name": "Vehicle Dynamics Expert",
+      "description": "Creates vehicle models, tunes hydrodynamic parameters, implements integrators, and validates physics accuracy",
+      "enabled": true,
+      "model": "claude-sonnet-4-5"
+    },
+    {
+      "id": "ocean-environment-designer",
+      "name": "Ocean Environment Designer",
+      "description": "Configures JONSWAP waves, designs current fields, loads terrain data, and creates obstacle scenarios",
+      "enabled": true,
+      "model": "claude-sonnet-4-5"
+    },
+    {
+      "id": "paper-writer",
+      "name": "Scientific Paper Writer",
+      "description": "Writes paper sections, formats LaTeX, generates figures/tables, manages citations, and responds to reviews",
+      "enabled": true,
+      "model": "claude-sonnet-4-5"
+    }
+  ]
+}

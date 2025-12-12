@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Read:gym_ocean/config/*",
+      "Write:gym_ocean/config/*",
+      "Edit:gym_ocean/config/*",
+      "Bash(python3:*)",
+      "Bash(pytest:tests/unit/test_config*))"
+    ]
+  },
+  "tools": ["Read", "Write", "Edit", "Glob", "Grep", "Bash"],
+  "context_limit": 16000,
+  "temperature": 0.4
+}

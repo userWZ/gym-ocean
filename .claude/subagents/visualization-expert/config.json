@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3:*)",
+      "Bash(tensorboard:*)",
+      "Bash(jupyter:*)",
+      "Read:logs/*",
+      "Read:results/*",
+      "Read:episodes/*",
+      "Write:figures/*",
+      "Write:reports/*",
+      "Write:documents/experiments/*"
+    ]
+  },
+  "tools": ["Bash", "Read", "Write", "Glob", "Grep"],
+  "context_limit": 12000,
+  "temperature": 0.5
+}

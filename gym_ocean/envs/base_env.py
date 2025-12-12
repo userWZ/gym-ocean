@@ -307,8 +307,8 @@ class BaseAUVEnv(gym.Env, ABC):
         - 依据任务/基础规则判定终止或截断
         """
         full_action, action_for_reward = self._prepare_action(action)
-        self._update_moving_obstacles()
         current_velocity = self._simulate_current()
+        self._update_moving_obstacles(current_velocity)
 
         dt = self._env_config.simulation.step_size
         self.vehicle.step(full_action, dt, current_velocity)
@@ -388,11 +388,26 @@ class BaseAUVEnv(gym.Env, ABC):
 
         return self.vehicle.validate_action(full_action), action_for_reward
 
-    def _update_moving_obstacles(self) -> None:
-        """驱动可移动障碍物更新位置，保持碰撞检测一致性。"""
+    def _update_moving_obstacles(self, current_velocity: Optional[np.ndarray] = None) -> None:
+        """
+        驱动可移动障碍物更新位置，保持碰撞检测一致性。
+        
+        对于 CURRENT_DRIFT 类型的障碍物，会传递当前位置的洋流速度。
+        
+        Args:
+            current_velocity: 当前洋流速度（可选），用于漂浮物的洋流耦合
+        """
         dt = self._env_config.simulation.step_size
         for obstacle in self.obstacles:
             if hasattr(obstacle, 'update'):
+                # 为漂浮物设置洋流速度
+                if current_velocity is not None and hasattr(obstacle, 'set_current_velocity'):
+                    # 获取障碍物位置的洋流速度
+                    if self.current is not None:
+                        obs_current = self.current(
+                            np.concatenate([obstacle.position, np.zeros(9)])
+                        )
+                        obstacle.set_current_velocity(obs_current[:3])
                 obstacle.update(dt)
 
     def _simulate_current(self) -> np.ndarray:

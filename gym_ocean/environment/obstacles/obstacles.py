@@ -18,6 +18,8 @@ class MovementPattern(Enum):
     CIRCULAR = "circular"
     RANDOM_WALK = "random_walk"
     OSCILLATING = "oscillating"
+    CURRENT_DRIFT = "current_drift"  # 随洋流漂移
+    WAYPOINT_PATH = "waypoint_path"  # 沿航点路径运动
 
 
 class Obstacle:
@@ -159,6 +161,24 @@ class MovingObstacle(Obstacle):
             self.phase_offset = movement_params.get('phase_offset', 0.0)
             self.velocity = np.zeros(3)
 
+        elif self.movement_pattern == MovementPattern.CURRENT_DRIFT:
+            # 随洋流漂移 - 速度由外部洋流提供
+            self.current_coupling = movement_params.get('current_coupling', 0.8)
+            self.base_drift = movement_params.get('base_drift', np.zeros(3))
+            self.velocity = np.array(self.base_drift, dtype=np.float64)
+            self._current_velocity = np.zeros(3)  # 由外部设置
+
+        elif self.movement_pattern == MovementPattern.WAYPOINT_PATH:
+            # 沿航点路径运动
+            waypoints = movement_params.get('waypoints', None)
+            if waypoints is None:
+                waypoints = [self.initial_position, self.initial_position + [50, 0, 0]]
+            self.waypoints = np.array(waypoints, dtype=np.float64)
+            self.current_waypoint_idx = 0
+            self.velocity_magnitude = velocity if np.isscalar(velocity) else 1.0
+            self.loop = movement_params.get('loop', True)
+            self._update_waypoint_velocity()
+
     def update(self, dt: float) -> None:
         """
         Update obstacle position based on movement pattern.
@@ -201,6 +221,28 @@ class MovingObstacle(Obstacle):
             )
             self.position = self.initial_position + offset
 
+        elif self.movement_pattern == MovementPattern.CURRENT_DRIFT:
+            # 漂移 = 基础漂移 + 洋流耦合
+            drift_velocity = self.base_drift + self.current_coupling * self._current_velocity
+            self.position = self.position + drift_velocity * dt
+            self.velocity = drift_velocity
+
+        elif self.movement_pattern == MovementPattern.WAYPOINT_PATH:
+            # 沿航点移动
+            if self.current_waypoint_idx < len(self.waypoints):
+                target = self.waypoints[self.current_waypoint_idx]
+                direction = target - self.position
+                distance = np.linalg.norm(direction)
+                
+                if distance < self.velocity_magnitude * dt * 2:
+                    # 到达航点，切换到下一个
+                    self.current_waypoint_idx += 1
+                    if self.current_waypoint_idx >= len(self.waypoints) and self.loop:
+                        self.current_waypoint_idx = 0
+                    self._update_waypoint_velocity()
+                else:
+                    self.position = self.position + self.velocity * dt
+
     def reset(self) -> None:
         """Reset to initial position and time."""
         self.position = self.initial_position.copy()
@@ -209,6 +251,38 @@ class MovingObstacle(Obstacle):
             self.last_direction_change = 0.0
             direction = np.random.randn(3)
             self.velocity = direction / np.linalg.norm(direction) * self.velocity_magnitude
+        elif self.movement_pattern == MovementPattern.WAYPOINT_PATH:
+            self.current_waypoint_idx = 0
+            self._update_waypoint_velocity()
+        elif self.movement_pattern == MovementPattern.CURRENT_DRIFT:
+            self._current_velocity = np.zeros(3)
+            self.velocity = np.array(self.base_drift, dtype=np.float64)
+
+    def set_current_velocity(self, current_velocity: np.ndarray) -> None:
+        """
+        Set the current velocity for CURRENT_DRIFT mode.
+        
+        Args:
+            current_velocity: 3D current velocity [vx, vy, vz]
+        """
+        if self.movement_pattern == MovementPattern.CURRENT_DRIFT:
+            self._current_velocity = np.asarray(current_velocity[:3], dtype=np.float64)
+
+    def _update_waypoint_velocity(self) -> None:
+        """Update velocity direction towards current waypoint."""
+        if self.movement_pattern != MovementPattern.WAYPOINT_PATH:
+            return
+        if self.current_waypoint_idx >= len(self.waypoints):
+            self.velocity = np.zeros(3)
+            return
+        
+        target = self.waypoints[self.current_waypoint_idx]
+        direction = target - self.position
+        distance = np.linalg.norm(direction)
+        if distance > 1e-6:
+            self.velocity = (direction / distance) * self.velocity_magnitude
+        else:
+            self.velocity = np.zeros(3)
 
     def return_plot_variables(self) -> List[np.ndarray]:
         """

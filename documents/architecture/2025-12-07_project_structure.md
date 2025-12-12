@@ -99,9 +99,6 @@ gym-ocean/
 │   ├── ocean_gaussian_eddy_demo.py
 │   ├── render_demo.py
 │   ├── visualize_environment.py
-│   ├── task_visualization_demo.py
-│   ├── test_visualization.py
-│   ├── visiual.py
 │   ├── gebco_integration_example.py
 │   └── advanced_trajectory_tracking_demo.py
 │

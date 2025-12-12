@@ -9,8 +9,8 @@ This script demonstrates the hover task capabilities in gym-ocean:
 """
 
 import numpy as np
-from gym_ocean import HoverEnv, create_env_from_config
-from gym_ocean.envs.world import WorldConfig, PathConfig
+from gym_ocean import HoverEnv
+from gym_ocean.config import load_env_config
 
 
 def demo_basic_hover():
@@ -22,18 +22,8 @@ def demo_basic_hover():
     print("Success: Stay within tolerance for required duration")
     print()
 
-    # Create hover environment with explicit target
-    path_config = PathConfig(
-        type='hover',
-        hover_position=[10.0, 15.0, -12.0]
-    )
-    world_config = WorldConfig(path=path_config)
-
-    env = HoverEnv(
-        world=world_config,
-        rewards=['position_tracking', 'smoothness'],
-        reward_weights={'position_tracking': 1.0, 'smoothness': 0.2}
-    )
+    # Create hover environment with default config
+    env = HoverEnv()
 
     obs, info = env.reset(seed=42)
     task_info = info.get('task', {})
@@ -53,7 +43,7 @@ def demo_basic_hover():
 
     for step in range(max_steps):
         # Simple proportional controller for demonstration
-        action = np.zeros(3)
+        action = np.zeros(env.action_space.shape)
 
         obs, reward, terminated, truncated, step_info = env.step(action)
         total_reward += reward
@@ -86,11 +76,12 @@ def demo_hover_from_config():
     print("=" * 70)
     print("Hover Task from Config Demo")
     print("=" * 70)
-    print("Loading: hover/benchmarks/hover_stability")
+    print("Loading: hover/default config")
     print()
 
     # Create environment from config
-    env = create_env_from_config('hover/benchmarks/hover_stability')
+    config = load_env_config('hover/default')
+    env = HoverEnv(env_config=config)
 
     obs, info = env.reset(seed=123)
     task_info = info.get('task', {})
@@ -129,22 +120,8 @@ def demo_hover_with_custom_rewards():
     print("Rewards: position_tracking, smoothness, energy")
     print()
 
-    # Create hover environment with multiple rewards
-    path_config = PathConfig(
-        type='hover',
-        hover_position=[5.0, 10.0, -8.0]
-    )
-    world_config = WorldConfig(path=path_config)
-
-    env = HoverEnv(
-        world=world_config,
-        rewards=['position_tracking', 'smoothness', 'energy'],
-        reward_weights={
-            'position_tracking': 1.0,
-            'smoothness': 0.3,
-            'energy': 0.1
-        }
-    )
+    # Create hover environment (rewards configured in config)
+    env = HoverEnv()
 
     obs, info = env.reset(seed=42)
     task_info = info.get('task', {})
@@ -160,7 +137,7 @@ def demo_hover_with_custom_rewards():
     for step in range(15):
         # Varying action intensity for demonstration
         action_scale = 0.1 if step < 5 else (0.3 if step < 10 else 0.5)
-        action = np.random.uniform(-action_scale, action_scale, 3)
+        action = np.random.uniform(-action_scale, action_scale, env.action_space.shape)
         obs, reward, terminated, truncated, step_info = env.step(action)
 
         if step % 5 == 0:
@@ -194,26 +171,20 @@ def show_usage():
     print("-" * 40)
     print("```python")
     print("from gym_ocean import HoverEnv")
-    print("from gym_ocean.envs.world import WorldConfig, PathConfig")
     print()
-    print("# Create world with hover target")
-    print("path_config = PathConfig(")
-    print("    type='hover',")
-    print("    hover_position=[10.0, 20.0, -15.0]")
-    print(")")
-    print("world_config = WorldConfig(path=path_config)")
-    print()
-    print("# Create environment")
-    print("env = HoverEnv(world=world_config)")
+    print("# Create environment with default config")
+    print("env = HoverEnv()")
     print("```")
     print()
 
     print("2. From Config Preset:")
     print("-" * 40)
     print("```python")
-    print("from gym_ocean import create_env_from_config")
+    print("from gym_ocean import HoverEnv")
+    print("from gym_ocean.config import load_env_config")
     print()
-    print("env = create_env_from_config('hover/benchmarks/hover_stability')")
+    print("config = load_env_config('hover/default')")
+    print("env = HoverEnv(env_config=config)")
     print("```")
     print()
 
@@ -226,17 +197,15 @@ def show_usage():
     print("```")
     print()
 
-    print("4. With Custom Rewards:")
+    print("4. With Custom Config:")
     print("-" * 40)
     print("```python")
-    print("env = HoverEnv(")
-    print("    rewards=['position_tracking', 'smoothness', 'energy'],")
-    print("    reward_weights={")
-    print("        'position_tracking': 1.0,")
-    print("        'smoothness': 0.3,")
-    print("        'energy': 0.1")
-    print("    }")
-    print(")")
+    print("from gym_ocean.config import load_env_config")
+    print()
+    print("config = load_env_config('hover/default')")
+    print("# Modify config as needed")
+    print("config.task_config['position_tolerance'] = 2.0")
+    print("env = HoverEnv(env_config=config)")
     print("```")
     print()
 

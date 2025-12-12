@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Read:documents/*",
+      "Write:documents/papers/*",
+      "Edit:documents/papers/*",
+      "Write:papers/*",
+      "Bash(pdflatex:*)",
+      "Bash(bibtex:*)",
+      "Bash(python3:*)"
+    ]
+  },
+  "tools": ["Read", "Write", "Edit", "Bash", "Glob", "Grep"],
+  "context_limit": 20000,
+  "temperature": 0.6
+}

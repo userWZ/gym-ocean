@@ -155,11 +155,9 @@ class PyVistaRenderer:
             smooth_shading=True
         )
         
-        # Add obstacles
+        # Add obstacles (different shapes for different movement patterns)
         if hasattr(env, 'obstacles') and env.obstacles:
-            obs_mesh = self._create_obstacles_mesh(env.obstacles)
-            if obs_mesh:
-                self.plotter.add_mesh(obs_mesh, color='#4A4A4A', opacity=0.8)
+            self._add_obstacles(env.obstacles)
         
         # Add task-specific elements
         self._add_task_elements(env)
@@ -361,8 +359,87 @@ class PyVistaRenderer:
         grid = pv.StructuredGrid(X, Y, Z)
         return grid.extract_surface()
     
+    def _add_obstacles(self, obstacles) -> None:
+        """Add obstacles with different shapes based on movement pattern."""
+        if not obstacles:
+            return
+        
+        # Color scheme for different patterns
+        pattern_colors = {
+            'random_walk': '#22c55e',      # Green - fish school
+            'current_drift': '#0ea5e9',    # Blue - floating debris
+            'linear': '#f97316',           # Orange - vessel
+            'waypoint_path': '#f97316',    # Orange - vessel
+            'oscillating': '#eab308',      # Yellow - buoy
+            'circular': '#a855f7',         # Purple - circular
+            'static': '#6b7280',           # Gray - static
+        }
+        
+        for obs in obstacles:
+            pattern = getattr(obs, 'movement_pattern', None)
+            pattern_name = pattern.value if pattern else 'static'
+            color = pattern_colors.get(pattern_name, '#6b7280')
+            
+            # Create shape based on pattern
+            shape_mesh = self._create_obstacle_shape(obs, pattern_name)
+            if shape_mesh:
+                self.plotter.add_mesh(shape_mesh, color=color, opacity=0.9, smooth_shading=True)
+            
+            # Add semi-transparent bounding sphere
+            bounding_sphere = pv.Sphere(radius=obs.radius, center=obs.position)
+            self.plotter.add_mesh(bounding_sphere, color=color, opacity=0.15, style='wireframe')
+    
+    def _create_obstacle_shape(self, obs, pattern_name: str) -> Optional[pv.PolyData]:
+        """Create obstacle shape based on movement pattern."""
+        pos = obs.position
+        r = obs.radius
+        
+        if pattern_name == 'random_walk':
+            # Fish school - scaled sphere (ellipsoid-like) + fins
+            fish = pv.Sphere(radius=r*0.5, center=pos)
+            fish.points[:, 0] = fish.points[:, 0] * 1.6  # stretch in X
+            fish.points[:, 2] = fish.points[:, 2] * 0.6  # compress in Z
+            # Add tail fin
+            tail = pv.Cone(center=(pos[0] - r*0.6, pos[1], pos[2]), 
+                          direction=(-1, 0, 0), height=r*0.4, radius=r*0.25)
+            return fish.merge([tail])
+        
+        elif pattern_name == 'current_drift':
+            # Floating debris - irregular box
+            box = pv.Box(bounds=(pos[0]-r*0.6, pos[0]+r*0.6, 
+                                pos[1]-r*0.4, pos[1]+r*0.4, 
+                                pos[2]-r*0.3, pos[2]+r*0.3))
+            return box
+        
+        elif pattern_name in ('linear', 'waypoint_path'):
+            # Vessel - boat shape (cylinder + cone bow)
+            body = pv.Cylinder(center=pos, direction=(1, 0, 0), 
+                              radius=r*0.4, height=r*1.5)
+            bow = pv.Cone(center=(pos[0]+r*0.9, pos[1], pos[2]), 
+                         direction=(1, 0, 0), height=r*0.6, radius=r*0.4)
+            cabin = pv.Box(bounds=(pos[0]-r*0.3, pos[0]+r*0.3,
+                                  pos[1]-r*0.2, pos[1]+r*0.2,
+                                  pos[2]+r*0.3, pos[2]+r*0.6))
+            return body.merge([bow, cabin])
+        
+        elif pattern_name == 'oscillating':
+            # Buoy - cylinder with cone top
+            cylinder = pv.Cylinder(center=pos, direction=(0, 0, 1), 
+                                  radius=r*0.5, height=r*1.2)
+            top = pv.Cone(center=(pos[0], pos[1], pos[2]+r*0.8), 
+                         direction=(0, 0, 1), height=r*0.5, radius=r*0.3)
+            return cylinder.merge([top])
+        
+        elif pattern_name == 'circular':
+            # Circular motion - sphere
+            return pv.Sphere(radius=r*0.7, center=pos)
+        
+        else:
+            # Static/default - simple sphere
+            return pv.Sphere(radius=r*0.8, center=pos)
+    
     def _create_obstacles_mesh(self, obstacles) -> Optional[pv.PolyData]:
-        """Create obstacles mesh."""
+        """Create obstacles mesh (legacy, kept for compatibility)."""
         if not obstacles:
             return None
         

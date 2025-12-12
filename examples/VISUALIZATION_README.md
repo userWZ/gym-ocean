@@ -2,33 +2,11 @@
 
 ## 概述
 
-本目录包含两个可视化脚本，用于展示不同任务的执行过程和环境要素。
+本目录包含可视化脚本，用于展示不同任务的执行过程和环境要素。
 
 ## 可视化脚本
 
-### 1. `task_visualization_demo.py`
-基础任务可视化，展示关键性能指标。
-
-**功能：**
-- 车辆轨迹（2D俯视图）
-- 即时奖励和累积奖励曲线
-- 速度变化
-- 任务特定指标（能量消耗/进度）
-- 综合统计信息
-
-**使用方法：**
-```bash
-python examples/task_visualization_demo.py
-```
-
-**生成图片：**
-- `task_energy_efficiency_visualization.png`
-- `task_path_following_visualization.png`
-- `task_comparison.png`
-
----
-
-### 2. `task_visualization_with_environment.py`
+### 1. `task_visualization_with_environment.py`
 增强版任务可视化，包含环境要素（洋流和地形）。
 
 **功能：**

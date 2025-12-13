@@ -158,7 +158,7 @@ class BoundsConfig:
 class PathConfig:
     """Configuration for path/trajectory generation."""
 
-    # Path type: 'straight', 'curved', 'random_3d', 'custom', 'waypoints'
+    # Path type: 'straight', 'curved', 'random_3d', 'custom', 'waypoints', 'terrain_following'
     type: str = 'random_3d'
 
     # Number of waypoints (for random generation)
@@ -182,6 +182,17 @@ class PathConfig:
     # For trajectory tracking: total time
     trajectory_duration: Optional[float] = None
     trajectory_velocity: float = 1.5
+
+    # ========== 地形跟踪配置 ==========
+    # 启用地形跟踪模式（路径自动贴近海底）
+    terrain_following: bool = False
+
+    # 距海底距离范围 [min, max]，类似于 depth_range 的用法
+    # 例如: clearance_range: [5, 12] 表示路径在海底上方 5-12 米之间变化
+    clearance_range: tuple = (5.0, 12.0)
+
+    # 横向偏移变化系数 (0-1)，控制路径在水平方向的曲折程度
+    lateral_variation: float = 0.3
 
 
 @dataclass

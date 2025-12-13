@@ -1,0 +1,62 @@
+# =============================================================================
+# 海底地形跟踪课程 - 阶段 2: 斜坡地形
+# =============================================================================
+# 目标: 学习跟踪变化的地形深度
+# 预计训练: 250K 步
+# 
+# 特点:
+#   - 斜坡地形（从浅到深）
+#   - 固定海底距离
+#   - 无障碍物
+#   - 需要调整俯仰角以跟踪地形
+
+task: path_following
+
+rewards:
+  - tracking
+  - roll_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  tracking: 1.0
+  roll_stability: 0.4
+  smoothness: 0.15
+  energy: 0.2
+
+reward_configs:
+  tracking:
+    k_cross_track: 0.008
+    k_heading: 2.0
+    k_pitch: 2.0
+    k_progress: 0.0
+    k_smoothness: 0.1
+
+world:
+  path:
+    type: terrain_following
+    terrain_following: true
+    n_waypoints: 6
+    clearance_range: [6, 10]     # 距海底 6-10m
+    spread: 80
+    complexity: medium
+    lateral_variation: 0.25
+  
+  ocean:
+    preset: calm
+  
+  obstacles:
+    preset: none
+  
+  terrain:
+    preset: slope
+    shallow_z: -25.0
+    deep_z: -60.0
+    slope_direction: north
+
+simulation:
+  max_steps: 2500
+
+task_config:
+  max_cross_track_error: 12.0
+  goal_threshold: 5.0

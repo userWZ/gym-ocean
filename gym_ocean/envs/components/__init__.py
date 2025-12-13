@@ -12,6 +12,7 @@ from .reward_calculator import RewardCalculator
 from .constraint_evaluator import ConstraintEvaluator
 from .sonar_feature_extractor import SonarFeatureExtractor, SonarFeatureConfig
 from .auto_thrust_controller import AutoThrustController, ThrustControlMode
+from .termination_tracker import TerminationTracker, TerminationReason, TerminationInfo
 
 __all__ = [
     'ObservationManager',
@@ -24,4 +25,7 @@ __all__ = [
     'SonarFeatureConfig',
     'AutoThrustController',
     'ThrustControlMode',
+    'TerminationTracker',
+    'TerminationReason',
+    'TerminationInfo',
 ]

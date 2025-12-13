@@ -1,0 +1,56 @@
+# =============================================================================
+# 简化课程学习配置 - 阶段 2: 复杂路径
+# =============================================================================
+# 目标: 处理更复杂的 3D 路径（更多航点、更大深度变化）
+# 预计训练: 200K 步
+# 
+# 特点:
+#   - 更长、更复杂的 3D 路径
+#   - 无障碍物
+#   - 无海流
+#   - 增加 cross_track 误差惩罚
+
+task: path_following
+
+rewards:
+  - tracking
+  - roll_stability
+  - smoothness
+
+reward_weights:
+  tracking: 1.0
+  roll_stability: 0.5
+  smoothness: 0.1
+
+reward_configs:
+  tracking:
+    k_cross_track: 0.001    # 开始关注横向误差
+    k_heading: 2.0
+    k_pitch: 2.0
+    k_progress: 0.0
+    k_smoothness: 0.1
+
+world:
+  path:
+    type: random_3d
+    n_waypoints: 6
+    depth_range: [-25, -10]
+    spread: 60
+    complexity: medium
+  
+  ocean:
+    preset: calm
+  
+  obstacles:
+    preset: none
+  
+  terrain:
+    preset: flat
+    seafloor_z: -60.0
+
+simulation:
+  max_steps: 2000
+
+task_config:
+  max_cross_track_error: 15.0
+  goal_threshold: 5.0

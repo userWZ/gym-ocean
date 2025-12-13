@@ -1,0 +1,77 @@
+# =============================================================================
+# 简化课程学习配置 - 阶段 5: 轻微海流
+# =============================================================================
+# 目标: 学习在轻微海流干扰下保持稳定
+# 预计训练: 400K 步
+# 
+# 特点:
+#   - 复杂路径 + 中等障碍物
+#   - 轻微海流（0.15-0.3 m/s）
+#   - 无涡流、无潮汐
+#   - 完整奖励体系
+
+task: path_following
+
+rewards:
+  - tracking
+  - obstacle_avoidance
+  - roll_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  tracking: 0.5
+  obstacle_avoidance: 0.5
+  roll_stability: 0.6
+  smoothness: 0.15
+  energy: 0.5
+
+reward_configs:
+  tracking:
+    k_cross_track: 0.01
+    k_heading: 2.0
+    k_pitch: 2.0
+    k_progress: 0.0
+    k_smoothness: 0.15
+  obstacle_avoidance:
+    danger_radius: 12.0
+    safe_radius: 25.0
+
+world:
+  path:
+    type: random_3d
+    n_waypoints: 8
+    depth_range: [-25, -10]
+    spread: 80
+    complexity: complex
+  
+  ocean:
+    # 使用 moderate preset（无涡流）并调整参数
+    preset: moderate
+    mean_current:
+      strength: 0.25          # 轻微海流
+    turbulence:
+      intensity: 0.03         # 轻微湍流
+  
+  obstacles:
+    preset: custom
+    count: 6
+    placement: random
+    radius_min: 5.0
+    radius_max: 10.0
+    moving: false
+  
+  terrain:
+    preset: rocky
+    seafloor_z: -70.0
+    rock_features:
+      count: 8
+      height_range: [3, 8]
+      radius_range: [8, 18]
+
+simulation:
+  max_steps: 5000
+
+task_config:
+  max_cross_track_error: 20.0
+  goal_threshold: 5.0

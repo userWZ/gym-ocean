@@ -1,0 +1,53 @@
+# =============================================================================
+# 简化课程学习配置 - 阶段 1: 基础路径跟踪
+# =============================================================================
+# 目标: 学习基本的 3D 路径跟踪，无任何干扰
+# 预计训练: 200K 步
+# 
+# 特点:
+#   - 简单直线/弯曲路径
+#   - 无障碍物
+#   - 无海流
+#   - 平坦地形
+
+task: path_following
+
+rewards:
+  - tracking
+  - roll_stability
+
+reward_weights:
+  tracking: 1.0
+  roll_stability: 0.3
+
+reward_configs:
+  tracking:
+    k_cross_track: 0.0
+    k_heading: 2.0
+    k_pitch: 2.0
+    k_progress: 0.0
+
+world:
+  path:
+    type: random
+    n_waypoints: 4
+    depth_range: [-15, -10]
+    spread: 40
+    complexity: simple
+  
+  ocean:
+    preset: calm
+  
+  obstacles:
+    preset: none
+  
+  terrain:
+    preset: flat
+    seafloor_z: -50.0
+
+simulation:
+  max_steps: 1500
+
+task_config:
+  max_cross_track_error: 20.0
+  goal_threshold: 5.0

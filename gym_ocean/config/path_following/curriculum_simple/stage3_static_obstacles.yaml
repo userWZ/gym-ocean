@@ -1,0 +1,68 @@
+# =============================================================================
+# 简化课程学习配置 - 阶段 3: 静态障碍物
+# =============================================================================
+# 目标: 学习避开静态障碍物
+# 预计训练: 300K 步
+# 
+# 特点:
+#   - 中等复杂度路径
+#   - 4-6 个静态障碍物（放置在路径上）
+#   - 无海流
+#   - 无移动障碍物
+
+task: path_following
+
+rewards:
+  - tracking
+  - obstacle_avoidance
+  - roll_stability
+  - smoothness
+
+reward_weights:
+  tracking: 0.6
+  obstacle_avoidance: 0.4
+  roll_stability: 0.5
+  smoothness: 0.1
+
+reward_configs:
+  tracking:
+    k_cross_track: 0.005
+    k_heading: 2.0
+    k_pitch: 2.0
+    k_progress: 0.0
+    k_smoothness: 0.1
+  obstacle_avoidance:
+    danger_radius: 15.0     # 危险距离
+    safe_radius: 30.0       # 安全距离
+
+world:
+  path:
+    type: random_3d
+    n_waypoints: 6
+    depth_range: [-20, -10]
+    spread: 60
+    complexity: medium
+  
+  ocean:
+    preset: calm
+  
+  obstacles:
+    preset: custom
+    count: 5                 # 静态障碍物数量
+    placement: on_path       # 放置在路径上
+    radius_min: 5.0
+    radius_max: 10.0
+    moving: false            # 不移动！
+  
+  terrain:
+    preset: slope
+    seafloor_z: -60.0
+    shallow_z: -30.0
+    deep_z: -80.0
+
+simulation:
+  max_steps: 3000
+
+task_config:
+  max_cross_track_error: 20.0   # 允许更大偏离以避障
+  goal_threshold: 5.0

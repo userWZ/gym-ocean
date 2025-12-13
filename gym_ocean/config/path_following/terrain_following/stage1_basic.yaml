@@ -1,0 +1,57 @@
+# =============================================================================
+# 海底地形跟踪课程 - 阶段 1: 基础地形跟踪
+# =============================================================================
+# 目标: 学习基本的地形跟踪飞行
+# 预计训练: 200K 步
+# 
+# 特点:
+#   - 平坦地形，固定高度
+#   - 无障碍物
+#   - 无海流
+
+task: path_following
+
+rewards:
+  - tracking
+  - roll_stability
+  - smoothness
+
+reward_weights:
+  tracking: 1.0
+  roll_stability: 0.3
+  smoothness: 0.1
+
+reward_configs:
+  tracking:
+    k_cross_track: 0.005
+    k_heading: 2.0
+    k_pitch: 2.0
+    k_progress: 0.0
+    k_smoothness: 0.1
+
+world:
+  path:
+    type: terrain_following
+    terrain_following: true
+    n_waypoints: 5
+    clearance_range: [8, 12]      # 距海底 8-12m
+    spread: 60
+    complexity: simple
+    lateral_variation: 0.2
+  
+  ocean:
+    preset: calm
+  
+  obstacles:
+    preset: none
+  
+  terrain:
+    preset: flat
+    seafloor_z: -50.0
+
+simulation:
+  max_steps: 2000
+
+task_config:
+  max_cross_track_error: 15.0
+  goal_threshold: 5.0

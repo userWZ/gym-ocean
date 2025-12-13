@@ -172,6 +172,122 @@ def _generate_helix(
     return np.array(waypoints)
 
 
+def generate_terrain_following_waypoints(
+    terrain: 'Terrain',
+    n_waypoints: int = 6,
+    spread: float = 100.0,
+    clearance_range: Tuple[float, float] = (5.0, 12.0),
+    lateral_variation: float = 0.3,
+    complexity: str = 'medium',
+    start_position: Optional[Tuple[float, float, float]] = None,
+    seed: Optional[int] = None,
+) -> np.ndarray:
+    """
+    生成沿海底地形的航点。
+    
+    航点深度会根据地形自动调整，保持与海底的目标距离。
+    这种路径适合海底测绘、管道检测等需要贴近海底作业的任务。
+    
+    Args:
+        terrain: 地形对象，用于获取海底深度信息
+        n_waypoints: 航点数量
+        spread: 路径总水平长度
+        clearance_range: (min, max) 距海底距离范围，类似 depth_range
+                         例如 (5, 12) 表示路径在海底上方 5-12 米变化
+        lateral_variation: 横向变化系数 (0-1)，控制水平方向曲折程度
+        complexity: 复杂度 ('simple', 'medium', 'complex')
+        start_position: 起始位置 [x, y, z]
+        seed: 随机种子
+    
+    Returns:
+        航点数组 (n, 3)
+        
+    Example:
+        >>> from gym_ocean.environment.terrain import Terrain
+        >>> terrain = Terrain.generate_slope(seafloor_z=-50.0, shallow_z=-20.0)
+        >>> waypoints = generate_terrain_following_waypoints(
+        ...     terrain, n_waypoints=6, clearance_range=(5, 10)
+        ... )
+    """
+    if n_waypoints < 3:
+        n_waypoints = 3
+    
+    if seed is not None:
+        np.random.seed(seed)
+    
+    # 解析 clearance_range
+    min_clearance, max_clearance = clearance_range
+    if min_clearance > max_clearance:
+        min_clearance, max_clearance = max_clearance, min_clearance
+    
+    # 获取地形边界 (bounds 返回 {'x': (min, max), 'y': (min, max), 'z': ...})
+    bounds = terrain.bounds
+    x_bounds = bounds['x']
+    y_bounds = bounds['y']
+    
+    # 确定起始位置
+    if start_position is not None:
+        start_x, start_y = start_position[0], start_position[1]
+    else:
+        # 默认从地形边界的一侧开始
+        start_x = x_bounds[0] + (x_bounds[1] - x_bounds[0]) * 0.1
+        start_y = (y_bounds[0] + y_bounds[1]) / 2
+    
+    # 计算路径段长度
+    segment_length = spread / max(n_waypoints - 1, 1)
+    
+    # 复杂度影响参数
+    complexity_params = {
+        'simple': {'turn_angle_max': np.pi / 8, 'y_amplitude': 0.15},
+        'medium': {'turn_angle_max': np.pi / 4, 'y_amplitude': 0.25},
+        'complex': {'turn_angle_max': np.pi / 3, 'y_amplitude': 0.35},
+    }
+    params = complexity_params.get(complexity, complexity_params['medium'])
+    
+    waypoints = []
+    current_x, current_y = start_x, start_y
+    current_heading = 0.0  # 初始朝向 (前进方向)
+    
+    for i in range(n_waypoints):
+        # 获取当前位置的海底深度
+        seafloor_z = terrain.get_seafloor_z(current_x, current_y)
+        
+        # 计算目标高度（距海底距离）- 在 clearance_range 内平滑变化
+        t = i / max(n_waypoints - 1, 1)
+        clearance = min_clearance + (max_clearance - min_clearance) * (
+            0.5 + 0.5 * np.sin(2 * np.pi * t + np.random.uniform(-0.5, 0.5))
+        )
+        
+        # 航点深度 = 海底深度 + 安全距离
+        z = seafloor_z + clearance
+        
+        # 确保不超过水面
+        z = min(z, -2.0)
+        
+        waypoints.append(np.array([current_x, current_y, z]))
+        
+        # 计算下一个航点的水平位置
+        if i < n_waypoints - 1:
+            # 航向变化（S形曲线效果）
+            turn_angle = np.random.uniform(
+                -params['turn_angle_max'] * lateral_variation,
+                params['turn_angle_max'] * lateral_variation
+            )
+            current_heading += turn_angle
+            
+            # 限制航向变化范围，防止路径过于曲折
+            current_heading = np.clip(current_heading, -np.pi / 3, np.pi / 3)
+            
+            # 计算下一个位置
+            current_x += segment_length * np.cos(current_heading)
+            current_y += segment_length * np.sin(current_heading)
+            
+            # 确保在地形边界内
+            current_x = np.clip(current_x, x_bounds[0] + 5, x_bounds[1] - 5)
+            current_y = np.clip(current_y, y_bounds[0] + 5, y_bounds[1] - 5)
+    return np.array(waypoints)
+
+
 def validate_waypoints(waypoints: np.ndarray) -> dict:
     """Validate waypoints and return statistics."""
     wps = np.asarray(waypoints)

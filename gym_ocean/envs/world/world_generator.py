@@ -55,8 +55,10 @@ class WorldGenerator:
 
         生成顺序和约束检查:
         1. Path → Bounds (航点决定边界)
+           - 对于 terrain_following 模式，先生成临时边界
         2. Terrain (使用边界)
         3. Path 约束调整 (确保航点在地形上方)
+           - 对于 terrain_following 模式，在此阶段生成贴地路径
         4. Obstacles (考虑地形约束)
         5. Ocean/Eddy (考虑地形深度、障碍物位置)
         6. Initial State + 验证
@@ -67,6 +69,9 @@ class WorldGenerator:
         Returns:
             GeneratedWorld with all environment objects
         """
+        from ...utils.QPMI import QPMI
+        from ..path_following.navigation import generate_terrain_following_waypoints
+
         # Set random seed if specified
         if world_config.seed is not None:
             np.random.seed(world_config.seed)
@@ -74,12 +79,25 @@ class WorldGenerator:
         # Create bounds config from base_config
         bounds = BoundsConfig.from_config(self.base_config)
 
+        # Check if terrain_following mode
+        is_terrain_following = (
+            world_config.path.type == 'terrain_following' or 
+            world_config.path.terrain_following
+        )
+
         # Phase 1: Generate path first (needed for bounds computation)
         path, waypoints = self._generate_path(world_config.path)
 
         # Phase 2: Compute bounds based on path type
         path_type = world_config.path.type
-        if path_type == 'hover' and world_config.path.hover_position is not None:
+        if is_terrain_following:
+            # For terrain_following, use spread to estimate bounds
+            spread = world_config.path.spread
+            bounds.x_min = -bounds.margin_x
+            bounds.x_max = spread + bounds.margin_x
+            bounds.y_min = -bounds.margin_y
+            bounds.y_max = bounds.margin_y
+        elif path_type == 'hover' and world_config.path.hover_position is not None:
             hover_pos = np.array(world_config.path.hover_position)
             bounds.compute_from_center(hover_pos)
         elif waypoints is not None and len(waypoints) == 2:
@@ -90,11 +108,25 @@ class WorldGenerator:
         # Phase 3: Generate terrain using computed bounds
         terrain = self._generate_terrain(world_config.terrain, bounds)
 
-        # Phase 4: Constrain waypoints to terrain (航点不能在地形下面)
-        if terrain is not None and waypoints is not None:
+        # Phase 4: Handle terrain_following or constrain waypoints to terrain
+        if is_terrain_following and terrain is not None:
+            # Generate terrain-following waypoints
+            waypoints = generate_terrain_following_waypoints(
+                terrain=terrain,
+                n_waypoints=world_config.path.n_waypoints,
+                spread=world_config.path.spread,
+                clearance_range=world_config.path.clearance_range,
+                lateral_variation=world_config.path.lateral_variation,
+                complexity=world_config.path.complexity,
+                seed=world_config.seed,
+            )
+            path = QPMI(waypoints)
+            # Update bounds based on actual waypoints
+            bounds.compute_from_points(waypoints)
+        elif terrain is not None and waypoints is not None:
+            # Standard mode: constrain waypoints to terrain
             waypoints = self._constrain_waypoints_to_terrain(waypoints, terrain, bounds)
             # Regenerate path with constrained waypoints
-            from ...utils.QPMI import QPMI
             path = QPMI(waypoints)
 
         # Phase 5: Generate obstacles with terrain constraint
@@ -116,6 +148,7 @@ class WorldGenerator:
         # Metadata
         metadata = {
             'path_type': world_config.path.type,
+            'terrain_following': is_terrain_following,
             'ocean_preset': world_config.ocean.preset,
             'obstacles_preset': world_config.obstacles.preset,
             'terrain_preset': world_config.terrain.preset,
@@ -149,11 +182,18 @@ class WorldGenerator:
 
         Returns:
             Tuple of (path_object, waypoints_array)
+            For terrain_following type, returns (None, None) as path generation
+            is deferred until after terrain is available.
         """
         from ...utils.QPMI import QPMI
         from ..path_following.navigation import generate_waypoints
 
         path_type = config.type
+
+        # terrain_following mode: defer path generation until terrain is available
+        if path_type == 'terrain_following' or config.terrain_following:
+            # Return None to indicate deferred generation
+            return None, None
 
         if path_type == 'hover':
             # Hover task - create minimal path from hover position

@@ -373,6 +373,12 @@ class BaseAUVEnv(gym.Env, ABC):
                 'success': success,
                 'success_rate': self._success_count / max(1, self._episode_count),
             }
+            
+            # 添加详细终止信息（如果环境支持）
+            if hasattr(self, 'get_termination_info'):
+                termination_info = self.get_termination_info()
+                info['termination'] = termination_info
+                info['episode']['termination_reason'] = termination_info.get('reason', 'unknown')
 
         return observation, reward, terminated, truncated, info
 

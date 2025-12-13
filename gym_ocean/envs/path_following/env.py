@@ -15,6 +15,7 @@ import numpy as np
 from ..base_env import BaseAUVEnv
 from .navigation import WaypointManager
 from .rewards import PathFollowingReward
+from ..components import TerminationTracker, TerminationReason
 
 
 class PathFollowingEnv(BaseAUVEnv):
@@ -28,6 +29,10 @@ class PathFollowingEnv(BaseAUVEnv):
         - smoothness: 动作平滑度惩罚
         - energy: 能耗惩罚/效率奖励
         - completion: 到达终点奖励（默认不启用）
+    
+    终止原因追踪:
+        通过 termination_tracker 追踪任务终止的具体原因，
+        可在 info['termination'] 中获取详细信息。
     
     配置示例见 config/path_following/default.yaml
     """
@@ -43,6 +48,9 @@ class PathFollowingEnv(BaseAUVEnv):
         self._max_cross_track_error = task_cfg.get('max_cross_track_error', 15.0)
         self._goal_threshold = task_cfg.get('goal_threshold', 5.0)
         self._acceptance_radius = cfg.navigation.waypoint_acceptance
+        
+        # 终止原因追踪器
+        self.termination_tracker = TerminationTracker(verbose=False)
         
         # 奖励模型
         reward_configs = cfg.reward_configs
@@ -70,6 +78,9 @@ class PathFollowingEnv(BaseAUVEnv):
         self._last_progress = 0.0
         if hasattr(self, 'reward_model'):
             self.reward_model.reset()
+        
+        # 重置终止追踪器
+        self.termination_tracker.reset()
 
         return {
             'task_name': self.task_name,
@@ -159,16 +170,80 @@ class PathFollowingEnv(BaseAUVEnv):
         return reward, info
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
-        return state_dict.get('reached_goal', False)
+        """检查是否成功完成任务"""
+        self.termination_tracker.set_step_count(self._step_count)
+        
+        if state_dict.get('reached_goal', False):
+            self.termination_tracker.set_success(
+                progress=state_dict.get('progress', 0),
+                path_length=state_dict.get('path_length', 0),
+                goal_distance=state_dict.get('goal_distance', 0)
+            )
+            return True
+        return False
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
-        if state_dict.get('collided', False):
+        """
+        检查是否失败截断，并记录详细失败原因。
+        
+        失败原因可通过 self.termination_tracker.get_termination_info() 获取。
+        """
+        self.termination_tracker.set_step_count(self._step_count)
+        
+        # 1. 障碍物碰撞
+        if self.termination_tracker.check_collision(state_dict):
             return True
-        if state_dict.get('seafloor_collision', False):
+        
+        # 2. 路径偏离过大
+        if self.termination_tracker.check_path_deviation(
+            state_dict, 
+            max_cross_track_error=self._max_cross_track_error
+        ):
             return True
-        if abs(state_dict.get('cross_track_error', 0.0)) > self._max_cross_track_error:
+        
+        # 3. 涡流危险区域检查
+        if self.current is not None:
+            # 从配置中获取涡流安全距离比例，默认 0.3（不能进入 30% 半径内）
+            vortex_min_ratio = self._env_config.task_config.get('vortex_min_distance_ratio', 0.3)
+            if self.termination_tracker.check_vortex_proximity(
+                self.vehicle.position,
+                self.current,
+                min_distance_ratio=vortex_min_ratio
+            ):
+                return True
+        
+        # 4. 步数超限
+        if self.termination_tracker.check_step_limit(self._step_count, self._max_steps):
             return True
-        return self._check_base_truncation()
+        
+        # 5. 累积奖励过低
+        if self.termination_tracker.check_reward_threshold(
+            self._cumulative_reward, 
+            self._min_reward
+        ):
+            return True
+        
+        return False
+    
+    def get_termination_reason(self) -> 'TerminationReason':
+        """获取当前终止原因"""
+        return self.termination_tracker.reason
+    
+    def get_termination_info(self) -> Dict[str, Any]:
+        """
+        获取详细的终止信息
+        
+        Returns:
+            包含以下字段的字典:
+            - reason: 终止原因 (str)
+            - reason_category: 原因类别 (success/collision/deviation/resource/other)
+            - terminated: 是否成功终止
+            - truncated: 是否失败截断
+            - success: 是否成功
+            - step_count: 终止时的步数
+            - details: 详细信息字典
+        """
+        return self.termination_tracker.get_termination_info().to_dict()
 
     def _update_waypoints(self, progress: float) -> Dict[str, Any]:
         """推进航路点管理器并返回当前航路点信息。"""

@@ -52,6 +52,8 @@ class PyVistaRenderer:
         show_vortex: bool = True,
         show_trajectory: bool = True,
         bounds: Optional['BoundsConfig'] = None,
+        video_path: Optional[str] = None,
+        video_fps: int = 30,
     ):
         """
         Initialize PyVista renderer.
@@ -64,19 +66,26 @@ class PyVistaRenderer:
             show_vortex: Whether to show vortex spirals
             show_trajectory: Whether to show AUV trajectory
             bounds: BoundsConfig object for environment boundaries
+            video_path: Path to save video file (MP4/GIF). If provided, enables recording.
+            video_fps: Frames per second for video recording (default: 30)
         """
         if not HAS_PYVISTA:
             raise ImportError("PyVista is required. Install with: pip install pyvista")
 
         self.render_mode = render_mode
         self.window_size = window_size
-        self.off_screen = off_screen or (render_mode == 'rgb_array')
+        self.off_screen = off_screen or (render_mode == 'rgb_array') or (video_path is not None)
         self.show_current = show_current
         self.show_vortex = show_vortex
         self.show_trajectory = show_trajectory
 
         # 存储传入的 BoundsConfig
         self._initial_bounds = bounds
+
+        # Video recording
+        self._video_path = video_path
+        self._video_fps = video_fps
+        self._recording = False
 
         # State
         self.plotter: Optional[pv.Plotter] = None
@@ -531,8 +540,42 @@ class PyVistaRenderer:
         
         return tube
     
+    def start_recording(self, video_path: str, fps: int = 30) -> None:
+        """
+        Start video recording.
+        
+        Args:
+            video_path: Path to save the video file (MP4 or GIF)
+            fps: Frames per second
+        """
+        self._video_path = video_path
+        self._video_fps = fps
+        self._recording = False  # Will start when plotter is initialized
+    
+    def stop_recording(self) -> Optional[str]:
+        """
+        Stop video recording and finalize the video file.
+        
+        Returns:
+            Path to the saved video file, or None if not recording
+        """
+        if self._recording and self.plotter is not None:
+            try:
+                self.plotter.close_movie()
+                self._recording = False
+                video_path = self._video_path
+                self._video_path = None
+                return video_path
+            except Exception as e:
+                print(f"Warning: Failed to close movie: {e}")
+        return None
+
     def reset(self) -> None:
         """Reset renderer state for new episode."""
+        # Stop any ongoing recording
+        if self._recording:
+            self.stop_recording()
+        
         # Close existing plotter
         if self.plotter is not None:
             self.plotter.close()
@@ -621,8 +664,17 @@ class PyVistaRenderer:
         cam_pos = vehicle.position + np.array([-60, -60, 40])
         self.plotter.camera_position = [cam_pos, vehicle.position, (0, 0, 1)]
         
+        # Start recording if video_path is set and not yet recording
+        if self._video_path and not self._recording:
+            try:
+                self.plotter.open_movie(self._video_path, framerate=self._video_fps)
+                self._recording = True
+            except Exception as e:
+                print(f"Warning: Failed to start video recording: {e}")
+                self._video_path = None
+        
         # Render
-        if self.render_mode == 'human':
+        if self.render_mode == 'human' and not self._recording:
             # 使用 show(interactive_update=True) 进行增量更新
             if not hasattr(self, '_shown') or not self._shown:
                 self.plotter.show(interactive_update=True, auto_close=False)
@@ -631,11 +683,22 @@ class PyVistaRenderer:
                 self.plotter.update()
             return None
         else:
+            # Write frame if recording
+            if self._recording:
+                try:
+                    self.plotter.write_frame()
+                except Exception as e:
+                    print(f"Warning: Failed to write frame: {e}")
+            
             # Return RGB array
             return self.plotter.screenshot(return_img=True)
     
     def close(self) -> None:
         """Close the renderer."""
+        # Stop recording if active
+        if self._recording:
+            self.stop_recording()
+        
         if self.plotter is not None:
             self.plotter.close()
             self.plotter = None

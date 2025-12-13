@@ -20,6 +20,9 @@ Usage:
     
     # 保存 3D 截图
     python baselines/evaluate_scenarios.py --model results/.../best_model.zip --save-screenshot
+    
+    # 录制 PyVista 3D 视频
+    python baselines/evaluate_scenarios.py --model results/.../best_model.zip --save-video --video-fps 30
 """
 
 import argparse
@@ -72,6 +75,8 @@ def evaluate_model(
     render_mode: Optional[str] = None,
     save_plots: bool = False,
     save_screenshot: bool = False,
+    save_video: bool = False,
+    video_fps: int = 30,
     output_dir: Optional[str] = None,
 ):
     """
@@ -85,6 +90,8 @@ def evaluate_model(
         render_mode: 渲染模式 ('pyvista', 'matplotlib', None)
         save_plots: 是否保存 2D 轨迹图
         save_screenshot: 是否保存 3D 截图
+        save_video: 是否录制 PyVista 3D 视频
+        video_fps: 视频帧率 (默认: 30)
         output_dir: 输出目录
     """
     # 确定环境渲染模式
@@ -97,16 +104,25 @@ def evaluate_model(
     env = create_env_from_config(scenario, render_mode=env_render_mode)
 
     # 创建可视化器（用于记录数据和保存图像）
-    viz = AUVVisualizer(render_mode='rgb_array' if save_plots else None)
+    viz = AUVVisualizer()
 
     all_rewards = []
     all_lengths = []
     successes = 0
 
     # 准备输出目录
-    if save_plots and output_dir:
+    if (save_plots or save_video) and output_dir:
         output_path = Path(output_dir)
         output_path.mkdir(parents=True, exist_ok=True)
+    
+    # 创建 PyVista 渲染器（用于视频录制）
+    pyvista_renderer = None
+    if save_video and HAS_PYVISTA:
+        pyvista_renderer = PyVistaRenderer(
+            render_mode='rgb_array',
+            off_screen=True,
+            bounds=env.bounds if hasattr(env, 'bounds') else None,
+        )
 
     for episode in range(n_episodes):
         obs, info = env.reset(seed=seed + episode)
@@ -122,6 +138,13 @@ def evaluate_model(
             initial_path = output_path / f"{scenario_name}_initial_state.png"
             viz.plot_initial_state(env, save_path=str(initial_path))
             print(f"  保存初始状态: {initial_path.name}")
+        
+        # 启动视频录制
+        if save_video and pyvista_renderer and output_dir:
+            scenario_name = scenario.replace('/', '_')
+            video_path = output_path / f"{scenario_name}_episode_{episode + 1}.mp4"
+            pyvista_renderer.reset()
+            pyvista_renderer.start_recording(str(video_path), fps=video_fps)
 
         while not done:
             action, _ = model.predict(obs, deterministic=True)
@@ -135,10 +158,21 @@ def evaluate_model(
                 env.render()
                 if render_mode == 'matplotlib':
                     time.sleep(0.02)
+            
+            # PyVista 视频录制
+            if save_video and pyvista_renderer:
+                pyvista_renderer.update(env, action)
+                pyvista_renderer.render(env)
 
             episode_reward += reward
             episode_length += 1
             done = terminated or truncated
+        
+        # 停止视频录制
+        if save_video and pyvista_renderer:
+            saved_path = pyvista_renderer.stop_recording()
+            if saved_path:
+                print(f"  保存视频: {Path(saved_path).name}")
 
         all_rewards.append(episode_reward)
         all_lengths.append(episode_length)
@@ -174,6 +208,10 @@ def evaluate_model(
                 print(f"  截图失败: {e}")
         
         print(f"  Episode {episode + 1}: {success_str}, reward={episode_reward:.2f}")
+    
+    # 关闭 PyVista 渲染器
+    if pyvista_renderer:
+        pyvista_renderer.close()
 
     env.close()
 
@@ -282,10 +320,21 @@ def main():
         help='保存 3D 截图 (需要 --render pyvista)'
     )
     parser.add_argument(
+        '--save-video',
+        action='store_true',
+        help='录制 PyVista 3D 视频 (MP4)'
+    )
+    parser.add_argument(
+        '--video-fps',
+        type=int,
+        default=30,
+        help='视频帧率 (默认: 30)'
+    )
+    parser.add_argument(
         '--output-dir',
         type=str,
         default='evaluation_plots',
-        help='图像保存目录 (默认: evaluation_plots)'
+        help='图像/视频保存目录 (默认: evaluation_plots)'
     )
 
     args = parser.parse_args()
@@ -295,6 +344,11 @@ def main():
         print("警告: PyVista 未安装，回退到 matplotlib")
         print("  安装: pip install pyvista")
         args.render = 'matplotlib'
+    
+    if args.save_video and not HAS_PYVISTA:
+        print("警告: PyVista 未安装，无法录制视频")
+        print("  安装: pip install pyvista")
+        args.save_video = False
     
     # 转换 render 参数
     render_mode = None if args.render == 'none' else args.render
@@ -353,6 +407,8 @@ def main():
         print(f"2D 轨迹图保存到: {args.output_dir}/")
     if args.save_screenshot:
         print(f"3D 截图保存到: {args.output_dir}/")
+    if args.save_video:
+        print(f"3D 视频保存到: {args.output_dir}/ (FPS: {args.video_fps})")
     print("=" * 70)
 
     all_results = {}
@@ -369,6 +425,8 @@ def main():
             render_mode=render_mode,
             save_plots=args.save_plots,
             save_screenshot=args.save_screenshot,
+            save_video=args.save_video,
+            video_fps=args.video_fps,
             output_dir=args.output_dir,
         )
 

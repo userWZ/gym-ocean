@@ -33,15 +33,14 @@ from .envs import (
 # Import core abstractions
 try:
     from .vehicles.vehicle import Vehicle
-    from .envs.world import (
+    from .config import (
         WorldConfig,
         PathConfig,
         OceanConfig,
         ObstacleConfig,
         TerrainConfig,
-        get_world_preset,
-        WORLD_PRESETS,
     )
+    from .config.world_config import get_world_preset, WORLD_PRESETS
     _CORE_AVAILABLE = True
 except ImportError as e:
     print(f"Warning: Core components not fully available: {e}")

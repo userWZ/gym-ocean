@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
-from .world_config import (
+from ..config import (
     WorldConfig,
     PathConfig,
     OceanConfig,
@@ -69,8 +69,8 @@ class WorldGenerator:
         Returns:
             GeneratedWorld with all environment objects
         """
-        from ...utils.QPMI import QPMI
-        from ..path_following.navigation import generate_terrain_following_waypoints
+        from ..utils.QPMI import QPMI
+        from .path import generate_terrain_following_waypoints
 
         # Set random seed if specified
         if world_config.seed is not None:
@@ -185,8 +185,8 @@ class WorldGenerator:
             For terrain_following type, returns (None, None) as path generation
             is deferred until after terrain is available.
         """
-        from ...utils.QPMI import QPMI
-        from ..path_following.navigation import generate_waypoints
+        from ..utils.QPMI import QPMI
+        from .path import generate_waypoints
 
         path_type = config.type
 
@@ -410,7 +410,7 @@ class WorldGenerator:
         Returns:
             障碍物列表（MovingObstacle 或 Obstacle）
         """
-        from ...environment.obstacles import Obstacle, MovingObstacle, MovementPattern
+        from .obstacles import Obstacle, MovingObstacle, MovementPattern
 
         # Use custom obstacles if provided (takes priority)
         if config.custom_obstacles:
@@ -526,7 +526,7 @@ class WorldGenerator:
         Returns:
             MovingObstacle 实例
         """
-        from ...environment.obstacles import MovingObstacle, MovementPattern
+        from .obstacles import MovingObstacle, MovementPattern
         
         # 从自定义定义或随机选择运动模式
         pattern_str = obs_def.get('pattern', None)
@@ -709,8 +709,8 @@ class WorldGenerator:
         Returns:
             OceanEnvironment 对象
         """
-        from ...environment.ocean import OceanEnvironment
-        from ...environment.ocean.configs import (
+        from .ocean import OceanEnvironment
+        from .ocean.configs import (
             get_ocean_preset,
             OceanConfig as FullOceanConfig,
             EddyFieldConfig,
@@ -806,7 +806,7 @@ class WorldGenerator:
         Returns:
             EddyConfig 列表
         """
-        from ...environment.ocean.configs import EddyConfig
+        from .ocean.configs import EddyConfig
 
         # 如果配置了固定涡流，验证并返回
         if eddy_config.eddies is not None:
@@ -916,7 +916,7 @@ class WorldGenerator:
         Returns:
             过滤后的涡流列表
         """
-        from ...environment.ocean.configs import EddyConfig
+        from .ocean.configs import EddyConfig
 
         validated = []
         obstacle_positions = [obs.position[:2] for obs in obstacles if hasattr(obs, 'position')]
@@ -958,7 +958,7 @@ class WorldGenerator:
         if config.preset is None:
             return None
 
-        from ...environment.terrain import Terrain, TerrainPresets
+        from .terrain import Terrain, TerrainPresets
 
         # Use bounds from BoundsConfig
         x_bounds = bounds.x_bounds
@@ -1052,7 +1052,7 @@ class WorldGenerator:
 
         elif preset == 'rocky':
             # 岩石地形 - 平坦基础 + 岩石特征
-            from ...environment.terrain import TerrainGenerator
+            from .terrain import TerrainGenerator
             terrain = Terrain.generate_flat(
                 x_bounds=x_bounds,
                 y_bounds=y_bounds,
@@ -1092,7 +1092,7 @@ class WorldGenerator:
 
         # 如果配置了岩石特征，添加到地形上
         if config.rock_features is not None and preset != 'rocky':
-            from ...environment.terrain import TerrainGenerator
+            from .terrain import TerrainGenerator
             rock_cfg = config.rock_features
             terrain = (
                 TerrainGenerator(terrain)

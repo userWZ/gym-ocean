@@ -541,7 +541,8 @@ class WorldConfig:
             obstacles = world.obstacles
             current = world.current
         """
-        from .world_generator import WorldGenerator, GeneratedWorld
+        # Import from environment/ module
+        from ..environment.world_generator import WorldGenerator, GeneratedWorld
         generator = WorldGenerator(base_config)
         return generator.generate(self)
 

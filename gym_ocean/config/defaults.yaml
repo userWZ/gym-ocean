@@ -19,7 +19,7 @@ task: path_following      # Default task type
 # =============================================================================
 # Thrust Control Mode
 # =============================================================================
-thrust_mode: auto         # 'auto' (2D action space with PI controller) or 'manual' (3D action space)
+thrust_mode: manual         # 'auto' (2D action space with PI controller) or 'manual' (3D action space)
                           # auto mode matches gym_auv behavior
 
 # =============================================================================
@@ -36,7 +36,7 @@ simulation:
 navigation:
   lookahead_distance: 3.0     # Look-ahead distance for path following (gym_auv: la_dist)
   cruise_speed: 1.5           # Target cruise speed (m/s)
-  waypoint_acceptance: 1.0    # Waypoint acceptance radius (m) (gym_auv: accept_rad)
+  waypoint_acceptance: 5.0    # Waypoint acceptance radius (m) (gym_auv: accept_rad)
 
 # =============================================================================
 # PI Thrust Controller Settings (for auto mode)
@@ -66,7 +66,7 @@ sensors:
     range: 25.0               # meters (gym_auv: sonar_range)
     frequency: 1.0            # Hz (gym_auv: sensor_frequency)
     mode: raw                 # 'raw' (225dim) or 'features' (20dim)
-    downsampled_size: [8, 8]  # Downsampled for NN input (gym_auv: sensor_input_size)
+    downsampled_size: [15, 15]  # Downsampled for NN input (gym_auv: sensor_input_size)
 
 # =============================================================================
 # Energy Configuration

@@ -239,7 +239,7 @@ class EnvConfig:
         world = None
         if world_data is not None:
             # Import here to avoid circular imports
-            from ..envs.world import WorldConfig
+            from .world_config import WorldConfig
             if isinstance(world_data, dict):
                 world = WorldConfig.create(**world_data)
             elif isinstance(world_data, WorldConfig):

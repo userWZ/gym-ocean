@@ -18,7 +18,7 @@ from typing import Any, Dict, Optional, Tuple
 import gymnasium as gym
 import numpy as np
 
-from ..config import EnvConfig, load_env_config
+from ..config import EnvConfig, load_env_config, WorldConfig, BoundsConfig
 from ..vehicles import create_vehicle, get_vehicle_info
 from .components import (
     AutoThrustController,
@@ -29,7 +29,6 @@ from .components import (
     ThrustControlMode,
 )
 from .components.collision_detector import CollisionDetector
-from .world import WorldConfig, BoundsConfig, get_world_preset
 
 
 class BaseAUVEnv(gym.Env, ABC):

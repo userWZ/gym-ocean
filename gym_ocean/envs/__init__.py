@@ -33,6 +33,7 @@ from .trajectory_tracking import (
     Trajectory,
     create_constant_velocity_trajectory,
 )
+from .terrain_following import TerrainFollowingEnv
 
 __all__ = [
     # 基类
@@ -44,6 +45,7 @@ __all__ = [
     'DockingEnv',
     'AreaCoverageEnv',
     'DataCollectionEnv',
+    'TerrainFollowingEnv',
     # 兼容工厂
     'AUVEnv',
     # 推力控制
@@ -72,6 +74,7 @@ _TASK_ENV_MAP = {
     'docking': DockingEnv,
     'area_coverage': AreaCoverageEnv,
     'data_collection': DataCollectionEnv,
+    'terrain_following': TerrainFollowingEnv,
 }
 
 

@@ -152,8 +152,9 @@ def evaluate_model(
             video_path = output_path / f"{scenario_name}_episode_{episode + 1}.mp4"
             pyvista_renderer.reset()
             pyvista_renderer.start_recording(str(video_path), fps=video_fps)
-
+        step = 0
         while not done:
+            step += 1
             action, _ = model.predict(obs, deterministic=True)
             obs, reward, terminated, truncated, info = env.step(action)
 
@@ -174,7 +175,7 @@ def evaluate_model(
             episode_reward += reward
             episode_length += 1
             done = terminated or truncated
-        
+        print(f"Episode {episode + 1} done after {step} steps")
         # 停止视频录制
         if save_video and pyvista_renderer:
             saved_path = pyvista_renderer.stop_recording()

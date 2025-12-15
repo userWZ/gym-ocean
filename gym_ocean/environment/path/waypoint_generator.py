@@ -229,9 +229,9 @@ def generate_terrain_following_waypoints(
     if start_position is not None:
         start_x, start_y = start_position[0], start_position[1]
     else:
-        # 默认从地形边界的一侧开始
-        start_x = x_bounds[0] + (x_bounds[1] - x_bounds[0]) * 0.1
-        start_y = (y_bounds[0] + y_bounds[1]) / 2
+        # 默认从原点开始，与其他路径类型保持一致
+        start_x = 0.0
+        start_y = 0.0
     
     # 计算路径段长度
     segment_length = spread / max(n_waypoints - 1, 1)

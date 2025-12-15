@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 
 if TYPE_CHECKING:
-    from ...envs.world import BoundsConfig
+    from ...config import BoundsConfig
 
 try:
     import pyvista as pv

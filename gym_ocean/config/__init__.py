@@ -57,6 +57,16 @@ from .env_config import (
     VehicleConfig,
 )
 
+# Import world config classes
+from .world_config import (
+    WorldConfig,
+    PathConfig,
+    OceanConfig,
+    ObstacleConfig,
+    TerrainConfig,
+    BoundsConfig,
+)
+
 # 配置目录
 CONFIG_DIR = Path(__file__).parent
 
@@ -336,6 +346,13 @@ __all__ = [
     'SensorConfig',
     'EnergyConfig',
     'VehicleConfig',
+    # World config classes
+    'WorldConfig',
+    'PathConfig',
+    'OceanConfig',
+    'ObstacleConfig',
+    'TerrainConfig',
+    'BoundsConfig',
     # Functions
     'load_env_config',
     'create_env_from_config',

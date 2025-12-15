@@ -64,6 +64,13 @@ SCENARIO_GROUPS = {
         'path_following/curriculum/advanced',
         'path_following/curriculum/expert',
     ],
+    'terrain_following': [
+        'path_following/terrain_following/stage1_basic',
+        'path_following/terrain_following/stage2_slope',
+        'path_following/terrain_following/stage3_rocky',
+        'path_following/terrain_following/stage4_obstacles',
+        'path_following/terrain_following/stage5_full',
+    ],
 }
 
 

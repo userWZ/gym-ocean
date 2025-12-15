@@ -6,15 +6,14 @@ Gym-Ocean 环境模块
 - HoverEnv: 悬停/定点保持任务
 - TrajectoryTrackingEnv: 轨迹跟踪任务
 - DockingEnv: 对接任务
-- AreaCoverageEnv: 区域覆盖任务
 - DataCollectionEnv: 数据采集任务（前往传感器节点收集数据）
+- TerrainFollowingEnv: 地形跟踪任务
 
 同时提供兼容工厂 AUVEnv(task=...)，便于沿用旧的创建方式。
 """
 
 from typing import Type
 
-from .area_coverage import AreaCoverageEnv, CoverageMap, CoverageMapConfig
 from .base_env import BaseAUVEnv
 from .data_collection import DataCollectionEnv, SensorNode, SensorNodeConfig
 from .components import AutoThrustController, ThrustControlMode
@@ -43,7 +42,6 @@ __all__ = [
     'HoverEnv',
     'TrajectoryTrackingEnv',
     'DockingEnv',
-    'AreaCoverageEnv',
     'DataCollectionEnv',
     'TerrainFollowingEnv',
     # 兼容工厂
@@ -59,9 +57,6 @@ __all__ = [
     'TrajectoryTracker',
     'Trajectory',
     'create_constant_velocity_trajectory',
-    # 覆盖地图
-    'CoverageMap',
-    'CoverageMapConfig',
     # 数据采集
     'SensorNode',
     'SensorNodeConfig',
@@ -72,7 +67,6 @@ _TASK_ENV_MAP = {
     'hover': HoverEnv,
     'trajectory_tracking': TrajectoryTrackingEnv,
     'docking': DockingEnv,
-    'area_coverage': AreaCoverageEnv,
     'data_collection': DataCollectionEnv,
     'terrain_following': TerrainFollowingEnv,
 }

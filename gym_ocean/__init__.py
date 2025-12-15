@@ -6,8 +6,8 @@ Gym-Ocean: 基于 Gymnasium 的水下航行器强化学习环境。
 - HoverEnv
 - TrajectoryTrackingEnv
 - DockingEnv
-- AreaCoverageEnv
 - DataCollectionEnv
+- TerrainFollowingEnv
 
 仍保留 AUVEnv(task=...) 兼容工厂，便于旧代码平滑迁移。
 """
@@ -24,7 +24,6 @@ from .envs import (
     HoverEnv,
     TrajectoryTrackingEnv,
     DockingEnv,
-    AreaCoverageEnv,
     DataCollectionEnv,
     AutoThrustController,
     ThrustControlMode,
@@ -81,7 +80,6 @@ try:
         'hover',
         'trajectory_tracking',
         'docking',
-        'area_coverage',
         'data_collection',
     ]
 
@@ -93,7 +91,6 @@ try:
         'hover': 'gym_ocean.envs:HoverEnv',
         'trajectory_tracking': 'gym_ocean.envs:TrajectoryTrackingEnv',
         'docking': 'gym_ocean.envs:DockingEnv',
-        'area_coverage': 'gym_ocean.envs:AreaCoverageEnv',
         'data_collection': 'gym_ocean.envs:DataCollectionEnv',
     }
 
@@ -143,7 +140,6 @@ __all__ = [
     'HoverEnv',
     'TrajectoryTrackingEnv',
     'DockingEnv',
-    'AreaCoverageEnv',
     'DataCollectionEnv',
 
     # Configuration

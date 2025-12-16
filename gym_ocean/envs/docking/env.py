@@ -46,10 +46,10 @@ class DockingEnv(BaseAUVEnv):
         self._external_docking_position = docking_position
         super().__init__(*args, **kwargs)
         
-        task_cfg = self._env_config.task_config
-        self._docking_distance_threshold = task_cfg.get('docking_distance', 1.0)
-        self._alignment_threshold = np.deg2rad(task_cfg.get('alignment_threshold', 10))
-        self._max_distance = task_cfg.get('max_distance', 50.0)
+        # 任务参数 (从 TaskConfig 获取)
+        self._docking_distance_threshold = self._task_config.extra.get('docking_distance', 1.0)
+        self._alignment_threshold = np.deg2rad(self._task_config.extra.get('alignment_threshold', 10))
+        self._max_distance = self._task_config.extra.get('max_distance', 50.0)
         self._reward_weights = self._load_reward_weights()
         self.reward_model = DockingReward(
             weights=self._reward_weights,
@@ -62,12 +62,74 @@ class DockingEnv(BaseAUVEnv):
         self._approach_phase = 'approach'
         self._last_distance = None
         
+        # 观测空间：对接任务使用统一的基础观测
+        import gymnasium as gym
+        sonar_cfg = self._env_config.sonar
+        if sonar_cfg.downsample:
+            ds_size = sonar_cfg.downsampled_size
+            sonar_size = ds_size[0] * ds_size[1]
+        else:
+            sonar_size = sonar_cfg.horizontal_beams * sonar_cfg.vertical_beams
+
+        base_obs = 9  # 载具状态
+        if self._env_config.observe_current:
+            base_obs += 3  # 海流
+        base_obs += sonar_size  # 声纳
+        if self._env_config.energy_enabled:
+            base_obs += 3  # 能量
+
+        self.observation_space = gym.spaces.Box(
+            low=-1.0,
+            high=1.0,
+            shape=(base_obs,),
+            dtype=np.float32,
+        )
+        
         # 加载对接站配置
         self._load_docking_station_config()
-    
+
+    def _initialize_vehicle_state(self) -> np.ndarray:
+        """
+        初始化 AUV 到对接站前方一定距离处，朝向随机。
+        
+        Note: _task_reset() 已在此之前调用，_docking_position 已设置。
+        """
+        state = np.zeros(12)
+        
+        if self._docking_position is not None:
+            # 在对接站前方随机距离 (20-40m)
+            distance = self.np_random.uniform(20, 40)
+            approach_dir = self.docking_station['approach_direction']
+            
+            # 计算初始位置
+            base_pos = self._docking_position - approach_dir * distance
+            
+            # 添加横向偏移 (±10m)
+            lateral_offset = self.np_random.uniform(-10, 10)
+            # 计算一个与 approach_dir 垂直的向量，用于横向偏移
+            if np.isclose(approach_dir[0], 0) and np.isclose(approach_dir[1], 0):
+                perpendicular = np.array([1, 0, 0])
+            else:
+                perpendicular = np.array([-approach_dir[1], approach_dir[0], 0])
+            perpendicular = perpendicular / (np.linalg.norm(perpendicular) + 1e-8)
+            base_pos += perpendicular * lateral_offset
+            
+            state[0:3] = base_pos
+            
+            # 随机朝向
+            state[5] = self.np_random.uniform(-np.pi, np.pi)  # yaw
+            
+            # 初始前向速度
+            state[6] = 0.5
+        else:
+            state[0:3] = [0, 0, -10]
+            state[6] = 0.5
+        
+        return state
+
     def _load_docking_station_config(self) -> None:
         """加载对接站可视化配置。"""
-        station_config = self._env_config.task_config.get('docking_station', {})
+        station_config = self._task_config.docking_station or {}
         
         self.docking_station = {
             'type': station_config.get('type', 'cylinder'),
@@ -208,8 +270,41 @@ class DockingEnv(BaseAUVEnv):
             'approach_phase': task_step_info.get('approach_phase', 'approach'),
         }
 
-    def _get_task_observation(self) -> Optional[np.ndarray]:
-        return None
+    def _get_observation(self) -> np.ndarray:
+        """构建观测向量（对接不使用航向误差）。"""
+        from ..components.observation_utils import (
+            normalize_vehicle_state,
+            normalize_current_velocity,
+            normalize_energy_state,
+            process_sonar,
+        )
+        
+        obs_parts = []
+        
+        # 1. 载具状态 (9维)
+        obs_parts.append(normalize_vehicle_state(self.vehicle))
+        
+        # 2. 海流速度 (3维，如果启用)
+        if self._env_config.observe_current:
+            current_velocity = np.zeros(3)
+            if self.current is not None:
+                current_velocity = self.current(self.vehicle.state)
+            obs_parts.append(normalize_current_velocity(current_velocity))
+        
+        # 3. 声纳观测
+        sensor_readings = self.sensor_system.get_sensor_readings()
+        sonar_cfg = self._env_config.sonar
+        obs_parts.append(process_sonar(
+            sensor_readings,
+            downsample=sonar_cfg.downsample,
+            target_size=tuple(sonar_cfg.downsampled_size)
+        ))
+        
+        # 4. 能量状态 (3维，如果启用)
+        if self._env_config.energy_enabled:
+            obs_parts.append(normalize_energy_state(self.energy_monitor))
+        
+        return np.concatenate(obs_parts).astype(np.float32)
 
     def _compute_reward(
         self,

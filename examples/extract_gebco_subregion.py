@@ -136,7 +136,7 @@ def demo_terrain_in_env():
     """演示如何在环境中使用提取的地形"""
     
     from gym_ocean.environment.terrain.gebco_manager import GEBCOManager
-    from gym_ocean.envs.world import WorldConfig, TerrainConfig
+    from gym_ocean.config import WorldConfig, TerrainConfig
     
     print("\n" + "="*60)
     print("Demo: Using extracted GEBCO terrain in environment")

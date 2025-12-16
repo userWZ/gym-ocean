@@ -13,7 +13,7 @@
 
 import numpy as np
 from gym_ocean.envs import PathFollowingEnv
-from gym_ocean.envs.world import WorldConfig
+from gym_ocean.config import WorldConfig
 from gym_ocean.environment.ocean.configs import EddyConfig
 
 

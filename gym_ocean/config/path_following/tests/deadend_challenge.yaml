@@ -49,9 +49,7 @@ world:
   terrain:
     preset: flat
 
-simulation:
-  max_steps: 5000  # 需要更多步数
-
+max_steps: 5000  # 需要更多步数
 # 传感器需要更高频率更新
 sensors:
   sonar:

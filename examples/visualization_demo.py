@@ -41,7 +41,7 @@ from gym_ocean import (
     DockingEnv,
     AreaCoverageEnv,
 )
-from gym_ocean.envs.world import WorldConfig, PathConfig
+from gym_ocean.config import WorldConfig, PathConfig
 
 
 def create_demo_env(task_name: str):

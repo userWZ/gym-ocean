@@ -7,7 +7,7 @@
 import numpy as np
 
 from gym_ocean.envs import DataCollectionEnv, AUVEnv
-from gym_ocean.envs.world import WorldConfig
+from gym_ocean.config import WorldConfig
 
 
 def main():
@@ -37,9 +37,7 @@ def main():
     config['max_t_steps'] = 1000   # 允许更多步数
 
     world = WorldConfig.create(
-        path='random_3d',
         ocean='calm',
-        obstacles='none',
         terrain='flat'
     )
 

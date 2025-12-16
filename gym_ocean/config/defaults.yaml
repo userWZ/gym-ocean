@@ -5,76 +5,60 @@
 # =============================================================================
 # Vehicle Configuration
 # =============================================================================
-vehicle:
-  type: ntnu              # Vehicle type: 'ntnu' (recommended), 'remus100', or 'tt_auv'
-                          # - ntnu: Lightweight AUV from gym_auv (18kg, 1.08m, fast training)
-                          # - remus100: High-fidelity model (31.9kg, 1.6m, accurate simulation)
-                          # - tt_auv: TT_OA dynamics (2.38m, 167kg), compatible with TT_OA controllers
+vehicle_type: ntnu          # Vehicle type: 'ntnu' (recommended), 'remus100', or 'tt_auv'
+                            # - ntnu: Lightweight AUV from gym_auv (18kg, 1.08m, fast training)
+                            # - remus100: High-fidelity model (31.9kg, 1.6m, accurate simulation)
+                            # - tt_auv: TT_OA dynamics (2.38m, 167kg), compatible with TT_OA controllers
 
 # =============================================================================
 # Task Configuration
 # =============================================================================
-task: path_following      # Default task type
+task: path_following        # Default task type
 
 # =============================================================================
 # Thrust Control Mode
 # =============================================================================
 thrust_mode: manual         # 'auto' (2D action space with PI controller) or 'manual' (3D action space)
-                          # auto mode matches gym_auv behavior
+                            # auto mode matches gym_auv behavior
 
 # =============================================================================
-# Simulation Parameters
+# Simulation Parameters (flattened)
 # =============================================================================
-simulation:
-  step_size: 0.1          # Simulation timestep (seconds)
-  max_steps: 4000         # Maximum episode steps (gym_auv: max_t_steps)
-  min_reward: -1000       # Minimum reward threshold (for early termination)
+step_size: 0.1              # Simulation timestep (seconds)
+max_steps: 4000             # Maximum episode steps (gym_auv: max_t_steps)
+min_reward: -1000           # Minimum reward threshold (for early termination)
 
 # =============================================================================
-# Navigation Parameters (gym_auv compatible)
+# Observation Space Configuration (flattened)
 # =============================================================================
-navigation:
-  lookahead_distance: 3.0     # Look-ahead distance for path following (gym_auv: la_dist)
-  cruise_speed: 1.5           # Target cruise speed (m/s)
-  waypoint_acceptance: 5.0    # Waypoint acceptance radius (m) (gym_auv: accept_rad)
+observe_current: true       # Include current velocity in observation
+
+# =============================================================================
+# Energy Configuration (flattened)
+# =============================================================================
+energy_enabled: true
+energy_penalty_coefficient: 0.1
+energy_efficiency_coefficient: 0.05
 
 # =============================================================================
 # PI Thrust Controller Settings (for auto mode)
 # =============================================================================
-thrust_controller:
-  Kp: 2.0                 # Proportional gain
-  Ki: 1.5                 # Integral gain
+auto_thrust:
+  Kp: 2.0                   # Proportional gain
+  Ki: 1.5                   # Integral gain
 
 # =============================================================================
-# Observation Space Configuration
+# Sensor Configuration (flattened sonar)
 # =============================================================================
-observation:
-  n_states: 9             # Number of state observations
-  n_errors: 2             # Number of error observations
-  n_inputs: 3             # Number of input observations (3 for manual, 2 for auto)
-  observe_current: true   # Include current velocity in observation
-
-# =============================================================================
-# Sensor Configuration (gym_auv compatible)
-# =============================================================================
-sensors:
-  sonar:
-    horizontal_beams: 15      # gym_auv: sensor_suite[0]
-    vertical_beams: 15        # gym_auv: sensor_suite[1]
-    horizontal_span: 140      # degrees (gym_auv: sensor_span[0])
-    vertical_span: 140        # degrees (gym_auv: sensor_span[1])
-    range: 25.0               # meters (gym_auv: sonar_range)
-    frequency: 1.0            # Hz (gym_auv: sensor_frequency)
-    mode: raw                 # 'raw' (225dim) or 'features' (20dim)
-    downsampled_size: [15, 15]  # Downsampled for NN input (gym_auv: sensor_input_size)
-
-# =============================================================================
-# Energy Configuration
-# =============================================================================
-energy:
-  enabled: true
-  penalty_coefficient: 0.1
-  efficiency_coefficient: 0.05  # 与 reward_configs.energy 统一
+sonar:
+  horizontal_beams: 15        # gym_auv: sensor_suite[0]
+  vertical_beams: 15          # gym_auv: sensor_suite[1]
+  horizontal_span: 140        # degrees (gym_auv: sensor_span[0])
+  vertical_span: 140          # degrees (gym_auv: sensor_span[1])
+  range: 25.0                 # meters (gym_auv: sonar_range)
+  frequency: 1.0              # Hz (gym_auv: sensor_frequency)
+  mode: raw                   # 'raw' (225dim) or 'features' (20dim)
+  downsampled_size: [15, 15]  # Downsampled for NN input (gym_auv: sensor_input_size)
 
 # =============================================================================
 # Default Reward Configuration
@@ -143,15 +127,27 @@ bounds:
     seafloor_margin: 3.0   # 距海底安全距离
 
 # =============================================================================
-# World Configuration
+# World Configuration (物理世界: 地形、洋流、边界)
 # =============================================================================
 world:
-  ocean: calm              # Ocean current preset
+  ocean: calm              # Ocean current preset: 'calm', 'moderate', 'strong'
+  terrain: flat            # Terrain preset: 'flat', 'slope', 'rocky', 'gebco'
+
+# =============================================================================
+# Task Configuration (任务相关: 路径、障碍物、导航参数)
+# =============================================================================
+task_config:
+  # 路径配置
   path:
-    type: random           # Path type
+    type: random           # Path type: 'random', 'straight', 'curved', 'waypoints'
     n_waypoints: 7         # Number of waypoints
-  obstacles: moderate      # Obstacle preset
-  terrain: flat            # Terrain preset
+  # 障碍物配置
+  obstacles:
+    preset: moderate       # Obstacle preset: 'none', 'sparse', 'moderate', 'dense'
+  # 导航参数 (gym_auv compatible)
+  lookahead_distance: 3.0    # Look-ahead distance for path following (gym_auv: la_dist)
+  cruise_speed: 1.5          # Target cruise speed (m/s)
+  waypoint_acceptance: 5.0   # Waypoint acceptance radius (m) (gym_auv: accept_rad)
 
 # =============================================================================
 # NOTE: This configuration is designed to match gym_auv behavior by default.

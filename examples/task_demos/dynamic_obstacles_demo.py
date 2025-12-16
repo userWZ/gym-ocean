@@ -8,8 +8,7 @@ import numpy as np
 from pathlib import Path
 
 from gym_ocean.envs import PathFollowingEnv
-from gym_ocean.config import load_env_config
-from gym_ocean.envs.world import WorldConfig
+from gym_ocean.config import load_env_config, WorldConfig
 
 
 def main():
@@ -46,7 +45,7 @@ def main():
     )
     
     env = PathFollowingEnv(env_config=config, render_mode='pyvista')
-    obs, info = env.reset(seed=42)
+    obs, info = env.reset(seed=46)
 
     # 统计障碍物类型
     pattern_counts = {}

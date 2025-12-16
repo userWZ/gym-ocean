@@ -161,9 +161,7 @@ def world_config_example():
     else:
         # Fallback with generated terrain
         world_config = WorldConfig.create(
-            path='random_3d',
             ocean='moderate',
-            obstacles='sparse',
             terrain='continental_slope'
         )
 
@@ -171,16 +169,7 @@ def world_config_example():
     world = world_config.generate()
 
     print(f"Generated world with:")
-    print(f"  Path points: {len(world.path.waypoints) if hasattr(world.path, 'waypoints') else 'N/A'}")
-    print(f"  Obstacles: {len(world.obstacles)}")
     print(f"  Terrain bounds: {world.terrain.x_max:.0f}×{world.terrain.y_max:.0f}m")
-
-    # Check initial state safety
-    initial_pos = world.initial_state[0:3]
-    is_safe = world.terrain.is_above_seafloor(
-        initial_pos[0], initial_pos[1], initial_pos[2], margin=10
-    )
-    print(f"  Initial position safe: {is_safe}")
 
     return world
 

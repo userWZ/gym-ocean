@@ -47,9 +47,7 @@ world:
     seafloor_z: -50.0
 
 # 仿真参数
-simulation:
-  max_steps: 2000
-  
+max_steps: 2000  
 # 起点随机偏移（gym_auv: random around start）
 # 通过 world_config 的 initial_state_config 控制
 

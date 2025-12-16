@@ -7,16 +7,24 @@ import pytest
 
 from gym_ocean.config import load_env_config
 from gym_ocean.envs import PathFollowingEnv
-from gym_ocean.envs.world import WorldConfig
-from gym_ocean.envs.world.world_generator import WorldGenerator
+from gym_ocean.config import WorldConfig
+from gym_ocean.environment import WorldGenerator
 
 
 @pytest.mark.unit
-def test_invalid_cross_track_error_raises():
-    """max_cross_track_error 必须为正值。"""
-    config = load_env_config(task='path_following', task_config={'max_cross_track_error': 0.0})
-    with pytest.raises(ValueError):
-        PathFollowingEnv(env_config=config)
+def test_cross_track_error_parameter():
+    """测试 max_cross_track_error 参数设置。"""
+    # 测试默认值
+    config = load_env_config(task='path_following')
+    env = PathFollowingEnv(env_config=config)
+    assert env._max_cross_track_error > 0
+    env.close()
+    
+    # 测试自定义值 (使用 task_config)
+    config = load_env_config(task='path_following', task_config={'max_cross_track_error': 20.0})
+    env = PathFollowingEnv(env_config=config)
+    assert env._max_cross_track_error == 20.0
+    env.close()
 
 
 # 注意：reward_weights 不再在初始化时校验
@@ -24,22 +32,20 @@ def test_invalid_cross_track_error_raises():
 
 
 @pytest.mark.unit
-def test_initial_state_overlap_obstacle_raises():
-    """初始位姿与障碍物重叠应触发校验错误。"""
+def test_world_generator_creates_valid_world():
+    """测试 WorldGenerator 能创建有效的世界配置。"""
+    # WorldConfig 现在只包含物理世界配置（地形、洋流、边界）
+    # 路径和障碍物已移至 TaskConfig
     world = WorldConfig.create(
-        path={
-            'type': 'waypoints',
-            'waypoints': [
-                [0, 0, -10],
-                [20, 0, -10],
-                [40, 0, -10],
-                [60, 0, -10],
-            ],
-        },
-        obstacles={'custom_obstacles': [{'position': [0, 0, -10], 'radius': 2.0}]},
         terrain='flat',
+        ocean='calm',
     )
 
     generator = WorldGenerator()
-    with pytest.raises(ValueError):
-        generator.generate(world)
+    generated = generator.generate(world)
+    
+    # 验证生成了有效的世界
+    # 注意：WorldGenerator 只生成地形和洋流，路径和障碍物由任务层生成
+    assert generated.terrain is not None
+    assert generated.current is not None
+    assert generated.bounds is not None

@@ -30,11 +30,9 @@ class EnergyMonitor:
         Args:
             config: EnvConfig 实例
         """
-        energy = config.energy
-        
-        self.enable_energy_constraint = energy.enabled
-        self.energy_penalty_coeff = energy.penalty_coefficient
-        self.efficiency_reward_coeff = energy.efficiency_coefficient
+        self.enable_energy_constraint = config.energy_enabled
+        self.energy_penalty_coeff = config.energy_penalty_coefficient
+        self.efficiency_reward_coeff = config.energy_efficiency_coefficient
 
         # 能量状态
         self.energy_consumption = 0.0       # 当前功率消耗

@@ -69,9 +69,7 @@ world:
       height_range: [3, 8]
       radius_range: [8, 18]
 
-simulation:
-  max_steps: 5000
-
+max_steps: 5000
 task_config:
-  max_cross_track_error: 20.0
-  goal_threshold: 5.0
+max_cross_track_error: 20.0
+goal_threshold: 5.0

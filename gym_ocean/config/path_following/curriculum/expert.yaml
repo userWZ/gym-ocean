@@ -68,5 +68,4 @@ world:
     resolution: 120
     noise_amplitude: 3.0    # 添加更多随机起伏
 
-simulation:
-  max_steps: 6000
+max_steps: 6000

@@ -60,7 +60,7 @@ def auv_instance(auv_config):
 @pytest.fixture
 def path_follower():
     """Create PathFollower instance for testing."""
-    from gym_ocean.envs.path_following.navigation import PathFollower
+    from gym_ocean.envs.components.navigation import PathFollower
     tracker = PathFollower(lookahead_distance=10.0)
     tracker.reset()
     return tracker
@@ -69,7 +69,7 @@ def path_follower():
 @pytest.fixture
 def waypoint_manager():
     """Create WaypointManager with default waypoints."""
-    from gym_ocean.envs.path_following.navigation import WaypointManager
+    from gym_ocean.envs.components.navigation import WaypointManager
     waypoints = np.array([
         [0, 0, -10],
         [50, 0, -10],

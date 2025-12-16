@@ -4,7 +4,6 @@ Unit tests for task-specific environments.
 Tests basic functionality for:
 - HoverEnv
 - DockingEnv
-- AreaCoverageEnv
 - DataCollectionEnv
 """
 
@@ -150,78 +149,6 @@ class TestDockingEnv:
     def test_gymnasium_registration(self):
         """Test DockingEnv is registered with Gymnasium."""
         env = gym.make('Ocean-Docking-v0')
-        assert env is not None
-        env.close()
-
-
-# ============================================================================
-# AreaCoverageEnv Tests
-# ============================================================================
-
-class TestAreaCoverageEnv:
-    """Tests for AreaCoverageEnv."""
-
-    @pytest.fixture
-    def coverage_env(self):
-        """Create AreaCoverageEnv instance for testing."""
-        from gym_ocean.envs import AreaCoverageEnv
-        env = AreaCoverageEnv(render_mode=None)
-        yield env
-        env.close()
-
-    @pytest.mark.unit
-    def test_creation(self, coverage_env):
-        """Test AreaCoverageEnv creation."""
-        assert coverage_env is not None
-        assert coverage_env.task_name == 'area_coverage'
-
-    @pytest.mark.unit
-    def test_reset(self, coverage_env):
-        """Test environment reset."""
-        obs, info = coverage_env.reset()
-        
-        assert obs is not None
-        assert isinstance(obs, np.ndarray)
-
-    @pytest.mark.unit
-    def test_step(self, coverage_env):
-        """Test environment step."""
-        coverage_env.reset()
-        
-        action = coverage_env.action_space.sample()
-        obs, reward, terminated, truncated, info = coverage_env.step(action)
-        
-        assert obs is not None
-        assert isinstance(reward, (int, float))
-
-    @pytest.mark.unit
-    def test_coverage_map(self, coverage_env):
-        """Test coverage map is initialized."""
-        coverage_env.reset()
-        
-        assert hasattr(coverage_env, 'coverage_map')
-        assert coverage_env.coverage_map is not None
-
-    @pytest.mark.unit
-    def test_coverage_rate(self, coverage_env):
-        """Test coverage rate starts at zero or low."""
-        coverage_env.reset()
-        
-        rate = coverage_env.coverage_map.get_coverage_rate()
-        assert 0 <= rate <= 1.0
-
-    @pytest.mark.unit
-    def test_task_observation_includes_coverage(self, coverage_env):
-        """Test task observation includes coverage info."""
-        obs, _ = coverage_env.reset()
-        
-        # Observation should include local coverage map
-        assert len(obs) > 17  # Base observation size
-
-    @pytest.mark.unit
-    def test_gymnasium_registration(self):
-        """Test AreaCoverageEnv is registered with Gymnasium."""
-        env = gym.make('Ocean-AreaCoverage-v0')
         assert env is not None
         env.close()
 
@@ -422,73 +349,6 @@ class TestSensorNode:
 
 
 # ============================================================================
-# CoverageMap Tests
-# ============================================================================
-
-class TestCoverageMap:
-    """Tests for CoverageMap class."""
-
-    @pytest.mark.unit
-    def test_creation(self):
-        """Test CoverageMap creation."""
-        from gym_ocean.envs.area_coverage import CoverageMap, CoverageMapConfig
-        
-        config = CoverageMapConfig(
-            bounds=(0, 100, 0, 100),
-            resolution=5.0,
-            sensor_radius=10.0,
-        )
-        coverage_map = CoverageMap(config)
-        
-        assert coverage_map is not None
-        assert coverage_map.nx > 0
-        assert coverage_map.ny > 0
-
-    @pytest.mark.unit
-    def test_update(self):
-        """Test CoverageMap update."""
-        from gym_ocean.envs.area_coverage import CoverageMap, CoverageMapConfig
-        
-        config = CoverageMapConfig(
-            bounds=(0, 100, 0, 100),
-            resolution=5.0,
-            sensor_radius=10.0,
-        )
-        coverage_map = CoverageMap(config)
-        coverage_map.reset()
-        
-        # Update with a position
-        coverage_map.update(np.array([50.0, 50.0, -10.0]))
-        
-        # Coverage rate should be > 0
-        rate = coverage_map.get_coverage_rate()
-        assert rate > 0
-
-    @pytest.mark.unit
-    def test_coverage_increases(self):
-        """Test that coverage increases as we move."""
-        from gym_ocean.envs.area_coverage import CoverageMap, CoverageMapConfig
-        
-        config = CoverageMapConfig(
-            bounds=(0, 100, 0, 100),
-            resolution=5.0,
-            sensor_radius=10.0,
-        )
-        coverage_map = CoverageMap(config)
-        coverage_map.reset()
-        
-        initial_rate = coverage_map.get_coverage_rate()
-        
-        # Move around
-        for x in range(10, 90, 20):
-            for y in range(10, 90, 20):
-                coverage_map.update(np.array([float(x), float(y), -10.0]))
-        
-        final_rate = coverage_map.get_coverage_rate()
-        assert final_rate > initial_rate
-
-
-# ============================================================================
 # Integration Tests
 # ============================================================================
 
@@ -501,7 +361,6 @@ class TestEnvironmentIntegration:
         env_ids = [
             'Ocean-Hover-v0',
             'Ocean-Docking-v0',
-            'Ocean-AreaCoverage-v0',
             'Ocean-DataCollection-v0',
         ]
         
@@ -521,14 +380,12 @@ class TestEnvironmentIntegration:
     @pytest.mark.integration
     def test_envs_with_config(self):
         """Test environments work with custom config."""
-        from gym_ocean.envs import HoverEnv, DockingEnv, AreaCoverageEnv, DataCollectionEnv
-        
+        from gym_ocean.envs import HoverEnv, DockingEnv, DataCollectionEnv
         from gym_ocean.config import load_env_config
         
         envs = [
             HoverEnv(env_config=load_env_config(task='hover', simulation={'max_steps': 100})),
             DockingEnv(env_config=load_env_config(task='docking', simulation={'max_steps': 100})),
-            AreaCoverageEnv(env_config=load_env_config(task='area_coverage', simulation={'max_steps': 100})),
             DataCollectionEnv(env_config=load_env_config(task='data_collection', simulation={'max_steps': 100})),
         ]
         

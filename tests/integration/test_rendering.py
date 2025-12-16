@@ -219,12 +219,18 @@ class TestRendering:
 
 def test_renderer_import():
     """Test that AUVVisualizer can be imported."""
-    from gym_ocean.utils.visualization import AUVVisualizer
+    from gym_ocean.visualization import AUVVisualizer
+    from gym_ocean.visualization.renderers.matplotlib_renderer import VisualizationConfig
 
-    # Can create visualizer
-    visualizer = AUVVisualizer(render_mode='rgb_array', render_fps=10)
-    assert visualizer.render_mode == 'rgb_array'
-    assert visualizer.config.render_fps == 10
+    # Can create visualizer with default config
+    visualizer = AUVVisualizer()
+    assert visualizer.config is not None
+    
+    # Can create visualizer with custom config
+    custom_config = VisualizationConfig(figsize=(16, 12), history_length=500)
+    visualizer2 = AUVVisualizer(config=custom_config)
+    assert visualizer2.config.figsize == (16, 12)
+    assert visualizer2.config.history_length == 500
 
 
 def test_render_demo_exists():

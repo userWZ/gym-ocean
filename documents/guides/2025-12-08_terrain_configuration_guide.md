@@ -104,7 +104,7 @@ terrain = sampler.sample_for_task('hover', seed=123)
 ### 通过 WorldConfig 配置
 
 ```python
-from gym_ocean.envs.world import WorldConfig, TerrainConfig
+from gym_ocean.config import WorldConfig, TerrainConfig
 
 # 使用预设名称
 world = WorldConfig.create(
@@ -140,7 +140,7 @@ world = WorldConfig.create(
 
 ```python
 from gym_ocean.envs import PathFollowingEnv
-from gym_ocean.envs.world import WorldConfig
+from gym_ocean.config import WorldConfig
 
 # 方式 A：使用 WorldConfig
 env = PathFollowingEnv(

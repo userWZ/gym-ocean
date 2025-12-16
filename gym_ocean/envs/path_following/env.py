@@ -13,10 +13,13 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 
 from ..base_env import BaseAUVEnv
-from .navigation import WaypointManager
+from ..components.navigation import WaypointManager
 from .rewards import PathFollowingReward
 from ..components import TerminationTracker, TerminationReason
-
+from ..components import TerminationTracker, TerminationReason
+from ..components.navigation import PathFollower
+from ..components.path_generator import PathGenerator
+from ...environment.obstacles.generator import ObstacleGenerator
 
 class PathFollowingEnv(BaseAUVEnv):
     """
@@ -42,15 +45,26 @@ class PathFollowingEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         
-        # 任务参数
+        # 任务参数 (从 TaskConfig 获取)
         cfg = self._env_config
-        task_cfg = cfg.task_config
-        self._max_cross_track_error = task_cfg.get('max_cross_track_error', 15.0)
-        self._goal_threshold = task_cfg.get('goal_threshold', 5.0)
-        self._acceptance_radius = cfg.navigation.waypoint_acceptance
+        tc = self._task_config
+        self._max_cross_track_error = tc.max_cross_track_error
+        self._goal_threshold = tc.goal_threshold
+        self._acceptance_radius = tc.waypoint_acceptance
         
         # 终止原因追踪器
         self.termination_tracker = TerminationTracker(verbose=False)
+        
+        # 导航组件
+        self.path_follower = PathFollower(
+            lookahead_distance=tc.lookahead_distance,
+            cruise_speed=tc.cruise_speed,
+            enable_speed_control=True
+        )
+
+        # 生成器组件
+        self.path_generator = PathGenerator()
+        self.obstacle_generator = ObstacleGenerator()
         
         # 奖励模型
         reward_configs = cfg.reward_configs
@@ -60,11 +74,106 @@ class PathFollowingEnv(BaseAUVEnv):
             accept_rad=self._acceptance_radius,
         )
         
+        # 观测空间：路径跟踪任务使用统一的观测构成
+        import gymnasium as gym
+        sonar_cfg = cfg.sonar
+        if getattr(sonar_cfg, "downsample", False):
+            sonar_size = sonar_cfg.downsampled_size[0] * sonar_cfg.downsampled_size[1]
+        else:
+            sonar_size = sonar_cfg.horizontal_beams * sonar_cfg.vertical_beams
+
+        base_obs = 9  # 载具状态
+        if cfg.observe_current:
+            base_obs += 3  # 海流
+        base_obs += 2  # 航向/俯仰误差
+        base_obs += sonar_size  # 声纳
+        if cfg.energy_enabled:
+            base_obs += 3  # 能量
+
+        self.observation_space = gym.spaces.Box(
+            low=-1.0,
+            high=1.0,
+            shape=(base_obs,),
+            dtype=np.float32,
+        )
+        
         self._last_waypoint_info: Dict[str, Any] = self._empty_waypoint_info()
         self._last_progress = 0.0
 
+    def _initialize_vehicle_state(self) -> np.ndarray:
+        """
+        初始化 AUV 到路径起点附近，朝向随机。
+        
+        位置在第一个航点附近随机化 (±5m)，深度受地形约束。
+        """
+        state = np.zeros(12)
+        
+        if self.waypoints is not None and len(self.waypoints) > 0:
+            # 基础位置：第一个航点
+            base_pos = self.waypoints[0].copy()
+            
+            # 在起点附近随机化 (±5m 在 xy 平面)
+            offset = np.random.uniform(-5.0, 5.0, 2)
+            base_pos[0] += offset[0]
+            base_pos[1] += offset[1]
+            
+            # z 方向可以有小的随机偏移
+            base_pos[2] += np.random.uniform(-2.0, 2.0)
+            
+            # 约束深度在安全范围内
+            if self.bounds is not None:
+                z_min, z_max = self.bounds.operational_z_range
+                base_pos[2] = np.clip(base_pos[2], z_min, z_max)
+            
+            # 如果有地形，确保不与海底碰撞
+            if self.terrain is not None:
+                seafloor_z = self.terrain.get_seafloor_z(base_pos[0], base_pos[1])
+                min_clearance = 3.0  # 最小离地高度
+                if base_pos[2] < seafloor_z + min_clearance:
+                    base_pos[2] = seafloor_z + min_clearance
+            
+            state[0:3] = base_pos
+            
+            # 随机朝向
+            state[5] = np.random.uniform(-np.pi, np.pi)  # yaw
+            
+            # 初始前向速度
+            state[6] = 0.5
+        else:
+            # 默认位置
+            state[0:3] = [0, 0, -10]
+            state[6] = 0.5
+        
+        return state
+
     def _task_reset(self) -> Dict[str, Any]:
-        """重置路径跟踪任务状态。"""
+        """
+        重置路径跟踪任务状态。
+        
+        在此处生成路径和任务相关的障碍物。
+        """
+        # 1. 生成路径 (使用已有的地形和边界)
+        path_cfg = self._task_config.path
+        if path_cfg.type != 'none':
+            self.path, self.waypoints = self.path_generator.generate(
+                path_cfg,
+                self.terrain,
+                self.bounds
+            )
+        else:
+            self.path, self.waypoints = None, None
+
+        # 2. 生成障碍物 (使用任务配置)
+        obs_cfg = self._task_config.obstacles
+        if obs_cfg.count is not None and obs_cfg.count > 0 or obs_cfg.preset != 'none':
+             self.obstacles = self.obstacle_generator.generate(
+                obs_cfg,
+                path=self.path,
+                waypoints=self.waypoints,
+                bounds=self.bounds,
+                terrain=self.terrain
+             )
+
         self._validate_task_setup()
         self.path_follower.reset()
         if self.path is not None and hasattr(self.path, 'waypoints'):
@@ -88,6 +197,32 @@ class PathFollowingEnv(BaseAUVEnv):
             'max_cross_track_error': self._max_cross_track_error,
             'goal_threshold': self._goal_threshold,
         }
+
+    def reset(self, seed: Optional[int] = None, options: Optional[Dict[str, Any]] = None):
+        _, info = super().reset(seed=seed, options=options)
+        self._update_internal_state()
+        return self._get_observation(), info
+
+    def _update_internal_state(self) -> None:
+        """根据当前 Vehicle 位置更新 PathFollower 和航点状态。"""
+        if self.path is None:
+            return
+
+        current_waypoint = (
+            self.waypoint_manager.current_waypoint_index
+            if self.waypoint_manager is not None else 0
+        )
+        progress = self.path.get_closest_u(self.vehicle.position, current_waypoint)
+
+        self.path_follower.update(
+            self.vehicle.position,
+            self.vehicle.relative_velocity,
+            self.vehicle.attitude,
+            self.path,
+            progress
+        )
+
+        self._last_waypoint_info = self._update_waypoints(progress)
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
         """
@@ -139,8 +274,47 @@ class PathFollowingEnv(BaseAUVEnv):
             'goal_distance': waypoint_info.get('goal_distance', 0.0),
         }
 
-    def _get_task_observation(self) -> Optional[np.ndarray]:
-        return None
+    def _get_observation(self) -> np.ndarray:
+        """构建观测向量。"""
+        from ..components.observation_utils import (
+            normalize_vehicle_state,
+            normalize_current_velocity,
+            normalize_heading_errors,
+            normalize_energy_state,
+            process_sonar,
+        )
+        
+        obs_parts = []
+        
+        # 1. 载具状态 (9维)
+        obs_parts.append(normalize_vehicle_state(self.vehicle))
+        
+        # 2. 海流速度 (3维，如果启用)
+        if self._env_config.observe_current:
+            current_velocity = np.zeros(3)
+            if self.current is not None:
+                current_velocity = self.current(self.vehicle.state)
+            obs_parts.append(normalize_current_velocity(current_velocity))
+        
+        # 3. 航向误差 (2维)
+        chi_error = getattr(self.path_follower, 'heading_error', 0.0)
+        upsilon_error = getattr(self.path_follower, 'pitch_error', 0.0)
+        obs_parts.append(normalize_heading_errors(chi_error, upsilon_error))
+        
+        # 4. 声纳观测
+        sensor_readings = self.sensor_system.get_sensor_readings()
+        sonar_cfg = self._env_config.sonar
+        obs_parts.append(process_sonar(
+            sensor_readings,
+            downsample=sonar_cfg.downsample,
+            target_size=tuple(sonar_cfg.downsampled_size)
+        ))
+        
+        # 5. 能量状态 (3维，如果启用)
+        if self._env_config.energy_enabled:
+            obs_parts.append(normalize_energy_state(self.energy_monitor))
+        
+        return np.concatenate(obs_parts).astype(np.float32)
 
     def _compute_reward(
         self,
@@ -204,7 +378,7 @@ class PathFollowingEnv(BaseAUVEnv):
         # 3. 涡流危险区域检查
         if self.current is not None:
             # 从配置中获取涡流安全距离比例，默认 0.3（不能进入 30% 半径内）
-            vortex_min_ratio = self._env_config.task_config.get('vortex_min_distance_ratio', 0.3)
+            vortex_min_ratio = self._task_config.extra.get('vortex_min_distance_ratio', 0.3)
             if self.termination_tracker.check_vortex_proximity(
                 self.vehicle.position,
                 self.current,
@@ -260,7 +434,7 @@ class PathFollowingEnv(BaseAUVEnv):
     def _validate_task_setup(self) -> None:
         """在 reset 时校验路径与航点约束，确保任务可运行。"""
         if self.path is None:
-            raise ValueError("PathFollowingEnv requires a generated path, got None. Check world.path config.")
+            raise ValueError("PathFollowingEnv requires a generated path, got None. Check task_config.path config.")
 
         waypoints = getattr(self.path, 'waypoints', None)
         if waypoints is None:

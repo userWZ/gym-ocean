@@ -9,6 +9,7 @@ from .obstacles import (
     create_obstacles_on_path,
     create_random_obstacles,
 )
+from .generator import ObstacleGenerator
 
 __all__ = [
     'Obstacle',
@@ -16,5 +17,6 @@ __all__ = [
     'MovementPattern',
     'create_obstacles_on_path',
     'create_random_obstacles',
+    'ObstacleGenerator',
 ]
 

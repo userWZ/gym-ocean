@@ -1,8 +1,11 @@
 """
 World configuration for environment generation.
 
-WorldConfig provides a clean interface for specifying environment
-parameters including path, ocean conditions, obstacles, and terrain.
+WorldConfig 提供物理世界配置（地形、洋流、边界）。
+
+架构说明：
+- WorldConfig: 物理世界基础（terrain, ocean, bounds）
+- TaskConfig: 任务相关元素（path, obstacles）— 见 task_config.py
 """
 
 from dataclasses import dataclass, field
@@ -16,7 +19,6 @@ class BoundsConfig:
     Configuration for world bounds.
 
     Defines spatial boundaries for the simulation environment.
-    X/Y bounds are computed from task elements + margin.
     Z bounds define the water column (surface to seafloor).
     """
 
@@ -38,12 +40,7 @@ class BoundsConfig:
 
     @classmethod
     def from_config(cls, config: Dict[str, Any]) -> 'BoundsConfig':
-        """
-        Create BoundsConfig from YAML-style nested config dict.
-
-        Expected format:
-            {'bounds': {'margin': {'x': 50, 'y': 50}, 'z': {'surface': 0, 'seafloor': -50}}}
-        """
+        """Create BoundsConfig from YAML-style nested config dict."""
         bounds_cfg = config.get('bounds', {})
         margin = bounds_cfg.get('margin', {})
         z_cfg = bounds_cfg.get('z', {})
@@ -58,15 +55,7 @@ class BoundsConfig:
         )
 
     def compute_from_points(self, points: np.ndarray) -> 'BoundsConfig':
-        """
-        Compute X/Y bounds from a set of points (e.g., waypoints, positions).
-
-        Args:
-            points: Array of shape (n, 2) or (n, 3) with x, y coordinates
-
-        Returns:
-            Self with computed x_min, x_max, y_min, y_max
-        """
+        """Compute X/Y bounds from a set of points."""
         points = np.atleast_2d(points)
         self.x_min = float(points[:, 0].min() - self.margin_x)
         self.x_max = float(points[:, 0].max() + self.margin_x)
@@ -75,15 +64,7 @@ class BoundsConfig:
         return self
 
     def compute_from_center(self, center: np.ndarray) -> 'BoundsConfig':
-        """
-        Compute X/Y bounds centered on a single point (e.g., for Hover task).
-
-        Args:
-            center: Array of shape (2,) or (3,) with x, y coordinates
-
-        Returns:
-            Self with computed x_min, x_max, y_min, y_max
-        """
+        """Compute X/Y bounds centered on a single point."""
         center = np.atleast_1d(center)
         self.x_min = float(center[0] - self.margin_x)
         self.x_max = float(center[0] + self.margin_x)
@@ -91,53 +72,29 @@ class BoundsConfig:
         self.y_max = float(center[1] + self.margin_y)
         return self
 
-    def compute_from_two_points(self, p1: np.ndarray, p2: np.ndarray) -> 'BoundsConfig':
-        """
-        Compute X/Y bounds from two points as diagonal corners (e.g., for Docking).
-
-        Args:
-            p1: First point (e.g., AUV position)
-            p2: Second point (e.g., docking position)
-
-        Returns:
-            Self with computed x_min, x_max, y_min, y_max
-        """
-        p1 = np.atleast_1d(p1)
-        p2 = np.atleast_1d(p2)
-        self.x_min = float(min(p1[0], p2[0]) - self.margin_x)
-        self.x_max = float(max(p1[0], p2[0]) + self.margin_x)
-        self.y_min = float(min(p1[1], p2[1]) - self.margin_y)
-        self.y_max = float(max(p1[1], p2[1]) + self.margin_y)
-        return self
-
     @property
     def x_bounds(self) -> Tuple[float, float]:
-        """Get X bounds tuple."""
         if self.x_min is None or self.x_max is None:
             return (-self.margin_x, self.margin_x)
         return (self.x_min, self.x_max)
 
     @property
     def y_bounds(self) -> Tuple[float, float]:
-        """Get Y bounds tuple."""
         if self.y_min is None or self.y_max is None:
             return (-self.margin_y, self.margin_y)
         return (self.y_min, self.y_max)
 
     @property
     def z_bounds(self) -> Tuple[float, float]:
-        """Get Z bounds tuple (seafloor, surface)."""
         return (self.z_seafloor, self.z_surface)
 
     @property
     def operational_z_range(self) -> Tuple[float, float]:
-        """Get safe operational Z range (with margins)."""
         z_min = self.z_seafloor + self.seafloor_margin
         z_max = self.z_surface - self.surface_margin
         return (z_min, z_max)
 
     def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary."""
         return {
             'x': self.x_bounds,
             'y': self.y_bounds,
@@ -155,70 +112,20 @@ class BoundsConfig:
 
 
 @dataclass
-class PathConfig:
-    """Configuration for path/trajectory generation."""
-
-    # Path type: 'straight', 'curved', 'random_3d', 'custom', 'waypoints', 'terrain_following'
-    type: str = 'random_3d'
-
-    # Number of waypoints (for random generation)
-    n_waypoints: int = 5
-
-    # Custom waypoints (if type='waypoints' or 'custom')
-    waypoints: Optional[List[List[float]]] = None
-
-    # Path complexity (affects curvature for random paths)
-    complexity: str = 'medium'  # 'simple', 'medium', 'complex'
-
-    # Depth range for random generation
-    depth_range: tuple = (-5, -30)
-
-    # Horizontal spread for random generation
-    spread: float = 100.0
-
-    # For hover task: target position
-    hover_position: Optional[List[float]] = None
-
-    # For trajectory tracking: total time
-    trajectory_duration: Optional[float] = None
-    trajectory_velocity: float = 1.5
-
-    # ========== 地形跟踪配置 ==========
-    # 启用地形跟踪模式（路径自动贴近海底）
-    terrain_following: bool = False
-
-    # 距海底距离范围 [min, max]，类似于 depth_range 的用法
-    # 例如: clearance_range: [5, 12] 表示路径在海底上方 5-12 米之间变化
-    clearance_range: tuple = (5.0, 12.0)
-
-    # 横向偏移变化系数 (0-1)，控制路径在水平方向的曲折程度
-    lateral_variation: float = 0.3
-
-
-@dataclass
 class OceanConfig:
     """
     Configuration for ocean current conditions.
     
-    This is a simplified config for WorldConfig. It supports:
+    Supports:
     1. Simple preset selection ('calm', 'moderate', 'rough')
     2. Basic current_velocity override
-    3. Pass-through of full OceanEnvironment parameters (mean_current, etc.)
-    
-    For advanced control, use nested parameters like:
-        OceanConfig(
-            preset='rough',
-            mean_current={'strength': 0.75, 'tidal_enabled': True}
-        )
+    3. Pass-through of full OceanEnvironment parameters
     """
 
-    # Preset: 'calm', 'moderate', 'rough', 'dynamic'
     preset: str = 'calm'
-
-    # Custom current parameters (overrides preset)
     current_velocity: Optional[List[float]] = None  # [u, v, w] m/s
 
-    # Wave parameters (for JONSWAP model)
+    # Wave parameters
     enable_waves: bool = False
     wave_height: float = 1.0
     wave_period: float = 8.0
@@ -229,49 +136,12 @@ class OceanConfig:
     variation_amplitude: float = 0.3
     
     # Full OceanEnvironment parameters (pass-through)
-    # These allow fine-grained control of the multi-scale ocean system
-    mean_current: Optional[Dict] = None  # MeanCurrentConfig parameters
-    eddy_field: Optional[Dict] = None    # EddyFieldConfig parameters
-    turbulence: Optional[Dict] = None    # TurbulenceConfig parameters
+    mean_current: Optional[Dict] = None
+    eddy_field: Optional[Dict] = None
+    turbulence: Optional[Dict] = None
     seed: Optional[int] = None
     dt: Optional[float] = None
     bounds: Optional[tuple] = None
-
-
-@dataclass
-class ObstacleConfig:
-    """
-    Configuration for obstacles (dynamic entities).
-    
-    海洋中的障碍物主要是动态实体（船只、鱼群、漂浮物等）。
-    静态障碍物（礁石）应通过地形特征实现。
-    """
-
-    # Preset: 'none', 'sparse', 'dense', 'very_dense', 'dynamic'
-    preset: str = 'none'
-
-    # Number of obstacles (overrides preset)
-    count: Optional[int] = None
-
-    # Obstacle placement: 'random', 'on_path', 'around_goal'
-    placement: str = 'random'
-
-    # Size range
-    radius_min: float = 3.0
-    radius_max: float = 8.0
-
-    # Moving obstacles - 默认启用移动障碍物
-    moving: bool = True
-    moving_ratio: float = 1.0  # 默认全部为移动障碍物
-    max_speed: float = 1.0  # 最大速度 (m/s)
-    min_speed: float = 0.3  # 最小速度 (m/s)
-
-    # 洋流耦合（用于漂浮物）
-    current_coupling: float = 0.8  # 洋流影响系数 0-1
-
-    # Custom obstacles: list of {'position': [x,y,z], 'radius': r, 'moving': bool, 'pattern': str, ...}
-    # pattern: 'random_walk', 'current_drift', 'linear', 'oscillating', 'waypoint_path'
-    custom_obstacles: Optional[List[Dict]] = None
 
 
 @dataclass
@@ -281,48 +151,34 @@ class TerrainConfig:
 
     Supports multiple preset types and custom configurations.
     All coordinates use NED convention (negative z for depth).
-    
-    岩石特征（rock_features）用于替代悬浮的静态障碍物，
-    更符合海洋实际情况。
     """
 
-    # Preset: 'flat', 'slope', 'seamount', 'canyon', 'ridge', 'complex',
-    #         'coastal', 'abyssal', 'rocky', None (no terrain)
     preset: str = 'flat'
-
-    # Seafloor z-coordinate (NED: negative for underwater)
-    # e.g., -50.0 means seafloor is 50m deep
     seafloor_z: float = -50.0
 
     # For slope terrain
-    shallow_z: float = -20.0  # Shallow end z-coordinate
-    deep_z: float = -80.0     # Deep end z-coordinate
-    slope_direction: str = 'north'  # 'north', 'south', 'east', 'west'
+    shallow_z: float = -20.0
+    deep_z: float = -80.0
+    slope_direction: str = 'north'
 
     # For procedural generation
-    features: Optional[List[Dict]] = None  # List of feature definitions
+    features: Optional[List[Dict]] = None
 
     # 岩石特征配置（替代静态障碍物）
-    # 岩石是地形的一部分，比悬浮的静态障碍物更符合海洋实际
-    rock_features: Optional[Dict] = None  # {'count': 10, 'height_range': [3, 10], 'radius_range': [5, 15]}
+    rock_features: Optional[Dict] = None
 
     # Data source for real terrain
-    data_source: Optional[str] = None  # Path to GEBCO/NetCDF file
+    data_source: Optional[str] = None
     lon_bounds: Optional[Tuple[float, float]] = None
     lat_bounds: Optional[Tuple[float, float]] = None
 
-    # Grid resolution
     resolution: int = 100
-
-    # Noise amplitude for natural roughness
     noise_amplitude: float = 2.0
 
-    # Legacy compatibility (will be converted to seafloor_z)
+    # Legacy compatibility
     depth: float = 50.0
 
     def __post_init__(self):
-        """Convert legacy depth to seafloor_z if needed."""
-        # If seafloor_z wasn't explicitly set but depth was changed
         if self.seafloor_z == -50.0 and self.depth != 50.0:
             self.seafloor_z = -abs(self.depth)
 
@@ -330,84 +186,40 @@ class TerrainConfig:
 @dataclass
 class WorldConfig:
     """
-    Complete world configuration for environment generation.
-
-    This provides a unified interface for specifying all environmental
-    parameters in a structured way.
+    物理世界配置。
+    
+    只包含物理世界基础元素：地形、洋流、边界。
+    任务相关元素（路径、障碍物）由 TaskConfig 配置。
 
     Example:
-        world = WorldConfig(
-            path=PathConfig(type='curved', n_waypoints=7),
-            ocean=OceanConfig(preset='moderate'),
-            obstacles=ObstacleConfig(preset='sparse'),
-            terrain=TerrainConfig(preset='flat')
-        )
-
-        # Or use convenience constructor
         world = WorldConfig.create(
-            path='curved',
+            terrain='slope',
             ocean='moderate',
-            obstacles='sparse'
         )
     """
 
-    # Sub-configurations
-    path: PathConfig = field(default_factory=PathConfig)
     ocean: OceanConfig = field(default_factory=OceanConfig)
-    obstacles: ObstacleConfig = field(default_factory=ObstacleConfig)
     terrain: TerrainConfig = field(default_factory=TerrainConfig)
-
-    # Random seed for reproducibility
-    seed: Optional[int] = None
-
-    # Bounds for environment (auto-computed if None)
     bounds: Optional[Dict[str, tuple]] = None  # {'x': (min, max), 'y': ..., 'z': ...}
+    seed: Optional[int] = None
 
     @classmethod
     def create(
         cls,
-        path: Union[str, PathConfig, Dict] = 'random_3d',
         ocean: Union[str, OceanConfig, Dict] = 'calm',
-        obstacles: Union[str, ObstacleConfig, Dict] = 'none',
         terrain: Union[str, TerrainConfig, Dict] = 'flat',
+        bounds: Optional[Dict[str, tuple]] = None,
         seed: Optional[int] = None,
-        **kwargs
     ) -> 'WorldConfig':
         """
-        Convenience constructor with flexible input types.
+        便捷构造函数。
 
         Args:
-            path: Path type string, PathConfig, or dict of params
-            ocean: Ocean preset string, OceanConfig, or dict of params
-            obstacles: Obstacle preset string, ObstacleConfig, or dict of params
-            terrain: Terrain preset string, TerrainConfig, or dict of params
-            seed: Random seed
-            **kwargs: Additional parameters passed to sub-configs
-
-        Returns:
-            WorldConfig instance
-
-        Example:
-            # Simple string presets
-            world = WorldConfig.create('curved', 'moderate', 'sparse')
-
-            # Mixed
-            world = WorldConfig.create(
-                path={'type': 'waypoints', 'waypoints': [[0,0,-10], [50,0,-15]]},
-                ocean='rough',
-                obstacles=ObstacleConfig(count=10, moving=True)
-            )
+            ocean: 洋流预设字符串、OceanConfig 或参数字典
+            terrain: 地形预设字符串、TerrainConfig 或参数字典
+            bounds: 边界配置
+            seed: 随机种子
         """
-        # Parse path config
-        if isinstance(path, str):
-            path_config = PathConfig(type=path)
-        elif isinstance(path, dict):
-            path_config = PathConfig(**path)
-        elif isinstance(path, PathConfig):
-            path_config = path
-        else:
-            path_config = PathConfig()
-
         # Parse ocean config
         if isinstance(ocean, str):
             ocean_config = OceanConfig(preset=ocean)
@@ -417,16 +229,6 @@ class WorldConfig:
             ocean_config = ocean
         else:
             ocean_config = OceanConfig()
-
-        # Parse obstacle config
-        if isinstance(obstacles, str):
-            obstacle_config = ObstacleConfig(preset=obstacles)
-        elif isinstance(obstacles, dict):
-            obstacle_config = ObstacleConfig(**obstacles)
-        elif isinstance(obstacles, ObstacleConfig):
-            obstacle_config = obstacles
-        else:
-            obstacle_config = ObstacleConfig()
 
         # Parse terrain config
         if isinstance(terrain, str):
@@ -439,176 +241,49 @@ class WorldConfig:
             terrain_config = TerrainConfig()
 
         return cls(
-            path=path_config,
             ocean=ocean_config,
-            obstacles=obstacle_config,
             terrain=terrain_config,
-            seed=seed
-        )
-
-    @classmethod
-    def for_hover(
-        cls,
-        position: List[float] = None,
-        ocean: str = 'calm',
-        obstacles: str = 'none',
-        **kwargs
-    ) -> 'WorldConfig':
-        """
-        Create world config specifically for hover task.
-
-        Args:
-            position: Hover target position [x, y, z]
-            ocean: Ocean preset
-            obstacles: Obstacle preset
-        """
-        if position is None:
-            position = [0.0, 0.0, -10.0]
-
-        return cls.create(
-            path={'type': 'hover', 'hover_position': position},
-            ocean=ocean,
-            obstacles=obstacles,
-            **kwargs
-        )
-
-    @classmethod
-    def for_trajectory(
-        cls,
-        waypoints: List[List[float]],
-        duration: float,
-        ocean: str = 'calm',
-        **kwargs
-    ) -> 'WorldConfig':
-        """
-        Create world config for trajectory tracking task.
-
-        Args:
-            waypoints: List of waypoints
-            duration: Total trajectory duration in seconds
-            ocean: Ocean preset
-        """
-        return cls.create(
-            path={
-                'type': 'waypoints',
-                'waypoints': waypoints,
-                'trajectory_duration': duration
-            },
-            ocean=ocean,
-            **kwargs
+            bounds=bounds,
+            seed=seed,
         )
 
     def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary for serialization."""
         from dataclasses import asdict
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'WorldConfig':
-        """Create from dictionary."""
         return cls(
-            path=PathConfig(**data.get('path', {})),
             ocean=OceanConfig(**data.get('ocean', {})),
-            obstacles=ObstacleConfig(**data.get('obstacles', {})),
             terrain=TerrainConfig(**data.get('terrain', {})),
+            bounds=data.get('bounds'),
             seed=data.get('seed'),
-            bounds=data.get('bounds')
         )
 
     def generate(self, base_config: Optional[Dict[str, Any]] = None) -> 'GeneratedWorld':
         """
-        Generate world objects from this configuration.
-
-        This is a convenience method that creates a WorldGenerator
-        and calls generate(), simplifying the user interface.
-
-        Args:
-            base_config: Optional base environment configuration
+        生成物理世界对象（地形、洋流）。
 
         Returns:
-            GeneratedWorld with path, obstacles, current, terrain, initial_state
-
-        Example:
-            world_config = WorldConfig.create(
-                path='curved',
-                ocean='moderate',
-                obstacles='sparse'
-            )
-            world = world_config.generate()
-
-            # Access generated objects
-            path = world.path
-            obstacles = world.obstacles
-            current = world.current
+            GeneratedWorld with terrain, current, bounds
         """
-        # Import from environment/ module
         from ..environment.world_generator import WorldGenerator, GeneratedWorld
         generator = WorldGenerator(base_config)
         return generator.generate(self)
 
 
-# Preset configurations for common scenarios
+# 预设配置
 WORLD_PRESETS = {
-    # Training progression
-    'beginner': WorldConfig.create(
-        path='random_3d',
-        ocean='calm',
-        obstacles='none',
-        terrain='flat'
-    ),
-    'intermediate': WorldConfig.create(
-        path='random_3d',
-        ocean='calm',
-        obstacles='sparse',
-        terrain='flat'
-    ),
-    'advanced': WorldConfig.create(
-        path='random_3d',
-        ocean='moderate',
-        obstacles='dense',
-        terrain='slope'
-    ),
-    'expert': WorldConfig.create(
-        path='random_3d',
-        ocean='rough',
-        obstacles='dense',
-        terrain='complex'
-    ),
-
-    # Specific challenges
-    'hover_basic': WorldConfig.for_hover(
-        position=[0, 0, -10],
-        ocean='calm',
-        obstacles='none'
-    ),
-    'hover_disturbance': WorldConfig.for_hover(
-        position=[0, 0, -10],
-        ocean='moderate',
-        obstacles='sparse'
-    ),
-
-    # Test scenarios
-    'test_straight': WorldConfig.create(
-        path={'type': 'straight', 'waypoints': [[0, 0, -10], [100, 0, -10]]},
-        ocean='calm',
-        obstacles='none'
-    ),
+    'calm_flat': WorldConfig.create(ocean='calm', terrain='flat'),
+    'calm_slope': WorldConfig.create(ocean='calm', terrain='slope'),
+    'moderate_flat': WorldConfig.create(ocean='moderate', terrain='flat'),
+    'moderate_slope': WorldConfig.create(ocean='moderate', terrain='slope'),
+    'rough_complex': WorldConfig.create(ocean='rough', terrain='complex'),
 }
 
 
 def get_world_preset(name: str) -> WorldConfig:
-    """
-    Get a predefined world configuration.
-
-    Args:
-        name: Preset name
-
-    Returns:
-        WorldConfig instance
-
-    Raises:
-        ValueError: If preset not found
-    """
+    """获取预定义的世界配置。"""
     if name not in WORLD_PRESETS:
         available = list(WORLD_PRESETS.keys())
         raise ValueError(f"Unknown world preset: {name}. Available: {available}")

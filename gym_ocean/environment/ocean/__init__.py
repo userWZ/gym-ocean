@@ -29,6 +29,7 @@ Presets:
 
 # Main interface
 from .ocean_environment import OceanEnvironment
+from .generator import OceanGenerator
 
 # Configuration
 from .configs import (
@@ -65,4 +66,5 @@ __all__ = [
     'MeanCurrent',
     'EddyField',
     'Turbulence',
+    'OceanGenerator',
 ]

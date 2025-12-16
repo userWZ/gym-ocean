@@ -11,7 +11,7 @@ This script demonstrates the docking task capabilities in gym-ocean:
 
 import numpy as np
 from gym_ocean import DockingEnv, create_env_from_config
-from gym_ocean.envs.world import WorldConfig, PathConfig
+from gym_ocean.config import WorldConfig, PathConfig
 
 
 def demo_basic_docking():
@@ -248,7 +248,7 @@ def show_usage():
     print("-" * 40)
     print("```python")
     print("from gym_ocean import DockingEnv")
-    print("from gym_ocean.envs.world import WorldConfig, PathConfig")
+    print("from gym_ocean.config import WorldConfig, PathConfig")
     print()
     print("# Create world with docking target")
     print("path_config = PathConfig(")

@@ -52,17 +52,16 @@ def main():
 
     print(f"\n场景信息:")
     print(f"  - 任务: {env.task_name}")
-    print(f"  - 航点数量: {len(world.path.waypoints) if hasattr(world.path, 'waypoints') else 'N/A'}")
+    print(f"  - 航点数量: {len(env.waypoints) if hasattr(env, 'waypoints') else 'N/A'}")
     print(f"  - 障碍物: {len(env.obstacles)}")
-    print(f"  - 地形: {world.metadata.get('terrain_preset', 'N/A')}")
     
     if terrain is not None:
         print(f"  - 海底深度范围: [{terrain.min_seafloor_z:.1f}m, {terrain.max_seafloor_z:.1f}m]")
     
     # 打印航点与海底距离
-    if hasattr(world.path, 'waypoints'):
+    if hasattr(env, 'waypoints') and env.waypoints is not None:
         print(f"\n航点距海底距离:")
-        for i, wp in enumerate(world.path.waypoints):
+        for i, wp in enumerate(env.waypoints):
             seafloor_z = terrain.get_seafloor_z(wp[0], wp[1])
             clearance = wp[2] - seafloor_z
             print(f"  WP{i}: z={wp[2]:.1f}m, 海底={seafloor_z:.1f}m, 距离={clearance:.1f}m")

@@ -46,25 +46,21 @@ except ImportError:
     import json
 
 # Import config dataclasses
-from .env_config import (
-    EnvConfig,
-    SimulationConfig,
-    NavigationConfig,
-    ObservationConfig,
-    SonarConfig,
-    SensorConfig,
-    EnergyConfig,
-    VehicleConfig,
-)
+from .env_config import EnvConfig, SonarConfig
 
-# Import world config classes
+# Import world config classes (物理世界配置)
 from .world_config import (
     WorldConfig,
-    PathConfig,
     OceanConfig,
-    ObstacleConfig,
     TerrainConfig,
     BoundsConfig,
+)
+
+# Import task config classes (任务配置)
+from .task_config import (
+    TaskConfig,
+    PathConfig,
+    ObstacleConfig,
 )
 
 # 配置目录
@@ -339,20 +335,16 @@ __all__ = [
     'TASKS',
     # Config dataclasses
     'EnvConfig',
-    'SimulationConfig',
-    'NavigationConfig',
-    'ObservationConfig',
-    'SonarConfig',
-    'SensorConfig',
-    'EnergyConfig',
-    'VehicleConfig',
-    # World config classes
+    'SonarConfig',      # 声纳配置
+    # World config classes (物理世界配置)
     'WorldConfig',
-    'PathConfig',
     'OceanConfig',
-    'ObstacleConfig',
     'TerrainConfig',
     'BoundsConfig',
+    # Task config classes (任务配置)
+    'TaskConfig',
+    'PathConfig',       # 路径配置
+    'ObstacleConfig',   # 障碍物配置
     # Functions
     'load_env_config',
     'create_env_from_config',

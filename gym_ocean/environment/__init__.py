@@ -39,9 +39,6 @@ from .obstacles import (
 # World Generator
 from .world_generator import WorldGenerator, GeneratedWorld
 
-# Path Generation
-from .path import generate_waypoints, generate_terrain_following_waypoints
-
 __all__ = [
     # Ocean environment
     'OceanEnvironment',
@@ -66,8 +63,4 @@ __all__ = [
     # World Generator
     'WorldGenerator',
     'GeneratedWorld',
-
-    # Path Generation
-    'generate_waypoints',
-    'generate_terrain_following_waypoints',
 ]

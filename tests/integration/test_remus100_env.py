@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from gym_ocean.envs import AUVEnv
-from gym_ocean import WorldConfig
+from gym_ocean.config import WorldConfig, EnvConfig, load_env_config
 
 
 class TestRemus100Integration:
@@ -32,12 +32,13 @@ class TestRemus100Integration:
         assert obs is not None
         assert isinstance(obs, np.ndarray)
         assert 'task' in info
-        assert 'world' in info
+        assert 'bounds' in info
         
     def test_env_step_calm_water(self):
         """Test stepping in calm water."""
-        world = WorldConfig.create(ocean='calm')
-        env = AUVEnv(task='path_following', world=world)
+        config = load_env_config(task='path_following')
+        config.world = WorldConfig.create(ocean='calm')
+        env = AUVEnv(task='path_following', env_config=config)
         
         obs, info = env.reset()
         action = np.array([0.5, 0.0, 0.0])  # Forward thrust
@@ -52,8 +53,9 @@ class TestRemus100Integration:
         
     def test_env_step_with_current(self):
         """Test stepping with ocean current."""
-        world = WorldConfig.create(ocean='moderate')
-        env = AUVEnv(task='path_following', world=world)
+        config = load_env_config(task='path_following')
+        config.world = WorldConfig.create(ocean='moderate')
+        env = AUVEnv(task='path_following', env_config=config)
         
         obs, info = env.reset()
         action = np.array([0.5, 0.0, 0.0])
@@ -70,8 +72,9 @@ class TestRemus100Integration:
             
     def test_episode_completion(self):
         """Test completing an episode."""
-        world = WorldConfig.create(ocean='calm')
-        env = AUVEnv(task='hover', world=world)
+        config = load_env_config(task='hover')
+        config.world = WorldConfig.create(ocean='calm')
+        env = AUVEnv(task='hover', env_config=config)
         
         obs, info = env.reset()
         
@@ -94,8 +97,9 @@ class TestRemus100Integration:
         
     def test_control_authority(self):
         """Test that vehicle responds to controls."""
-        world = WorldConfig.create(ocean='calm')
-        env = AUVEnv(task='path_following', world=world)
+        config = load_env_config(task='path_following')
+        config.world = WorldConfig.create(ocean='calm')
+        env = AUVEnv(task='path_following', env_config=config)
         
         obs, info = env.reset()
         
@@ -119,8 +123,9 @@ class TestRemus100Integration:
         
     def test_energy_tracking_in_env(self):
         """Test energy tracking through environment."""
-        world = WorldConfig.create(ocean='calm')
-        env = AUVEnv(task='path_following', world=world)
+        config = load_env_config(task='path_following')
+        config.world = WorldConfig.create(ocean='calm')
+        env = AUVEnv(task='path_following', env_config=config)
 
         obs, info = env.reset()
         action = np.array([0.7, 0.1, 0.1])
@@ -135,8 +140,9 @@ class TestRemus100Integration:
         
     def test_numerical_stability_long_episode(self):
         """Test numerical stability over long episode."""
-        world = WorldConfig.create(ocean='moderate')
-        env = AUVEnv(task='path_following', world=world)
+        config = load_env_config(task='path_following')
+        config.world = WorldConfig.create(ocean='moderate')
+        env = AUVEnv(task='path_following', env_config=config)
         
         obs, info = env.reset()
         action = np.array([0.6, 0.1, 0.05])
@@ -160,8 +166,9 @@ class TestRemus100Integration:
         tasks = ['path_following', 'hover']
         
         for task in tasks:
-            world = WorldConfig.create(ocean='calm')
-            env = AUVEnv(task=task, world=world)
+            config = load_env_config(task=task)
+            config.world = WorldConfig.create(ocean='calm')
+            env = AUVEnv(task=task, env_config=config)
             
             obs, info = env.reset()
             action = np.array([0.5, 0.0, 0.0])

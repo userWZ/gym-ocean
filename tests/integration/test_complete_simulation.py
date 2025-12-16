@@ -49,7 +49,6 @@ class TestCompleteSimulation:
             HoverEnv,
             TrajectoryTrackingEnv,
             DockingEnv,
-            AreaCoverageEnv,
         )
         
         env_classes = [
@@ -57,7 +56,6 @@ class TestCompleteSimulation:
             HoverEnv,
             TrajectoryTrackingEnv,
             DockingEnv,
-            AreaCoverageEnv,
         ]
         
         for env_cls in env_classes:

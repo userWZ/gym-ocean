@@ -14,6 +14,8 @@ import numpy as np
 
 from ..base_env import BaseAUVEnv
 from .rewards import HoverReward
+from ..components.path_generator import PathGenerator
+from ...environment.obstacles.generator import ObstacleGenerator
 
 
 class HoverEnv(BaseAUVEnv):
@@ -37,12 +39,14 @@ class HoverEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        # 任务参数
+        # 任务参数 (从 TaskConfig 获取)
         cfg = self._env_config
-        task_cfg = cfg.task_config
-        self._position_tolerance = task_cfg.get('position_tolerance', 1.0)
-        self._hold_duration = task_cfg.get('hold_duration', 100)
-        self._max_position_error = task_cfg.get('max_position_error', 20.0)
+        self._position_tolerance = self._task_config.position_tolerance
+        self._hold_duration = self._task_config.extra.get('hold_duration', 100)
+        self._max_position_error = self._task_config.extra.get('max_position_error', 20.0)
+
+        self.path_generator = PathGenerator()
+        self.obstacle_generator = ObstacleGenerator()
 
         # 奖励模型
         reward_configs = cfg.reward_configs
@@ -54,12 +58,77 @@ class HoverEnv(BaseAUVEnv):
             hold_duration=self._hold_duration,
             max_position_error=self._max_position_error,
         )
+        
+        # 观测空间：由当前任务自行管理观测维度
+        import gymnasium as gym
+        sonar_cfg = cfg.sonar
+        if getattr(sonar_cfg, "downsample", False):
+            sonar_size = sonar_cfg.downsampled_size[0] * sonar_cfg.downsampled_size[1]
+        else:
+            sonar_size = sonar_cfg.horizontal_beams * sonar_cfg.vertical_beams
+
+        base_obs = 9  # 载具状态
+        if cfg.observe_current:
+            base_obs += 3  # 海流
+        base_obs += sonar_size  # 声纳
+        if cfg.energy_enabled:
+            base_obs += 3  # 能量
+
+        self.observation_space = gym.spaces.Box(
+            low=-1.0,
+            high=1.0,
+            shape=(base_obs,),
+            dtype=np.float32,
+        )
 
         self._target_position: Optional[np.ndarray] = None
         self._consecutive_stable_steps = 0
 
+    def _initialize_vehicle_state(self) -> np.ndarray:
+        """
+        初始化 AUV 到悬停目标位置，初始速度为零。
+        """
+        state = np.zeros(12)
+        
+        # 获取悬停目标位置
+        hover_pos = self._task_config.path.hover_position
+        if hover_pos is not None:
+            state[0:3] = np.array(hover_pos)
+        elif self.waypoints is not None and len(self.waypoints) > 0:
+            state[0:3] = self.waypoints[0]
+        else:
+            state[0:3] = [0, 0, -10]
+        
+        # 悬停任务：初始速度为 0
+        # state[6:9] 已经是 0
+        
+        return state
+
     def _task_reset(self) -> Dict[str, Any]:
-        hover_pos = self._world_config.path.hover_position
+        path_cfg = self._task_config.path
+        
+        # 如果需要，生成路径信息（主要用于获取 hover_pos 或 waypoints）
+        if path_cfg.type != 'none':
+             self.path, self.waypoints = self.path_generator.generate(
+                path_cfg,
+                self.terrain,
+                self.bounds
+             )
+        else:
+             self.path, self.waypoints = None, None
+
+        # 生成障碍物
+        obs_cfg = self._task_config.obstacles
+        if obs_cfg.count is not None and obs_cfg.count > 0 or obs_cfg.preset != 'none':
+             self.obstacles = self.obstacle_generator.generate(
+                obs_cfg,
+                path=self.path,
+                waypoints=self.waypoints,
+                bounds=self.bounds,
+                terrain=self.terrain
+             )
+
+        hover_pos = path_cfg.hover_position
         if hover_pos is None and self.path is not None:
             hover_pos = self.path(0.0)
 
@@ -109,8 +178,41 @@ class HoverEnv(BaseAUVEnv):
             'stability_progress': min(self._consecutive_stable_steps / self._hold_duration, 1.0),
         }
 
-    def _get_task_observation(self) -> Optional[np.ndarray]:
-        return None
+    def _get_observation(self) -> np.ndarray:
+        """构建观测向量（悬停不使用航向误差）。"""
+        from ..components.observation_utils import (
+            normalize_vehicle_state,
+            normalize_current_velocity,
+            normalize_energy_state,
+            process_sonar,
+        )
+        
+        obs_parts = []
+        
+        # 1. 载具状态 (9维)
+        obs_parts.append(normalize_vehicle_state(self.vehicle))
+        
+        # 2. 海流速度 (3维，如果启用)
+        if self._env_config.observe_current:
+            current_velocity = np.zeros(3)
+            if self.current is not None:
+                current_velocity = self.current(self.vehicle.state)
+            obs_parts.append(normalize_current_velocity(current_velocity))
+        
+        # 3. 声纳观测
+        sensor_readings = self.sensor_system.get_sensor_readings()
+        sonar_cfg = self._env_config.sonar
+        obs_parts.append(process_sonar(
+            sensor_readings,
+            downsample=sonar_cfg.downsample,
+            target_size=tuple(sonar_cfg.downsampled_size)
+        ))
+        
+        # 4. 能量状态 (3维，如果启用)
+        if self._env_config.energy_enabled:
+            obs_parts.append(normalize_energy_state(self.energy_monitor))
+        
+        return np.concatenate(obs_parts).astype(np.float32)
 
     def _compute_reward(
         self,

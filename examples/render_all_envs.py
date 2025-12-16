@@ -103,7 +103,7 @@ def main():
         DockingEnv,
     )
     from gym_ocean.envs.data_collection import DataCollectionEnv
-    from gym_ocean.envs.world import WorldConfig
+    from gym_ocean.config import WorldConfig
     from gym_ocean.config import EnvConfig
     
     print("="*60)

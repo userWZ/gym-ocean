@@ -32,13 +32,13 @@ class SensorSystem:
         Args:
             config: EnvConfig 实例
         """
-        sonar = config.sensors.sonar
+        sonar = config.sonar
         
         self.sensor_suite = (sonar.horizontal_beams, sonar.vertical_beams)
         self.sensor_span = [sonar.horizontal_span, sonar.vertical_span]
         self.sonar_range = sonar.range
         self.sensor_frequency = sonar.frequency
-        self.step_size = config.simulation.step_size
+        self.step_size = config.step_size
 
         # 计算传感器扫描方向
         max_horizontal_angle = self.sensor_span[0] / 2  # 水平扫描角度
@@ -59,6 +59,11 @@ class SensorSystem:
         self.update_sensor_step = 1 / (self.step_size * self.sensor_frequency)
 
         # 传感器读数缓存
+        self.sensor_readings = np.zeros(shape=self.sensor_suite, dtype=float)
+        self.nearby_obstacles = []
+
+    def reset(self) -> None:
+        """重置传感器状态，清空读数和附近障碍物缓存。"""
         self.sensor_readings = np.zeros(shape=self.sensor_suite, dtype=float)
         self.nearby_obstacles = []
 

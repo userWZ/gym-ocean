@@ -152,13 +152,14 @@ class DataCollectionEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        task_cfg = self._env_config.task_config
+        # 任务参数 (从 TaskConfig 获取)
+        task_cfg = self._task_config.extra
         
         # 安全距离
         self._safe_dist = task_cfg.get('safe_dist', 10.0)
 
         # 传感器节点配置
-        self._n_nodes = task_cfg.get('n_nodes', 10)
+        self._n_nodes = self._task_config.n_nodes
         self._lambda_options = task_cfg.get('lambda_options', [4, 6, 9, 12])
         self._buffer_capacity = task_cfg.get('buffer_capacity', 5000.0)
         self._collection_radius = task_cfg.get('collection_radius', 15.0)
@@ -183,6 +184,39 @@ class DataCollectionEnv(BaseAUVEnv):
         self._collection_count: int = 0
         self._overflow_count: int = 0
         self._current_velocity_h: np.ndarray = np.zeros(2)
+        
+        # 观测空间（包含任务特定观测）
+        import gymnasium as gym
+        sonar_cfg = self._env_config.sonar
+        if getattr(sonar_cfg, "downsample", False):
+            sonar_size = sonar_cfg.downsampled_size[0] * sonar_cfg.downsampled_size[1]
+        else:
+            sonar_size = sonar_cfg.horizontal_beams * sonar_cfg.vertical_beams
+
+        base_obs = 9  # 载具状态
+        if self._env_config.observe_current:
+            base_obs += 3  # 海流
+        base_obs += sonar_size  # 声纳
+        if self._env_config.energy_enabled:
+            base_obs += 3  # 能量
+
+        task_obs = self._task_observation_space_size()
+        self.observation_space = gym.spaces.Box(
+            low=-1.0,
+            high=1.0,
+            shape=(base_obs + task_obs,),
+            dtype=np.float32,
+        )
+
+    def _task_observation_space_size(self) -> int:
+        """返回任务特定观测的维度。"""
+        # 5.1 到目标节点的相对位置: 3
+        # 5.2 AUV 位置: 3
+        # 5.3 海流速度: 2
+        # 5.4 地形距离: 1
+        # 5.5 航向角: 1
+        # 5.6 任务进度: 2
+        return 12
 
     def _load_reward_weights(self) -> Dict[str, float]:
         config_weights = self._env_config.reward_weights or {}
@@ -192,9 +226,46 @@ class DataCollectionEnv(BaseAUVEnv):
             weights[name] = -abs(value) if is_penalty else abs(value)
         return weights
 
-    def _task_observation_space_size(self) -> int:
-        """任务额外观测维度。"""
-        return 12
+    def _initialize_vehicle_state(self) -> np.ndarray:
+        """
+        初始化 AUV 到安全的随机位置。
+        
+        位置在边界内随机，考虑地形约束。
+        """
+        state = np.zeros(12)
+        
+        # 使用统一边界或默认值
+        if hasattr(self, 'bounds') and self.bounds is not None:
+            x_min, x_max = self.bounds.x_bounds
+            y_min, y_max = self.bounds.y_bounds
+            z_min, z_max = self.bounds.z_bounds
+        else:
+            x_min, x_max = -100.0, 100.0
+            y_min, y_max = -100.0, 100.0
+            z_min, z_max = -50.0, 0.0
+        
+        safe_dist = getattr(self, '_safe_dist', 10.0)
+        
+        # 随机位置
+        x = np.random.uniform(x_min + safe_dist, x_max - safe_dist)
+        y = np.random.uniform(y_min + safe_dist, y_max - safe_dist)
+        
+        # z 坐标：基于地形
+        if hasattr(self, 'terrain') and self.terrain is not None:
+            terrain_z = self.terrain.get_seafloor_z(x, y)
+            z = terrain_z + np.random.uniform(10, 25)
+        else:
+            z = z_min + np.random.uniform(15, abs(z_min) * 0.5)
+        
+        state[0:3] = [x, y, z]
+        
+        # 随机朝向
+        state[5] = np.random.uniform(-np.pi, np.pi)
+        
+        # 初始前向速度
+        state[6] = 0.5
+        
+        return state
 
     def _task_reset(self) -> Dict[str, Any]:
         """重置数据采集任务状态。"""
@@ -250,8 +321,7 @@ class DataCollectionEnv(BaseAUVEnv):
         self._current_velocity_h = np.zeros(2)
         self.reward_model.reset()
 
-        # 设置 AUV 初始位置（在安全区域内）
-        self._reset_vehicle_position()
+        # Note: vehicle 初始化已由 BaseAUVEnv.reset() -> _initialize_vehicle_state() 处理
 
         # 生成传感器节点
         self._sensor_nodes = self._generate_sensor_nodes()
@@ -267,27 +337,6 @@ class DataCollectionEnv(BaseAUVEnv):
             'target_node': self._target_node_idx,
             'target_position': self._sensor_nodes[self._target_node_idx].position.tolist(),
         }
-
-    def _reset_vehicle_position(self) -> None:
-        """重置 AUV 到安全的初始位置。"""
-        # 随机位置（使用地形边界）
-        x = np.random.uniform(self._x_min + self._safe_dist, self._x_max - self._safe_dist)
-        y = np.random.uniform(self._y_min + self._safe_dist, self._y_max - self._safe_dist)
-
-        # z 坐标：基于地形（如果有）
-        if self.terrain is not None:
-            terrain_z = self.terrain.get_seafloor_z(x, y)
-            z = terrain_z + np.random.uniform(10, 25)  # 离海底 10-25m
-        else:
-            z = self._z_min + np.random.uniform(15, abs(self._z_min) * 0.5)
-
-        # 设置初始状态
-        initial_state = np.zeros(12)
-        initial_state[0] = x
-        initial_state[1] = y
-        initial_state[2] = z
-
-        self.vehicle.reset(initial_state)
 
     def _generate_sensor_nodes(self) -> List[SensorNode]:
         """生成传感器节点。"""
@@ -422,43 +471,71 @@ class DataCollectionEnv(BaseAUVEnv):
             'progress': progress,
         }
 
-    def _get_task_observation(self) -> Optional[np.ndarray]:
-        """获取任务特定观测。"""
+    def _get_observation(self) -> np.ndarray:
+        """构建观测向量，包含基础观测和任务特定观测。"""
+        from ..components.observation_utils import (
+            normalize_vehicle_state,
+            normalize_current_velocity,
+            normalize_energy_state,
+            process_sonar,
+        )
+        
+        obs_parts = []
+        
+        # 1. 载具状态 (9维)
+        obs_parts.append(normalize_vehicle_state(self.vehicle))
+        
+        # 2. 海流速度 (3维，如果启用)
+        if self._env_config.observe_current:
+            current_velocity = np.zeros(3)
+            if self.current is not None:
+                current_velocity = self.current(self.vehicle.state)
+            obs_parts.append(normalize_current_velocity(current_velocity))
+        
+        # 3. 声纳观测
+        sensor_readings = self.sensor_system.get_sensor_readings()
+        sonar_cfg = self._env_config.sonar
+        obs_parts.append(process_sonar(
+            sensor_readings,
+            downsample=sonar_cfg.downsample,
+            target_size=tuple(sonar_cfg.downsampled_size)
+        ))
+        
+        # 4. 能量状态 (3维，如果启用)
+        if self._env_config.energy_enabled:
+            obs_parts.append(normalize_energy_state(self.energy_monitor))
+        
+        # 5. 任务特定观测 (12维)
         position = self.vehicle.position
         target_node = self._sensor_nodes[self._target_node_idx]
         target_position = target_node.position
 
-        obs = []
+        task_obs = []
 
-        # 1. 到目标节点的相对位置（归一化）: 3
+        # 5.1 到目标节点的相对位置（归一化）: 3
         rel_pos = (target_position - position) / self._border
-        obs.extend(rel_pos.tolist())
+        task_obs.extend(rel_pos.tolist())
 
-        # 2. AUV 位置（归一化）: 3
+        # 5.2 AUV 位置（归一化）: 3
         norm_pos = position / self._border
-        obs.extend(norm_pos.tolist())
+        task_obs.extend(norm_pos.tolist())
 
-        # 3. 海流速度: 2
-        obs.extend(self._current_velocity_h.tolist())
-
-        # 4. 地形距离（归一化）: 1
+        # 5.3 地形距离（归一化）: 1
         if self.terrain is not None:
             terrain_z = self.terrain.get_seafloor_z(position[0], position[1])
             terrain_dist = (position[2] - terrain_z) / self._border_z
         else:
             terrain_dist = 1.0
-        obs.append(terrain_dist)
+        task_obs.append(terrain_dist)
 
-        # 5. 航向角（归一化）: 1
-        yaw = self.vehicle.attitude[2]
-        obs.append(yaw / np.pi)
-
-        # 6. 任务进度: 2
+        # 5.4 任务进度: 2
         collection_progress = self._collection_count / self._max_collections
         overflow_ratio = self._overflow_count / self._n_nodes
-        obs.extend([collection_progress, overflow_ratio])
+        task_obs.extend([collection_progress, overflow_ratio])
 
-        return np.array(obs, dtype=np.float32)
+        obs_parts.append(np.array(task_obs, dtype=np.float32))
+        
+        return np.concatenate(obs_parts).astype(np.float32)
 
     def _compute_reward(
         self,

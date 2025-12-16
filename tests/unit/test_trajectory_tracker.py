@@ -5,7 +5,7 @@ Unit tests for TrajectoryTracker module.
 import numpy as np
 import pytest
 
-from gym_ocean.envs.trajectory_tracking.navigation import TrajectoryTracker, Trajectory
+from gym_ocean.envs.components.navigation import TrajectoryTracker, Trajectory
 
 
 class TestTrajectory:
@@ -291,7 +291,7 @@ class TestTrajectoryHelpers:
     
     def test_constant_velocity_trajectory(self):
         """Test constant velocity trajectory creation."""
-        from gym_ocean.envs.trajectory_tracking.navigation.trajectory_tracker import create_constant_velocity_trajectory
+        from gym_ocean.envs.components.navigation import create_constant_velocity_trajectory
         
         waypoints = np.array([
             [0, 0, 0],

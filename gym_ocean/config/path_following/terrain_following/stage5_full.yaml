@@ -69,9 +69,7 @@ world:
       radius_range: [10, 25]
     noise_amplitude: 3.0
 
-simulation:
-  max_steps: 4500
-
+max_steps: 4500
 task_config:
-  max_cross_track_error: 25.0
-  goal_threshold: 5.0
+max_cross_track_error: 25.0
+goal_threshold: 5.0

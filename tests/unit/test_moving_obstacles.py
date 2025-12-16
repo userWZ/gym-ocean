@@ -204,52 +204,70 @@ class TestTerrainRocks:
         # 但统计上中心区域应该更高
 
 
-class TestWorldGeneratorMovingObstacles:
-    """测试 WorldGenerator 创建移动障碍物"""
+class TestObstacleGeneratorMovingObstacles:
+    """测试 ObstacleGenerator 创建移动障碍物"""
 
     def test_generate_moving_obstacles(self):
         """测试生成移动障碍物"""
-        from gym_ocean.envs.world import WorldConfig, ObstacleConfig
+        from gym_ocean.config import WorldConfig, ObstacleConfig, BoundsConfig
+        from gym_ocean.environment.obstacles import ObstacleGenerator
+        from gym_ocean.environment.terrain import Terrain
         
-        config = WorldConfig.create(
-            path='straight',
-            ocean='calm',
-            obstacles={
-                'preset': 'sparse',
-                'moving': True,
-                'moving_ratio': 1.0,  # 全部为移动障碍物
-            }
+        obs_config = ObstacleConfig(
+            preset='sparse',
+            moving=True,
+            moving_ratio=1.0,  # 全部为移动障碍物
         )
         
-        world = config.generate()
+        bounds = BoundsConfig()
+        bounds.x_min, bounds.x_max = -50, 150
+        bounds.y_min, bounds.y_max = -50, 50
+        
+        terrain = Terrain.generate_flat(
+            x_bounds=bounds.x_bounds,
+            y_bounds=bounds.y_bounds,
+            seafloor_z=-50.0,
+        )
+        
+        generator = ObstacleGenerator()
+        obstacles = generator.generate(obs_config, path=None, waypoints=None, bounds=bounds, terrain=terrain)
         
         # 检查是否有障碍物
-        assert len(world.obstacles) > 0
+        assert len(obstacles) > 0
         
         # 检查是否都是移动障碍物
-        for obs in world.obstacles:
+        for obs in obstacles:
             assert hasattr(obs, 'movement_pattern')
             assert hasattr(obs, 'update')
 
     def test_obstacle_types_distribution(self):
         """测试障碍物类型分布"""
-        from gym_ocean.envs.world import WorldConfig
+        from gym_ocean.config import ObstacleConfig, BoundsConfig
+        from gym_ocean.environment.obstacles import ObstacleGenerator
+        from gym_ocean.environment.terrain import Terrain
         
-        config = WorldConfig.create(
-            path='curved',
-            ocean='moderate',
-            obstacles={
-                'count': 20,
-                'moving': True,
-                'moving_ratio': 1.0,
-            }
+        obs_config = ObstacleConfig(
+            count=20,
+            moving=True,
+            moving_ratio=1.0,
         )
         
-        world = config.generate()
+        bounds = BoundsConfig()
+        bounds.x_min, bounds.x_max = -50, 150
+        bounds.y_min, bounds.y_max = -50, 50
+        
+        terrain = Terrain.generate_flat(
+            x_bounds=bounds.x_bounds,
+            y_bounds=bounds.y_bounds,
+            seafloor_z=-50.0,
+        )
+        
+        generator = ObstacleGenerator()
+        obstacles = generator.generate(obs_config, path=None, waypoints=None, bounds=bounds, terrain=terrain)
         
         # 统计运动模式
         patterns = {}
-        for obs in world.obstacles:
+        for obs in obstacles:
             if hasattr(obs, 'movement_pattern'):
                 p = obs.movement_pattern.value
                 patterns[p] = patterns.get(p, 0) + 1
@@ -259,12 +277,10 @@ class TestWorldGeneratorMovingObstacles:
 
     def test_rocky_terrain_preset(self):
         """测试 rocky 地形预设"""
-        from gym_ocean.envs.world import WorldConfig
+        from gym_ocean.config import WorldConfig
         
         config = WorldConfig.create(
-            path='straight',
             ocean='calm',
-            obstacles='none',
             terrain={
                 'preset': 'rocky',
                 'rock_features': {

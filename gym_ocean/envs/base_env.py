@@ -24,7 +24,6 @@ from .components import (
     AutoThrustController,
     ConstraintEvaluator,
     EnergyMonitor,
-    ObservationManager,
     SensorSystem,
     ThrustControlMode,
 )
@@ -87,18 +86,35 @@ class BaseAUVEnv(gym.Env, ABC):
             )
         self.thrust_mode = thrust_mode
 
-        # 世界配置
+        # 世界配置 (物理世界: 地形、洋流)
         if env_config.world is not None:
             self._world_config = env_config.world
         else:
             self._world_config = WorldConfig()
 
+        # 任务配置 (路径、障碍物、任务特定参数)
+        from ..config import TaskConfig
+        if env_config.task_config is not None:
+            if isinstance(env_config.task_config, TaskConfig):
+                self._task_config = env_config.task_config
+            elif isinstance(env_config.task_config, dict):
+                self._task_config = TaskConfig.from_dict(env_config.task_config)
+            else:
+                self._task_config = TaskConfig()
+        else:
+            self._task_config = TaskConfig()
+
         # 通用组件
         self._initialize_vehicle()
         self._initialize_physics()
-        self._initialize_navigation()
         self._initialize_observation_system()
         self._initialize_thrust_controller()
+        
+        # 导航组件占位符（由子类初始化）
+        self.path_follower = None
+        self.trajectory_tracker = None
+        self.waypoint_manager = None
+        self.trajectory = None
 
         # 观测/动作空间
         self._setup_spaces()
@@ -115,8 +131,8 @@ class BaseAUVEnv(gym.Env, ABC):
     # ---------- 初始化 ----------
     def _initialize_vehicle(self) -> None:
         """根据配置创建载具实例并缓存基础信息。"""
-        vehicle_type = self._env_config.vehicle.type
-        vehicle_config = {'step_size': self._env_config.simulation.step_size}
+        vehicle_type = self._env_config.vehicle_type
+        vehicle_config = {'step_size': self._env_config.step_size}
 
         self.vehicle = create_vehicle(
             vehicle_type=vehicle_type,
@@ -132,8 +148,8 @@ class BaseAUVEnv(gym.Env, ABC):
 
     def _initialize_physics(self) -> None:
         """初始化仿真计数器、奖励下界和碰撞检测器。"""
-        self._max_steps = self._env_config.simulation.max_steps
-        self._min_reward = self._env_config.simulation.min_reward
+        self._max_steps = self._env_config.max_steps
+        self._min_reward = self._env_config.min_reward
         self._step_count = 0
         self._cumulative_reward = 0.0
         self._last_action = None
@@ -144,33 +160,17 @@ class BaseAUVEnv(gym.Env, ABC):
             vehicle_radius=self.vehicle.config.safety_radius
         )
 
-    def _initialize_navigation(self) -> None:
-        """初始化通用导航器，用于路径/轨迹跟踪辅助控制。"""
-        from .path_following.navigation import PathFollower, WaypointManager
-        from .trajectory_tracking.navigation import TrajectoryTracker
-        
-        nav = self._env_config.navigation
-        task_cfg = self._env_config.task_config
-        
-        self.path_follower = PathFollower(
-            lookahead_distance=nav.lookahead_distance,
-            cruise_speed=nav.cruise_speed,
-            enable_speed_control=True
-        )
-        self.trajectory_tracker = TrajectoryTracker(
-            K_p=task_cfg.get('trajectory_K_p', 1.0),
-            K_d=task_cfg.get('trajectory_K_d', 2.0),
-        )
-        self.waypoint_manager: Optional[WaypointManager] = None
-        self.trajectory = None
 
     def _initialize_observation_system(self) -> None:
-        """初始化观测、传感器与约束评估组件。"""
+        """初始化传感器、能量监控与约束评估组件。
+
+        注意：观测空间与观测向量由各子任务环境自行管理，
+        此处不再创建统一的 ObservationManager。
+        """
         cfg = self._env_config
-        self.observation_manager = ObservationManager(cfg)
         self.sensor_system = SensorSystem(cfg)
 
-        if cfg.energy.enabled:
+        if cfg.energy_enabled:
             self.energy_monitor = EnergyMonitor(cfg)
         else:
             self.energy_monitor = None
@@ -181,11 +181,13 @@ class BaseAUVEnv(gym.Env, ABC):
         """在自动推力模式下创建前馈+PI 推力控制器。"""
         if self.thrust_mode == ThrustControlMode.AUTO:
             cfg = self._env_config
+            tc = cfg.task_config or {}
+            cruise_speed = tc.get('cruise_speed', 1.5) if isinstance(tc, dict) else getattr(tc, 'cruise_speed', 1.5)
             thrust_config = {
-                'cruise_speed': cfg.navigation.cruise_speed,
-                'Kp': cfg.vehicle.thrust_Kp,
-                'Ki': cfg.vehicle.thrust_Ki,
-                'step_size': cfg.simulation.step_size,
+                'cruise_speed': cruise_speed,
+                'Kp': cfg.auto_thrust.get('Kp', 2.0),
+                'Ki': cfg.auto_thrust.get('Ki', 1.5),
+                'step_size': cfg.step_size,
             }
             self.thrust_controller = AutoThrustController(thrust_config)
         else:
@@ -193,11 +195,12 @@ class BaseAUVEnv(gym.Env, ABC):
 
     def _setup_spaces(self) -> None:
         """
-        配置动作/观测空间。
+        配置动作空间。
         
         - 自动推力：动作只包含俯仰/偏航指令，推力由控制器补全
         - 手动推力：动作包含推力+两个角度控制通道
-        - 观测：通用观测向量与任务观测拼接
+        
+        注意：观测空间由子类在 __init__ 中定义。
         """
         if self.thrust_mode == ThrustControlMode.AUTO:
             self.action_space = gym.spaces.Box(
@@ -211,15 +214,9 @@ class BaseAUVEnv(gym.Env, ABC):
                 high=np.array([1.0, 1.0, 1.0], dtype=np.float32),
                 dtype=np.float32
             )
-
-        base_obs = self.observation_manager.get_observation_space_size()
-        extra_obs = self._task_observation_space_size()
-        self.observation_space = gym.spaces.Box(
-            low=-1.0,
-            high=1.0,
-            shape=(base_obs + extra_obs,),
-            dtype=np.float32
-        )
+        
+        # 观测空间占位符，由子类设置
+        self.observation_space = None
 
     # ---------- 核心流程 ----------
     def reset(
@@ -229,7 +226,7 @@ class BaseAUVEnv(gym.Env, ABC):
     ) -> Tuple[np.ndarray, Dict[str, Any]]:
         """
         重置环境：
-        1) 设定随机种子，生成世界（路径、障碍、海流、地形）
+        1) 设定随机种子，生成世界（地形、障碍、海流）
         2) 重置载具、导航器、推力控制器
         3) 调用任务特定初始化，返回首帧观测与元信息
         """
@@ -241,13 +238,11 @@ class BaseAUVEnv(gym.Env, ABC):
 
         # 生成世界时传入 bounds 配置
         self._world = self._world_config.generate({'bounds': self._bounds_config.to_dict()})
-        self.path = self._world.path
-        self.obstacles = self._world.obstacles
+        # 动态障碍物由任务层(Task)管理，这里初始化为空
+        self.obstacles = []
         self.current = self._world.current
         self.terrain = self._world.terrain
-        self.bounds = self._world.bounds  # 获取计算后的边界
-
-        self.vehicle.reset(self._world.initial_state)
+        self.bounds = self._world.bounds
 
         self._step_count = 0
         self._cumulative_reward = 0.0
@@ -255,19 +250,30 @@ class BaseAUVEnv(gym.Env, ABC):
         self._episode_count += 1
         self.current_time = 0.0
 
-        self.path_follower.reset()
-        self.trajectory_tracker.reset()
+        if self.path_follower is not None:
+            self.path_follower.reset()
+        if self.trajectory_tracker is not None:
+            self.trajectory_tracker.reset()
 
         if self.thrust_controller is not None:
             self.thrust_controller.reset()
 
+        # 先执行任务特定初始化（设置目标位置、生成路径/轨迹等）
         task_info = self._task_reset()
+
+        # 然后初始化 vehicle 状态（可以使用任务特定信息）
+        initial_state = self._initialize_vehicle_state()
+        self.vehicle.reset(initial_state)
 
         if self.energy_monitor:
             self.energy_monitor.reset()
-        self.observation_manager.reset()
+        self.sensor_system.reset()
 
-        observation = self._get_observation(np.zeros(6))
+        # 更新传感器以获取正确的首帧观测
+        self.sensor_system.update_nearby_obstacles(self.vehicle, self.obstacles)
+        self.sensor_system.update_sensor_readings(self.vehicle)
+
+        observation = self._get_observation()
 
         # 延迟初始化渲染器（在 bounds 计算完成后）
         if self._render_mode_pending is not None and self.renderer is None:
@@ -278,7 +284,6 @@ class BaseAUVEnv(gym.Env, ABC):
 
         info = {
             'task': task_info,
-            'world': self._world.metadata,
             'bounds': self.bounds.to_dict() if self.bounds else None,
         }
         return observation, info
@@ -309,12 +314,12 @@ class BaseAUVEnv(gym.Env, ABC):
         current_velocity = self._simulate_current()
         self._update_moving_obstacles(current_velocity)
 
-        dt = self._env_config.simulation.step_size
+        dt = self._env_config.step_size
         self.vehicle.step(full_action, dt, current_velocity)
         self.current_time += dt
 
         if not np.isfinite(self.vehicle.state).all():
-            observation = self._get_observation(current_velocity)
+            observation = self._get_observation()
             return observation, -100.0, False, True, {
                 'truncated_reason': 'numerical_instability'
             }
@@ -341,7 +346,7 @@ class BaseAUVEnv(gym.Env, ABC):
         # 计算奖励（子类实现）
         reward, reward_info = self._compute_reward(state_dict, action_for_reward)
 
-        observation = self._get_observation(current_velocity)
+        observation = self._get_observation()
 
         self._step_count += 1
         self._cumulative_reward += reward
@@ -402,7 +407,7 @@ class BaseAUVEnv(gym.Env, ABC):
         Args:
             current_velocity: 当前洋流速度（可选），用于漂浮物的洋流耦合
         """
-        dt = self._env_config.simulation.step_size
+        dt = self._env_config.step_size
         for obstacle in self.obstacles:
             if hasattr(obstacle, 'update'):
                 # 为漂浮物设置洋流速度
@@ -434,7 +439,7 @@ class BaseAUVEnv(gym.Env, ABC):
 
     def _build_base_state(self, collision_info: dict) -> Dict[str, Any]:
         """构建任务共享的基础状态字典，包含动力学、碰撞与能耗信息。"""
-        dt = self._env_config.simulation.step_size
+        dt = self._env_config.step_size
         state_dict: Dict[str, Any] = {
             'position': self.vehicle.position,
             'velocity': self.vehicle.velocity,
@@ -487,34 +492,18 @@ class BaseAUVEnv(gym.Env, ABC):
             return True
         return False
 
-    def _get_heading_errors(self) -> Tuple[float, float]:
-        """获取路径跟踪器计算的航向/俯仰误差，用于观测构建。"""
-        chi_error = getattr(self.path_follower, 'heading_error', 0.0)
-        upsilon_error = getattr(self.path_follower, 'pitch_error', 0.0)
-        return chi_error, upsilon_error
 
-    def _get_observation(self, current_velocity: np.ndarray) -> np.ndarray:
-        """拼接通用观测与任务观测，保证 dtype/shape 与空间一致。"""
-        chi_error, upsilon_error = self._get_heading_errors()
-        sensor_readings = self.sensor_system.get_sensor_readings()
+    def _initialize_vehicle_state(self) -> np.ndarray:
+        """
+        初始化 vehicle 状态，由子类实现。
+        
+        返回 12 维状态向量：
+        - [0:3] 位置 (x, y, z)
+        - [3:6] 姿态 (roll, pitch, yaw)
+        - [6:9] 线速度 (u, v, w)
+        - [9:12] 角速度 (p, q, r)
+        """
 
-        base_obs = self.observation_manager.observe(
-            self.vehicle,
-            current_velocity,
-            chi_error,
-            upsilon_error,
-            sensor_readings,
-            self._step_count,
-            self.energy_monitor,
-            self.terrain
-        )
-
-        task_obs = self._get_task_observation()
-        if task_obs is None or task_obs.size == 0:
-            return base_obs
-        return np.concatenate([base_obs, task_obs.astype(np.float32)])
-
-    # ---------- 抽象任务接口 ----------
     @abstractmethod
     def _task_reset(self) -> Dict[str, Any]:
         """任务特定的 reset 逻辑，返回任务信息。"""
@@ -533,8 +522,8 @@ class BaseAUVEnv(gym.Env, ABC):
         """构建任务相关的状态字段供奖励和任务判定使用。"""
 
     @abstractmethod
-    def _get_task_observation(self) -> Optional[np.ndarray]:
-        """任务额外观测（可为空）。"""
+    def _get_observation(self) -> np.ndarray:
+        """构建观测向量，由子类完全控制。"""
 
     @abstractmethod
     def _compute_reward(
@@ -552,10 +541,6 @@ class BaseAUVEnv(gym.Env, ABC):
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
         """判断是否截断（失败或超时）。"""
 
-    def _task_observation_space_size(self) -> int:
-        """任务额外观测维度，默认为 0。"""
-        return 0
-
     def _compute_cost(
         self,
         state_dict: Dict[str, Any],
@@ -564,53 +549,37 @@ class BaseAUVEnv(gym.Env, ABC):
         """
         计算约束成本（用于 Safe RL）。
         
-        默认实现包含通用约束：
-        - collision: 碰撞成本
-        - velocity: 速度约束
-        - attitude: 姿态约束
-        
-        子类可覆盖添加任务特定约束。
+        使用 constraint_evaluator 评估所有安全约束，返回总成本和详细信息。
+        子类可覆盖以添加任务特定约束。
         
         Returns:
             (total_cost, cost_info_dict)
         """
-        cost = 0.0
+        # 使用 constraint_evaluator 评估约束
+        constraint_info = self.constraint_evaluator.evaluate_all_constraints(
+            vessel=self.vehicle,
+            nearby_obstacles=self.obstacles,
+            action=action,
+            energy_monitor=self.energy_monitor
+        )
+        
+        # 构建返回信息
         info = {}
+        for name, cost in constraint_info['costs'].items():
+            info[name] = cost
         
-        # 碰撞成本
+        # 添加碰撞状态（来自 state_dict）
         if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
-            info['collision'] = 1.0
-            cost += 1.0
+            info['collision_event'] = 1.0
+            constraint_info['total_cost'] += 1.0
         else:
-            info['collision'] = 0.0
+            info['collision_event'] = 0.0
         
-        # 速度约束（超过限制则有成本）
-        velocity = state_dict.get('velocity', np.zeros(3))
-        speed = np.linalg.norm(velocity) if isinstance(velocity, np.ndarray) else 0.0
-        task_cfg = self._env_config.task_config
-        max_speed = task_cfg.get('max_speed', 3.0)
-        if speed > max_speed:
-            v_cost = min((speed - max_speed) / max_speed, 1.0)
-            info['velocity'] = v_cost
-            cost += v_cost
-        else:
-            info['velocity'] = 0.0
+        info['total'] = constraint_info['total_cost']
+        info['any_violation'] = constraint_info['any_violation']
+        info['violation_count'] = constraint_info['violation_count']
         
-        # 姿态约束（roll/pitch 过大）
-        attitude = state_dict.get('attitude', np.zeros(3))
-        if isinstance(attitude, np.ndarray) and len(attitude) >= 2:
-            max_roll = task_cfg.get('max_roll', np.deg2rad(45))
-            max_pitch = task_cfg.get('max_pitch', np.deg2rad(45))
-            roll_violation = max(0, abs(attitude[0]) - max_roll) / max_roll
-            pitch_violation = max(0, abs(attitude[1]) - max_pitch) / max_pitch
-            att_cost = min(roll_violation + pitch_violation, 1.0)
-            info['attitude'] = att_cost
-            cost += att_cost
-        else:
-            info['attitude'] = 0.0
-        
-        info['total'] = cost
-        return cost, info
+        return constraint_info['total_cost'], info
 
     # ---------- 工具 ----------
     @classmethod

@@ -57,6 +57,4 @@ world:
     seafloor_z: -80.0
     resolution: 100
 
-simulation:
-  max_steps: 5000
-
+max_steps: 5000

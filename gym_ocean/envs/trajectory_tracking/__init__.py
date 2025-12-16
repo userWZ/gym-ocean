@@ -3,11 +3,9 @@ Trajectory Tracking Environment Module.
 """
 
 from .env import TrajectoryTrackingEnv
-from .navigation import TrajectoryTracker, Trajectory, create_constant_velocity_trajectory
+from .rewards import TrajectoryTrackingReward
 
 __all__ = [
     'TrajectoryTrackingEnv',
-    'TrajectoryTracker',
-    'Trajectory',
-    'create_constant_velocity_trajectory',
+    'TrajectoryTrackingReward',
 ]

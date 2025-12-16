@@ -9,6 +9,10 @@ bounds:
 
 # 任务参数
 task_config:
+  path:
+    type: none
+  obstacles:
+    preset: none
   position_tolerance: 1.0
   hold_duration: 100
   max_position_error: 20.0
@@ -50,9 +54,8 @@ reward_configs:
     sensor_span: [140, 140]      # [horizontal, vertical] degrees
     sensor_suite: [15, 15]       # [horizontal, vertical] sensors
 
-# 世界配置
+# 世界配置 (物理世界)
 world:
-  obstacles: none
   ocean: calm
   terrain:
     preset: slope                # 悬停任务：斜坡地形，测试定点保持

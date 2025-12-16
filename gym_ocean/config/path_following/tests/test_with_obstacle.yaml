@@ -47,10 +47,7 @@ world:
   terrain:
     preset: flat
 
-simulation:
-  max_steps: 3000
-
+max_steps: 3000
 initial_state_config:
-  position: [0, 0, 0]
-  align_with_path: true
-
+position: [0, 0, 0]
+align_with_path: true

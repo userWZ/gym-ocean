@@ -215,7 +215,7 @@ env = create_env_from_config('hover/benchmarks/hover_stability')
 ### 4. With Custom Configuration
 ```python
 from gym_ocean import AUVEnv
-from gym_ocean.envs.world import WorldConfig, PathConfig
+from gym_ocean.config import WorldConfig, PathConfig
 
 path_config = PathConfig(type='hover', hover_position=[5.0, 10.0, -12.0])
 world_config = WorldConfig(path=path_config)

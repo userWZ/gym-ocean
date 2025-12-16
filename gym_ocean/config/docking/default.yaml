@@ -7,22 +7,26 @@ bounds:
     x: 50.0
     y: 50.0
 
-# 任务参数
-docking_distance: 1.0
-alignment_threshold: 10    # 度
-max_distance: 50.0
-
-# 对接站配置
-docking_station:
-  # 对接站类型: 'cylinder', 'box', 'platform'
-  type: cylinder
-  # 主体尺寸
-  radius: 3.0        # 对于 cylinder 类型
-  height: 2.0        # 高度
-  # 对接口
-  dock_opening:
-    radius: 1.5      # 对接口半径
-    depth: 2.0       # 深度
+# 任务配置
+task_config:
+  path:
+    type: none
+  obstacles:
+    preset: none
+  docking_distance: 1.0
+  alignment_threshold: 10    # 度
+  max_distance: 50.0
+  # 对接站配置
+  docking_station:
+    # 对接站类型: 'cylinder', 'box', 'platform'
+    type: cylinder
+    # 主体尺寸
+    radius: 3.0        # 对于 cylinder 类型
+    height: 2.0        # 高度
+    # 对接口
+    dock_opening:
+      radius: 1.5      # 对接口半径
+      depth: 2.0       # 深度
   # 进近通道
   approach_cone:
     length: 15.0     # 锥形长度
@@ -58,7 +62,7 @@ reward_weights:
   collision: 10.0
   docked: 10.0
 
-# 世界配置
+# 世界配置 (物理世界)
 world:
-  obstacles: none
   ocean: calm
+  terrain: flat

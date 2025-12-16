@@ -12,6 +12,7 @@ This module provides:
 
 from .seafloor import Terrain
 from .generator import TerrainGenerator
+from .preset_generator import TerrainPresetGenerator
 from .presets import TerrainPresets
 from .gebco_manager import GEBCOManager
 from .gebco_regions import (
@@ -24,6 +25,7 @@ from .gebco_regions import (
 __all__ = [
     'Terrain',
     'TerrainGenerator',
+    'TerrainPresetGenerator',
     'TerrainPresets',
     'GEBCOManager',
     'GEBCOTerrainSampler',

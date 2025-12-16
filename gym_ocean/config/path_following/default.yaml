@@ -7,11 +7,6 @@ bounds:
     x: 50.0
     y: 50.0
 
-# 任务参数
-task_config:
-  max_cross_track_error: 15.0
-  goal_threshold: 5.0
-
 # 奖励配置
 # 如需启用 completion 奖励，添加到 rewards 列表中
 rewards:
@@ -37,10 +32,20 @@ reward_configs:
     k_pitch: 1.0
     k_progress: 0.0        # 不使用进度奖励
 
-# 世界配置
+# 世界配置 (物理世界)
 world:
+  ocean: calm
+  terrain: flat
+
+# 任务配置 (路径、障碍物、任务特定参数)
+task_config:
+  # 路径配置
   path:
     type: curved
     n_waypoints: 5
-  obstacles: sparse
-  ocean: calm
+  # 障碍物配置
+  obstacles:
+    preset: sparse
+  # 任务特定参数
+  max_cross_track_error: 15.0
+  goal_threshold: 5.0

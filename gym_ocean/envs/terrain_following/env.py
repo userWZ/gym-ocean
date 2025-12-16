@@ -13,8 +13,9 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 
 from ..base_env import BaseAUVEnv
-from ..path_following.navigation import WaypointManager
-from ...environment.path import generate_terrain_following_waypoints
+from ..components.navigation import PathFollower, WaypointManager
+from ..components.waypoint_generator import generate_terrain_following_waypoints
+from ...environment.obstacles.generator import ObstacleGenerator
 from ..components import TerminationTracker, TerminationReason
 from .rewards import TerrainFollowingReward
 from ...utils.QPMI import QPMI
@@ -45,22 +46,30 @@ class TerrainFollowingEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         
-        # 任务参数
+        # 任务参数 (从 TaskConfig 获取)
         cfg = self._env_config
-        task_cfg = cfg.task_config
-        self._max_cross_track_error = task_cfg.get('max_cross_track_error', 15.0)
-        self._goal_threshold = task_cfg.get('goal_threshold', 5.0)
-        self._acceptance_radius = cfg.navigation.waypoint_acceptance
+        tc = self._task_config
+        self._max_cross_track_error = tc.max_cross_track_error
+        self._goal_threshold = tc.goal_threshold
+        self._acceptance_radius = tc.waypoint_acceptance
         
-        # 地形跟踪参数
-        self._terrain_preset = task_cfg.get('terrain_preset', 'flat')
-        self._n_waypoints = task_cfg.get('n_waypoints', 5)
-        self._path_length = task_cfg.get('path_length', 60.0)
-        self._clearance_range = task_cfg.get('clearance_range', (8.0, 12.0))
+        # 地形跟踪参数 (从 path 和 extra 获取)
+        self._terrain_preset = self._task_config.extra.get('terrain_preset', 'flat')
+        self._n_waypoints = self._task_config.path.n_waypoints
+        self._path_length = self._task_config.path.length
+        self._clearance_range = self._task_config.path.clearance_range
         self._target_clearance = np.mean(self._clearance_range)
         
         # 终止原因追踪器
         self.termination_tracker = TerminationTracker(verbose=False)
+        
+        # 导航组件
+        from ..components.navigation import PathFollower
+        self.path_follower = PathFollower(
+            lookahead_distance=tc.lookahead_distance,
+            cruise_speed=tc.cruise_speed,
+            enable_speed_control=True
+        )
         
         # 奖励模型
         reward_configs = cfg.reward_configs
@@ -71,8 +80,46 @@ class TerrainFollowingEnv(BaseAUVEnv):
             accept_rad=self._acceptance_radius,
         )
         
+        # 观测空间：在通用基础观测上增加地形净空误差
+        import gymnasium as gym
+        sonar_cfg = cfg.sonar
+        if getattr(sonar_cfg, "downsample", False):
+            sonar_size = sonar_cfg.downsampled_size[0] * sonar_cfg.downsampled_size[1]
+        else:
+            sonar_size = sonar_cfg.horizontal_beams * sonar_cfg.vertical_beams
+
+        base_obs = 9  # 载具状态
+        if cfg.observe_current:
+            base_obs += 3  # 海流
+        base_obs += 2  # 航向/俯仰误差
+        base_obs += sonar_size  # 声纳
+        if cfg.energy_enabled:
+            base_obs += 3  # 能量
+        base_obs += 1  # 地形净空误差
+
+        self.observation_space = gym.spaces.Box(
+            low=-1.0,
+            high=1.0,
+            shape=(base_obs,),
+            dtype=np.float32,
+        )
+        
         self._last_waypoint_info: Dict[str, Any] = self._empty_waypoint_info()
         self._last_progress = 0.0
+
+    def _initialize_vehicle_state(self) -> np.ndarray:
+        """
+        初始化 AUV 状态。
+        
+        Note: TerrainFollowingEnv 有自己的 reset() 实现，此方法在 BaseAUVEnv.reset() 
+        中被调用时不会实际生效。但需要实现抽象接口。
+        实际初始化逻辑在 _make_initial_state() 中。
+        """
+        # 返回默认状态，实际初始化由 reset() 中的 _make_initial_state 处理
+        state = np.zeros(12)
+        state[0:3] = [0, 0, -10]
+        state[6] = 0.5
+        return state
 
     def reset(
         self,
@@ -129,11 +176,27 @@ class TerrainFollowingEnv(BaseAUVEnv):
         # 任务特定重置
         task_info = self._task_reset()
         
+        # 强制更新一次路径跟踪状态，确保护航误差正确
+        if self.path is not None:
+            current_waypoint = (
+                self.waypoint_manager.current_waypoint_index
+                if self.waypoint_manager is not None else 0
+            )
+            progress = self.path.get_closest_u(self.vehicle.position, current_waypoint)
+            
+            self.path_follower.update(
+                self.vehicle.position,
+                self.vehicle.relative_velocity,
+                self.vehicle.attitude,
+                self.path,
+                progress
+            )
+            self._last_waypoint_info = self._update_waypoints(progress)
+        
         if self.energy_monitor:
             self.energy_monitor.reset()
-        self.observation_manager.reset()
         
-        observation = self._get_observation(np.zeros(6))
+        observation = self._get_observation()
         
         # 延迟初始化渲染器
         if self._render_mode_pending is not None and self.renderer is None:
@@ -153,100 +216,6 @@ class TerrainFollowingEnv(BaseAUVEnv):
             'bounds': self.bounds.to_dict() if self.bounds else None,
         }
         return observation, info
-
-    def _generate_terrain(self) -> Terrain:
-        """根据预设生成地形。"""
-        preset = self._terrain_preset
-        
-        # 计算地形边界（基于路径长度）
-        x_bounds = (-20, self._path_length + 50)
-        y_bounds = (-50, 50)
-        
-        if preset == 'flat':
-            return TerrainPresets.flat(x_bounds, y_bounds, seafloor_z=-50.0)
-        elif preset == 'slope':
-            return Terrain.generate_slope(
-                x_bounds, y_bounds,
-                shallow_z=-30.0,
-                deep_z=-60.0,
-                direction='east'
-            )
-        elif preset == 'rocky':
-            terrain = TerrainPresets.flat(x_bounds, y_bounds, seafloor_z=-50.0)
-            from ...environment.terrain.generator import TerrainGenerator as TGen
-            return (
-                TGen(terrain)
-                .add_fractal(scale=5, octaves=3)
-                .add_noise(amplitude=3, smoothness=2)
-                .build()
-            )
-        else:
-            return TerrainPresets.flat(x_bounds, y_bounds, seafloor_z=-50.0)
-
-    def _compute_bounds(self, waypoints: np.ndarray) -> BoundsConfig:
-        """基于路径计算边界。"""
-        bounds = BoundsConfig()
-        
-        # 基于航点计算边界
-        x_min, x_max = waypoints[:, 0].min() - 50, waypoints[:, 0].max() + 50
-        y_min, y_max = waypoints[:, 1].min() - 50, waypoints[:, 1].max() + 50
-        
-        bounds.x_min = x_min
-        bounds.x_max = x_max
-        bounds.y_min = y_min
-        bounds.y_max = y_max
-        bounds.z_surface = 0.0
-        bounds.z_seafloor = self.terrain.min_seafloor_z if self.terrain else -50.0
-        
-        return bounds
-
-    def _make_initial_state(self, waypoints: np.ndarray) -> np.ndarray:
-        """根据第一个航点创建初始状态。"""
-        initial_state = np.zeros(12)
-        
-        # 位置 = 第一个航点
-        initial_state[0:3] = waypoints[0]
-        
-        # 计算朝向（指向第二个航点）
-        if len(waypoints) > 1:
-            direction = waypoints[1] - waypoints[0]
-            heading = np.arctan2(direction[1], direction[0])
-            pitch = -np.arctan2(direction[2], np.linalg.norm(direction[:2]))
-            initial_state[4] = pitch  # pitch
-            initial_state[5] = heading  # yaw
-        
-        # 初始前向速度
-        initial_state[6] = 0.5  # u
-        
-        return initial_state
-
-    def _task_reset(self) -> Dict[str, Any]:
-        """重置地形跟踪任务状态。"""
-        self.path_follower.reset()
-        
-        if self.path is not None and hasattr(self.path, 'waypoints'):
-            self.waypoint_manager = WaypointManager(
-                self.path.waypoints,
-                acceptance_radius=self._acceptance_radius
-            )
-        else:
-            self.waypoint_manager = None
-        
-        self._last_waypoint_info = self._empty_waypoint_info()
-        self._last_progress = 0.0
-        
-        if hasattr(self, 'reward_model'):
-            self.reward_model.reset()
-        
-        self.termination_tracker.reset()
-
-        return {
-            'task_name': self.task_name,
-            'path_length': self.path.length if self.path is not None else 0.0,
-            'max_cross_track_error': self._max_cross_track_error,
-            'goal_threshold': self._goal_threshold,
-            'target_clearance': self._target_clearance,
-        }
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
         """执行地形跟踪任务步骤。"""
@@ -314,15 +283,52 @@ class TerrainFollowingEnv(BaseAUVEnv):
             'clearance_error': abs(clearance - self._target_clearance),
         }
 
-    def _get_task_observation(self) -> Optional[np.ndarray]:
-        """任务特定观测：高度差。"""
+    def _get_observation(self) -> np.ndarray:
+        """构建观测向量，包含地形净空信息。"""
+        from ..components.observation_utils import (
+            normalize_vehicle_state,
+            normalize_current_velocity,
+            normalize_heading_errors,
+            normalize_energy_state,
+            process_sonar,
+        )
+        
+        obs_parts = []
+        
+        # 1. 载具状态 (9维)
+        obs_parts.append(normalize_vehicle_state(self.vehicle))
+        
+        # 2. 海流速度 (3维，如果启用)
+        if self._env_config.observe_current:
+            current_velocity = np.zeros(3)
+            if self.current is not None:
+                current_velocity = self.current(self.vehicle.state)
+            obs_parts.append(normalize_current_velocity(current_velocity))
+        
+        # 3. 航向误差 (2维)
+        chi_error = getattr(self.path_follower, 'heading_error', 0.0)
+        upsilon_error = getattr(self.path_follower, 'pitch_error', 0.0)
+        obs_parts.append(normalize_heading_errors(chi_error, upsilon_error))
+        
+        # 4. 声纳观测
+        sensor_readings = self.sensor_system.get_sensor_readings()
+        sonar_cfg = self._env_config.sonar
+        obs_parts.append(process_sonar(
+            sensor_readings,
+            downsample=sonar_cfg.downsample,
+            target_size=tuple(sonar_cfg.downsampled_size)
+        ))
+        
+        # 5. 能量状态 (3维，如果启用)
+        if self._env_config.energy_enabled:
+            obs_parts.append(normalize_energy_state(self.energy_monitor))
+        
+        # 6. 任务特定：地形净空误差 (1维)
         clearance = self._compute_clearance()
-        clearance_error = (clearance - self._target_clearance) / 10.0  # 归一化
-        return np.array([np.clip(clearance_error, -1.0, 1.0)], dtype=np.float32)
-
-    def _task_observation_space_size(self) -> int:
-        """任务额外观测维度。"""
-        return 1  # clearance_error
+        clearance_error = (clearance - self._target_clearance) / 10.0
+        obs_parts.append(np.array([np.clip(clearance_error, -1.0, 1.0)], dtype=np.float32))
+        
+        return np.concatenate(obs_parts).astype(np.float32)
 
     def _compute_reward(
         self,

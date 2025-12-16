@@ -44,7 +44,7 @@ viz = AUVVisualizer()
 ```python
 from gym_ocean.visualization import AUVVisualizer
 from gym_ocean.envs import PathFollowingEnv
-from gym_ocean.envs.world import WorldConfig
+from gym_ocean.config import WorldConfig
 
 env = PathFollowingEnv(
     world=WorldConfig.create(terrain='complex', ocean='moderate'),

@@ -53,6 +53,4 @@ world:
   terrain:
     preset: flat
 
-simulation:
-  max_steps: 4000
-
+max_steps: 4000

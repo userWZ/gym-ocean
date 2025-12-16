@@ -171,9 +171,6 @@ class VehicleConfig:
 ```python
 @dataclass
 class ObservationConfig:
-    n_states: int = 9           # 状态观测维度
-    n_errors: int = 2           # 误差观测维度
-    n_inputs: int = 3           # 输入观测维度
     observe_current: bool = True # 是否观测海流
 ```
 
@@ -230,9 +227,6 @@ navigation:
 
 # 观测配置
 observation:
-  n_states: 9
-  n_errors: 2
-  n_inputs: 3
   observe_current: true
 
 # 传感器

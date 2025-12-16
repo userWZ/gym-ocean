@@ -59,6 +59,4 @@ world:
     deep_z: -80.0
     slope_direction: north
 
-simulation:
-  max_steps: 3000
-
+max_steps: 3000

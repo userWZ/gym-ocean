@@ -49,9 +49,7 @@ world:
     preset: flat
     seafloor_z: -50.0
 
-simulation:
-  max_steps: 2000
-
+max_steps: 2000
 task_config:
-  max_cross_track_error: 15.0
-  goal_threshold: 5.0
+max_cross_track_error: 15.0
+goal_threshold: 5.0

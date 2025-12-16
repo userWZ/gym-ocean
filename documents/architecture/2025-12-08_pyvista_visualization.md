@@ -52,7 +52,7 @@ PyVistaRenderer
 
 ```python
 from gym_ocean.envs import PathFollowingEnv
-from gym_ocean.envs.world import WorldConfig
+from gym_ocean.config import WorldConfig
 
 # 创建环境时指定渲染模式
 env = PathFollowingEnv(

@@ -176,7 +176,7 @@ def main():
         TrajectoryTrackingEnv,
         DockingEnv,
     )
-    from gym_ocean.envs.world import WorldConfig, TerrainConfig
+    from gym_ocean.config import WorldConfig, TerrainConfig
     
     print("="*60)
     print("AUV 环境完整性验证")

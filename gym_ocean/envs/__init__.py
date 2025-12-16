@@ -19,20 +19,20 @@ from .data_collection import DataCollectionEnv, SensorNode, SensorNodeConfig
 from .components import AutoThrustController, ThrustControlMode
 from .docking import DockingEnv
 from .hover import HoverEnv
-from .path_following import (
-    PathFollowingEnv,
+from .path_following import PathFollowingEnv
+from .trajectory_tracking import TrajectoryTrackingEnv
+from .terrain_following import TerrainFollowingEnv
+
+# 导航组件从 components.navigation 导出
+from .components.navigation import (
     PathFollower,
     WaypointManager,
-    generate_waypoints,
-    WaypointConfig,
-)
-from .trajectory_tracking import (
-    TrajectoryTrackingEnv,
     TrajectoryTracker,
     Trajectory,
     create_constant_velocity_trajectory,
 )
-from .terrain_following import TerrainFollowingEnv
+from .components.waypoint_generator import generate_waypoints
+from .components.waypoint_generator import WaypointConfig
 
 __all__ = [
     # 基类

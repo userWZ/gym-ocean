@@ -42,9 +42,7 @@ world:
   terrain:
     preset: flat
 
-simulation:
-  max_steps: 3000
-  
+max_steps: 3000  
 # 固定起点（与gym_auv一致）
 initial_state_config:
   position: [0, 0, 0]

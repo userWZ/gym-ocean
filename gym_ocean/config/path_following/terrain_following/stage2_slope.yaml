@@ -54,9 +54,7 @@ world:
     deep_z: -60.0
     slope_direction: north
 
-simulation:
-  max_steps: 2500
-
+max_steps: 2500
 task_config:
-  max_cross_track_error: 12.0
-  goal_threshold: 5.0
+max_cross_track_error: 12.0
+goal_threshold: 5.0

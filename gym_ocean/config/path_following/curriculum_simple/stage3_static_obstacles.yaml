@@ -60,9 +60,7 @@ world:
     shallow_z: -30.0
     deep_z: -80.0
 
-simulation:
-  max_steps: 3000
-
+max_steps: 3000
 task_config:
-  max_cross_track_error: 20.0   # 允许更大偏离以避障
-  goal_threshold: 5.0
+max_cross_track_error: 20.0   # 允许更大偏离以避障
+goal_threshold: 5.0

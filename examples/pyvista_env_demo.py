@@ -415,7 +415,7 @@ def visualize_environment():
     
     # 创建环境
     from gym_ocean.envs import PathFollowingEnv
-    from gym_ocean.envs.world import WorldConfig
+    from gym_ocean.config import WorldConfig
     
     print("\n创建环境...")
     
@@ -677,7 +677,7 @@ def record_auv_motion(n_steps=200, fps=20):
     print("="*60)
     
     from gym_ocean.envs import PathFollowingEnv
-    from gym_ocean.envs.world import WorldConfig
+    from gym_ocean.config import WorldConfig
     from gym_ocean.environment.ocean.configs import (
         OceanConfig, EddyFieldConfig, EddyConfig, 
         MeanCurrentConfig, TurbulenceConfig
@@ -894,7 +894,7 @@ def render_final_result(seed=42, max_steps=500):
     print("="*60)
     
     from gym_ocean.envs import PathFollowingEnv
-    from gym_ocean.envs.world import WorldConfig
+    from gym_ocean.config import WorldConfig
     from gym_ocean.environment.ocean.configs import EddyConfig
     
     # 创建涡旋
@@ -1083,7 +1083,7 @@ def render_single_step(target_step=100, seed=42):
     print("="*60)
     
     from gym_ocean.envs import PathFollowingEnv
-    from gym_ocean.envs.world import WorldConfig
+    from gym_ocean.config import WorldConfig
     from gym_ocean.environment.ocean.configs import EddyConfig
     
     # 创建涡旋

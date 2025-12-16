@@ -283,7 +283,7 @@ env = create_env_from_config('docking/benchmarks/docking_with_currents')
 ### 4. With Custom Configuration
 ```python
 from gym_ocean import AUVEnv
-from gym_ocean.envs.world import WorldConfig, PathConfig
+from gym_ocean.config import WorldConfig, PathConfig
 
 path_config = PathConfig(
     type='docking',

@@ -1,14 +1,6 @@
 # Data Collection 默认配置
 task: data_collection
 
-# 边界配置
-bounds:
-  margin:
-    x: 50.0
-    y: 50.0
-  z:
-    seafloor: -100.0       # 数据采集任务需要更深的海底
-
 # 安全距离
 safe_dist: 10.0
 
@@ -33,10 +25,16 @@ reward_weights:
   overflow: 5.0
 
 # 世界配置
-world:
-  obstacles: none
+env:
   ocean: moderate
   terrain:
     preset: complex         # 数据采集：复杂地形
     seafloor_z: -80.0
     resolution: 100
+  bounds:
+    x: [-250, 250]         # 500x500m 区域
+    y: [-250, 250]
+    z: [-100, 0]           # 更深的海底
+
+task_config:
+  obstacles: none

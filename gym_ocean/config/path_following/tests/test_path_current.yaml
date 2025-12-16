@@ -24,16 +24,8 @@ reward_weights:
   elevator_usage: 0.1
   energy: 1.0
 
-world:
-  path:
-    type: custom
-    waypoints:  # 修正：custom_waypoints -> waypoints
-      - [0, 0, 0]
-      - [50, 15, -5]
-      - [80, 5, -5]
-      - [120, 10, 0]
-      - [150, 0, 0]
-  
+env:
+
   ocean:
     # gym_auv: Current(Vmin=0.75, Vmax=0.75, alpha=π/4, beta=π/6)
     # 使用完整的多尺度海流系统
@@ -46,10 +38,7 @@ world:
       tidal_enabled: false  # 恒定海流，无潮汐变化
       ou_enabled: false     # 恒定海流，无OU变化
       depth_decay_rate: 0.0 # 无深度衰减
-  
-  obstacles:
-    preset: none
-  
+
   terrain:
     preset: flat
 
@@ -57,3 +46,15 @@ max_steps: 3000
 initial_state_config:
 position: [0, 0, 0]
 align_with_path: true
+
+task_config:
+  path:
+    type: custom
+    waypoints:  # 修正：custom_waypoints -> waypoints
+      - [0, 0, 0]
+      - [50, 15, -5]
+      - [80, 5, -5]
+      - [120, 10, 0]
+      - [150, 0, 0]
+  obstacles:
+    preset: none

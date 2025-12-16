@@ -161,10 +161,16 @@ class PathGenerator:
         terrain: Any,
         bounds: BoundsConfig,
         seafloor_margin: float = 5.0,
-        surface_margin: float = 2.0
+        surface_margin: float = 2.0,
+        max_attempts: int = 10
     ) -> np.ndarray:
         """
         确保航点在地形上方，不穿透海底。
+        
+        对于每个航点：
+        1. 检查当前 z 是否在安全范围内
+        2. 如果不安全，先尝试调整 z
+        3. 如果 z 无法安全调整（空间不足），尝试微调 x, y 寻找更安全的位置
         """
         waypoints = waypoints.copy()
 
@@ -175,13 +181,50 @@ class PathGenerator:
             seafloor_z = terrain.get_seafloor_z(x, y)
 
             # 计算安全深度范围
-            z_min = seafloor_z + seafloor_margin  # 最深安全深度
-            z_max = bounds.z_surface - surface_margin  # 最浅安全深度
+            z_min = seafloor_z + seafloor_margin  # 最深安全深度（离海底）
+            z_max = bounds.z_max - surface_margin  # 最浅安全深度（离水面）
 
-            # 如果航点太深，抬升到安全高度
+            # 检查是否有足够的安全空间
+            if z_min > z_max:
+                # 当前位置的地形太高，尝试寻找附近更安全的位置
+                best_x, best_y, best_z_min = x, y, z_min
+                found_safe = False
+                
+                for attempt in range(max_attempts):
+                    # 在附近随机搜索
+                    search_radius = 5.0 * (attempt + 1)  # 逐渐扩大搜索半径
+                    test_x = x + np.random.uniform(-search_radius, search_radius)
+                    test_y = y + np.random.uniform(-search_radius, search_radius)
+                    
+                    # 确保在边界内
+                    test_x = np.clip(test_x, bounds.x_min + 5, bounds.x_max - 5)
+                    test_y = np.clip(test_y, bounds.y_min + 5, bounds.y_max - 5)
+                    
+                    test_seafloor_z = terrain.get_seafloor_z(test_x, test_y)
+                    test_z_min = test_seafloor_z + seafloor_margin
+                    
+                    if test_z_min <= z_max:
+                        # 找到安全位置
+                        best_x, best_y, best_z_min = test_x, test_y, test_z_min
+                        found_safe = True
+                        break
+                    elif test_z_min < best_z_min:
+                        # 记录目前最好的位置
+                        best_x, best_y, best_z_min = test_x, test_y, test_z_min
+                
+                # 使用找到的最佳位置
+                waypoints[i, 0] = best_x
+                waypoints[i, 1] = best_y
+                z_min = best_z_min
+                z_max = bounds.z_max - surface_margin
+                
+                if not found_safe:
+                    # 如果仍然不安全，使用能得到的最安全深度
+                    z_min = min(z_min, z_max)
+
+            # 调整 z 到安全范围
             if z < z_min:
                 waypoints[i, 2] = z_min
-            # 如果航点太浅，降低到安全深度
             elif z > z_max:
                 waypoints[i, 2] = z_max
 

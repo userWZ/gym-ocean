@@ -1,11 +1,13 @@
 # Docking 默认配置
 task: docking
 
-# 边界配置（基于 AUV 和 Docking 位置）
-bounds:
-  margin:
-    x: 50.0
-    y: 50.0
+# 世界配置
+env:
+  ocean: calm
+  terrain: flat
+  bounds:
+    x: [-150, 150]     # Docking 任务：300x300m
+    y: [-150, 150]
 
 # 任务配置
 task_config:
@@ -63,6 +65,6 @@ reward_weights:
   docked: 10.0
 
 # 世界配置 (物理世界)
-world:
+env:
   ocean: calm
   terrain: flat

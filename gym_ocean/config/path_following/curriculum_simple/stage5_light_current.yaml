@@ -37,14 +37,8 @@ reward_configs:
     danger_radius: 12.0
     safe_radius: 25.0
 
-world:
-  path:
-    type: random_3d
-    n_waypoints: 8
-    depth_range: [-25, -10]
-    spread: 80
-    complexity: complex
-  
+env:
+
   ocean:
     # 使用 moderate preset（无涡流）并调整参数
     preset: moderate
@@ -52,15 +46,7 @@ world:
       strength: 0.25          # 轻微海流
     turbulence:
       intensity: 0.03         # 轻微湍流
-  
-  obstacles:
-    preset: custom
-    count: 6
-    placement: random
-    radius_min: 5.0
-    radius_max: 10.0
-    moving: false
-  
+
   terrain:
     preset: rocky
     seafloor_z: -70.0
@@ -71,5 +57,18 @@ world:
 
 max_steps: 5000
 task_config:
+  path:
+    type: random_3d
+    n_waypoints: 8
+    depth_range: [-25, -10]
+    spread: 80
+    complexity: complex
+  obstacles:
+    preset: custom
+    count: 6
+    placement: random
+    radius_min: 5.0
+    radius_max: 10.0
+    moving: false
 max_cross_track_error: 20.0
 goal_threshold: 5.0

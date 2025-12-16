@@ -16,11 +16,15 @@ costs:
   - attitude
   - depth
 
-world:
+env:
+
+  ocean:
+    preset: moderate
+
+task_config:
   path:
     type: hover
     hover_position: [0, 0, -10]
-  ocean:
-    preset: moderate
   obstacles:
     preset: sparse
+

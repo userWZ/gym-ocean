@@ -31,17 +31,23 @@ reward_configs:
     k_progress: 0.0
     k_smoothness: 0.1
 
-world:
+env:
+
+  ocean:
+    preset: calm
+
+  terrain:
+    preset: flat
+
+max_steps: 4000
+
+task_config:
   path:
     type: random
     n_waypoints: 7
     depth_range: [-15, -5]
     spread: 60
     complexity: medium
-  
-  ocean:
-    preset: calm
-  
   obstacles:
     # gym_auv: n_pro_obstacles = 5
     preset: custom
@@ -49,8 +55,3 @@ world:
     placement: on_path    # gym_auv: 放置在路径1/3到2/3段
     radius_min: 4.0
     radius_max: 10.0
-  
-  terrain:
-    preset: flat
-
-max_steps: 4000

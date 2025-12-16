@@ -14,15 +14,17 @@ reward_weights:
   obstacle_avoidance: 0.8
 
 task_config:
+  path:
+    type: docking
+    docking_position: [35, 35, -12]
+  obstacles:
+    preset: sparse  # Some obstacles around
+
   docking_distance: 1.0
   alignment_threshold: 10.0
   max_distance: 50.0
 
-world:
-  path:
-    type: docking
-    docking_position: [35, 35, -12]
+env:
+
   ocean:
     preset: moderate
-  obstacles:
-    preset: sparse  # Some obstacles around

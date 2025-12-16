@@ -1,7 +1,7 @@
 """
 地形预设生成器 - 基于配置创建地形对象
 
-使用注册表模式处理不同地形预设，从 WorldGenerator 中分离地形生成逻辑。
+使用注册表模式处理不同地形预设，从 EnvironsGenerator 中分离地形生成逻辑。
 
 用法:
     from gym_ocean.environment.terrain import TerrainPresetGenerator
@@ -82,7 +82,7 @@ class TerrainPresetGenerator:
         bounds: BoundsConfig
     ) -> Dict[str, Any]:
         """获取通用生成参数。"""
-        seafloor_z = config.seafloor_z if config.seafloor_z != -50.0 else bounds.z_seafloor
+        seafloor_z = config.seafloor_z if config.seafloor_z != -50.0 else bounds.z_min
         return {
             'x_bounds': bounds.x_bounds,
             'y_bounds': bounds.y_bounds,

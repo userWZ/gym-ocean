@@ -18,10 +18,14 @@ cost_configs:
   energy:
     energy_budget: 30000.0
 
-world:
-  path:
-    type: random_3d
+env:
+
   ocean:
     preset: calm
+
+task_config:
+  path:
+    type: random_3d
   obstacles:
     preset: none
+

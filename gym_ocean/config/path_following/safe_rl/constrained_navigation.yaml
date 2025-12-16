@@ -23,10 +23,14 @@ cost_configs:
   velocity:
     max_linear_velocity: 2.5
 
-world:
-  path:
-    type: random_3d
+env:
+
   ocean:
     preset: moderate
+
+task_config:
+  path:
+    type: random_3d
   obstacles:
     preset: sparse
+

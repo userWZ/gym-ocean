@@ -13,7 +13,7 @@
 
 import numpy as np
 from gym_ocean.envs import PathFollowingEnv
-from gym_ocean.config import WorldConfig
+from gym_ocean.config import EnvironsConfig
 from gym_ocean.environment.ocean.configs import EddyConfig
 
 
@@ -88,7 +88,7 @@ def main():
     
     print("\n创建环境...")
     env = PathFollowingEnv(
-        world=WorldConfig.create(
+        env=EnvironsConfig.create(
             path='random_3d',
             ocean='moderate',
             obstacles='sparse',

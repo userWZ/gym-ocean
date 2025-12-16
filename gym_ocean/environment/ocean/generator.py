@@ -1,8 +1,10 @@
 
-from typing import Any, List, Tuple
+from typing import Any, List, Tuple, TYPE_CHECKING
 import numpy as np
 
-from ...config import OceanConfig, BoundsConfig
+if TYPE_CHECKING:
+    from ...config import OceanConfig, BoundsConfig
+    
 from .ocean_environment import OceanEnvironment
 from .configs import (
     get_ocean_preset,
@@ -21,8 +23,8 @@ class OceanGenerator:
     
     def generate(
         self,
-        config: OceanConfig,
-        bounds: BoundsConfig,
+        config: 'OceanConfig',
+        bounds: 'BoundsConfig',
         terrain: Any,
         obstacles: List[Any],
         initial_auv_pos: np.ndarray
@@ -59,9 +61,9 @@ class OceanGenerator:
             # 获取地形的最深点
             min_seafloor_z = terrain.min_seafloor_z
             # 涡流深度范围应该在水面和海底之间
-            eddy_depth_range = (min_seafloor_z + 5.0, bounds.z_surface - 2.0)
+            eddy_depth_range = (min_seafloor_z + 5.0, bounds.z_max - 2.0)
         else:
-            eddy_depth_range = (bounds.z_seafloor + 5.0, bounds.z_surface - 2.0)
+            eddy_depth_range = (bounds.z_min + 5.0, bounds.z_max - 2.0)
 
         # 计算约束后的涡流
         constrained_eddies = self._generate_constrained_eddies(
@@ -102,7 +104,7 @@ class OceanGenerator:
     def _generate_constrained_eddies(
         self,
         eddy_config: Any,
-        bounds: BoundsConfig,
+        bounds: 'BoundsConfig',
         obstacles: List[Any],
         initial_auv_pos: np.ndarray,
         depth_range: Tuple[float, float],

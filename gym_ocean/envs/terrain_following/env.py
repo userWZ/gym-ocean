@@ -28,7 +28,7 @@ class TerrainFollowingEnv(BaseAUVEnv):
     地形跟踪环境 - 继承 BaseAUVEnv。
     
     与 PathFollowingEnv 的区别:
-    - 不使用 WorldGenerator/WorldConfig
+    - 不使用 EnvironsGenerator/EnvironsConfig
     - 自己生成简单的地形和贴地路径
     - 路径始终从原点开始
     - 专注于地形跟踪任务（保持与海底的目标距离）
@@ -54,11 +54,10 @@ class TerrainFollowingEnv(BaseAUVEnv):
         self._acceptance_radius = tc.waypoint_acceptance
         
         # 地形跟踪参数 (从 path 和 extra 获取)
-        self._terrain_preset = self._task_config.extra.get('terrain_preset', 'flat')
-        self._n_waypoints = self._task_config.path.n_waypoints
-        self._path_length = self._task_config.path.length
+        self._path_length = self._task_config.path.spread
         self._clearance_range = self._task_config.path.clearance_range
         self._target_clearance = np.mean(self._clearance_range)
+        self._n_waypoints = self._task_config.path.n_waypoints
         
         # 终止原因追踪器
         self.termination_tracker = TerminationTracker(verbose=False)
@@ -80,7 +79,7 @@ class TerrainFollowingEnv(BaseAUVEnv):
             accept_rad=self._acceptance_radius,
         )
         
-        # 观测空间：在通用基础观测上增加地形净空误差
+        # 观测空间
         import gymnasium as gym
         sonar_cfg = cfg.sonar
         if getattr(sonar_cfg, "downsample", False):
@@ -110,34 +109,48 @@ class TerrainFollowingEnv(BaseAUVEnv):
     def _initialize_vehicle_state(self) -> np.ndarray:
         """
         初始化 AUV 状态。
-        
-        Note: TerrainFollowingEnv 有自己的 reset() 实现，此方法在 BaseAUVEnv.reset() 
-        中被调用时不会实际生效。但需要实现抽象接口。
-        实际初始化逻辑在 _make_initial_state() 中。
         """
-        # 返回默认状态，实际初始化由 reset() 中的 _make_initial_state 处理
         state = np.zeros(12)
-        state[0:3] = [0, 0, -10]
-        state[6] = 0.5
+        
+        # 如果有路径，在第一个航点上方开始
+        if self.path is not None and getattr(self.path, 'waypoints', None) is not None:
+            # 基础位置：第一个航点
+            start_wp = self.path.waypoints[0]
+            
+            # 加上目标高度 (注意 NED 坐标系 z 轴向下)
+            # 航点通常已经是目标位置，所以直接使用航点位置
+            # 如果航点是在海底表面，则需要减去目标高度 (减去正值使 z 更负/更浅)
+            # 这里的航点生成逻辑通常已经包含了高度，所以直接用
+            
+            state[0:3] = start_wp
+            
+            # 使用路径初始朝向
+            if len(self.path.waypoints) > 1:
+                next_wp = self.path.waypoints[1]
+                delta = next_wp - start_wp
+                initial_yaw = np.arctan2(delta[1], delta[0])
+                state[5] = initial_yaw
+            
+            state[6] = 0.5 # 初始速度
+            
+        else:
+            # 默认
+            state[0:3] = [0, 0, -10]
+            state[6] = 0.5
+            
         return state
 
-    def reset(
-        self,
-        seed: Optional[int] = None,
-        options: Optional[Dict[str, Any]] = None
-    ) -> Tuple[np.ndarray, Dict[str, Any]]:
+    def _task_reset(self) -> Dict[str, Any]:
         """
-        重置环境：自己生成地形和路径，不依赖 WorldGenerator。
+        任务特定重置：生成贴地路径。
         """
-        if seed is not None:
-            np.random.seed(seed)
-            self.action_space.seed(seed)
-            self.observation_space.seed(seed)
+        # 1. 生成路径
+        # 注意：TerrainFollowingEnv 必须依赖地形
+        if self.terrain is None:
+            # 如果 BaseAUVEnv 没有生成地形（例如使用了空配置），这里应该报错或生成默认地形
+            # 假设 BaseAUVEnv 已经根据 EnvironsConfig 生成了地形
+            pass
 
-        # 1. 生成地形
-        self.terrain = self._generate_terrain()
-        
-        # 2. 生成贴地路径（始终从原点开始）
         waypoints = generate_terrain_following_waypoints(
             terrain=self.terrain,
             n_waypoints=self._n_waypoints,
@@ -145,77 +158,56 @@ class TerrainFollowingEnv(BaseAUVEnv):
             clearance_range=self._clearance_range,
             lateral_variation=0.2,
             complexity='simple',
-            seed=seed,
+            seed=None, # 随机种子已经在 BaseAUVEnv 设置了全局 np.random
         )
         self.path = QPMI(waypoints)
         
-        # 3. 计算边界
-        self.bounds = self._compute_bounds(waypoints)
+        # 2. 设置航点管理器
+        self.waypoint_manager = WaypointManager(
+            waypoints,
+            acceptance_radius=self._acceptance_radius
+        )
         
-        # 4. 初始化车辆于第一个航点
-        initial_state = self._make_initial_state(waypoints)
-        self.vehicle.reset(initial_state)
+        self._last_waypoint_info = self._empty_waypoint_info()
+        self._last_progress = 0.0
         
-        # 5. 不设置障碍物和海流（简化）
-        self.obstacles = []
-        self.current = None
-        
-        # 6. 重置内部状态
-        self._step_count = 0
-        self._cumulative_reward = 0.0
-        self._last_action = None
-        self._episode_count += 1
-        self.current_time = 0.0
-        
-        self.path_follower.reset()
-        self.trajectory_tracker.reset()
-        
-        if self.thrust_controller is not None:
-            self.thrust_controller.reset()
-        
-        # 任务特定重置
-        task_info = self._task_reset()
-        
-        # 强制更新一次路径跟踪状态，确保护航误差正确
-        if self.path is not None:
-            current_waypoint = (
-                self.waypoint_manager.current_waypoint_index
-                if self.waypoint_manager is not None else 0
-            )
-            progress = self.path.get_closest_u(self.vehicle.position, current_waypoint)
+        if self.reward_model is not None:
+            self.reward_model.reset()
             
-            self.path_follower.update(
-                self.vehicle.position,
-                self.vehicle.relative_velocity,
-                self.vehicle.attitude,
-                self.path,
-                progress
-            )
-            self._last_waypoint_info = self._update_waypoints(progress)
+        self.termination_tracker.reset()
         
-        if self.energy_monitor:
-            self.energy_monitor.reset()
-        
-        observation = self._get_observation()
-        
-        # 延迟初始化渲染器
-        if self._render_mode_pending is not None and self.renderer is None:
-            self._initialize_renderer()
-        
-        if self.renderer is not None:
-            self.renderer.reset()
-        
-        info = {
-            'task': task_info,
-            'world': {
-                'path_type': 'terrain_following',
-                'terrain_preset': self._terrain_preset,
-                'n_waypoints': self._n_waypoints,
-                'path_length': self._path_length,
-            },
-            'bounds': self.bounds.to_dict() if self.bounds else None,
+        return {
+            'task_name': self.task_name,
+            'n_waypoints': self._n_waypoints,
+            'path_length': self.path.length if self.path else 0.0,
+            'target_clearance': self._target_clearance
         }
-        return observation, info
+    
+    def reset(self, seed: Optional[int] = None, options: Optional[Dict[str, Any]] = None):
+         _, info = super().reset(seed=seed, options=options)
+         # 更新一次内部状态以获得正确的初始观测
+         self._update_internal_state()
+         return self._get_observation(), info
+
+    def _update_internal_state(self) -> None:
+        """根据当前 Vehicle 位置更新 PathFollower 和航点状态。"""
+        if self.path is None:
+            return
+
+        current_waypoint = (
+            self.waypoint_manager.current_waypoint_index
+            if self.waypoint_manager is not None else 0
+        )
+        progress = self.path.get_closest_u(self.vehicle.position, current_waypoint)
+
+        self.path_follower.update(
+            self.vehicle.position,
+            self.vehicle.relative_velocity,
+            self.vehicle.attitude,
+            self.path,
+            progress
+        )
+
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
         """执行地形跟踪任务步骤。"""

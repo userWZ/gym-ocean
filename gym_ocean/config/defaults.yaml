@@ -111,27 +111,20 @@ reward_configs:
     max_efficiency_reward: 0.05
 
 # =============================================================================
-# World Bounds Configuration
-# =============================================================================
-bounds:
-  # X/Y 方向边距 (米)
-  margin:
-    x: 100.0               # X 方向边距
-    y: 100.0               # Y 方向边距
-
-  # Z 方向配置 (NED 坐标系)
-  z:
-    surface: 0.0           # 海面 z 坐标
-    seafloor: -50.0        # 默认海底深度
-    surface_margin: 2.0    # 距海面安全距离
-    seafloor_margin: 3.0   # 距海底安全距离
-
-# =============================================================================
 # World Configuration (物理世界: 地形、洋流、边界)
 # =============================================================================
-world:
+env:
   ocean: calm              # Ocean current preset: 'calm', 'moderate', 'strong'
   terrain: flat            # Terrain preset: 'flat', 'slope', 'rocky', 'gebco'
+  # 边界配置 - 直接指定世界范围
+  # 考虑: max_steps=4000, step_size=0.1s, cruise_speed=1.5m/s
+  #        最大行驶距离 ≈ 600m，边界需要足够大
+  bounds:
+    x: [-250, 250]           # X 方向 500m
+    y: [-250, 250]           # Y 方向 500m
+    z: [-80, 0]              # Z 方向 80m 水深
+    surface_margin: 2.0      # 距海面安全距离
+    seafloor_margin: 3.0     # 距海底安全距离
 
 # =============================================================================
 # Task Configuration (任务相关: 路径、障碍物、导航参数)

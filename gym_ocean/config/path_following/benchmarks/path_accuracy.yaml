@@ -10,13 +10,15 @@ reward_weights:
   tracking: 1.0
 
 task_config:
-  max_cross_track_error: 10.0
-
-world:
   path:
     type: curved
     n_waypoints: 10
-  ocean:
-    preset: calm
   obstacles:
     preset: none
+
+  max_cross_track_error: 10.0
+
+env:
+
+  ocean:
+    preset: calm

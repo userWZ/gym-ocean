@@ -6,17 +6,17 @@
 
 示例:
     # 从 YAML 预设加载
-    config = EnvConfig.from_yaml('path_following/default')
+    config = Config.from_yaml('path_following/default')
 
     # 编程式配置
-    config = EnvConfig(
+    config = Config(
         task='hover',
         max_steps=2000,
-        world=WorldConfig.create(ocean='moderate')
+        env=EnvironsConfig.create(ocean='moderate')
     )
 
     # 创建环境
-    env = AUVEnv(env_config=config)
+    auv_env = AUVEnv(env_config=config)
 """
 
 from dataclasses import dataclass, field
@@ -56,7 +56,7 @@ class SonarConfig:
 
 
 @dataclass
-class EnvConfig:
+class Config:
     """
     统一的环境配置。
 
@@ -65,17 +65,17 @@ class EnvConfig:
 
     示例:
         # 使用默认值创建
-        config = EnvConfig()
+        config = Config()
 
         # 自定义配置
-        config = EnvConfig(
+        config = Config(
             task='hover',
             thrust_mode='auto',
             max_steps=2000
         )
 
         # 从 YAML 加载
-        config = EnvConfig.from_yaml('path_following/default')
+        config = Config.from_yaml('path_following/default')
     """
 
     # ===== 任务标识 =====
@@ -85,20 +85,20 @@ class EnvConfig:
     # ===== 载具配置 =====
     vehicle_type: str = 'ntnu'       # 载具类型: 'ntnu', 'remus100'
 
-    # ===== 仿真参数（原 SimulationConfig）=====
+    # ===== 仿真参数 =====
     step_size: float = 0.1           # 仿真步长 (s)
     max_steps: int = 4000            # 最大步数
     min_reward: float = -1000.0      # 最小累积奖励（用于提前截断）
 
-    # ===== 观测配置（原 ObservationConfig）=====
+    # ===== 观测配置 =====
     observe_current: bool = True     # 是否观测洋流
 
-    # ===== 能量监控（原 EnergyConfig）=====
+    # ===== 能量监控 =====
     energy_enabled: bool = True              # 是否启用能量监控
     energy_penalty_coefficient: float = 0.1  # 能量惩罚系数
     energy_efficiency_coefficient: float = 0.05  # 能量效率系数
 
-    # ===== 自动推力控制器（原 VehicleConfig 的 thrust_Kp/Ki）=====
+    # ===== 自动推力控制器 =====
     # 仅在 thrust_mode='auto' 时使用
     auto_thrust: Dict[str, float] = field(default_factory=lambda: {
         'Kp': 2.0,       # 比例增益
@@ -108,14 +108,11 @@ class EnvConfig:
     # ===== 传感器配置 =====
     sonar: SonarConfig = field(default_factory=SonarConfig)
 
-    # ===== 世界配置（物理世界: 地形、洋流、边界）=====
-    world: Optional[Any] = None  # WorldConfig 或 dict
+    # ===== 海洋环境配置（地形、洋流、边界）=====
+    env: Optional['EnvironsConfig'] = None
 
-    # ===== 任务配置（任务相关: 路径、障碍物、任务特定参数）=====
-    task_config: Optional[Any] = None  # TaskConfig 或 dict
-
-    # ===== 边界配置 =====
-    bounds: Optional[Dict[str, Any]] = None
+    # ===== 任务配置（路径、障碍物、任务特定参数）=====
+    task_config: Optional['TaskConfig'] = None
 
     # ===== 奖励配置（保持 dict 以保证灵活性）=====
     rewards: List[str] = field(default_factory=lambda: [
@@ -129,9 +126,9 @@ class EnvConfig:
     extra: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> 'EnvConfig':
+    def from_dict(cls, data: Dict[str, Any]) -> 'Config':
         """
-        从字典创建 EnvConfig（例如从 YAML）。
+        从字典创建 Config（例如从 YAML）。
 
         采用扁平格式：step_size, max_steps, vehicle_type 等直接在顶层。
 
@@ -139,9 +136,9 @@ class EnvConfig:
             data: 配置字典
 
         Returns:
-            EnvConfig 实例
+            Config 实例
         """
-        # 提取仿真参数（扁平格式）
+        # 提取仿真参数
         step_size = data.get('step_size', 0.1)
         max_steps = data.get('max_steps', 4000)
         min_reward = data.get('min_reward', -1000.0)
@@ -164,43 +161,34 @@ class EnvConfig:
         sonar_data = data.get('sonar', {})
         sonar = SonarConfig.from_dict(sonar_data)
 
-        # 处理世界配置
-        world_data = data.get('world')
-        world = None
-        task_config = dict(data.get('task_config', {}))
+        # 处理海洋环境配置 (env)
+        from .environs_config import EnvironsConfig
+        from .task_config import TaskConfig
+        
+        env_data = data.get('env')
+        env_config = None
+        if env_data is not None:
+            if isinstance(env_data, EnvironsConfig):
+                env_config = env_data
+            elif isinstance(env_data, dict):
+                env_config = EnvironsConfig.create(**env_data)
+        
+        # 处理任务配置 (task_config)
+        task_config_data = data.get('task_config', {})
+        if isinstance(task_config_data, TaskConfig):
+            task_config = task_config_data
+        elif isinstance(task_config_data, dict):
+            task_config = TaskConfig.from_dict(task_config_data)
+        else:
+            task_config = TaskConfig()
 
-        if world_data is not None:
-            from .world_config import WorldConfig
-            if isinstance(world_data, dict):
-                # 从 world_data 中提取任务相关配置到 task_config
-                world_dict = dict(world_data)
-                path_data = world_dict.pop('path', None)
-                obstacles_data = world_dict.pop('obstacles', None)
-
-                # 将 path 和 obstacles 移到 task_config
-                if path_data is not None and 'path' not in task_config:
-                    task_config['path'] = path_data
-                if obstacles_data is not None and 'obstacles' not in task_config:
-                    task_config['obstacles'] = obstacles_data
-
-                world = WorldConfig.create(**world_dict)
-            else:
-                world = world_data
-
-        # 收集未知/额外键以保留任务特定参数
-        known_keys = {
-            'task', 'thrust_mode', 'vehicle_type',
-            'step_size', 'max_steps', 'min_reward',
-            'observe_current', 'sonar',
-            'energy_enabled', 'energy_penalty_coefficient', 'energy_efficiency_coefficient',
-            'auto_thrust', 'world', 'bounds', 'rewards', 'reward_weights',
-            'reward_configs', 'task_config',
-        }
+        # 收集未知/额外键以保留任务特定参数（自动从 dataclass 字段获取）
+        known_keys = set(cls.__dataclass_fields__.keys())
         extra = {k: v for k, v in data.items() if k not in known_keys}
 
         return cls(
-            task=data.get('task', 'path_following'),
-            thrust_mode=data.get('thrust_mode', 'manual'),
+            task=data.get('task'),
+            thrust_mode=data.get('thrust_mode'),
             vehicle_type=vehicle_type,
             step_size=step_size,
             max_steps=max_steps,
@@ -211,19 +199,16 @@ class EnvConfig:
             energy_efficiency_coefficient=energy_efficiency,
             auto_thrust=auto_thrust,
             sonar=sonar,
-            world=world,
-            bounds=data.get('bounds'),
-            rewards=data.get('rewards', ['tracking', 'obstacle_avoidance', 
-                                         'roll_stability', 'rudder_usage', 
-                                         'elevator_usage', 'energy']),
-            reward_weights=data.get('reward_weights', {}),
-            reward_configs=data.get('reward_configs', {}),
-            task_config=task_config if task_config else {},
+            env=env_config,
+            rewards=data.get('rewards'),
+            reward_weights=data.get('reward_weights'),
+            reward_configs=data.get('reward_configs'),
+            task_config=task_config,
             extra=extra,
         )
 
     @classmethod
-    def from_yaml(cls, name: str, **overrides) -> 'EnvConfig':
+    def from_yaml(cls, name: str, **overrides) -> 'Config':
         """
         从 YAML 预设加载配置。
 
@@ -232,7 +217,7 @@ class EnvConfig:
             **overrides: 运行时参数覆盖
 
         Returns:
-            EnvConfig 实例
+            Config 实例
         """
         from . import compose_config
         raw = compose_config(name, **overrides)
@@ -263,51 +248,45 @@ class EnvConfig:
             'rewards': self.rewards,
             'reward_weights': self.reward_weights,
             'reward_configs': self.reward_configs,
-            'task_config': self.task_config,
         }
 
-        if self.world is not None:
-            if hasattr(self.world, 'to_dict'):
-                result['world'] = self.world.to_dict()
+        # 海洋环境配置
+        if self.env is not None:
+            if hasattr(self.env, 'to_dict'):
+                result['env'] = self.env.to_dict()
             else:
-                result['world'] = self.world
+                result['env'] = self.env
 
-        if self.bounds is not None:
-            result['bounds'] = self.bounds
+        # 任务配置
+        if self.task_config is not None:
+            if hasattr(self.task_config, 'to_dict'):
+                result['task_config'] = self.task_config.to_dict()
+            else:
+                result['task_config'] = self.task_config
 
         # 合并额外用户自定义键
         result.update(self.extra)
 
         return result
 
-    def merge(self, overrides: Dict[str, Any]) -> 'EnvConfig':
+    def merge(self, overrides: Dict[str, Any]) -> 'Config':
         """
-        创建应用覆盖后的新 EnvConfig。
+        创建应用覆盖后的新 Config。
 
         Args:
             overrides: 覆盖字典
 
         Returns:
-            合并值后的新 EnvConfig
+            合并值后的新 Config
         """
+        from . import _deep_merge
         current = self.to_dict()
-        merged = _deep_merge_dicts(current, overrides)
-        return EnvConfig.from_dict(merged)
-
-
-def _deep_merge_dicts(base: Dict, override: Dict) -> Dict:
-    """深度合并两个字典。"""
-    result = copy.deepcopy(base)
-    for key, value in override.items():
-        if key in result and isinstance(result[key], dict) and isinstance(value, dict):
-            result[key] = _deep_merge_dicts(result[key], value)
-        else:
-            result[key] = copy.deepcopy(value)
-    return result
+        merged = _deep_merge(current, overrides)
+        return Config.from_dict(merged)
 
 
 # 导出配置类
 __all__ = [
-    'EnvConfig',
+    'Config',
     'SonarConfig',
 ]

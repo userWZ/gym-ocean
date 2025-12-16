@@ -95,7 +95,7 @@ gym_ocean/
 │   ├── protocols.py        # Type protocols (duck typing)
 │   ├── reward_component.py # Reward component interface
 │   ├── vehicle.py          # Vehicle interface
-│   ├── world_config.py     # World configuration
+│   ├── world_config.py     # ocean environment configuration
 │   └── world_generator.py  # World object generator
 │
 ├── environment/             # Environment components

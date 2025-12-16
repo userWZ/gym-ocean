@@ -41,7 +41,7 @@ eta_dot = J(eta) @ (nu_r + nu_c)
 2. **AUVEnv传递12D状态给vehicle.reset**：
    ```python
    # auv_env.py line 343
-   self.vehicle.reset(self._world.initial_state)  # 12D
+   self.vehicle.reset(self._environs.initial_state)  # 12D
    ```
 
 3. **NTNU.reset错误处理12D输入**：

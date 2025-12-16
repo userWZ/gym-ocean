@@ -7,8 +7,8 @@ import pytest
 
 from gym_ocean.config import load_env_config
 from gym_ocean.envs import PathFollowingEnv
-from gym_ocean.config import WorldConfig
-from gym_ocean.environment import WorldGenerator
+from gym_ocean.config import EnvironsConfig
+from gym_ocean.environment import EnvironsGenerator
 
 
 @pytest.mark.unit
@@ -32,20 +32,20 @@ def test_cross_track_error_parameter():
 
 
 @pytest.mark.unit
-def test_world_generator_creates_valid_world():
-    """测试 WorldGenerator 能创建有效的世界配置。"""
-    # WorldConfig 现在只包含物理世界配置（地形、洋流、边界）
+def test_environs_generator_creates_valid_world():
+    """测试 EnvironsGenerator 能创建有效的世界配置。"""
+    # EnvironsConfig 现在只包含海洋环境配置（地形、洋流、边界）
     # 路径和障碍物已移至 TaskConfig
-    world = WorldConfig.create(
+    world = EnvironsConfig.create(
         terrain='flat',
         ocean='calm',
     )
 
-    generator = WorldGenerator()
+    generator = EnvironsGenerator()
     generated = generator.generate(world)
     
     # 验证生成了有效的世界
-    # 注意：WorldGenerator 只生成地形和洋流，路径和障碍物由任务层生成
+    # 注意：EnvironsGenerator 只生成地形和洋流，路径和障碍物由任务层生成
     assert generated.terrain is not None
     assert generated.current is not None
     assert generated.bounds is not None

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 if TYPE_CHECKING:
-    from ...config import EnvConfig
+    from ...config import Config
 
 
 class ConstraintEvaluator:
@@ -23,12 +23,12 @@ class ConstraintEvaluator:
     - 姿态约束
     """
 
-    def __init__(self, config: 'EnvConfig', task_config: 'TaskConfig' = None):
+    def __init__(self, config: 'Config', task_config: 'TaskConfig' = None):
         """
         初始化约束评估器
 
         Args:
-            config: EnvConfig 实例
+            config: Config 实例
             task_config: TaskConfig 实例（可选，优先使用）
         """
         # 从 task_config.extra 读取约束参数，提供默认值

@@ -1,14 +1,14 @@
 
 import numpy as np
 from gym_ocean.envs import PathFollowingEnv
-from gym_ocean.config import load_env_config, WorldConfig
+from gym_ocean.config import load_env_config, EnvironsConfig
 
 def verify_safety():
     print("Verifying AUV-Obstacle Safety Distance...")
     
     # Configure environment with obstacles
     config = load_env_config()
-    config.world = WorldConfig.create(
+    config.env = EnvironsConfig.create(
         ocean='calm',
         terrain='flat',
     )

@@ -357,7 +357,7 @@ def main():
         print("  - PrimaryTask: Defines objectives and termination")
         print("  - RewardComposer: Flexible reward composition")
         print("  - SafeRLWrapper: Safe RL support (optional wrapper)")
-        print("  - WorldConfig: Clean environment specification")
+        print("  - EnvironsConfig: Clean environment specification")
         print("  - Presets: Pre-defined configurations")
     else:
         print(f"\n{total_count - passed_count} test(s) failed.")

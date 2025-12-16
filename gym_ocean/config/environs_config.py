@@ -1,97 +1,139 @@
 """
-World configuration for environment generation.
+Environs configuration for environment generation.
 
-WorldConfig 提供物理世界配置（地形、洋流、边界）。
+EnvironsConfig 提供海洋环境配置（地形、洋流、边界）。
 
 架构说明：
-- WorldConfig: 物理世界基础（terrain, ocean, bounds）
+- EnvironsConfig: 海洋环境基础（terrain, ocean, bounds）
 - TaskConfig: 任务相关元素（path, obstacles）— 见 task_config.py
 """
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union, TYPE_CHECKING
 import numpy as np
 
+if TYPE_CHECKING:
+    from ..environment.environs_generator import EnvironsGenerator, GeneratedWorld
 
 @dataclass
 class BoundsConfig:
     """
-    Configuration for world bounds.
-
-    Defines spatial boundaries for the simulation environment.
-    Z bounds define the water column (surface to seafloor).
+    世界边界配置。
+    
+    直接指定 X/Y/Z 范围，简单直观。
+    Z 使用 NED 坐标系（负值表示水下深度）。
+    
+    YAML 配置示例:
+        bounds:
+          x: [-100, 100]
+          y: [-50, 50]
+          z: [-50, 0]      # seafloor to surface
+          
+    或使用默认值:
+        bounds:
+          x: [-100, 100]   # 只指定需要的
     """
-
-    # X/Y margin (added to task element bounds)
-    margin_x: float = 100.0
-    margin_y: float = 100.0
-
-    # Z direction (NED coordinate system)
-    z_surface: float = 0.0        # Sea surface
-    z_seafloor: float = -50.0     # Default seafloor depth
-    surface_margin: float = 2.0   # Safety margin from surface
-    seafloor_margin: float = 3.0  # Safety margin from seafloor
-
-    # Computed bounds (set after initialization)
-    x_min: Optional[float] = None
-    x_max: Optional[float] = None
-    y_min: Optional[float] = None
-    y_max: Optional[float] = None
+    
+    # 世界边界（直接指定范围）
+    x_min: float = -100.0
+    x_max: float = 100.0
+    y_min: float = -50.0
+    y_max: float = 50.0
+    z_min: float = -50.0   # 海底（NED 坐标系）
+    z_max: float = 0.0     # 海面
+    
+    # 安全边距（用于约束 AUV 运动范围）
+    surface_margin: float = 2.0   # 距海面安全距离
+    seafloor_margin: float = 3.0  # 距海底安全距离
 
     @classmethod
-    def from_config(cls, config: Dict[str, Any]) -> 'BoundsConfig':
-        """Create BoundsConfig from YAML-style nested config dict."""
-        bounds_cfg = config.get('bounds', {})
-        margin = bounds_cfg.get('margin', {})
-        z_cfg = bounds_cfg.get('z', {})
-
+    def from_dict(cls, data: Optional[Dict[str, Any]]) -> 'BoundsConfig':
+        """
+        从字典创建 BoundsConfig。
+        
+        支持格式:
+            {'x': [-100, 100], 'y': [-50, 50], 'z': [-50, 0]}
+        """
+        if not data:
+            return cls()
+        
+        # 解析 x 范围
+        x_min, x_max = -100.0, 100.0
+        if 'x' in data:
+            x_range = data['x']
+            if isinstance(x_range, (list, tuple)) and len(x_range) == 2:
+                x_min, x_max = x_range
+        
+        # 解析 y 范围
+        y_min, y_max = -50.0, 50.0
+        if 'y' in data:
+            y_range = data['y']
+            if isinstance(y_range, (list, tuple)) and len(y_range) == 2:
+                y_min, y_max = y_range
+        
+        # 解析 z 范围
+        z_min, z_max = -50.0, 0.0
+        if 'z' in data:
+            z_range = data['z']
+            if isinstance(z_range, (list, tuple)) and len(z_range) == 2:
+                z_min, z_max = z_range
+        
+        # 解析安全边距
+        surface_margin = data.get('surface_margin', 2.0)
+        seafloor_margin = data.get('seafloor_margin', 3.0)
+        
         return cls(
-            margin_x=margin.get('x', 100.0) if isinstance(margin, dict) else 100.0,
-            margin_y=margin.get('y', 100.0) if isinstance(margin, dict) else 100.0,
-            z_surface=z_cfg.get('surface', 0.0) if isinstance(z_cfg, dict) else 0.0,
-            z_seafloor=z_cfg.get('seafloor', -50.0) if isinstance(z_cfg, dict) else -50.0,
-            surface_margin=z_cfg.get('surface_margin', 2.0) if isinstance(z_cfg, dict) else 2.0,
-            seafloor_margin=z_cfg.get('seafloor_margin', 3.0) if isinstance(z_cfg, dict) else 3.0,
+            x_min=x_min,
+            x_max=x_max,
+            y_min=y_min,
+            y_max=y_max,
+            z_min=z_min,
+            z_max=z_max,
+            surface_margin=surface_margin,
+            seafloor_margin=seafloor_margin,
         )
-
-    def compute_from_points(self, points: np.ndarray) -> 'BoundsConfig':
-        """Compute X/Y bounds from a set of points."""
-        points = np.atleast_2d(points)
-        self.x_min = float(points[:, 0].min() - self.margin_x)
-        self.x_max = float(points[:, 0].max() + self.margin_x)
-        self.y_min = float(points[:, 1].min() - self.margin_y)
-        self.y_max = float(points[:, 1].max() + self.margin_y)
-        return self
-
-    def compute_from_center(self, center: np.ndarray) -> 'BoundsConfig':
-        """Compute X/Y bounds centered on a single point."""
-        center = np.atleast_1d(center)
-        self.x_min = float(center[0] - self.margin_x)
-        self.x_max = float(center[0] + self.margin_x)
-        self.y_min = float(center[1] - self.margin_y)
-        self.y_max = float(center[1] + self.margin_y)
-        return self
 
     @property
     def x_bounds(self) -> Tuple[float, float]:
-        if self.x_min is None or self.x_max is None:
-            return (-self.margin_x, self.margin_x)
         return (self.x_min, self.x_max)
 
     @property
     def y_bounds(self) -> Tuple[float, float]:
-        if self.y_min is None or self.y_max is None:
-            return (-self.margin_y, self.margin_y)
         return (self.y_min, self.y_max)
 
     @property
     def z_bounds(self) -> Tuple[float, float]:
-        return (self.z_seafloor, self.z_surface)
+        return (self.z_min, self.z_max)
+    
+    @property
+    def x_range(self) -> float:
+        """X 方向范围大小。"""
+        return self.x_max - self.x_min
+    
+    @property
+    def y_range(self) -> float:
+        """Y 方向范围大小。"""
+        return self.y_max - self.y_min
+    
+    @property
+    def z_range(self) -> float:
+        """Z 方向范围大小（水深）。"""
+        return self.z_max - self.z_min
+    
+    @property
+    def center(self) -> Tuple[float, float, float]:
+        """世界中心点。"""
+        return (
+            (self.x_min + self.x_max) / 2,
+            (self.y_min + self.y_max) / 2,
+            (self.z_min + self.z_max) / 2,
+        )
 
     @property
     def operational_z_range(self) -> Tuple[float, float]:
-        z_min = self.z_seafloor + self.seafloor_margin
-        z_max = self.z_surface - self.surface_margin
+        """AUV 安全运动的 Z 范围。"""
+        z_min = self.z_min + self.seafloor_margin
+        z_max = self.z_max - self.surface_margin
         return (z_min, z_max)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -99,15 +141,13 @@ class BoundsConfig:
             'x': self.x_bounds,
             'y': self.y_bounds,
             'z': self.z_bounds,
-            'margin': {'x': self.margin_x, 'y': self.margin_y},
             'surface_margin': self.surface_margin,
             'seafloor_margin': self.seafloor_margin,
         }
 
     def __repr__(self) -> str:
         return (
-            f"BoundsConfig(x={self.x_bounds}, y={self.y_bounds}, "
-            f"z={self.z_bounds}, margin=({self.margin_x}, {self.margin_y}))"
+            f"BoundsConfig(x={self.x_bounds}, y={self.y_bounds}, z={self.z_bounds})"
         )
 
 
@@ -184,15 +224,15 @@ class TerrainConfig:
 
 
 @dataclass
-class WorldConfig:
+class EnvironsConfig:
     """
-    物理世界配置。
+    海洋环境配置。
     
-    只包含物理世界基础元素：地形、洋流、边界。
+    只包含海洋环境基础元素：地形、洋流、边界。
     任务相关元素（路径、障碍物）由 TaskConfig 配置。
 
     Example:
-        world = WorldConfig.create(
+        world = EnvironsConfig.create(
             terrain='slope',
             ocean='moderate',
         )
@@ -210,7 +250,7 @@ class WorldConfig:
         terrain: Union[str, TerrainConfig, Dict] = 'flat',
         bounds: Optional[Dict[str, tuple]] = None,
         seed: Optional[int] = None,
-    ) -> 'WorldConfig':
+    ) -> 'EnvironsConfig':
         """
         便捷构造函数。
 
@@ -252,7 +292,7 @@ class WorldConfig:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> 'WorldConfig':
+    def from_dict(cls, data: Dict[str, Any]) -> 'EnvironsConfig':
         return cls(
             ocean=OceanConfig(**data.get('ocean', {})),
             terrain=TerrainConfig(**data.get('terrain', {})),
@@ -262,29 +302,30 @@ class WorldConfig:
 
     def generate(self, base_config: Optional[Dict[str, Any]] = None) -> 'GeneratedWorld':
         """
-        生成物理世界对象（地形、洋流）。
+        生成海洋环境对象（地形、洋流）。
 
         Returns:
             GeneratedWorld with terrain, current, bounds
         """
-        from ..environment.world_generator import WorldGenerator, GeneratedWorld
-        generator = WorldGenerator(base_config)
+        from ..environment.environs_generator import EnvironsGenerator
+        
+        generator = EnvironsGenerator(base_config)
         return generator.generate(self)
 
 
 # 预设配置
-WORLD_PRESETS = {
-    'calm_flat': WorldConfig.create(ocean='calm', terrain='flat'),
-    'calm_slope': WorldConfig.create(ocean='calm', terrain='slope'),
-    'moderate_flat': WorldConfig.create(ocean='moderate', terrain='flat'),
-    'moderate_slope': WorldConfig.create(ocean='moderate', terrain='slope'),
-    'rough_complex': WorldConfig.create(ocean='rough', terrain='complex'),
+ENVIRONS_PRESETS = {
+    'calm_flat': EnvironsConfig.create(ocean='calm', terrain='flat'),
+    'calm_slope': EnvironsConfig.create(ocean='calm', terrain='slope'),
+    'moderate_flat': EnvironsConfig.create(ocean='moderate', terrain='flat'),
+    'moderate_slope': EnvironsConfig.create(ocean='moderate', terrain='slope'),
+    'rough_complex': EnvironsConfig.create(ocean='rough', terrain='complex'),
 }
 
 
-def get_world_preset(name: str) -> WorldConfig:
-    """获取预定义的世界配置。"""
-    if name not in WORLD_PRESETS:
-        available = list(WORLD_PRESETS.keys())
+def get_environs_preset(name: str) -> EnvironsConfig:
+    """获取预定义的海洋环境配置。"""
+    if name not in ENVIRONS_PRESETS:
+        available = list(ENVIRONS_PRESETS.keys())
         raise ValueError(f"Unknown world preset: {name}. Available: {available}")
-    return WORLD_PRESETS[name]
+    return ENVIRONS_PRESETS[name]

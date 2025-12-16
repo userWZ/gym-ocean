@@ -41,7 +41,7 @@ from gym_ocean import (
     DockingEnv,
     AreaCoverageEnv,
 )
-from gym_ocean.config import WorldConfig, PathConfig
+from gym_ocean.config import EnvironsConfig, PathConfig
 
 
 def create_demo_env(task_name: str):
@@ -55,13 +55,13 @@ def create_demo_env(task_name: str):
             [80.0, 10.0, -8.0],
         ])
         path_config = PathConfig(type='waypoints', waypoints=waypoints)
-        world_config = WorldConfig(path=path_config)
-        env = PathFollowingEnv(world=world_config)
+        environs_config = EnvironsConfig(path=path_config)
+        env = PathFollowingEnv(env=environs_config)
 
     elif task_name == 'hover':
         path_config = PathConfig(type='hover', hover_position=[30.0, 20.0, -15.0])
-        world_config = WorldConfig(path=path_config)
-        env = HoverEnv(world=world_config)
+        environs_config = EnvironsConfig(path=path_config)
+        env = HoverEnv(env=environs_config)
 
     elif task_name == 'trajectory_tracking':
         waypoints = np.array([
@@ -75,8 +75,8 @@ def create_demo_env(task_name: str):
             waypoints=waypoints,
             trajectory_duration=100.0  # Set trajectory duration
         )
-        world_config = WorldConfig(path=path_config)
-        env = TrajectoryTrackingEnv(world=world_config)
+        environs_config = EnvironsConfig(path=path_config)
+        env = TrajectoryTrackingEnv(env=environs_config)
 
     elif task_name == 'docking':
         # Docking task uses hover_position for target
@@ -84,8 +84,8 @@ def create_demo_env(task_name: str):
             type='hover',
             hover_position=[50.0, 30.0, -12.0]
         )
-        world_config = WorldConfig(path=path_config)
-        env = DockingEnv(world=world_config)
+        environs_config = EnvironsConfig(path=path_config)
+        env = DockingEnv(env=environs_config)
 
     elif task_name == 'area_coverage':
         # Area coverage uses custom waypoints to define coverage area
@@ -96,8 +96,8 @@ def create_demo_env(task_name: str):
             [0.0, 100.0, -10.0],
         ])
         path_config = PathConfig(type='waypoints', waypoints=waypoints)
-        world_config = WorldConfig(path=path_config)
-        env = AreaCoverageEnv(world=world_config)
+        environs_config = EnvironsConfig(path=path_config)
+        env = AreaCoverageEnv(env=environs_config)
 
     else:
         raise ValueError(f"Unknown task: {task_name}")

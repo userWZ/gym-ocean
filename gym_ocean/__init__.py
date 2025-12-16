@@ -33,13 +33,13 @@ from .envs import (
 try:
     from .vehicles.vehicle import Vehicle
     from .config import (
-        WorldConfig,
+        EnvironsConfig,
         PathConfig,
         OceanConfig,
         ObstacleConfig,
         TerrainConfig,
     )
-    from .config.world_config import get_world_preset, WORLD_PRESETS
+    from .config.environs_config import get_environs_preset, ENVIRONS_PRESETS
     _CORE_AVAILABLE = True
 except ImportError as e:
     print(f"Warning: Core components not fully available: {e}")
@@ -161,14 +161,14 @@ if _CORE_AVAILABLE:
     __all__.extend([
         # Base classes
         'Vehicle',
-        # World config
-        'WorldConfig',
+        # Environs config
+        'EnvironsConfig',
         'PathConfig',
         'OceanConfig',
         'ObstacleConfig',
         'TerrainConfig',
-        'get_world_preset',
-        'WORLD_PRESETS',
+        'get_environs_preset',
+        'ENVIRONS_PRESETS',
     ])
 
 # Add vehicle exports if available

@@ -18,14 +18,19 @@ reward_weights:
   tracking: 0.5
   obstacle_avoidance: 1.0
 
-world:
+env:
+
+  ocean:
+    preset: moderate  # 中等洋流，影响漂浮物运动
+
+  terrain:
+    preset: flat
+
+task_config:
   path:
     type: curved
     n_waypoints: 6
     depth_range: [-10, -25]
-    
-  ocean:
-    preset: moderate  # 中等洋流，影响漂浮物运动
     
   obstacles:
     preset: sparse
@@ -45,5 +50,3 @@ world:
     radius_min: 3.0
     radius_max: 6.0
     
-  terrain:
-    preset: flat

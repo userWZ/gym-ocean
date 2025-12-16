@@ -148,7 +148,7 @@ def _generate_initial_state(...) -> np.ndarray:
 **reset中的使用**:
 ```python
 # auv_env.py line 343
-self.vehicle.reset(self._world.initial_state)  # ⚠️ 传递12D state
+self.vehicle.reset(self._environs.initial_state)  # ⚠️ 传递12D state
 ```
 
 **问题**:

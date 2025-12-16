@@ -81,7 +81,7 @@ gym_ocean/
 │   ├── auv_env.py               # Main environment (AUVEnv class)
 │   ├── components/              # AutoThrustController, ThrustControlMode
 │   ├── rewards/                 # RewardComponent, CostComponent composers
-│   ├── world/                   # WorldConfig, PathConfig, OceanConfig
+│   ├── world/                   # EnvironsConfig, PathConfig, OceanConfig
 │   └── wrappers/                # SafeRLWrapper for constrained RL
 ├── tasks/                       # Primary task definitions
 │   ├── base.py                  # PrimaryTask, TaskStatus abstractions

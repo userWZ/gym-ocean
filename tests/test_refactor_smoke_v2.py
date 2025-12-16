@@ -1,7 +1,7 @@
 
 import gymnasium as gym
 import numpy as np
-from gym_ocean.config import EnvConfig, WorldConfig, PathConfig, TaskConfig
+from gym_ocean.config import Config, EnvironsConfig, PathConfig, TaskConfig
 from gym_ocean.envs.hover.env import HoverEnv
 from gym_ocean.envs.path_following.env import PathFollowingEnv
 from gym_ocean.envs.components.path_generator import PathGenerator
@@ -16,9 +16,9 @@ def test_imports():
 
 def test_hover_no_path():
     print("Testing HoverEnv with path.type='none'...")
-    config = EnvConfig(task='hover')
-    # Use 'none' path type via task_config
-    config.task_config = {'path': {'type': 'none'}}
+    config = Config(task='hover')
+    # Use 'none' path type via task_config - 使用 TaskConfig 对象而非 dict
+    config.task_config = TaskConfig.create(path={'type': 'none'})
     
     env = HoverEnv(env_config=config)
     obs, info = env.reset()
@@ -34,12 +34,12 @@ def test_hover_no_path():
 
 def test_path_following_normal():
     print("\nTesting PathFollowingEnv with normal path and obstacles...")
-    config = EnvConfig(task='path_following')
-    # Use obstacles='sparse' to test generation via task_config
-    config.task_config = {
-        'path': {'type': 'random_3d', 'n_waypoints': 5},
-        'obstacles': {'preset': 'sparse'}
-    }
+    config = Config(task='path_following')
+    # Use obstacles='sparse' to test generation via task_config - 使用 TaskConfig 对象
+    config.task_config = TaskConfig.create(
+        path={'type': 'random_3d', 'n_waypoints': 5},
+        obstacles={'preset': 'sparse'}
+    )
     
     env = PathFollowingEnv(env_config=config)
     obs, info = env.reset()
@@ -51,10 +51,10 @@ def test_path_following_normal():
         
     print(f"Obstacles count: {len(env.obstacles)}")
     if len(env.obstacles) > 0:
-        print("PASS: Obstacles generated in Task Env (despite WorldGenerator returning None).")
+        print("PASS: Obstacles generated in Task Env (despite EnvironsGenerator returning None).")
     else:
         # Note: 'sparse' might randomly generate 0, but usually not. 
-        # But wait, WorldGenerator returns [], so we rely on Env to regenerate.
+        # But wait, EnvironsGenerator returns [], so we rely on Env to regenerate.
         # Check if internal generator was called.
         if hasattr(config, 'task_config') and config.task_config.get('obstacles', {}).get('preset') != 'none':
              print("WARN: Obstacles count is 0, but preset is sparse. Might be random chance or logic error.")

@@ -24,8 +24,8 @@ def main():
     # 创建环境（使用 complex 地形）
     print("Creating Docking environment...")
     config = load_env_config('docking/default')
-    config.world.terrain.preset = 'complex'
-    config.world.ocean.preset = 'moderate'
+    config.env.terrain.preset = 'complex'
+    config.env.ocean.preset = 'moderate'
     env = DockingEnv(env_config=config, render_mode='pyvista')
     obs, info = env.reset(seed=42)
 

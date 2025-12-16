@@ -12,15 +12,17 @@ reward_weights:
   smoothness: 0.3
 
 task_config:
+  path:
+    type: docking
+    docking_position: [30, 30, -12]
+  obstacles:
+    preset: none
+
   docking_distance: 0.5  # Tight tolerance (0.5m)
   alignment_threshold: 5.0  # 5 degrees
   max_distance: 50.0
 
-world:
-  path:
-    type: docking
-    docking_position: [30, 30, -12]
+env:
+
   ocean:
     preset: calm
-  obstacles:
-    preset: none

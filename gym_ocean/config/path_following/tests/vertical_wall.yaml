@@ -24,7 +24,20 @@ reward_weights:
   rudder_usage: 0.1
   elevator_usage: 0.1
 
-world:
+env:
+
+  ocean:
+    preset: calm
+
+  terrain:
+    preset: flat
+
+max_steps: 2000
+initial_state_config:
+position: [0, 0, 0]
+align_with_path: true
+
+task_config:
   path:
     # gym_auv: [(0,0,0), (50,0,0), (100,0,0)]
     type: custom
@@ -32,10 +45,6 @@ world:
       - [0, 0, 0]
       - [50, 0, 0]
       - [100, 0, 0]
-  
-  ocean:
-    preset: calm
-  
   obstacles:
     # gym_auv: 7个障碍物，z坐标从-30到30，间隔10m
     preset: custom
@@ -47,11 +56,3 @@ world:
       - {position: [50, 0,  10], radius: 5.0}
       - {position: [50, 0,  20], radius: 5.0}
       - {position: [50, 0,  30], radius: 5.0}
-  
-  terrain:
-    preset: flat
-
-max_steps: 2000
-initial_state_config:
-position: [0, 0, 0]
-align_with_path: true

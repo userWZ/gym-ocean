@@ -7,7 +7,7 @@
 import numpy as np
 
 from gym_ocean.envs import DataCollectionEnv, AUVEnv
-from gym_ocean.config import WorldConfig
+from gym_ocean.config import EnvironsConfig
 
 
 def main():
@@ -36,14 +36,14 @@ def main():
     config['min_reward'] = -500.0  # 提高最低奖励阈值
     config['max_t_steps'] = 1000   # 允许更多步数
 
-    world = WorldConfig.create(
+    world = EnvironsConfig.create(
         ocean='calm',
         terrain='flat'
     )
 
     env = DataCollectionEnv(
         task_config=task_config,
-        world=world,
+        env=world,
         thrust_mode='manual',
         config=config
     )

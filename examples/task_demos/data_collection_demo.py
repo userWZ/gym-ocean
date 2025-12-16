@@ -24,8 +24,8 @@ def main():
     # 创建环境（使用 complex 地形）
     print("Creating DataCollection environment...")
     config = load_env_config('data_collection/default')
-    config.world.terrain.preset = 'complex'
-    config.world.ocean.preset = 'moderate'
+    config.env.terrain.preset = 'complex'
+    config.env.ocean.preset = 'moderate'
     env = DataCollectionEnv(env_config=config, render_mode='pyvista')
     obs, info = env.reset(seed=42)
 

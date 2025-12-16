@@ -4,7 +4,7 @@
 测试内容:
 1. MovingObstacle 各种运动模式
 2. CURRENT_DRIFT 洋流耦合
-3. WorldGenerator 创建移动障碍物
+3. EnvironsGenerator 创建移动障碍物
 4. 地形岩石特征生成
 """
 
@@ -209,7 +209,7 @@ class TestObstacleGeneratorMovingObstacles:
 
     def test_generate_moving_obstacles(self):
         """测试生成移动障碍物"""
-        from gym_ocean.config import WorldConfig, ObstacleConfig, BoundsConfig
+        from gym_ocean.config import EnvironsConfig, ObstacleConfig, BoundsConfig
         from gym_ocean.environment.obstacles import ObstacleGenerator
         from gym_ocean.environment.terrain import Terrain
         
@@ -277,9 +277,9 @@ class TestObstacleGeneratorMovingObstacles:
 
     def test_rocky_terrain_preset(self):
         """测试 rocky 地形预设"""
-        from gym_ocean.config import WorldConfig
+        from gym_ocean.config import EnvironsConfig
         
-        config = WorldConfig.create(
+        config = EnvironsConfig.create(
             ocean='calm',
             terrain={
                 'preset': 'rocky',

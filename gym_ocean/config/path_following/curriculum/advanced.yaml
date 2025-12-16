@@ -33,17 +33,25 @@ reward_configs:
     k_progress: 0.0
     k_smoothness: 0.15
 
-world:
+env:
+
+  ocean:
+    preset: calm
+
+  terrain:
+    preset: complex         # 高级：复杂地形（海山+峡谷+海脊）
+    seafloor_z: -80.0
+    resolution: 100
+
+max_steps: 5000
+
+task_config:
   path:
     type: random_3d       # 更复杂的3D路径
     n_waypoints: 8
     depth_range: [-20, -5]
     spread: 80
     complexity: complex
-  
-  ocean:
-    preset: calm
-  
   obstacles:
     # gym_auv: n_adv_obstacles = 8
     preset: custom
@@ -51,10 +59,3 @@ world:
     placement: random     # gym_auv: 路径附近随机偏移
     radius_min: 4.0
     radius_max: 10.0
-  
-  terrain:
-    preset: complex         # 高级：复杂地形（海山+峡谷+海脊）
-    seafloor_z: -80.0
-    resolution: 100
-
-max_steps: 5000

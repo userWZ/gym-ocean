@@ -11,7 +11,7 @@ import numpy as np
 from ...utils import geomutils as geom
 
 if TYPE_CHECKING:
-    from ...config import EnvConfig
+    from ...config import Config
 
 
 class SensorSystem:
@@ -25,12 +25,12 @@ class SensorSystem:
     - 障碍物距离计算
     """
 
-    def __init__(self, config: 'EnvConfig'):
+    def __init__(self, config: 'Config'):
         """
         初始化传感器系统
 
         Args:
-            config: EnvConfig 实例
+            config: Config 实例
         """
         sonar = config.sonar
         

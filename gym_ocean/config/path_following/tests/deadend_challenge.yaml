@@ -24,28 +24,11 @@ reward_weights:
   rudder_usage: 0.05    # 允许更激进的机动
   elevator_usage: 0.05
 
-world:
-  path:
-    # gym_auv: [(0,0,0), (50,0,0), (100,0,0)]
-    type: custom
-    waypoints:  # 修正：custom_waypoints -> waypoints
-      - [0, 0, 0]
-      - [50, 0, 0]
-      - [100, 0, 0]
-  
+env:
+
   ocean:
     preset: calm
-  
-  obstacles:
-    # gym_auv: 半球形分布，100个障碍物
-    # 注意：半球形布局需要自定义生成脚本
-    # 这里使用密集随机分布作为替代
-    preset: custom
-    count: 50             # 使用50个障碍物（简化版）
-    placement: random     # 随机分布
-    radius_min: 2.0       # 较小的障碍物
-    radius_max: 5.0
-  
+
   terrain:
     preset: flat
 
@@ -63,3 +46,20 @@ initial_state_config:
 # 注意：hemisphere placement 可能需要在 WorldGenerator 中实现
 # 或者使用 Python 脚本预生成 custom_obstacles 列表
 
+task_config:
+  path:
+    # gym_auv: [(0,0,0), (50,0,0), (100,0,0)]
+    type: custom
+    waypoints:  # 修正：custom_waypoints -> waypoints
+      - [0, 0, 0]
+      - [50, 0, 0]
+      - [100, 0, 0]
+  obstacles:
+    # gym_auv: 半球形分布，100个障碍物
+    # 注意：半球形布局需要自定义生成脚本
+    # 这里使用密集随机分布作为替代
+    preset: custom
+    count: 50             # 使用50个障碍物（简化版）
+    placement: random     # 随机分布
+    radius_min: 2.0       # 较小的障碍物
+    radius_max: 5.0

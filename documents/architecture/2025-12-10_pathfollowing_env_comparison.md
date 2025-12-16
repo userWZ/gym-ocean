@@ -155,15 +155,15 @@ def reset(self, seed=None, options=None):
     self._world_config.seed = seed
 
     # 2. 生成世界
-    self._world = self._world_config.generate({'bounds': self._bounds_config.to_dict()})
-    self.path = self._world.path
-    self.obstacles = self._world.obstacles
-    self.current = self._world.current
-    self.terrain = self._world.terrain
-    self.bounds = self._world.bounds
+    self._environs = self._world_config.generate({'bounds': self._bounds_config.to_dict()})
+    self.path = self._environs.path
+    self.obstacles = self._environs.obstacles
+    self.current = self._environs.current
+    self.terrain = self._environs.terrain
+    self.bounds = self._environs.bounds
 
     # 3. 重置载具
-    self.vehicle.reset(self._world.initial_state)
+    self.vehicle.reset(self._environs.initial_state)
 
     # 4. 重置计数器和组件
     self._step_count = 0
@@ -185,7 +185,7 @@ def reset(self, seed=None, options=None):
 |--------|-------------|------------------|
 | **配置来源** | `env_config` 字典 + `scenario` 字符串 | `EnvConfig` + `WorldConfig` |
 | **世界生成** | `ScenarioGenerator.generate_scenario()` | `WorldConfig.generate()` |
-| **初始状态** | 通过 scenario_config | 通过 `_world.initial_state` |
+| **初始状态** | 通过 scenario_config | 通过 `_environs.initial_state` |
 | **导航初始化** | 无独立导航器 | PathFollower, WaypointManager |
 | **推力控制** | 无自动控制 | AutoThrustController (可选) |
 | **渲染器** | 无内置渲染 | PyVistaRenderer (延���初始化) |

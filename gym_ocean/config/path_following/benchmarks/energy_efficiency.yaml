@@ -11,11 +11,15 @@ reward_weights:
   tracking: 0.5
   energy_efficiency: 1.0
 
-world:
+env:
+
+  ocean:
+    preset: calm
+
+task_config:
   path:
     type: random_3d
     n_waypoints: 7
-  ocean:
-    preset: calm
   obstacles:
     preset: none
+

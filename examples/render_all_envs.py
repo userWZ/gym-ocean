@@ -19,10 +19,10 @@ def render_environment(env_class, task_name, env_config=None, n_steps=50):
     
     try:
         # 创建环境
-        from gym_ocean.config import EnvConfig
+        from gym_ocean.config import Config
         
         if env_config is None:
-            env_config = EnvConfig()
+            env_config = Config()
             
         env = env_class(env_config=env_config, render_mode='rgb_array')
         
@@ -103,8 +103,8 @@ def main():
         DockingEnv,
     )
     from gym_ocean.envs.data_collection import DataCollectionEnv
-    from gym_ocean.config import WorldConfig
-    from gym_ocean.config import EnvConfig
+    from gym_ocean.config import EnvironsConfig
+    from gym_ocean.config import Config
     
     print("="*60)
     print("AUV 环境渲染")
@@ -112,13 +112,13 @@ def main():
     
     # 定义要渲染的环境 - 全部使用最复杂配置
     environments = [
-        # (环境类, 任务名, EnvConfig)
+        # (环境类, 任务名, Config)
         (
             DataCollectionEnv,
             "DataCollection (full complexity)",
-            EnvConfig(
+            Config(
                 task='data_collection',
-                world=WorldConfig.create(
+                env=EnvironsConfig.create(
                     ocean='rough',
                     obstacles='dense',
                     terrain='complex'
@@ -128,9 +128,9 @@ def main():
         (
             PathFollowingEnv,
             "PathFollowing (full complexity)",
-            EnvConfig(
+            Config(
                 task='path_following',
-                world=WorldConfig.create(
+                env=EnvironsConfig.create(
                     path='random_3d',
                     ocean='rough',
                     obstacles='dense',
@@ -141,9 +141,9 @@ def main():
         (
             HoverEnv,
             "Hover (full complexity)",
-            EnvConfig(
+            Config(
                 task='hover',
-                world=WorldConfig.create(
+                env=EnvironsConfig.create(
                     ocean='rough',
                     obstacles='dense',
                     terrain='complex'
@@ -153,9 +153,9 @@ def main():
         (
             TrajectoryTrackingEnv,
             "TrajectoryTracking (full complexity)",
-            EnvConfig(
+            Config(
                 task='trajectory_tracking',
-                world=WorldConfig.create(
+                env=EnvironsConfig.create(
                     path={'type': 'curved', 'n_waypoints': 10},
                     ocean='rough',
                     obstacles='dense',
@@ -166,9 +166,9 @@ def main():
         (
             DockingEnv,
             "Docking (full complexity)",
-            EnvConfig(
+            Config(
                 task='docking',
-                world=WorldConfig.create(
+                env=EnvironsConfig.create(
                     ocean='rough',
                     obstacles='sparse',
                     terrain='complex'

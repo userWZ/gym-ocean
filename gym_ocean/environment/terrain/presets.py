@@ -365,5 +365,5 @@ class TerrainPresets:
             .build()
         )
 
-    # Aliases for backward compatibility with WorldConfig presets
+    # Aliases for backward compatibility with EnvironsConfig presets
     hills = complex

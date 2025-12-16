@@ -87,17 +87,32 @@ class HoverEnv(BaseAUVEnv):
     def _initialize_vehicle_state(self) -> np.ndarray:
         """
         初始化 AUV 到悬停目标位置，初始速度为零。
+        确保位置不与地形碰撞。
         """
         state = np.zeros(12)
         
         # 获取悬停目标位置
         hover_pos = self._task_config.path.hover_position
         if hover_pos is not None:
-            state[0:3] = np.array(hover_pos)
+            pos = np.array(hover_pos, dtype=float)
         elif self.waypoints is not None and len(self.waypoints) > 0:
-            state[0:3] = self.waypoints[0]
+            pos = self.waypoints[0].copy()
         else:
-            state[0:3] = [0, 0, -10]
+            pos = np.array([0.0, 0.0, -10.0])
+        
+        # 如果有地形，确保不与海底碰撞
+        min_clearance = 3.0
+        if self.terrain is not None:
+            seafloor_z = self.terrain.get_seafloor_z(pos[0], pos[1])
+            if pos[2] < seafloor_z + min_clearance:
+                pos[2] = seafloor_z + min_clearance
+        
+        # 约束在边界内
+        if self.bounds is not None:
+            z_min, z_max = self.bounds.operational_z_range
+            pos[2] = np.clip(pos[2], z_min, z_max)
+        
+        state[0:3] = pos
         
         # 悬停任务：初始速度为 0
         # state[6:9] 已经是 0

@@ -11,7 +11,7 @@ This script demonstrates the docking task capabilities in gym-ocean:
 
 import numpy as np
 from gym_ocean import DockingEnv, create_env_from_config
-from gym_ocean.config import WorldConfig, PathConfig
+from gym_ocean.config import EnvironsConfig, PathConfig
 
 
 def demo_basic_docking():
@@ -28,10 +28,10 @@ def demo_basic_docking():
         type='docking',
         docking_position=[25.0, 30.0, -12.0]
     )
-    world_config = WorldConfig(path=path_config)
+    environs_config = EnvironsConfig(path=path_config)
 
     env = DockingEnv(
-        world=world_config,
+        env=environs_config,
         rewards=['position_tracking', 'smoothness'],
         reward_weights={'position_tracking': 1.0, 'smoothness': 0.2}
     )
@@ -138,10 +138,10 @@ def demo_docking_with_custom_rewards():
         type='docking',
         docking_position=[20.0, 25.0, -10.0]
     )
-    world_config = WorldConfig(path=path_config)
+    environs_config = EnvironsConfig(path=path_config)
 
     env = DockingEnv(
-        world=world_config,
+        env=environs_config,
         rewards=['position_tracking', 'smoothness', 'energy'],
         reward_weights={
             'position_tracking': 1.0,
@@ -201,9 +201,9 @@ def demo_docking_approach_phases():
         type='docking',
         docking_position=[15.0, 20.0, -8.0]
     )
-    world_config = WorldConfig(path=path_config)
+    environs_config = EnvironsConfig(path=path_config)
 
-    env = DockingEnv(world=world_config)
+    env = DockingEnv(env=environs_config)
     obs, info = env.reset(seed=42)
 
     print("Simulating approach phases...")
@@ -248,17 +248,17 @@ def show_usage():
     print("-" * 40)
     print("```python")
     print("from gym_ocean import DockingEnv")
-    print("from gym_ocean.config import WorldConfig, PathConfig")
+    print("from gym_ocean.config import EnvironsConfig, PathConfig")
     print()
     print("# Create world with docking target")
     print("path_config = PathConfig(")
     print("    type='docking',")
     print("    docking_position=[20.0, 30.0, -15.0]")
     print(")")
-    print("world_config = WorldConfig(path=path_config)")
+    print("environs_config = EnvironsConfig(path=path_config)")
     print()
     print("# Create environment")
-    print("env = DockingEnv(world=world_config)")
+    print("env = DockingEnv(env=environs_config)")
     print("```")
     print()
 

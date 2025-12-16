@@ -211,7 +211,7 @@ def _generate_initial_state(...) -> np.ndarray:
 
 ```python
 # auv_env.py
-self.vehicle.reset(self._world.initial_state)  # 传递12D state
+self.vehicle.reset(self._environs.initial_state)  # 传递12D state
 ```
 
 **结论**: ✅ AUVEnv正确传递12D state

@@ -8,7 +8,7 @@ import numpy as np
 from pathlib import Path
 
 from gym_ocean.envs import PathFollowingEnv
-from gym_ocean.config import load_env_config, WorldConfig
+from gym_ocean.config import load_env_config, EnvironsConfig, TaskConfig
 
 
 def main():
@@ -24,15 +24,10 @@ def main():
     # 创建环境（使用岩石地形 + 动态障碍物）
     print("Creating environment with dynamic obstacles...")
     config = load_env_config()
-    config.world = WorldConfig.create(
-        path='curved',
+    
+    # 配置环境（海洋和地形）
+    config.env = EnvironsConfig.create(
         ocean='moderate',
-        obstacles={
-            'count': 10,
-            'moving': True,
-            'moving_ratio': 1.0,
-            'placement': 'on_path',
-        },
         terrain={
             'preset': 'rocky',
             'rock_features': {
@@ -41,6 +36,17 @@ def main():
                 'radius_range': [10, 25],
             },
             'noise_amplitude': 2.0,
+        }
+    )
+    
+    # 配置任务（路径和障碍物）- 使用 task_config 字段
+    config.task_config = TaskConfig.create(
+        path='curved',
+        obstacles={
+            'count': 10,
+            'moving': True,
+            'moving_ratio': 1.0,
+            'placement': 'on_path',
         }
     )
     
@@ -58,13 +64,18 @@ def main():
     print(f"Obstacles: {len(env.obstacles)}")
     for name, count in pattern_counts.items():
         print(f"  - {name}: {count}")
-    print(f"Terrain: rocky with {config.world.terrain.rock_features.get('count', 0)} rocks")
+    print(f"Terrain: rocky with {config.env.terrain.rock_features.get('count', 0)} rocks")
     print(f"Vehicle position: {env.vehicle.position}")
     print()
 
     # 渲染初始状态
     print("Rendering initial state...")
     env.render()
+    
+    # 截图保存
+    screenshot_path = output_dir / "dynamic_obstacles.png"
+    env.renderer.plotter.screenshot(str(screenshot_path))
+    print(f"Screenshot saved: {screenshot_path}")
     
     # 显示交互窗口，等待用户关闭
     print("\n>>> 请在 3D 窗口中查看场景，关闭窗口后继续...")
@@ -73,8 +84,8 @@ def main():
     # 用户关闭窗口后继续
     print("\n继续执行仿真...")
     
-    # 重新初始化渲染器
-    env.renderer.initialized = False
+    # 重置渲染器（重新创建 plotter）
+    env.renderer.reset()
     
     # 运行仿真展示障碍物运动
     for step in range(100):
@@ -83,19 +94,22 @@ def main():
         
         if step % 20 == 0:
             env.render()
-            print(f"Step {step}: obstacle[0] at {env.obstacles[0].position[:2].round(1)}")
+            if len(env.obstacles) > 0:
+                print(f"Step {step}: obstacle[0] at {env.obstacles[0].position[:2].round(1)}")
+            else:
+                print(f"Step {step}: no obstacles")
         
         if terminated or truncated:
             break
 
+    # 保存最终状态截图
+    final_path = output_dir / "dynamic_obstacles_final.png"
+    env.renderer.plotter.screenshot(str(final_path))
+    print(f"Final screenshot saved: {final_path}")
+    
     # 显示最终状态
     print("\n>>> 查看仿真后的状态，关闭窗口后结束...")
     env.renderer.plotter.show()
-    
-    # 保存最终状态截图
-    final_path = output_dir / "dynamic_obstacles_final.png"
-    # env.renderer.plotter.screenshot(str(final_path))
-    print(f"Final screenshot saved: {final_path}")
 
     env.close()
     print("\n✓ Dynamic obstacles demo completed!")

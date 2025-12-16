@@ -45,8 +45,8 @@ if env.bounds is not None:
     print(f"   X bounds: ({env.bounds.x_min}, {env.bounds.x_max})")
     print(f"   Y bounds: ({env.bounds.y_min}, {env.bounds.y_max})")
 
-print("\n5. WORLD METADATA")
-print(f"   {info.get('world', {})}")
+print("\n5. ENV METADATA")
+print(f"   {info.get('env', {})}")
 
 print("\n6. DISTANCE CHECK")
 start_pos = env.vehicle.position

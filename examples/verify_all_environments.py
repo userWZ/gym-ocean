@@ -15,7 +15,7 @@ from pathlib import Path
 import traceback
 
 
-def verify_environment(env_class, task_name, world_config=None, config=None):
+def verify_environment(env_class, task_name, environs_config=None, config=None):
     """验证单个环境"""
     
     print(f"\n{'='*60}")
@@ -32,8 +32,8 @@ def verify_environment(env_class, task_name, world_config=None, config=None):
     try:
         # 创建环境
         kwargs = {'render_mode': None}
-        if world_config:
-            kwargs['world'] = world_config
+        if environs_config:
+            kwargs['env'] = environs_config
         if config:
             kwargs['config'] = config
             
@@ -176,7 +176,7 @@ def main():
         TrajectoryTrackingEnv,
         DockingEnv,
     )
-    from gym_ocean.config import WorldConfig, TerrainConfig
+    from gym_ocean.config import EnvironsConfig, TerrainConfig
     
     print("="*60)
     print("AUV 环境完整性验证")
@@ -184,11 +184,11 @@ def main():
     
     # 定义要测试的环境
     environments = [
-        # (环境类, 任务名, WorldConfig)
+        # (环境类, 任务名, EnvironsConfig)
         (
             PathFollowingEnv,
             "PathFollowing (beginner - flat)",
-            WorldConfig.create(
+            EnvironsConfig.create(
                 path='random_3d',
                 ocean='calm',
                 obstacles='none',
@@ -198,7 +198,7 @@ def main():
         (
             PathFollowingEnv,
             "PathFollowing (intermediate - slope)",
-            WorldConfig.create(
+            EnvironsConfig.create(
                 path='random_3d',
                 ocean='calm',
                 obstacles='sparse',
@@ -212,7 +212,7 @@ def main():
         (
             PathFollowingEnv,
             "PathFollowing (advanced - complex)",
-            WorldConfig.create(
+            EnvironsConfig.create(
                 path='random_3d',
                 ocean='moderate',
                 obstacles='dense',
@@ -222,7 +222,7 @@ def main():
         (
             PathFollowingEnv,
             "PathFollowing (expert - complex + rough ocean)",
-            WorldConfig.create(
+            EnvironsConfig.create(
                 path='random_3d',
                 ocean='rough',
                 obstacles='dense',
@@ -232,7 +232,7 @@ def main():
         (
             HoverEnv,
             "Hover (slope terrain)",
-            WorldConfig.create(
+            EnvironsConfig.create(
                 ocean='calm',
                 obstacles='none',
                 terrain='slope'
@@ -241,7 +241,7 @@ def main():
         (
             TrajectoryTrackingEnv,
             "TrajectoryTracking (slope terrain)",
-            WorldConfig.create(
+            EnvironsConfig.create(
                 path={'type': 'curved', 'n_waypoints': 6},
                 ocean='calm',
                 terrain='slope'
@@ -250,7 +250,7 @@ def main():
         (
             DockingEnv,
             "Docking (flat terrain)",
-            WorldConfig.create(
+            EnvironsConfig.create(
                 ocean='calm',
                 obstacles='none',
                 terrain='flat'
@@ -260,8 +260,8 @@ def main():
     
     # 验证每个环境
     all_results = []
-    for env_class, task_name, world_config in environments:
-        result = verify_environment(env_class, task_name, world_config)
+    for env_class, task_name, environs_config in environments:
+        result = verify_environment(env_class, task_name, environs_config)
         all_results.append(result)
     
     # 总结

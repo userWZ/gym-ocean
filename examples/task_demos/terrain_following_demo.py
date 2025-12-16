@@ -46,8 +46,8 @@ def main():
     env = create_env_from_config(scenario_path, render_mode='pyvista')
     obs, info = env.reset(seed=42)
 
-    # 获取环境信息 (使用 _world 私有属性)
-    world = env._world
+    # 获取环境信息 (使用 _environs 私有属性)
+    world = env._environs
     terrain = world.terrain
 
     print(f"\n场景信息:")

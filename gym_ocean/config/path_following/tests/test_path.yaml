@@ -22,23 +22,11 @@ reward_weights:
   rudder_usage: 0.1
   elevator_usage: 0.1
 
-world:
-  path:
-    # gym_auv test_waypoints: [[0,0,0], [50,15,5], [80,5,-5], [120,10,0], [150,0,0]]
-    type: custom
-    waypoints:  # 修正：custom_waypoints -> waypoints
-      - [0, 0, 0]
-      - [50, 15, -5]
-      - [80, 5, -5]
-      - [120, 10, 0]
-      - [150, 0, 0]
-  
+env:
+
   ocean:
     preset: calm
-  
-  obstacles:
-    preset: none
-  
+
   terrain:
     preset: flat
 
@@ -48,3 +36,15 @@ initial_state_config:
   position: [0, 0, 0]
   align_with_path: true
 
+task_config:
+  path:
+    # gym_auv test_waypoints: [[0,0,0], [50,15,5], [80,5,-5], [120,10,0], [150,0,0]]
+    type: custom
+    waypoints:  # 修正：custom_waypoints -> waypoints
+      - [0, 0, 0]
+      - [50, 15, -5]
+      - [80, 5, -5]
+      - [120, 10, 0]
+      - [150, 0, 0]
+  obstacles:
+    preset: none

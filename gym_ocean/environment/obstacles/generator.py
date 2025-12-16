@@ -316,7 +316,7 @@ class ObstacleGenerator:
         min_z = seafloor_z + radius + seafloor_margin
 
         # 障碍物顶部不能高于水面
-        max_z = bounds.z_surface - radius - bounds.surface_margin
+        max_z = bounds.z_max - radius - bounds.surface_margin
 
         # 如果无法放置（水太浅），返回 None
         if min_z > max_z:

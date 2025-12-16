@@ -34,14 +34,8 @@ reward_configs:
     k_progress: 0.0
     k_smoothness: 0.2     # 更高的平滑度要求
 
-world:
-  path:
-    type: random_3d
-    n_waypoints: 10
-    depth_range: [-25, -5]
-    spread: 100
-    complexity: complex
-  
+env:
+
   ocean:
     # gym_auv: Current(mu=0.2, Vmin=0.5, Vmax=1.0, ...)
     # 使用完整的多尺度海流系统
@@ -54,14 +48,7 @@ world:
       ou_enabled: true      # 启用OU过程（对应gym_auv的mu=0.2）
       ou_time_scale: 50.0   # OU时间尺度
       ou_intensity: 0.2     # OU强度
-  
-  obstacles:
-    preset: custom
-    count: 12
-    placement: random
-    radius_min: 4.0
-    radius_max: 10.0
-  
+
   terrain:
     preset: complex         # 专家：复杂地形 + 更大深度变化
     seafloor_z: -100.0
@@ -69,3 +56,17 @@ world:
     noise_amplitude: 3.0    # 添加更多随机起伏
 
 max_steps: 6000
+
+task_config:
+  path:
+    type: random_3d
+    n_waypoints: 10
+    depth_range: [-25, -5]
+    spread: 100
+    complexity: complex
+  obstacles:
+    preset: custom
+    count: 12
+    placement: random
+    radius_min: 4.0
+    radius_max: 10.0

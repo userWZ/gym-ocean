@@ -18,7 +18,7 @@ from typing import Any, Dict, Optional, Tuple
 import gymnasium as gym
 import numpy as np
 
-from ..config import EnvConfig, load_env_config, WorldConfig, BoundsConfig
+from ..config import Config, load_env_config, EnvironsConfig, get_environs_preset
 from ..vehicles import create_vehicle, get_vehicle_info
 from .components import (
     AutoThrustController,
@@ -43,14 +43,14 @@ class BaseAUVEnv(gym.Env, ABC):
 
     def __init__(
         self,
-        env_config: Optional[EnvConfig] = None,
+        env_config: Optional[Config] = None,
         render_mode: Optional[str] = None,
     ):
         """
-        构造环境：从 EnvConfig 初始化所有子系统。
+        构造环境：从 Config 初始化所有子系统。
 
         参数说明：
-        - env_config：EnvConfig 实例，包含所有环境配置
+        - env_config：Config 实例，包含所有环境配置
         - render_mode：human/rgb_array，存在时初始化可视化器
 
         示例：
@@ -68,12 +68,6 @@ class BaseAUVEnv(gym.Env, ABC):
         super().__init__()
         self.render_mode = render_mode
 
-        # 创建 BoundsConfig
-        if env_config.bounds is not None:
-            self._bounds_config = BoundsConfig.from_config({'bounds': env_config.bounds})
-        else:
-            self._bounds_config = BoundsConfig()
-
         # 渲染器 - 延迟初始化，等待 bounds 计算完成
         self.renderer = None
         self._render_mode_pending = render_mode
@@ -86,21 +80,16 @@ class BaseAUVEnv(gym.Env, ABC):
             )
         self.thrust_mode = thrust_mode
 
-        # 世界配置 (物理世界: 地形、洋流)
-        if env_config.world is not None:
-            self._world_config = env_config.world
+        # 海洋环境配置 (地形、洋流)
+        if env_config.env is not None:
+            self._environs_config = env_config.env
         else:
-            self._world_config = WorldConfig()
+            self._environs_config = EnvironsConfig()
 
         # 任务配置 (路径、障碍物、任务特定参数)
         from ..config import TaskConfig
         if env_config.task_config is not None:
-            if isinstance(env_config.task_config, TaskConfig):
-                self._task_config = env_config.task_config
-            elif isinstance(env_config.task_config, dict):
-                self._task_config = TaskConfig.from_dict(env_config.task_config)
-            else:
-                self._task_config = TaskConfig()
+            self._task_config = env_config.task_config
         else:
             self._task_config = TaskConfig()
 
@@ -120,7 +109,7 @@ class BaseAUVEnv(gym.Env, ABC):
         self._setup_spaces()
 
         # 世界状态占位符
-        self._world = None
+        self._environs = None
         self.path = None
         self.obstacles = []
         self.current = None
@@ -234,15 +223,15 @@ class BaseAUVEnv(gym.Env, ABC):
             np.random.seed(seed)
             self.action_space.seed(seed)
             self.observation_space.seed(seed)
-            self._world_config.seed = seed
+            self._environs_config.seed = seed
 
-        # 生成世界时传入 bounds 配置
-        self._world = self._world_config.generate({'bounds': self._bounds_config.to_dict()})
+        # 生成海洋环境（地形、洋流、边界由 environs_config 配置）
+        self._environs = self._environs_config.generate()
         # 动态障碍物由任务层(Task)管理，这里初始化为空
         self.obstacles = []
-        self.current = self._world.current
-        self.terrain = self._world.terrain
-        self.bounds = self._world.bounds
+        self.current = self._environs.current
+        self.terrain = self._environs.terrain
+        self.bounds = self._environs.bounds
 
         self._step_count = 0
         self._cumulative_reward = 0.0
@@ -593,15 +582,15 @@ class BaseAUVEnv(gym.Env, ABC):
             preset_config = load_config(preset_name)
             preset_config.update(kwargs)
 
-            if 'world' in preset_config and isinstance(preset_config['world'], dict):
-                world_dict = preset_config.pop('world')
-                preset_config['world'] = WorldConfig.create(**world_dict)
+            if 'env' in preset_config and isinstance(preset_config['env'], dict):
+                env_dict = preset_config.pop('env')
+                preset_config['env'] = EnvironsConfig.create(**env_dict)
 
             return cls(**preset_config)
 
         except (ImportError, FileNotFoundError):
-            world = get_world_preset(preset_name)
-            return cls(world=world, **kwargs)
+            env = get_environs_preset(preset_name)
+            return cls(env=env, **kwargs)
 
     def render(self) -> Optional[np.ndarray]:
         if self.renderer is None:

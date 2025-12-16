@@ -36,27 +36,11 @@ reward_configs:
     danger_radius: 10.0
     safe_radius: 20.0
 
-world:
-  path:
-    type: terrain_following
-    terrain_following: true
-    n_waypoints: 8
-    clearance_range: [5, 12]
-    spread: 100
-    complexity: complex
-    lateral_variation: 0.35
-  
+env:
+
   ocean:
     preset: calm
-  
-  obstacles:
-    preset: custom
-    count: 6
-    placement: on_path
-    radius_min: 4.0
-    radius_max: 10.0
-    moving: false
-  
+
   terrain:
     preset: rocky
     seafloor_z: -45.0
@@ -68,5 +52,20 @@ world:
 
 max_steps: 3500
 task_config:
+  path:
+    type: terrain_following
+    terrain_following: true
+    n_waypoints: 8
+    clearance_range: [5, 12]
+    spread: 100
+    complexity: complex
+    lateral_variation: 0.35
+  obstacles:
+    preset: custom
+    count: 6
+    placement: on_path
+    radius_min: 4.0
+    radius_max: 10.0
+    moving: false
 max_cross_track_error: 20.0
 goal_threshold: 5.0

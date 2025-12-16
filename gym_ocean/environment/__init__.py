@@ -36,8 +36,8 @@ from .obstacles import (
     create_random_obstacles,
 )
 
-# World Generator
-from .world_generator import WorldGenerator, GeneratedWorld
+# Environs Generator
+from .environs_generator import EnvironsGenerator, GeneratedWorld
 
 __all__ = [
     # Ocean environment
@@ -60,7 +60,7 @@ __all__ = [
     'create_obstacles_on_path',
     'create_random_obstacles',
 
-    # World Generator
-    'WorldGenerator',
+    # Environs Generator
+    'EnvironsGenerator',
     'GeneratedWorld',
 ]

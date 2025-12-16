@@ -1,11 +1,13 @@
 # Hover 默认配置
 task: hover
 
-# 边界配置（Hover 以 AUV 为中心）
-bounds:
-  margin:
-    x: 50.0
-    y: 50.0
+# 世界配置
+env:
+  ocean: calm
+  terrain: flat
+  bounds:
+    x: [-100, 100]     # Hover 任务：200x200m 足够
+    y: [-100, 100]
 
 # 任务参数
 task_config:
@@ -55,7 +57,7 @@ reward_configs:
     sensor_suite: [15, 15]       # [horizontal, vertical] sensors
 
 # 世界配置 (物理世界)
-world:
+env:
   ocean: calm
   terrain:
     preset: slope                # 悬停任务：斜坡地形，测试定点保持

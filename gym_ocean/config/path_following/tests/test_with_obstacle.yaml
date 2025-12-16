@@ -24,7 +24,20 @@ reward_weights:
   rudder_usage: 0.1
   elevator_usage: 0.1
 
-world:
+env:
+
+  ocean:
+    preset: calm
+
+  terrain:
+    preset: flat
+
+max_steps: 3000
+initial_state_config:
+position: [0, 0, 0]
+align_with_path: true
+
+task_config:
   path:
     type: custom
     waypoints:  # 修正：custom_waypoints -> waypoints
@@ -33,21 +46,9 @@ world:
       - [80, 5, -5]
       - [120, 10, 0]
       - [150, 0, 0]
-  
-  ocean:
-    preset: calm
-  
   obstacles:
     # gym_auv: 路径中点一个障碍物，半径10m
     preset: custom
     custom_obstacles:
       - position: [75, 10, -2.5]  # 路径中点附近
         radius: 10.0
-  
-  terrain:
-    preset: flat
-
-max_steps: 3000
-initial_state_config:
-position: [0, 0, 0]
-align_with_path: true

@@ -30,25 +30,24 @@ reward_configs:
     k_progress: 0.0
     k_smoothness: 0.1
 
-world:
-  path:
-    type: random_3d
-    n_waypoints: 6
-    depth_range: [-25, -10]
-    spread: 60
-    complexity: medium
-  
+env:
+
   ocean:
     preset: calm
-  
-  obstacles:
-    preset: none
-  
+
   terrain:
     preset: flat
     seafloor_z: -60.0
 
 max_steps: 2000
 task_config:
+  path:
+    type: random_3d
+    n_waypoints: 6
+    depth_range: [-25, -10]
+    spread: 60
+    complexity: medium
+  obstacles:
+    preset: none
 max_cross_track_error: 15.0
 goal_threshold: 5.0

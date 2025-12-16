@@ -35,25 +35,11 @@ reward_configs:
     danger_radius: 15.0     # 危险距离
     safe_radius: 30.0       # 安全距离
 
-world:
-  path:
-    type: random_3d
-    n_waypoints: 6
-    depth_range: [-20, -10]
-    spread: 60
-    complexity: medium
-  
+env:
+
   ocean:
     preset: calm
-  
-  obstacles:
-    preset: custom
-    count: 5                 # 静态障碍物数量
-    placement: on_path       # 放置在路径上
-    radius_min: 5.0
-    radius_max: 10.0
-    moving: false            # 不移动！
-  
+
   terrain:
     preset: slope
     seafloor_z: -60.0
@@ -62,5 +48,18 @@ world:
 
 max_steps: 3000
 task_config:
+  path:
+    type: random_3d
+    n_waypoints: 6
+    depth_range: [-20, -10]
+    spread: 60
+    complexity: medium
+  obstacles:
+    preset: custom
+    count: 5                 # 静态障碍物数量
+    placement: on_path       # 放置在路径上
+    radius_min: 5.0
+    radius_max: 10.0
+    moving: false            # 不移动！
 max_cross_track_error: 20.0   # 允许更大偏离以避障
 goal_threshold: 5.0

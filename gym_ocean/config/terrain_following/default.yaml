@@ -1,0 +1,50 @@
+# Terrain Following 默认配置
+task: terrain_following
+
+# 世界配置
+env:
+  ocean: moderate          # 中等洋流增加难度
+  terrain:
+    preset: slope          # 斜坡地形适合地形跟踪
+    seafloor_z: -80.0
+    resolution: 100
+  bounds:
+    x: [-250, 250]         # 500x500m 区域
+    y: [-250, 250]
+    z: [-100, 0]           # 100m 水深，适应地形变化
+
+# 任务参数
+task_config:
+  path:
+    type: terrain_following
+    n_waypoints: 10
+  obstacles:
+    preset: sparse         # 稀疏障碍物
+  # 地形跟踪特定参数
+  target_altitude: 10.0    # 目标离底高度 (m)
+  altitude_tolerance: 3.0  # 高度容差 (m)
+  max_altitude_error: 20.0 # 最大高度误差（超出则失败）
+
+# 奖励组件
+rewards:
+  - altitude_tracking      # 高度跟踪
+  - obstacle_avoidance
+  - roll_stability
+  - smoothness
+  - energy
+
+# 奖励权重
+reward_weights:
+  altitude_tracking: 1.0
+  obstacle_avoidance: 0.5
+  roll_stability: 0.3
+  smoothness: 0.1
+  energy: 0.5
+  collision: 10.0
+
+# 奖励组件配置
+reward_configs:
+  altitude_tracking:
+    k_altitude: 1.0        # 高度误差权重
+    k_altitude_rate: 0.5   # 高度变化率权重
+    target_altitude: 10.0

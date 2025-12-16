@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 if TYPE_CHECKING:
-    from ...config import EnvConfig
+    from ...config import Config
 
 
 class EnergyMonitor:
@@ -23,12 +23,12 @@ class EnergyMonitor:
     - 能量历史记录
     """
 
-    def __init__(self, config: 'EnvConfig'):
+    def __init__(self, config: 'Config'):
         """
         初始化能量监控器
 
         Args:
-            config: EnvConfig 实例
+            config: Config 实例
         """
         self.enable_energy_constraint = config.energy_enabled
         self.energy_penalty_coeff = config.energy_penalty_coefficient

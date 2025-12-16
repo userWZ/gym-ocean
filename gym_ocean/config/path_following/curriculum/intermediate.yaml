@@ -32,26 +32,11 @@ reward_configs:
     k_progress: 0.0
     k_smoothness: 0.1     # 动作变化惩罚
 
-world:
-  path:
-    type: random
-    n_waypoints: 5
-    depth_range: [-10, -5]
-    spread: 50
-    complexity: simple
-  
+env:
+
   ocean:
     preset: calm
-  
-  obstacles:
-    # gym_auv: n_int_obstacles = 3
-    preset: custom
-    count: 4              # 路径中点1个 + 路径段3个
-    placement: on_path     # gym_auv: 放置在路径上
-    radius_min: 4.0       # gym_auv: uniform(4, 10)
-    radius_max: 10.0
-    # 自动重叠检测（WorldGenerator已实现）
-  
+
   terrain:
     preset: slope           # 中级：添加斜坡地形，测试深度控制
     seafloor_z: -60.0
@@ -60,3 +45,19 @@ world:
     slope_direction: north
 
 max_steps: 3000
+
+task_config:
+  path:
+    type: random
+    n_waypoints: 5
+    depth_range: [-10, -5]
+    spread: 50
+    complexity: simple
+  obstacles:
+    # gym_auv: n_int_obstacles = 3
+    preset: custom
+    count: 4              # 路径中点1个 + 路径段3个
+    placement: on_path     # gym_auv: 放置在路径上
+    radius_min: 4.0       # gym_auv: uniform(4, 10)
+    radius_max: 10.0
+    # 自动重叠检测（WorldGenerator已实现）

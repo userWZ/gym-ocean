@@ -136,7 +136,7 @@ def demo_terrain_in_env():
     """演示如何在环境中使用提取的地形"""
     
     from gym_ocean.environment.terrain.gebco_manager import GEBCOManager
-    from gym_ocean.config import WorldConfig, TerrainConfig
+    from gym_ocean.config import EnvironsConfig, TerrainConfig
     
     print("\n" + "="*60)
     print("Demo: Using extracted GEBCO terrain in environment")
@@ -179,11 +179,11 @@ env = PathFollowingEnv(
     config={'terrain': terrain}  # 直接传入 Terrain 对象
 )
 
-# 方式 2：通过 WorldConfig 配置
+# 方式 2：通过 EnvironsConfig 配置
 # （需要保存地形到文件后使用 data_source）
 terrain.to_npy('my_terrain.npy')
 
-world = WorldConfig.create(
+world = EnvironsConfig.create(
     path='random_3d',
     ocean='calm',
     terrain=TerrainConfig(

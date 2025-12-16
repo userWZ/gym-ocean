@@ -46,7 +46,7 @@ gym-ocean/
 │   │   ├── auv_env.py            # Main AUVEnv class
 │   │   ├── components/           # Auto-thrust controller, etc.
 │   │   ├── rewards/              # Reward components
-│   │   ├── world/                # World configuration
+│   │   ├── world/                # ocean environment configuration
 │   │   └── wrappers/             # SafeRL wrapper, etc.
 │   │
 │   ├── tasks/                     # Task definitions

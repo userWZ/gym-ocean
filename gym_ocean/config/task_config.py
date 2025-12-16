@@ -2,11 +2,11 @@
 Task-specific configuration for AUV environments.
 
 任务配置与环境配置分离：
-- WorldConfig: 物理世界基础（地形、洋流、边界）
+- EnvironsConfig: 海洋环境基础（地形、洋流、边界）
 - TaskConfig: 任务相关元素（路径、障碍物、目标点等）
 
 这种分离使得：
-1. 同一物理世界可用于不同任务
+1. 同一海洋环境可用于不同任务
 2. 任务配置更清晰，职责明确
 3. 便于扩展新任务类型
 """

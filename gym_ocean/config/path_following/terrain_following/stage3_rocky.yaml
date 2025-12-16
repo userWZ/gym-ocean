@@ -32,22 +32,11 @@ reward_configs:
     k_progress: 0.0
     k_smoothness: 0.15
 
-world:
-  path:
-    type: terrain_following
-    terrain_following: true
-    n_waypoints: 7
-    clearance_range: [5, 12]       # 动态高度变化 5-12m
-    spread: 100
-    complexity: medium
-    lateral_variation: 0.3
-  
+env:
+
   ocean:
     preset: calm
-  
-  obstacles:
-    preset: none
-  
+
   terrain:
     preset: rocky
     seafloor_z: -45.0
@@ -59,5 +48,15 @@ world:
 
 max_steps: 3000
 task_config:
+  path:
+    type: terrain_following
+    terrain_following: true
+    n_waypoints: 7
+    clearance_range: [5, 12]       # 动态高度变化 5-12m
+    spread: 100
+    complexity: medium
+    lateral_variation: 0.3
+  obstacles:
+    preset: none
 max_cross_track_error: 15.0
 goal_threshold: 5.0

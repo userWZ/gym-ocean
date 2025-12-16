@@ -8,39 +8,39 @@
 
 | 配置类 | 职责 | 文件位置 |
 |--------|------|----------|
-| `EnvConfig` | 环境运行参数（仿真、载具、传感器、能量） | `config/env_config.py` |
-| `WorldConfig` | 物理世界（地形、洋流、边界） | `config/world_config.py` |
+| `Config` | 环境运行参数（仿真、载具、传感器、能量） | `config/env_config.py` |
+| `EnvironsConfig` | 海洋环境（地形、洋流、边界） | `config/environs_config.py` |
 | `TaskConfig` | 任务元素（路径、障碍物、导航参数） | `config/task_config.py` |
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│                         EnvConfig（顶层）                            │
+│                         Config（顶层）                            │
 │  ├── 仿真参数: step_size, max_steps, min_reward                      │
 │  ├── 载具配置: vehicle_type, auto_thrust                             │
 │  ├── 观测配置: observe_current                                       │
 │  ├── 能量监控: energy_enabled, energy_penalty_coefficient            │
 │  ├── 传感器: sonar (SonarConfig)                                     │
-│  ├── world: WorldConfig（物理世界）                                   │
+│  ├── world: EnvironsConfig（海洋环境）                                │
 │  └── task_config: TaskConfig（任务配置）                              │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
 ## 配置类详解
 
-### 1. EnvConfig（环境配置）
+### 1. Config（环境配置）
 
-`EnvConfig` 是顶层配置类，采用**扁平化设计**，将原本分散在多个子配置类中的字段合并到一起。
+`Config` 是顶层配置类，采用**扁平化设计**，将原本分散在多个子配置类中的字段合并到一起。
 
 **文件**: `gym_ocean/config/env_config.py`
 
 ```python
-from gym_ocean.config import EnvConfig, SonarConfig
+from gym_ocean.config import Config, SonarConfig
 
 # 使用默认值创建
-config = EnvConfig()
+config = Config()
 
 # 自定义配置
-config = EnvConfig(
+config = Config(
     task='path_following',
     thrust_mode='auto',
     vehicle_type='ntnu',
@@ -52,7 +52,7 @@ config = EnvConfig(
 )
 
 # 从 YAML 预设加载
-config = EnvConfig.from_yaml('path_following/curriculum/beginner')
+config = Config.from_yaml('path_following/curriculum/beginner')
 ```
 
 #### 字段说明
@@ -71,7 +71,7 @@ config = EnvConfig.from_yaml('path_following/curriculum/beginner')
 | `energy_efficiency_coefficient` | float | `0.05` | 能量效率系数 |
 | `auto_thrust` | dict | `{'Kp': 2.0, 'Ki': 1.5}` | 自动推力控制器参数 |
 | `sonar` | SonarConfig | 默认值 | 声纳传感器配置 |
-| `world` | WorldConfig | `None` | 物理世界配置 |
+| `world` | EnvironsConfig | `None` | 海洋环境配置 |
 | `task_config` | dict/TaskConfig | `None` | 任务配置 |
 | `rewards` | list | 见下文 | 启用的奖励组件 |
 | `reward_weights` | dict | `{}` | 奖励权重覆盖 |
@@ -100,27 +100,27 @@ class SonarConfig:
 
 ---
 
-### 2. WorldConfig（物理世界配置）
+### 2. EnvironsConfig（海洋环境配置）
 
-`WorldConfig` 只包含**物理世界基础元素**：地形、洋流、边界。
+`EnvironsConfig` 只包含**海洋环境基础元素**：地形、洋流、边界。
 
-**文件**: `gym_ocean/config/world_config.py`
+**文件**: `gym_ocean/config/environs_config.py`
 
 ```python
-from gym_ocean.config import WorldConfig, OceanConfig, TerrainConfig
+from gym_ocean.config import EnvironsConfig, OceanConfig, TerrainConfig
 
 # 使用预设字符串
-world = WorldConfig.create(ocean='moderate', terrain='slope')
+world = EnvironsConfig.create(ocean='moderate', terrain='slope')
 
 # 使用详细配置
-world = WorldConfig.create(
+world = EnvironsConfig.create(
     ocean=OceanConfig(preset='rough', enable_waves=True),
     terrain=TerrainConfig(preset='complex', seafloor_z=-80.0),
 )
 
 # 获取预定义配置
-from gym_ocean.config.world_config import get_world_preset
-world = get_world_preset('moderate_slope')
+from gym_ocean.config import get_environs_preset
+world = get_environs_preset('moderate_slope')
 ```
 
 #### 子配置类
@@ -142,12 +142,12 @@ world = get_world_preset('moderate_slope')
 
 **预定义世界配置**:
 ```python
-WORLD_PRESETS = {
-    'calm_flat': WorldConfig.create(ocean='calm', terrain='flat'),
-    'calm_slope': WorldConfig.create(ocean='calm', terrain='slope'),
-    'moderate_flat': WorldConfig.create(ocean='moderate', terrain='flat'),
-    'moderate_slope': WorldConfig.create(ocean='moderate', terrain='slope'),
-    'rough_complex': WorldConfig.create(ocean='rough', terrain='complex'),
+ENVIRONS_PRESETS = {
+    'calm_flat': EnvironsConfig.create(ocean='calm', terrain='flat'),
+    'calm_slope': EnvironsConfig.create(ocean='calm', terrain='slope'),
+    'moderate_flat': EnvironsConfig.create(ocean='moderate', terrain='flat'),
+    'moderate_slope': EnvironsConfig.create(ocean='moderate', terrain='slope'),
+    'rough_complex': EnvironsConfig.create(ocean='rough', terrain='complex'),
 }
 ```
 
@@ -239,13 +239,13 @@ class ObstacleConfig:
 ┌──────────────────────────────────────────────────────────────────┐
 │  配置来源                                                         │
 │  ├── YAML 文件 (config/path_following/curriculum/beginner.yaml)  │
-│  ├── Python 代码 (EnvConfig(...))                                │
+│  ├── Python 代码 (Config(...))                                │
 │  └── 运行时覆盖 (**kwargs)                                        │
 └──────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌──────────────────────────────────────────────────────────────────┐
-│  EnvConfig.from_dict() / EnvConfig.from_yaml()                   │
+│  Config.from_dict() / Config.from_yaml()                   │
 │  支持两种输入格式：                                                 │
 │  1. 扁平格式: step_size, max_steps 等直接在顶层                    │
 │  2. 嵌套格式: simulation: {step_size, ...} 等子块（兼容旧YAML）    │
@@ -253,9 +253,9 @@ class ObstacleConfig:
                               │
                               ▼
 ┌──────────────────────────────────────────────────────────────────┐
-│  EnvConfig（规范化配置对象）                                        │
+│  Config（规范化配置对象）                                        │
 │  ├── 扁平字段: step_size, max_steps, vehicle_type, ...           │
-│  ├── world: WorldConfig                                          │
+│  ├── world: EnvironsConfig                                          │
 │  └── task_config: TaskConfig / dict                              │
 └──────────────────────────────────────────────────────────────────┘
                               │
@@ -302,17 +302,17 @@ env = create_env_from_config(
 
 ```python
 from gym_ocean.envs import PathFollowingEnv
-from gym_ocean.config import EnvConfig, WorldConfig, TaskConfig
+from gym_ocean.config import Config, EnvironsConfig, TaskConfig
 
 # 完整编程式配置
-config = EnvConfig(
+config = Config(
     task='path_following',
     thrust_mode='auto',
     vehicle_type='ntnu',
     step_size=0.1,
     max_steps=5000,
     energy_enabled=True,
-    world=WorldConfig.create(ocean='moderate', terrain='slope'),
+    world=EnvironsConfig.create(ocean='moderate', terrain='slope'),
     task_config=TaskConfig.for_path_following(
         path_type='random_3d',
         n_waypoints=8,
@@ -326,10 +326,10 @@ env = PathFollowingEnv(env_config=config, render_mode='human')
 ### 4. 混合配置（YAML + 覆盖）
 
 ```python
-from gym_ocean.config import EnvConfig
+from gym_ocean.config import Config
 
 # 从 YAML 加载后覆盖
-config = EnvConfig.from_yaml('path_following/curriculum/beginner')
+config = Config.from_yaml('path_following/curriculum/beginner')
 config = config.merge({
     'max_steps': 8000,
     'energy_enabled': False,
@@ -366,7 +366,7 @@ sonar:
   horizontal_beams: 15
   range: 25.0
 
-# 物理世界
+# 海洋环境
 world:
   ocean:
     preset: moderate
@@ -394,12 +394,12 @@ task_config:
 
 | 文件 | 配置类 | 字段数 |
 |------|--------|--------|
-| `env_config.py` | `EnvConfig` | 14 |
+| `env_config.py` | `Config` | 14 |
 | `env_config.py` | `SonarConfig` | 9 |
-| `world_config.py` | `WorldConfig` | 4 |
-| `world_config.py` | `OceanConfig` | 11 |
-| `world_config.py` | `TerrainConfig` | 11 |
-| `world_config.py` | `BoundsConfig` | 10 |
+| `environs_config.py` | `EnvironsConfig` | 4 |
+| `environs_config.py` | `OceanConfig` | 11 |
+| `environs_config.py` | `TerrainConfig` | 11 |
+| `environs_config.py` | `BoundsConfig` | 10 |
 | `task_config.py` | `TaskConfig` | 15 |
 | `task_config.py` | `PathConfig` | 11 |
 | `task_config.py` | `ObstacleConfig` | 11 |
@@ -416,7 +416,7 @@ class PathFollowingEnv(BaseAUVEnv):
         super().__init__(env_config=env_config, **kwargs)
         
     def _get_observation(self):
-        # 扁平化访问 EnvConfig 字段
+        # 扁平化访问 Config 字段
         if self._env_config.observe_current:
             # 添加洋流观测
             pass
@@ -445,8 +445,8 @@ class PathFollowingEnv(BaseAUVEnv):
 
 1. **使用预设**: 优先使用 `create_env_from_config()` 加载预定义配置
 2. **扁平访问**: 直接使用 `config.step_size` 而非嵌套访问
-3. **类型提示**: 在函数签名中使用 `EnvConfig` 类型提示
-4. **任务分离**: 物理世界参数放 `WorldConfig`，任务参数放 `TaskConfig`
+3. **类型提示**: 在函数签名中使用 `Config` 类型提示
+4. **任务分离**: 海洋环境参数放 `EnvironsConfig`，任务参数放 `TaskConfig`
 5. **YAML 组合**: 利用 Hydra 风格的配置组合实现配置复用
 
 ---

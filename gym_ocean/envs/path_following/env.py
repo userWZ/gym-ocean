@@ -105,6 +105,7 @@ class PathFollowingEnv(BaseAUVEnv):
         初始化 AUV 到路径起点附近，朝向随机。
         
         位置在第一个航点附近随机化 (±5m)，深度受地形约束。
+        如果初始位置不安全，会尝试寻找附近的安全位置。
         """
         state = np.zeros(12)
         
@@ -121,16 +122,53 @@ class PathFollowingEnv(BaseAUVEnv):
             base_pos[2] += np.random.uniform(-2.0, 2.0)
             
             # 约束深度在安全范围内
+            min_clearance = 3.0  # 最小离地高度
+            surface_margin = 2.0  # 最小离水面距离
+            
             if self.bounds is not None:
                 z_min, z_max = self.bounds.operational_z_range
-                base_pos[2] = np.clip(base_pos[2], z_min, z_max)
+            else:
+                z_min, z_max = -100.0, -2.0
             
-            # 如果有地形，确保不与海底碰撞
+            # 如果有地形，确保不与海底碰撞，并寻找安全位置
             if self.terrain is not None:
-                seafloor_z = self.terrain.get_seafloor_z(base_pos[0], base_pos[1])
-                min_clearance = 3.0  # 最小离地高度
-                if base_pos[2] < seafloor_z + min_clearance:
-                    base_pos[2] = seafloor_z + min_clearance
+                max_attempts = 20
+                best_pos = base_pos.copy()
+                best_clearance = -float('inf')
+                
+                for attempt in range(max_attempts):
+                    if attempt > 0:
+                        # 在第一个航点附近重新采样
+                        search_radius = 5.0 + attempt * 2.0
+                        base_pos[0] = self.waypoints[0, 0] + np.random.uniform(-search_radius, search_radius)
+                        base_pos[1] = self.waypoints[0, 1] + np.random.uniform(-search_radius, search_radius)
+                        
+                        # 确保在边界内
+                        if self.bounds is not None:
+                            base_pos[0] = np.clip(base_pos[0], self.bounds.x_min + 5, self.bounds.x_max - 5)
+                            base_pos[1] = np.clip(base_pos[1], self.bounds.y_min + 5, self.bounds.y_max - 5)
+                    
+                    seafloor_z = self.terrain.get_seafloor_z(base_pos[0], base_pos[1])
+                    safe_z_min = seafloor_z + min_clearance
+                    safe_z_max = z_max - surface_margin
+                    
+                    # 检查是否有足够的安全空间
+                    if safe_z_min <= safe_z_max:
+                        # 找到安全位置
+                        base_pos[2] = np.clip(base_pos[2], safe_z_min, safe_z_max)
+                        best_pos = base_pos.copy()
+                        break
+                    else:
+                        # 记录当前位置的离地间隙（用于选择最佳失败位置）
+                        current_clearance = safe_z_max - seafloor_z
+                        if current_clearance > best_clearance:
+                            best_clearance = current_clearance
+                            best_pos = base_pos.copy()
+                            best_pos[2] = safe_z_max  # 尽可能高
+                
+                base_pos = best_pos
+            else:
+                base_pos[2] = np.clip(base_pos[2], z_min, z_max)
             
             state[0:3] = base_pos
             
@@ -455,6 +493,19 @@ class PathFollowingEnv(BaseAUVEnv):
                     f"Waypoints z out of operational range [{z_min}, {z_max}]. "
                     f"Observed range [{z_vals.min()}, {z_vals.max()}]."
                 )
+
+        # 校验航点不与地形碰撞
+        if self.terrain is not None:
+            min_clearance = 3.0  # 最小离地高度
+            for i, wp in enumerate(waypoints):
+                seafloor_z = self.terrain.get_seafloor_z(wp[0], wp[1])
+                clearance = wp[2] - seafloor_z
+                if clearance < min_clearance:
+                    raise ValueError(
+                        f"Waypoint {i} at ({wp[0]:.1f}, {wp[1]:.1f}, {wp[2]:.1f}) "
+                        f"is too close to terrain (seafloor_z={seafloor_z:.1f}, clearance={clearance:.1f}m). "
+                        f"Minimum clearance required: {min_clearance}m."
+                    )
 
         # 禁止零长度路径段，避免后续方向角计算失败
         segment_lengths = np.linalg.norm(np.diff(waypoints, axis=0), axis=1)

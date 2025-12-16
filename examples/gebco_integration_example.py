@@ -12,7 +12,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from gym_ocean.environment.terrain.gebco_manager import GEBCOManager
 from gym_ocean.environment.terrain import Terrain, TerrainPresets
-from gym_ocean.core.world_config import WorldConfig, TerrainConfig
+from gym_ocean.core.environs_config import EnvironsConfig, TerrainConfig
 from gym_ocean.navigation.path_following import generate_waypoints
 import sys
 import os
@@ -131,17 +131,17 @@ def terrain_integration_example():
     return terrain
 
 
-def world_config_example():
-    """Example 3: Using WorldConfig with GEBCO terrain"""
+def environs_config_example():
+    """Example 3: Using EnvironsConfig with GEBCO terrain"""
     print("\n" + "=" * 60)
-    print("Example 3: WorldConfig Integration")
+    print("Example 3: EnvironsConfig Integration")
     print("=" * 60)
 
     # Create world with real terrain (if available)
     gebco_path = './data/GEBCO_2024_Taiwan_NE.nc'
 
     if os.path.exists(gebco_path):
-        world_config = WorldConfig.create(
+        environs_config = EnvironsConfig.create(
             path={
                 'type': 'random_3d',
                 'n_waypoints': 6,
@@ -160,13 +160,13 @@ def world_config_example():
         )
     else:
         # Fallback with generated terrain
-        world_config = WorldConfig.create(
+        environs_config = EnvironsConfig.create(
             ocean='moderate',
             terrain='continental_slope'
         )
 
     # Generate world
-    world = world_config.generate()
+    world = environs_config.generate()
 
     print(f"Generated world with:")
     print(f"  Terrain bounds: {world.terrain.x_max:.0f}×{world.terrain.y_max:.0f}m")
@@ -282,7 +282,7 @@ def main():
     # Run examples
     gebco = load_gebco_example()
     terrain = terrain_integration_example()
-    world = world_config_example()
+    world = environs_config_example()
     environment_integration_example()
 
     print("\n" + "=" * 60)

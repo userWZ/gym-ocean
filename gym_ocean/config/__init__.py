@@ -46,14 +46,16 @@ except ImportError:
     import json
 
 # Import config dataclasses
-from .env_config import EnvConfig, SonarConfig
+from .config import Config, SonarConfig
 
-# Import world config classes (物理世界配置)
-from .world_config import (
-    WorldConfig,
+# Import ocean environment config classes (海洋环境配置)
+from .environs_config import (
+    EnvironsConfig,
     OceanConfig,
     TerrainConfig,
     BoundsConfig,
+    get_environs_preset,
+    ENVIRONS_PRESETS,
 )
 
 # Import task config classes (任务配置)
@@ -270,36 +272,23 @@ def list_tasks() -> List[str]:
     return [t for t in TASKS if (CONFIG_DIR / t / 'default.yaml').exists()]
 
 
-def load_env_config(name: Optional[str] = None, task: Optional[str] = None, **overrides) -> EnvConfig:
+def load_env_config(name: Optional[str] = None, task: Optional[str] = None, **overrides) -> Config:
     """
-    加载并组合配置，返回规范化的 EnvConfig 实例。
+    加载并组合配置，返回 Config 实例。
 
-    这是推荐的配置加载方式，返回结构化的 EnvConfig 对象，
-    支持类型检查和 IDE 自动补全。
+    等价于 Config.from_yaml(name, task=task, **overrides)，
+    但支持 name=None 时仅返回默认配置。
 
     Args:
-        name: 预设路径（如 'path_following/default'）
+        name: 预设路径（如 'path_following/default'），None 则仅用默认配置
         task: 任务名覆盖
         **overrides: 运行时参数覆盖
 
     Returns:
-        EnvConfig 实例
-
-    示例：
-        # 加载预设配置
-        config = load_env_config('path_following/default')
-
-        # 带运行时覆盖
-        config = load_env_config(
-            'path_following/default',
-            simulation={'max_steps': 2000}
-        )
-
-        # 仅默认配置
-        config = load_env_config()
+        Config 实例
     """
     raw = compose_config(name, task=task, **overrides)
-    return EnvConfig.from_dict(raw)
+    return Config.from_dict(raw)
 
 
 def create_env_from_config(name: str, task: Optional[str] = None, render_mode: Optional[str] = None, **overrides):
@@ -322,7 +311,7 @@ def create_env_from_config(name: str, task: Optional[str] = None, render_mode: O
     """
     from ..envs import AUVEnv
 
-    # 使用 EnvConfig 加载并解析配置
+    # 使用 Config 加载并解析配置
     env_config = load_env_config(name, task=task, **overrides)
 
     return AUVEnv(env_config=env_config, render_mode=render_mode)
@@ -334,13 +323,15 @@ __all__ = [
     'CONFIG_DIR',
     'TASKS',
     # Config dataclasses
-    'EnvConfig',
+    'Config',
     'SonarConfig',      # 声纳配置
-    # World config classes (物理世界配置)
-    'WorldConfig',
+    # Environs config classes (海洋环境配置)
+    'EnvironsConfig',
     'OceanConfig',
     'TerrainConfig',
     'BoundsConfig',
+    'get_environs_preset',
+    'ENVIRONS_PRESETS',
     # Task config classes (任务配置)
     'TaskConfig',
     'PathConfig',       # 路径配置

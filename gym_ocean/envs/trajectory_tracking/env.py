@@ -92,16 +92,31 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
     def _initialize_vehicle_state(self) -> np.ndarray:
         """
         初始化 AUV 到轨迹起点（或航点起点），朝向随机。
+        确保位置不与地形碰撞。
         """
         state = np.zeros(12)
         
         if self.trajectory is not None and hasattr(self.trajectory, '__call__'):
             # 轨迹起点
-            state[0:3] = self.trajectory(0.0)
+            pos = np.array(self.trajectory(0.0), dtype=float)
         elif self.waypoints is not None and len(self.waypoints) > 0:
-            state[0:3] = self.waypoints[0]
+            pos = self.waypoints[0].copy()
         else:
-            state[0:3] = [0, 0, -10]
+            pos = np.array([0.0, 0.0, -10.0])
+        
+        # 如果有地形，确保不与海底碰撞
+        min_clearance = 3.0
+        if self.terrain is not None:
+            seafloor_z = self.terrain.get_seafloor_z(pos[0], pos[1])
+            if pos[2] < seafloor_z + min_clearance:
+                pos[2] = seafloor_z + min_clearance
+        
+        # 约束在边界内
+        if self.bounds is not None:
+            z_min, z_max = self.bounds.operational_z_range
+            pos[2] = np.clip(pos[2], z_min, z_max)
+        
+        state[0:3] = pos
         
         # 随机朝向
         state[5] = np.random.uniform(-np.pi, np.pi)  # yaw

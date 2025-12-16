@@ -29,7 +29,17 @@ reward_configs:
     k_progress: 0.0
     k_smoothness: 0.1
 
-world:
+env:
+
+  ocean:
+    preset: calm
+
+  terrain:
+    preset: flat
+    seafloor_z: -50.0
+
+max_steps: 2000
+task_config:
   path:
     type: terrain_following
     terrain_following: true
@@ -38,18 +48,7 @@ world:
     spread: 60
     complexity: simple
     lateral_variation: 0.2
-  
-  ocean:
-    preset: calm
-  
   obstacles:
     preset: none
-  
-  terrain:
-    preset: flat
-    seafloor_z: -50.0
-
-max_steps: 2000
-task_config:
 max_cross_track_error: 15.0
 goal_threshold: 5.0

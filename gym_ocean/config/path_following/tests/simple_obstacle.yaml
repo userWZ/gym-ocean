@@ -11,7 +11,15 @@ reward_weights:
   tracking: 1.0
   obstacle_avoidance: 0.5
 
-world:
+env:
+
+  ocean:
+    preset: calm
+
+  terrain:
+    preset: flat
+
+task_config:
   path:
     type: waypoints
     waypoints:
@@ -19,8 +27,6 @@ world:
       - [30, 20, -12]
       - [60, 10, -8]
       - [100, 0, -10]
-  ocean:
-    preset: calm
   obstacles:
     preset: none
     custom_obstacles:
@@ -28,5 +34,3 @@ world:
         radius: 3.0
       - position: [55, 12, -9]
         radius: 3.0
-  terrain:
-    preset: flat

@@ -11,12 +11,16 @@ reward_weights:
   tracking: 0.5
   obstacle_avoidance: 1.0
 
-world:
+env:
+
+  ocean:
+    preset: calm
+
+task_config:
   path:
     type: curved
     n_waypoints: 5
-  ocean:
-    preset: calm
   obstacles:
     preset: dense
     placement: on_path
+

@@ -13,7 +13,7 @@
 ```
 env.reset()  [BaseAUVEnv]
   ├─ 设置随机种子
-  ├─ self._world = self._world_config.generate()  [WorldGenerator]
+  ├─ self._environs = self._world_config.generate()  [WorldGenerator]
   │   ├─ Phase 1: 生成路径 (Path)
   │   ├─ Phase 2: 计算边界 (Bounds) ← 依赖 Path
   │   ├─ Phase 3: 生成地形 (Terrain) ← 依赖 Bounds

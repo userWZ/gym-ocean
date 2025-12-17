@@ -167,7 +167,7 @@ def main():
         TerrainFollowingEnv,
     )
     from gym_ocean.envs.data_collection import DataCollectionEnv
-    from gym_ocean.config import Config, EnvironsConfig, load_env_config
+    from gym_ocean.config import Config, EnvironsConfig
     
     print("="*60)
     print("AUV 环境完整性验证")
@@ -184,12 +184,12 @@ def main():
         (
             PathFollowingEnv,
             "PathFollowing (beginner 预设)",
-            load_env_config('path_following/curriculum/beginner')
+            Config.from_yaml('path_following/curriculum/beginner')
         ),
         (
             PathFollowingEnv,
             "PathFollowing (expert 预设)",
-            load_env_config('path_following/curriculum/expert')
+            Config.from_yaml('path_following/curriculum/expert')
         ),
         (
             TrajectoryTrackingEnv,

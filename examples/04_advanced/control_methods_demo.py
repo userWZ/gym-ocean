@@ -12,6 +12,7 @@ Usage:
 
 import numpy as np
 import gymnasium as gym
+from pathlib import Path
 import gym_ocean
 
 
@@ -314,10 +315,16 @@ def demo_rl_training():
         return
     
     # 保存模型和归一化统计
-    model.save("ppo_pathfollowing_demo")
-    env.save("vec_normalize_demo.pkl")
-    print("\n✓ Model saved as 'ppo_pathfollowing_demo.zip'")
-    print("✓ Normalization stats saved as 'vec_normalize_demo.pkl'")
+    output_dir = Path(__file__).parent / "output"
+    output_dir.mkdir(exist_ok=True)
+    
+    model_path = output_dir / "ppo_pathfollowing_demo"
+    stats_path = output_dir / "vec_normalize_demo.pkl"
+    
+    model.save(str(model_path))
+    env.save(str(stats_path))
+    print(f"\n✓ Model saved as '{model_path}.zip'")
+    print(f"✓ Normalization stats saved as '{stats_path}'")
     
     # 测试训练好的模型
     print("\nTesting trained model...")

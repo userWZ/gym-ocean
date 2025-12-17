@@ -84,7 +84,7 @@ def main():
     print("=" * 60)
     
     # 创建输出目录
-    output_dir = Path('demo_output/terrains')
+    output_dir = Path(__file__).parent / "output" / "terrains"
     output_dir.mkdir(parents=True, exist_ok=True)
     
     # 获取所有地形预设
@@ -239,7 +239,7 @@ def main():
     plotter.show()
     
     print("\n" + "=" * 60)
-    print("✓ 完成！所有截图已保存到 demo_output/terrains/")
+    print(f"✓ 完成！所有截图已保存到 {output_dir}/")
     print("=" * 60)
 
 

@@ -9,7 +9,10 @@ Gym-Ocean: 基于 Gymnasium 的水下航行器强化学习环境。
 - DataCollectionEnv
 - TerrainFollowingEnv
 
-仍保留 AUVEnv(task=...) 兼容工厂，便于旧代码平滑迁移。
+环境创建方式（推荐）：
+1. Gymnasium 标准: gym.make('Ocean-PathFollowing-v0')
+2. 直接实例化: PathFollowingEnv()
+3. YAML 配置: Config.from_yaml('path_following/default')
 """
 
 __version__ = "0.2.0"
@@ -18,13 +21,13 @@ __version__ = "0.2.0"
 from .config import get_default_config
 # Import environments
 from .envs import (
-    AUVEnv,
     BaseAUVEnv,
     PathFollowingEnv,
     HoverEnv,
     TrajectoryTrackingEnv,
     DockingEnv,
     DataCollectionEnv,
+    TerrainFollowingEnv,
     AutoThrustController,
     ThrustControlMode,
 )
@@ -62,9 +65,10 @@ except ImportError:
 # Import config utilities
 try:
     from .config import (
+        Config,
         load_config,
+        compose_config,
         list_configs,
-        create_env_from_config,
     )
     _CONFIG_AVAILABLE = True
 except ImportError:
@@ -83,15 +87,13 @@ try:
         'data_collection',
     ]
 
-    # Define world presets for registration
-    WORLD_PRESET_NAMES = ['beginner', 'intermediate', 'advanced', 'expert']
-
     ENTRY_POINTS = {
         'path_following': 'gym_ocean.envs:PathFollowingEnv',
         'hover': 'gym_ocean.envs:HoverEnv',
         'trajectory_tracking': 'gym_ocean.envs:TrajectoryTrackingEnv',
         'docking': 'gym_ocean.envs:DockingEnv',
         'data_collection': 'gym_ocean.envs:DataCollectionEnv',
+        'terrain_following': 'gym_ocean.envs:TerrainFollowingEnv',
     }
 
     # Register task-based environments
@@ -101,28 +103,16 @@ try:
         register(
             id=f'Ocean-{task_name}-v0',
             entry_point=ENTRY_POINTS[task_type],
-            kwargs={
-            },
-            max_episode_steps=2000,
+            kwargs={},
+            max_episode_steps=4000,
         )
-
-    # Register world preset environments
-    # Format: Ocean-{WorldPreset}-v0
-    for preset_name in WORLD_PRESET_NAMES:
-        register(
-            id=f'Ocean-{preset_name}-v0',
-            entry_point=ENTRY_POINTS['path_following'],
-            kwargs={
-                'world_preset': preset_name,
-            },
-            max_episode_steps=2000,
-        )
-
-    # Register main environment with default settings
+    
+    # Also register TerrainFollowing (not in PRIMARY_TASK_TYPES)
     register(
-        id='AUV-v0',
-        entry_point=ENTRY_POINTS['path_following'],
-        max_episode_steps=2000,
+        id='Ocean-TerrainFollowing-v0',
+        entry_point=ENTRY_POINTS['terrain_following'],
+        kwargs={},
+        max_episode_steps=4000,
     )
 
 except Exception as e:
@@ -133,19 +123,20 @@ __all__ = [
     # Version
     '__version__',
 
-    # Main environment
-    'AUVEnv',
+    # Task environments (推荐直接导入使用)
     'BaseAUVEnv',
     'PathFollowingEnv',
     'HoverEnv',
     'TrajectoryTrackingEnv',
     'DockingEnv',
     'DataCollectionEnv',
+    'TerrainFollowingEnv',
 
     # Configuration
+    'Config',
     'get_default_config',
 
-    # Safe RL wrapper (use this for Safe RL)
+    # Safe RL wrapper
     'SafeRLWrapper',
     'wrap_safe_rl',
 ]
@@ -190,6 +181,6 @@ if _VEHICLES_AVAILABLE:
 if _CONFIG_AVAILABLE:
     __all__.extend([
         'load_config',
+        'compose_config',
         'list_configs',
-        'create_env_from_config',
     ])

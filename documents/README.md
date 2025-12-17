@@ -1,118 +1,80 @@
-# Gym-Ocean Examples
+---
+title: Gym-Ocean 文档主页
+version: 1.1.0
+created: 2025-12-17
+updated: 2025-12-17
+status: stable
+author: Gym-Ocean Team
+---
 
-This directory contains example scripts demonstrating how to use gym-ocean.
+# Gym-Ocean 文档中心
 
-## Files
+欢迎查阅 **Gym-Ocean** 的技术文档。本文档库旨在提供从入门到精通所需的全方位信息，涵盖架构设计、算法原理、使用指南及开发规范。
 
-### basic_usage.py
-Basic usage examples covering:
-- Legacy PathColav3d environment
-- New AUV class usage
-- Navigation components
-- Task system
-- **NEW**: Task-based environments
+## 📚 文档目录
 
-**Run:**
-```bash
-cd /Users/wangzihao/Projects/gym_ocean
-python3 examples/basic_usage.py
-```
+### 1. 核心架构 (Architecture)
 
-### task_environments_demo.py ✨ NEW
-Comprehensive demo of the new Task × Scenario environment registration system:
-- All available task environments (PathFollowing, ObstacleAvoidance, EnergyEfficiency)
-- Task × Scenario matrix combinations
-- Task comparison on same scenario
-- Programmatic task selection
+了解项目的核心设计理念、模块划分及关键组件。
 
-**Run:**
-```bash
-cd /Users/wangzihao/Projects/gym_ocean
-python3 examples/task_environments_demo.py
-```
+| 文档 | 说明 |
+| :--- | :--- |
+| **[01_overview.md](architecture/01_overview.md)** | **项目总览**：核心概念、模块结构、快速开始 |
+| **[02_config.md](architecture/02_config.md)** | **配置系统**：Config/EnvironsConfig/TaskConfig 详解 |
+| **[03_environment.md](architecture/03_environment.md)** | **环境生成**：地形、洋流干扰、障碍物生成机制 |
+| **[04_envs.md](architecture/04_envs.md)** | **任务环境**：Gymnasium 环境接口与 6 大核心任务 |
+| **[05_vehicles.md](architecture/05_vehicles.md)** | **载具模型**：动力学方程、推进器模型与传感器 |
+| **[06_visualization.md](architecture/06_visualization.md)** | **可视化**：PyVista 3D 渲染与 Matplotlib 2D 绘图 |
+| **[07_utils.md](architecture/07_utils.md)** | **工具库**：数学工具、控制器算法、物理计算 |
 
-### control_methods_demo.py ✨ NEW
-Complete guide to implementing control methods for solving tasks:
-- **Classical control**: PID controller, LOS guidance
-- **Reinforcement learning**: PPO training and evaluation
-- **Hybrid methods**: Combining traditional control with RL
-- Performance comparison and best practices
+### 2. 导航系统 (Navigation)
 
-**Run:**
-```bash
-cd /Users/wangzihao/Projects/gym_ocean
-python3 examples/control_methods_demo.py
-```
+深入理解 Gym-Ocean 的导航算法与控制策略。
 
-**Note**: For RL demos, install `stable-baselines3`:
-```bash
-pip install stable-baselines3[extra]
-```
+| 文档 | 说明 |
+| :--- | :--- |
+| **[01_navigation_concepts.md](navigation/01_navigation_concepts.md)** | **核心概念**：Path Following vs Trajectory Tracking |
+| **[02_path_following.md](navigation/02_path_following.md)** | **路径跟随**：LOS 制导律、速度控制与误差计算 |
+| **[03_trajectory_tracking.md](navigation/03_trajectory_tracking.md)** | **轨迹跟踪**：时间参数化跟踪及其与避障的冲突分析 |
+| **[04_waypoint_management.md](navigation/04_waypoint_management.md)** | **航点管理**：目标切换逻辑与任务进度跟踪 |
 
-### ocean_current_demo.py
-Demonstrates ocean current simulation:
-- SimpleCurrent and JONSWAPCurrent
-- Effect on vehicle dynamics
+### 3. 使用指南 (Guides)
 
-**Run:**
-```bash
-cd /Users/wangzihao/Projects/gym_ocean
-python3 examples/ocean_current_demo.py
-```
+针对不同角色的操作手册。
 
-### render_demo.py
-Visualization examples:
-- Real-time 3D rendering
-- RGB array capture for video recording
+| 文档 | 说明 |
+| :--- | :--- |
+| **[01_user_guide.md](guides/01_user_guide.md)** | **用户手册**：安装、运行、基本操作 |
+| **[02_configuration_guide.md](guides/02_configuration_guide.md)** | **配置指南**：如何自定义环境参数 |
+| **[03_task_reference.md](guides/03_task_reference.md)** | **任务参考**：各任务的详细奖励函数与终止条件 |
+| **[04_environment_details.md](guides/04_environment_details.md)** | **环境细节**：坐标系、物理单位、传感器参数 |
+| **[05_vehicle_dynamics.md](guides/05_vehicle_dynamics.md)** | **动力学手册**：AUV 运动方程与水动力系数 |
+| **[06_developer_guide.md](guides/06_developer_guide.md)** | **开发者指南**：代码结构、贡献规范、测试流程 |
+| **[07_gebco_integration.md](guides/07_gebco_integration.md)** | **GEBCO 集成**：如何使用真实海底地形数据 |
 
-**Run:**
-```bash
-cd /Users/wangzihao/Projects/gym_ocean
-python3 examples/render_demo.py
-```
+### 4. 历史与变更 (History)
 
-## Task-based Environments 🎯
+| 目录 | 说明 |
+| :--- | :--- |
+| **[experiments/](experiments/)** | **实验记录**：算法验证、参数调优实验报告 |
+| **[changelog/](changelog/)** | **变更日志**：重构记录、功能迭代历史 |
 
-Each task type is now available as a separate Gymnasium environment!
+---
 
-### Available Task Environments
+## 🚀 快速指引
 
-**Task-only (with default 'beginner' scenario):**
-- `gym_ocean/Ocean-PathFollowing-v0`
-- `gym_ocean/Ocean-ObstacleAvoidance-v0`
-- `gym_ocean/Ocean-EnergyEfficiency-v0`
+*   **我是新用户**：请从 [01_overview.md](architecture/01_overview.md) 开始，然后阅读 [01_user_guide.md](guides/01_user_guide.md)。
+*   **我想修改配置**：直接查阅 [02_config.md](architecture/02_config.md) 和 [02_configuration_guide.md](guides/02_configuration_guide.md)。
+*   **我想添加新算法**：阅读 [06_developer_guide.md](guides/06_developer_guide.md) 和 [04_envs.md](architecture/04_envs.md)。
+*   **我想研究导航**：[navigation/](navigation/) 目录下的文档是必读的。
 
-**Task × Scenario combinations:**
-- `gym_ocean/Ocean-{TaskName}-{scenario}-v0`
-- Example: `gym_ocean/Ocean-PathFollowing-expert-v0`
+## 📝 文档规范
 
-**Available scenarios:** beginner, intermediate, proficient, advanced, expert, moving_linear, energy_efficient, horizontal
+所有文档遵循以下规范：
+*   使用 Markdown 编写
+*   包含统一的 YAML Front Matter
+*   核心模块文档在 `architecture/`，算法原理在 `navigation/`
+*   操作指南在 `guides/`，历史记录在 `changelog/`
 
-### Quick Start
-
-```python
-import gymnasium as gym
-
-# Create a PathFollowing task environment
-env = gym.make('gym_ocean/Ocean-PathFollowing-v0')
-
-# Or with specific scenario
-env = gym.make('gym_ocean/Ocean-ObstacleAvoidance-intermediate-v0')
-
-# Run episode
-obs, info = env.reset()
-for _ in range(1000):
-    action = env.action_space.sample()
-    obs, reward, terminated, truncated, info = env.step(action)
-    if terminated or truncated:
-        break
-env.close()
-```
-
-## More Examples (Coming Soon)
-
-- Training with PPO/SAC/TD3
-- Custom task creation
-- Multi-vehicle coordination
-- Curriculum learning
-
+---
+Copyright © 2025 Gym-Ocean Team.

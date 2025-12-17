@@ -6,6 +6,7 @@
 
 import matplotlib.pyplot as plt
 import numpy as np
+from pathlib import Path
 from mpl_toolkits.mplot3d import Axes3D
 
 from gym_ocean.environment.terrain import Terrain, TerrainPresets, TerrainGenerator
@@ -53,8 +54,11 @@ def visualize_all_presets():
         ax.tick_params(labelsize=6)
     
     plt.tight_layout()
-    plt.savefig('demo_output/see_floor_presets.png', dpi=150, bbox_inches='tight')
-    print(f"已保存: demo_output/see_floor_presets.png")
+    output_dir = Path(__file__).parent / "output"
+    output_dir.mkdir(exist_ok=True)
+    output_path = output_dir / 'see_floor_presets.png'
+    plt.savefig(str(output_path), dpi=150, bbox_inches='tight')
+    print(f"已保存: {output_path}")
     plt.show()
 
 
@@ -85,8 +89,11 @@ def visualize_single_terrain(terrain: Terrain, title: str = "terrain"):
     fig.colorbar(contour, ax=ax2, label='depth (m)')
     
     plt.tight_layout()
-    plt.savefig('demo_output/terrain_single.png', dpi=150, bbox_inches='tight')
-    print(f"已保存: demo_output/terrain_single.png")
+    output_dir = Path(__file__).parent / "output"
+    output_dir.mkdir(exist_ok=True)
+    output_path = output_dir / 'terrain_single.png'
+    plt.savefig(str(output_path), dpi=150, bbox_inches='tight')
+    print(f"已保存: {output_path}")
     plt.show()
 
 
@@ -121,9 +128,6 @@ def visualize_custom_terrain():
 
 
 if __name__ == '__main__':
-    import os
-    os.makedirs('demo_output', exist_ok=True)
-    
     print("=" * 50)
     print("地形可视化演示")
     print("=" * 50)

@@ -470,10 +470,10 @@ def visualize_environment():
         bounds=((-50, 150), (-80, 80)),
     )
     
-    from gym_ocean.config import load_env_config
+    from gym_ocean.config import Config
     
     # 使用 expert 配置，获得复杂地形和障碍物
-    config = load_env_config('path_following/curriculum/expert')
+    config = Config.from_yaml('path_following/curriculum/expert')
     env = PathFollowingEnv(env_config=config, render_mode=None)
     
     obs, info = env.reset(seed=42)
@@ -647,7 +647,7 @@ def visualize_environment():
     plotter.add_title("Ocean Environment: Terrain + Waves + Current + AUV", font_size=14)
     
     # 保存截图
-    output_path = Path('demo_output/pyvista_env_demo.png')
+    output_path = Path(__file__).parent / "output" / "pyvista_env_demo.png"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     
     # 显示场景并保存截图（关闭窗口后保存）
@@ -783,7 +783,7 @@ def record_auv_motion(n_steps=200, fps=20):
     ])
     
     # 录制视频
-    output_path = Path('demo_output/auv_motion.mp4')
+    output_path = Path(__file__).parent / "output" / "auv_motion.mp4"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     
     print(f"\n录制视频: {output_path}")
@@ -1039,7 +1039,7 @@ def render_final_result(seed=42, max_steps=500):
     plotter.add_title(f"Path Tracking Result | Steps: {len(positions)} | Waypoints: {current_wp_idx}/{len(waypoints)}", font_size=12)
     
     # 保存截图
-    output_path = Path('demo_output/tracking_final_result.png')
+    output_path = Path(__file__).parent / "output" / "tracking_final_result.png"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     
     print(f"\n显示最终场景 (关闭窗口后保存截图)...")
@@ -1178,7 +1178,7 @@ def render_single_step(target_step=100, seed=42):
     plotter.add_title(f"Step {target_step} | Time: {current.current_time:.1f}s", font_size=12)
     
     # 保存截图
-    output_path = Path(f'demo_output/step_{target_step}.png')
+    output_path = Path(__file__).parent / "output" / f"step_{target_step}.png"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     
     print(f"\n显示场景 (关闭窗口后保存截图)...")

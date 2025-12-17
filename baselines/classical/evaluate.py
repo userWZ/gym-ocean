@@ -19,7 +19,7 @@ import yaml
 project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
 
-from gym_ocean import AUVEnv
+from gym_ocean import PathFollowingEnv, HoverEnv
 
 
 # Controller registry
@@ -77,7 +77,13 @@ def evaluate(args):
     controller = get_controller(args.task, args.controller, controller_config)
 
     # Create environment
-    env = AUVEnv(task=args.task)
+    task_env_map = {
+        'path_following': PathFollowingEnv,
+        'hover': HoverEnv,
+    }
+    if args.task not in task_env_map:
+        raise ValueError(f"Unknown task: {args.task}. Available: {list(task_env_map.keys())}")
+    env = task_env_map[args.task]()
 
     print(f"Task: {args.task}")
     print(f"Controller: {args.controller}")

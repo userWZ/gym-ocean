@@ -9,6 +9,7 @@ This example shows:
 
 import numpy as np
 import matplotlib.pyplot as plt
+from pathlib import Path
 from gym_ocean.environment.ocean import (
     OceanEnvironment,
     OceanConfig,
@@ -97,8 +98,11 @@ def demo_gaussian_eddy():
     ax.legend()
     
     plt.tight_layout()
-    plt.savefig('ocean_gaussian_eddy.png', dpi=150, bbox_inches='tight')
-    print("✓ Saved: ocean_gaussian_eddy.png")
+    output_dir = Path(__file__).parent / "output"
+    output_dir.mkdir(exist_ok=True)
+    output_path = output_dir / 'ocean_gaussian_eddy.png'
+    plt.savefig(str(output_path), dpi=150, bbox_inches='tight')
+    print(f"✓ Saved: {output_path}")
     plt.close()
     
     # Print velocity at key points
@@ -184,8 +188,11 @@ def demo_ou_process():
     ax.set_ylabel('OU state (m/s)')
     ax.set_title('OU Process Deviation from Base Strength')
     ax.grid(True, alpha=0.3)
-    ax.legend()
-    
+    output_dir = Path(__file__).parent / "output"
+    output_dir.mkdir(exist_ok=True)
+    output_path = output_dir / 'ocean_ou_process.png'
+    plt.savefig(str(output_path), dpi=150, bbox_inches='tight')
+    print(f"✓ Saved: {output_path}
     plt.tight_layout()
     plt.savefig('ocean_ou_process.png', dpi=150, bbox_inches='tight')
     print("✓ Saved: ocean_ou_process.png")
@@ -253,8 +260,11 @@ def compare_vortex_models():
     ax.set_title('Comparison of Vortex Models (V_max=0.3 m/s, R=L=200m)')
     ax.grid(True, alpha=0.3)
     ax.legend()
-    ax.set_xlim(0, 800)
-    
+    output_dir = Path(__file__).parent / "output"
+    output_dir.mkdir(exist_ok=True)
+    output_path = output_dir / 'ocean_vortex_comparison.png'
+    plt.savefig(str(output_path), dpi=150, bbox_inches='tight')
+    print(f"✓ Saved: {output_path}
     plt.tight_layout()
     plt.savefig('ocean_vortex_comparison.png', dpi=150, bbox_inches='tight')
     print("✓ Saved: ocean_vortex_comparison.png")
@@ -306,8 +316,11 @@ def demo_combined_system():
         ax.set_ylabel(f'{label} (m/s)')
         ax.grid(True, alpha=0.3)
         if i < 2:
-            ax.set_xticklabels([])
-    
+    output_dir = Path(__file__).parent / "output"
+    output_dir.mkdir(exist_ok=True)
+    output_path = output_dir / 'ocean_combined_system.png'
+    plt.savefig(str(output_path), dpi=150, bbox_inches='tight')
+    print(f"✓ Saved: {output_path}
     axes[-1].set_xlabel('Time (minutes)')
     axes[0].set_title('Combined Ocean Environment (OU Process + Gaussian Eddies + Turbulence)')
     

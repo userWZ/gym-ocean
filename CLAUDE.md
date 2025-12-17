@@ -78,10 +78,15 @@ gym_ocean/
 │   ├── terrain/                 # Seafloor terrain (GEBCO support)
 │   └── obstacles/               # Obstacle definitions
 ├── envs/                        # Gymnasium environments
-│   ├── auv_env.py               # Main environment (AUVEnv class)
+│   ├── base_env.py              # BaseAUVEnv base class
+│   ├── path_following/          # PathFollowingEnv
+│   ├── hover/                   # HoverEnv
+│   ├── trajectory_tracking/     # TrajectoryTrackingEnv
+│   ├── docking/                 # DockingEnv
+│   ├── data_collection/         # DataCollectionEnv
+│   ├── terrain_following/       # TerrainFollowingEnv
 │   ├── components/              # AutoThrustController, ThrustControlMode
 │   ├── rewards/                 # RewardComponent, CostComponent composers
-│   ├── world/                   # EnvironsConfig, PathConfig, OceanConfig
 │   └── wrappers/                # SafeRLWrapper for constrained RL
 ├── tasks/                       # Primary task definitions
 │   ├── base.py                  # PrimaryTask, TaskStatus abstractions
@@ -116,7 +121,7 @@ gym_ocean/
 
 - **Strategy Pattern**: Tasks (PathFollowingPrimaryTask, HoverPrimaryTask, etc.) implement the abstract `PrimaryTask` interface
 - **Composition over Inheritance**: Vehicles compose Dynamics, Kinematics, Actuators
-- **Factory Pattern**: Tasks via `get_primary_task()`, vehicles via `create_vehicle()`, configs via `create_env_from_config()`
+- **Factory Pattern**: Vehicles via `create_vehicle()`, configs via `Config.from_yaml()`
 - **Composable Rewards**: RewardComponent and CostComponent for flexible reward shaping
 
 ### Data Flow
@@ -149,48 +154,46 @@ env = gym.make('Ocean-PathFollowing-v0')      # Path following task
 env = gym.make('Ocean-Hover-v0')              # Station-keeping task
 env = gym.make('Ocean-TrajectoryTracking-v0') # Time-parameterized trajectory
 env = gym.make('Ocean-Docking-v0')            # Docking task
+env = gym.make('Ocean-DataCollection-v0')     # Data collection task
+env = gym.make('Ocean-TerrainFollowing-v0')   # Terrain following task
 
-# World preset environments (uses PathFollowing task)
-env = gym.make('Ocean-beginner-v0')           # Easy scenario
-env = gym.make('Ocean-intermediate-v0')       # Medium difficulty
-env = gym.make('Ocean-advanced-v0')           # Hard scenario
-env = gym.make('Ocean-expert-v0')             # Expert level
+# Direct instantiation (recommended for quick testing)
+from gym_ocean import PathFollowingEnv, HoverEnv
+env = PathFollowingEnv()
+env = HoverEnv()
 
-# Main environment with default settings
-env = gym.make('AUV-v0')
+# With custom config
+from gym_ocean.config import Config, EnvironsConfig
 
-# Direct instantiation with custom configuration
-from gym_ocean import AUVEnv
-env = AUVEnv(task='path_following')
-
-# With custom rewards
-env = AUVEnv(
-    task='path_following',
-    rewards=['tracking', 'obstacle_avoidance', 'energy'],
-    reward_weights={'tracking': 1.0, 'obstacle_avoidance': 2.0}
+config = Config(
+    env=EnvironsConfig.create(ocean='moderate', terrain='complex'),
+    max_steps=2000,
+    thrust_mode='manual'
 )
+env = PathFollowingEnv(env_config=config)
 
-# Safe RL with cost constraints
-env = AUVEnv(
-    task='hover',
-    costs=['collision', 'velocity', 'attitude']
-)
+# From YAML config preset (recommended for reproducibility)
+config = Config.from_yaml('path_following/curriculum/beginner')
+env = PathFollowingEnv(env_config=config)
 
-# From YAML config preset
-from gym_ocean import create_env_from_config
-env = create_env_from_config('path_following/curriculum/beginner')
-env = create_env_from_config('hover/benchmarks/hover_stability')
+config = Config.from_yaml('hover/benchmarks/hover_stability')
+env = HoverEnv(env_config=config)
 ```
 
 ### Thrust Control Modes
 
 ```python
+from gym_ocean import PathFollowingEnv
+from gym_ocean.config import Config
+
 # Manual thrust control (3D action space: [thrust, rudder, elevator])
-env = AUVEnv(task='path_following', thrust_mode='manual')
+config = Config(thrust_mode='manual')
+env = PathFollowingEnv(env_config=config)
 
 # Auto thrust control (2D action space: [rudder, elevator])
 # Recommended for RL training - thrust maintained by PI controller
-env = AUVEnv(task='path_following', thrust_mode='auto')
+config = Config(thrust_mode='auto')
+env = PathFollowingEnv(env_config=config)
 ```
 
 ### Using Vehicles Directly
@@ -237,13 +240,10 @@ traj_tracker = TrajectoryTracker(trajectory=traj)
 ### Safe RL Wrapper
 
 ```python
-from gym_ocean import AUVEnv, wrap_safe_rl
+from gym_ocean import PathFollowingEnv, wrap_safe_rl
 
-# Create base environment with costs
-env = AUVEnv(
-    task='path_following',
-    costs=['collision', 'velocity']
-)
+# Create base environment
+env = PathFollowingEnv()
 
 # Wrap for Safe RL (adds cost to info dict)
 safe_env = wrap_safe_rl(env)
@@ -278,17 +278,18 @@ defaults.yaml → {task}/default.yaml → preset.yaml → runtime overrides
 ### Loading Configs
 
 ```python
-from gym_ocean.config import load_config, compose_config, list_configs, create_env_from_config
+from gym_ocean.config import Config, compose_config, list_configs
+from gym_ocean import PathFollowingEnv
 
 # List available presets
 presets = list_configs()
 # ['path_following/curriculum/beginner', 'path_following/benchmarks/energy_efficiency', ...]
 
-# Load and compose config
-config = compose_config('path_following/curriculum/beginner')
+# Load config from YAML preset
+config = Config.from_yaml('path_following/curriculum/beginner')
 
 # Create environment from config
-env = create_env_from_config('path_following/curriculum/beginner', render_mode='human')
+env = PathFollowingEnv(env_config=config, render_mode='human')
 ```
 
 ### Available Config Presets
@@ -334,11 +335,14 @@ Key test files in `tests/`:
 
 ## Environment Registration
 
-Environments are registered using a Task × WorldPreset matrix:
+Environments are registered as `Ocean-{TaskName}-v0`:
 
-- `Ocean-{TaskName}-v0` - Task with default world (PathFollowing, Hover, TrajectoryTracking, Docking)
-- `Ocean-{preset}-v0` - World preset with PathFollowing task (beginner, intermediate, advanced, expert)
-- `AUV-v0` - Main environment (PathFollowing + default world)
+- `Ocean-PathFollowing-v0` - Path following task
+- `Ocean-Hover-v0` - Station-keeping task
+- `Ocean-TrajectoryTracking-v0` - Time-parameterized trajectory
+- `Ocean-Docking-v0` - Docking task
+- `Ocean-DataCollection-v0` - Data collection task
+- `Ocean-TerrainFollowing-v0` - Terrain following task
 
 ## Notes
 
@@ -352,27 +356,65 @@ Environments are registered using a Task × WorldPreset matrix:
 When generating documents, save them to the appropriate category folder under `documents/`:
 
 | Category | Path | Purpose | Example |
-|----------|------|---------|---------|
-| **architecture** | `documents/architecture/` | System design, component relationships, structural decisions | `2025-12-02_auv_architecture.md` |
-| **guides** | `documents/guides/` | User-facing tutorials, integration guides, quick references | `2025-12-02_jonswap_guide.md` |
-| **navigation** | `documents/navigation/` | Path following, trajectory tracking, waypoint management | `2025-12-02_path_following.md` |
-| **refactoring** | `documents/refactoring/` | Code migration, cleanup, structural changes | `2025-12-02_config_refactor.md` |
-| **experiments** | `documents/experiments/` | Training plans, RL experiments, test analysis | `2025-12-02_ppo_experiment.md` |
-| **changelog** | `documents/changelog/` | Daily development logs, session summaries, bug fixes | `2025-12-02_session_summary.md` |
-| **misc** | `documents/misc/` | Other documentation that doesn't fit above categories | `2025-12-02_misc_notes.md` |
+|----------|------|---------|---------| 
+| **architecture** | `documents/architecture/` | 系统设计、模块架构、组件关系 | `overview.md`, `config.md` |
+| **guides** | `documents/guides/` | 使用教程、集成指南、快速参考 | `quickstart.md`, `training_guide.md` |
+| **navigation** | `documents/navigation/` | 路径跟踪、轨迹跟踪、导航算法 | `los_guidance.md`, `path_following.md` |
+| **experiments** | `documents/experiments/` | baseline实验记录、训练配置、结果分析 | `2025-12-02_ppo_benchmark.md` |
+| **changelog** | `documents/changelog/` | 变更日志、重构记录、会话总结 | `2025-12-02_session_summary.md` |
 
 ### Category Selection Rules
 
-1. **architecture/**: Use for documents describing system structure, design patterns, or component relationships
-2. **guides/**: Use for how-to documents intended to help users accomplish specific tasks
-3. **navigation/**: Use specifically for path/trajectory/waypoint related technical documentation
-4. **refactoring/**: Use when documenting code changes, migrations, or cleanup efforts
-5. **experiments/**: Use for training configurations, experiment plans, and result analysis
-6. **changelog/**: Use for daily progress logs, session summaries, and incremental updates
-7. **misc/**: Use only when the document doesn't clearly fit any other category
+1. **architecture/**: 系统结构、设计模式、组件关系文档
+2. **guides/**: 面向用户的教程和操作指南
+3. **navigation/**: 路径/轨迹/导航相关的技术文档
+4. **experiments/**: baseline训练配置、实验计划、结果分析（需日期前缀）
+5. **changelog/**: 日常进度日志、会话总结、重构记录（需日期前缀）
+
+### Document Lifecycle (文档生命周期)
+
+- **Living Documents (长期维护)**: 
+  - Categories: `architecture/`, `guides/`, `navigation/`
+  - These documents should represent the *current* state of the project.
+  - **Do not create new files** for updates. Edit existing files in-place when code changes.
+  - No timestamp in filename.
+
+- **Historical Records (历史记录)**:
+  - Categories: `experiments/`, `changelog/`
+  - These represent a snapshot in time (experiment results, daily logs).
+  - **Create new files** for new entries.
+  - **Must** have timestamp prefix.
 
 ### Naming Rules
 
-- **ALL files MUST have a timestamp prefix**: `YYYY-MM-DD_{topic}.md`
-- Use `snake_case` for the topic portion (e.g., `2025-12-02_control_methods_guide.md`)
-- The timestamp tracks when the document was created for progress tracking
+- **Timestamped**: `experiments/` & `changelog/` → `YYYY-MM-DD_{topic}.md`
+- **Descriptive**: All other folders → `{topic}.md` (snake_case, no date)
+
+### Document Metadata Rules（文档元数据规则）
+
+Every document **MUST** include a YAML front matter block at the top with the following fields:
+
+```yaml
+---
+title: Document Title
+version: 1.0.0
+created: 2025-12-17
+updated: 2025-12-17
+author: Author Name
+status: draft | review | published | deprecated
+---
+```
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `title` | Yes | 文档标题 |
+| `version` | Yes | 语义版本号 (major.minor.patch)，每次修改时递增 |
+| `created` | Yes | 创建日期 (YYYY-MM-DD) |
+| `updated` | Yes | 最后修改日期 (YYYY-MM-DD)，每次更新时同步修改 |
+| `author` | No | 作者名 |
+| `status` | No | 文档状态：draft(草稿)/review(评审中)/published(已发布)/deprecated(已废弃) |
+
+**版本号规则**：
+- `patch` (+0.0.1): 修正错误、改进措辞、格式调整
+- `minor` (+0.1.0): 新增章节、补充内容、结构调整
+- `major` (+1.0.0): 重大重写、架构变更、不兼容修改

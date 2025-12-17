@@ -23,8 +23,34 @@
 - 随机性组件尽量设定确定性种子；为新任务、载具、奖励及配置预设覆盖正常与异常路径。
 
 ## 文档与文件命名
-- 新文档存放于 `documents/<category>/`，文件名 `YYYY-MM-DD_topic.md`，`topic` 使用 `snake_case`。分类：`architecture/`、`guides/`、`navigation/`、`refactoring/`、`experiments/`、`changelog/`、`misc/`；优先选择最贴切的分类，最后才用 `misc/`。
-- 标记为 `DEPRECATED` 的旧文档仅供历史参考，实际行为以当前代码、配置与 `CLAUDE.md` 为准；更新内容时优先同步最新文档或代码。
+- 新文档存放于 `documents/<category>/`。分类：`architecture/`（架构设计）、`guides/`（使用指南）、`navigation/`（导航算法）、`experiments/`（baseline实验记录）、`changelog/`（变更日志、重构记录）。
+- **长期维护文档**：`architecture/`、`guides/`、`navigation/` 下的文档应视为项目的"活文档"（Living Documents）。当代码或架构变更时，直接**原地更新**这些文档，而不是创建新文件。文件名不带时间戳，例如 `config.md`。
+- **历史记录文档**：`experiments/`和 `changelog/` 下的文档用于保存特定时间点的记录。文件名**必须**包含日期前缀 `YYYY-MM-DD_topic.md`。
+- 标记为 `DEPRECATED` 的旧文档仅供历史参考，实际行为以当前代码、配置与 `CLAUDE.md` 为准。
+
+### 文档元数据规则
+每个文档顶部**必须**包含以下元数据块（YAML front matter 格式）：
+
+```yaml
+---
+title: 文档标题
+version: 1.0.0
+created: 2025-12-17
+updated: 2025-12-17
+author: 作者名
+status: draft | review | published | deprecated
+---
+```
+
+字段说明：
+| 字段 | 必填 | 说明 |
+|------|------|------|
+| `title` | 是 | 文档标题 |
+| `version` | 是 | 语义版本号 (major.minor.patch) |
+| `created` | 是 | 创建日期 (YYYY-MM-DD) |
+| `updated` | 是 | 最后修改日期 (YYYY-MM-DD) |
+| `author` | 否 | 作者名 |
+| `status` | 否 | 文档状态：draft(草稿)/review(评审)/published(发布)/deprecated(废弃) |
 
 ## 提交与合并请求指南
 - 遵循已存在的 Conventional Commit 风格：`feat:`、`refactor:`、`docs:`、`fix:` 等；主题行不超过 72 字符，使用现在时；尽量将代码、测试、文档一并提交。

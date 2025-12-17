@@ -13,7 +13,7 @@ import numpy as np
 from pathlib import Path
 
 from gym_ocean.envs import DataCollectionEnv
-from gym_ocean.config import load_env_config
+from gym_ocean.config import Config
 
 
 def print_config(config):
@@ -30,9 +30,8 @@ def print_config(config):
     if hasattr(config, 'task_config') and config.task_config:
         print(f"\n[task_config]")
         tc = config.task_config
-        if hasattr(tc, 'data_collection') and tc.data_collection:
-            print(f"  data_collection.n_nodes: {tc.data_collection.get('n_nodes', 'N/A')}")
-            print(f"  data_collection.collection_radius: {tc.data_collection.get('collection_radius', 'N/A')}")
+        print(f"  n_nodes: {getattr(tc, 'n_nodes', 'N/A')}")
+        print(f"  max_collections: {getattr(tc, 'max_collections', 'N/A')}")
     
     if hasattr(config, 'rewards') and config.rewards:
         print(f"\n[rewards]: {config.rewards}")
@@ -58,10 +57,10 @@ def main():
     if args.config:
         config_path = f"data_collection/{args.config}"
         print(f"使用配置: {config_path}")
-        config = load_env_config(config_path)
+        config = Config.from_yaml(config_path)
     else:
         print("使用默认配置 (complex 地形)")
-        config = load_env_config('data_collection/default')
+        config = Config.from_yaml('data_collection/default')
         config.env.terrain.preset = 'complex'
         config.env.ocean.preset = 'moderate'
     

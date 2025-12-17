@@ -13,7 +13,7 @@ import numpy as np
 from pathlib import Path
 
 from gym_ocean.envs import TrajectoryTrackingEnv
-from gym_ocean.config import load_env_config
+from gym_ocean.config import Config
 
 
 def print_config(config):
@@ -30,9 +30,11 @@ def print_config(config):
     if hasattr(config, 'task_config') and config.task_config:
         print(f"\n[task_config]")
         tc = config.task_config
-        if hasattr(tc, 'trajectory') and tc.trajectory:
-            print(f"  trajectory.type: {tc.trajectory.get('type', 'N/A')}")
-            print(f"  trajectory.duration: {tc.trajectory.get('duration', 'N/A')}")
+        print(f"  trajectory_duration: {getattr(tc, 'trajectory_duration', 'N/A')}")
+        if hasattr(tc, 'path') and tc.path:
+            p = tc.path
+            print(f"  path.type: {getattr(p, 'type', 'N/A')}")
+            print(f"  path.n_waypoints: {getattr(p, 'n_waypoints', 'N/A')}")
     
     if hasattr(config, 'rewards') and config.rewards:
         print(f"\n[rewards]: {config.rewards}")
@@ -58,10 +60,10 @@ def main():
     if args.config:
         config_path = f"trajectory_tracking/{args.config}"
         print(f"使用配置: {config_path}")
-        config = load_env_config(config_path)
+        config = Config.from_yaml(config_path)
     else:
         print("使用默认配置 (complex 地形)")
-        config = load_env_config('trajectory_tracking/default')
+        config = Config.from_yaml('trajectory_tracking/default')
         config.env.terrain.preset = 'complex'
         config.env.ocean.preset = 'moderate'
     

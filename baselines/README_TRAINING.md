@@ -303,13 +303,15 @@ python baselines/evaluate_scenarios.py \
 
 ```python
 from stable_baselines3 import PPO
-from gym_ocean.config import create_env_from_config
+from gym_ocean.config import Config
+from gym_ocean import PathFollowingEnv
 
 # 加载模型
 model = PPO.load('results/.../best_model.zip')
 
 # 创建环境
-env = create_env_from_config('path_following/tests/test_path')
+config = Config.from_yaml('path_following/tests/test_path')
+env = PathFollowingEnv(env_config=config)
 
 # 测试
 obs, _ = env.reset()

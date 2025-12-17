@@ -40,7 +40,8 @@ from stable_baselines3.common.callbacks import (
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.utils import set_random_seed
 
-from gym_ocean.config import create_env_from_config
+from gym_ocean.config import Config
+from gym_ocean.envs import PathFollowingEnv
 
 
 ALGORITHMS = {
@@ -85,7 +86,8 @@ SCENARIO_GROUPS = {
 def make_env(scenario: str, seed: int = 0, rank: int = 0):
     """Create environment from scenario config."""
     def _init():
-        env = create_env_from_config(scenario)
+        config = Config.from_yaml(scenario)
+        env = PathFollowingEnv(env_config=config)
         env.reset(seed=seed + rank)
         return Monitor(env)
     set_random_seed(seed)

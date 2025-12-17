@@ -23,13 +23,18 @@ pip install -e .
 
 ```python
 import gymnasium as gym
-from gym_ocean import AUVEnv
+from gym_ocean import PathFollowingEnv
 
 # Method 1: Using registered environments
 env = gym.make('Ocean-PathFollowing-v0')
 
 # Method 2: Direct instantiation
-env = AUVEnv(task='path_following', vehicle='ntnu')
+env = PathFollowingEnv()
+
+# Method 3: With YAML config
+from gym_ocean.config import Config
+config = Config.from_yaml('path_following/curriculum/beginner')
+env = PathFollowingEnv(env_config=config)
 
 # Training loop
 obs, info = env.reset()

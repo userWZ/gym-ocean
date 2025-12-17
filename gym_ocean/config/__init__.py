@@ -11,7 +11,7 @@ gym-ocean 环境的配置系统。
     ├── path_following/          # 任务文件夹
     │   ├── default.yaml         # 任务默认奖励/权重
     │   ├── curriculum/
-    │   │   ├── level_1.yaml
+    │   │   ├── beginner.yaml
     │   │   └── ...
     │   ├── benchmarks/
     │   └── safe_rl/
@@ -20,17 +20,19 @@ gym-ocean 环境的配置系统。
     │   └── ...
     └── ...
 
-用法：
-    from gym_ocean.config import load_config, compose_config
+推荐用法：
+    from gym_ocean.config import Config
 
-    # 加载原始配置
-    config = load_config('path_following/curriculum/level_1')
+    # 从 YAML 预设加载配置（推荐）
+    config = Config.from_yaml('path_following/curriculum/beginner')
+    env = PathFollowingEnv(env_config=config)
 
-    # 组合配置（defaults + 任务默认值 + 预设）
-    config = compose_config('path_following/curriculum/level_1')
-
-    # 创建环境
-    env = create_env_from_config('path_following/curriculum/level_1')
+    # 编程式配置
+    config = Config(
+        env=EnvironsConfig.create(ocean='moderate'),
+        max_steps=2000
+    )
+    env = PathFollowingEnv(env_config=config)
 """
 
 from pathlib import Path
@@ -272,60 +274,12 @@ def list_tasks() -> List[str]:
     return [t for t in TASKS if (CONFIG_DIR / t / 'default.yaml').exists()]
 
 
-def load_env_config(name: Optional[str] = None, task: Optional[str] = None, **overrides) -> Config:
-    """
-    加载并组合配置，返回 Config 实例。
-
-    等价于 Config.from_yaml(name, task=task, **overrides)，
-    但支持 name=None 时仅返回默认配置。
-
-    Args:
-        name: 预设路径（如 'path_following/default'），None 则仅用默认配置
-        task: 任务名覆盖
-        **overrides: 运行时参数覆盖
-
-    Returns:
-        Config 实例
-    """
-    raw = compose_config(name, task=task, **overrides)
-    return Config.from_dict(raw)
-
-
-def create_env_from_config(name: str, task: Optional[str] = None, render_mode: Optional[str] = None, **overrides):
-    """
-    通过组合配置创建一个 AUVEnv 实例。
-
-    Args:
-        name: 预设路径（如 'path_following/curriculum/level_1'）
-        task: 任务名覆盖
-        render_mode: 渲染模式（'human' 或 'rgb_array'）
-        **overrides: 需要覆盖的预设参数
-
-    Returns:
-        AUVEnv 实例
-
-    示例：
-        env = create_env_from_config('path_following/curriculum/level_1')
-        env = create_env_from_config('hover/benchmarks/hover_stability')
-        env = create_env_from_config('path_following/tests/reward_test', render_mode='human')
-    """
-    from ..envs import AUVEnv
-
-    # 使用 Config 加载并解析配置
-    env_config = load_env_config(name, task=task, **overrides)
-    
-    # 从配置中获取 task 类型（task 参数优先于配置中的 task 字段）
-    effective_task = task or env_config.task or 'path_following'
-
-    return AUVEnv(env_config=env_config, task=effective_task, render_mode=render_mode)
-
-
 # 导出公共 API
 __all__ = [
     # Constants
     'CONFIG_DIR',
     'TASKS',
-    # Config dataclasses
+    # Config dataclasses（推荐入口）
     'Config',
     'SonarConfig',      # 声纳配置
     # Environs config classes (海洋环境配置)
@@ -339,10 +293,9 @@ __all__ = [
     'TaskConfig',
     'PathConfig',       # 路径配置
     'ObstacleConfig',   # 障碍物配置
-    # Functions
-    'load_env_config',
-    'create_env_from_config',
+    # Functions (内部/高级用途)
     'compose_config',
+    'load_config',
     'list_configs',
     'list_tasks',
 ]

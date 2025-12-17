@@ -13,7 +13,7 @@ import numpy as np
 from pathlib import Path
 
 from gym_ocean.envs import DockingEnv
-from gym_ocean.config import load_env_config
+from gym_ocean.config import Config
 
 
 def print_config(config):
@@ -30,9 +30,7 @@ def print_config(config):
     if hasattr(config, 'task_config') and config.task_config:
         print(f"\n[task_config]")
         tc = config.task_config
-        if hasattr(tc, 'docking') and tc.docking:
-            print(f"  docking.position_tolerance: {tc.docking.get('position_tolerance', 'N/A')}")
-            print(f"  docking.approach_distance: {tc.docking.get('approach_distance', 'N/A')}")
+        print(f"  position_tolerance: {getattr(tc, 'position_tolerance', 'N/A')}")
     
     if hasattr(config, 'rewards') and config.rewards:
         print(f"\n[rewards]: {config.rewards}")
@@ -58,10 +56,10 @@ def main():
     if args.config:
         config_path = f"docking/{args.config}"
         print(f"使用配置: {config_path}")
-        config = load_env_config(config_path)
+        config = Config.from_yaml(config_path)
     else:
         print("使用默认配置 (complex 地形)")
-        config = load_env_config('docking/default')
+        config = Config.from_yaml('docking/default')
         config.env.terrain.preset = 'complex'
         config.env.ocean.preset = 'moderate'
     

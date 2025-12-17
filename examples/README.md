@@ -18,11 +18,10 @@ examples/
 
 | 文件 | 说明 |
 |------|------|
-| `basic_usage.py` | 基础用法演示，包含环境创建、奖励配置、Safe RL、预设系统等 |
-| `gymnasium_registration.py` | 通过 Gymnasium 注册 API 使用环境 |
+| `env_creation_guide.py` | 环境创建指南，展示三种推荐方式 |
 
 ```bash
-python examples/01_quick_start/basic_usage.py
+python examples/01_quick_start/env_creation_guide.py
 ```
 
 ---
@@ -117,13 +116,15 @@ for _ in range(100):
 env.close()
 ```
 
-### 3. 使用预设配置
+### 3. 使用 YAML 配置
 
 ```python
-from gym_ocean import create_env_from_config
+from gym_ocean import PathFollowingEnv
+from gym_ocean.config import Config
 
 # 使用课程学习配置
-env = create_env_from_config('path_following/curriculum/beginner')
+config = Config.from_yaml('path_following/curriculum/beginner')
+env = PathFollowingEnv(env_config=config)
 ```
 
 ### 4. 使用 Gymnasium API

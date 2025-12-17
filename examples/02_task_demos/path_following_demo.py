@@ -14,7 +14,7 @@ import numpy as np
 from pathlib import Path
 
 from gym_ocean.envs import PathFollowingEnv
-from gym_ocean.config import load_env_config
+from gym_ocean.config import Config
 
 
 def print_config(config):
@@ -34,12 +34,16 @@ def print_config(config):
         print(f"\n[task_config]")
         tc = config.task_config
         if hasattr(tc, 'path') and tc.path:
-            print(f"  path.type: {tc.path.get('type', 'N/A')}")
-            print(f"  path.n_waypoints: {tc.path.get('n_waypoints', 'N/A')}")
-            print(f"  path.depth_range: {tc.path.get('depth_range', 'N/A')}")
+            p = tc.path
+            print(f"  path.type: {getattr(p, 'type', 'N/A')}")
+            print(f"  path.n_waypoints: {getattr(p, 'n_waypoints', 'N/A')}")
+            print(f"  path.depth_range: {getattr(p, 'depth_range', 'N/A')}")
+            print(f"  path.spread: {getattr(p, 'spread', 'N/A')}")
         if hasattr(tc, 'obstacles') and tc.obstacles:
-            print(f"  obstacles.preset: {tc.obstacles.get('preset', 'N/A')}")
-            print(f"  obstacles.count: {tc.obstacles.get('count', 'N/A')}")
+            o = tc.obstacles
+            print(f"  obstacles.preset: {getattr(o, 'preset', 'N/A')}")
+            print(f"  obstacles.count: {getattr(o, 'count', 'N/A')}")
+            print(f"  obstacles.moving: {getattr(o, 'moving', False)}")
     
     # 奖励配置
     if hasattr(config, 'rewards') and config.rewards:
@@ -48,6 +52,7 @@ def print_config(config):
         print(f"[reward_weights]: {config.reward_weights}")
     
     print("-" * 60 + "\n")
+
 
 
 def main():
@@ -69,10 +74,10 @@ def main():
     if args.config:
         config_path = f"path_following/{args.config}"
         print(f"使用配置: {config_path}")
-        config = load_env_config(config_path)
+        config = Config.from_yaml(config_path)
     else:
         print("使用默认配置 (complex 地形)")
-        config = load_env_config()
+        config = Config.from_yaml('path_following/default')
         config.env.terrain.preset = 'complex'
         config.env.ocean.preset = 'moderate'
     

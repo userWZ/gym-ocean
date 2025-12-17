@@ -138,11 +138,15 @@ def demo_rgb_array_render():
         return False, []
 
 
-def demo_save_video(frames, filename='demo_output/auv_demo.mp4'):
+def demo_save_video(frames, filename=None):
     """Demo: Save collected frames as video."""
     print("\n" + "=" * 60)
     print("Demo 4: Saving Video")
     print("=" * 60)
+
+    if filename is None:
+        from pathlib import Path
+        filename = str(Path(__file__).parent / "output" / "auv_demo.mp4")
 
     if not frames:
         print("没有帧可保存")
@@ -191,7 +195,7 @@ def demo_pyvista_render():
         env.render()
 
         # 保存截图
-        output_dir = Path('demo_output')
+        output_dir = Path(__file__).parent / "output"
         output_dir.mkdir(exist_ok=True)
         screenshot_path = output_dir / 'pyvista_screenshot.png'
         

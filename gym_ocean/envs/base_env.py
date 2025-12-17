@@ -18,7 +18,7 @@ from typing import Any, Dict, Optional, Tuple
 import gymnasium as gym
 import numpy as np
 
-from ..config import Config, load_env_config, EnvironsConfig, get_environs_preset
+from ..config import Config, EnvironsConfig, get_environs_preset
 from ..vehicles import create_vehicle, get_vehicle_info
 from .components import (
     AutoThrustController,
@@ -60,7 +60,8 @@ class BaseAUVEnv(gym.Env, ABC):
         """
         # 如果未提供 env_config，使用默认配置
         if env_config is None:
-            env_config = load_env_config()
+
+            env_config = Config()
 
         self._env_config = env_config
         thrust_mode = env_config.thrust_mode
@@ -571,27 +572,6 @@ class BaseAUVEnv(gym.Env, ABC):
         return constraint_info['total_cost'], info
 
     # ---------- 工具 ----------
-    @classmethod
-    def from_preset(
-        cls,
-        preset_name: str,
-        **kwargs
-    ) -> 'BaseAUVEnv':
-        try:
-            from ..config import load_config
-            preset_config = load_config(preset_name)
-            preset_config.update(kwargs)
-
-            if 'env' in preset_config and isinstance(preset_config['env'], dict):
-                env_dict = preset_config.pop('env')
-                preset_config['env'] = EnvironsConfig.create(**env_dict)
-
-            return cls(**preset_config)
-
-        except (ImportError, FileNotFoundError):
-            env = get_environs_preset(preset_name)
-            return cls(env=env, **kwargs)
-
     def render(self) -> Optional[np.ndarray]:
         if self.renderer is None:
             return None

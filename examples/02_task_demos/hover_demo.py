@@ -13,7 +13,7 @@ import numpy as np
 from pathlib import Path
 
 from gym_ocean.envs import HoverEnv
-from gym_ocean.config import load_env_config
+from gym_ocean.config import Config
 
 
 def print_config(config):
@@ -30,9 +30,7 @@ def print_config(config):
     if hasattr(config, 'task_config') and config.task_config:
         print(f"\n[task_config]")
         tc = config.task_config
-        if hasattr(tc, 'hover') and tc.hover:
-            print(f"  hover.position_tolerance: {tc.hover.get('position_tolerance', 'N/A')}")
-            print(f"  hover.hold_duration: {tc.hover.get('hold_duration', 'N/A')}")
+        print(f"  position_tolerance: {getattr(tc, 'position_tolerance', 'N/A')}")
     
     if hasattr(config, 'rewards') and config.rewards:
         print(f"\n[rewards]: {config.rewards}")
@@ -58,10 +56,10 @@ def main():
     if args.config:
         config_path = f"hover/{args.config}"
         print(f"使用配置: {config_path}")
-        config = load_env_config(config_path)
+        config = Config.from_yaml(config_path)
     else:
         print("使用默认配置 (complex 地形)")
-        config = load_env_config('hover/default')
+        config = Config.from_yaml('hover/default')
         config.env.terrain.preset = 'complex'
         config.env.ocean.preset = 'moderate'
     

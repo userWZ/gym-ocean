@@ -14,7 +14,8 @@ import argparse
 import numpy as np
 from pathlib import Path
 
-from gym_ocean.config import create_env_from_config, load_env_config
+from gym_ocean.config import Config
+from gym_ocean.envs import TerrainFollowingEnv
 
 
 def print_config(config):
@@ -32,12 +33,15 @@ def print_config(config):
         print(f"\n[task_config]")
         tc = config.task_config
         if hasattr(tc, 'path') and tc.path:
-            print(f"  path.type: {tc.path.get('type', 'N/A')}")
-            print(f"  path.n_waypoints: {tc.path.get('n_waypoints', 'N/A')}")
-            print(f"  path.clearance_range: {tc.path.get('clearance_range', 'N/A')}")
+            p = tc.path
+            print(f"  path.type: {getattr(p, 'type', 'N/A')}")
+            print(f"  path.n_waypoints: {getattr(p, 'n_waypoints', 'N/A')}")
+            print(f"  path.terrain_following: {getattr(p, 'terrain_following', False)}")
+            print(f"  path.clearance_range: {getattr(p, 'clearance_range', 'N/A')}")
         if hasattr(tc, 'obstacles') and tc.obstacles:
-            print(f"  obstacles.preset: {tc.obstacles.get('preset', 'N/A')}")
-            print(f"  obstacles.count: {tc.obstacles.get('count', 'N/A')}")
+            o = tc.obstacles
+            print(f"  obstacles.preset: {getattr(o, 'preset', 'N/A')}")
+            print(f"  obstacles.count: {getattr(o, 'count', 'N/A')}")
     
     if hasattr(config, 'rewards') and config.rewards:
         print(f"\n[rewards]: {config.rewards}")
@@ -75,12 +79,12 @@ def main():
     print(f"使用配置: {config_path}")
     
     # 加载配置并打印
-    config = load_env_config(config_path)
+    config = Config.from_yaml(config_path)
     print_config(config)
     
     # 创建环境
     print(f"加载场景: {config_name}...")
-    env = create_env_from_config(config_path, render_mode='pyvista')
+    env = TerrainFollowingEnv(env_config=config, render_mode='pyvista')
     obs, info = env.reset(seed=42)
 
     terrain = env.terrain

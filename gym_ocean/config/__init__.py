@@ -313,8 +313,11 @@ def create_env_from_config(name: str, task: Optional[str] = None, render_mode: O
 
     # 使用 Config 加载并解析配置
     env_config = load_env_config(name, task=task, **overrides)
+    
+    # 从配置中获取 task 类型（task 参数优先于配置中的 task 字段）
+    effective_task = task or env_config.task or 'path_following'
 
-    return AUVEnv(env_config=env_config, render_mode=render_mode)
+    return AUVEnv(env_config=env_config, task=effective_task, render_mode=render_mode)
 
 
 # 导出公共 API

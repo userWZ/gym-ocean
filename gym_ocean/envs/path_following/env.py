@@ -16,7 +16,6 @@ from ..base_env import BaseAUVEnv
 from ..components.navigation import WaypointManager
 from .rewards import PathFollowingReward
 from ..components import TerminationTracker, TerminationReason
-from ..components import TerminationTracker, TerminationReason
 from ..components.navigation import PathFollower
 from ..components.path_generator import PathGenerator
 from ...environment.obstacles.generator import ObstacleGenerator
@@ -102,86 +101,37 @@ class PathFollowingEnv(BaseAUVEnv):
 
     def _initialize_vehicle_state(self) -> np.ndarray:
         """
-        初始化 AUV 到路径起点附近，朝向随机。
+        初始化 AUV 到路径起点附近。
         
-        位置在第一个航点附近随机化 (±5m)，深度受地形约束。
-        如果初始位置不安全，会尝试寻找附近的安全位置。
+        在第一个航点附近随机化位置 (±5m xy, ±2m z)，
+        初始朝向为路径方向 ± π/4 随机化。
+        
+        注：航点生成时已考虑 clearance_range，无需额外安全检查。
         """
         state = np.zeros(12)
         
-        if self.waypoints is not None and len(self.waypoints) > 0:
-            # 基础位置：第一个航点
-            base_pos = self.waypoints[0].copy()
-            
-            # 在起点附近随机化 (±5m 在 xy 平面)
-            offset = np.random.uniform(-5.0, 5.0, 2)
-            base_pos[0] += offset[0]
-            base_pos[1] += offset[1]
-            
-            # z 方向可以有小的随机偏移
-            base_pos[2] += np.random.uniform(-2.0, 2.0)
-            
-            # 约束深度在安全范围内
-            min_clearance = 3.0  # 最小离地高度
-            surface_margin = 2.0  # 最小离水面距离
-            
-            if self.bounds is not None:
-                z_min, z_max = self.bounds.operational_z_range
-            else:
-                z_min, z_max = -100.0, -2.0
-            
-            # 如果有地形，确保不与海底碰撞，并寻找安全位置
-            if self.terrain is not None:
-                max_attempts = 20
-                best_pos = base_pos.copy()
-                best_clearance = -float('inf')
-                
-                for attempt in range(max_attempts):
-                    if attempt > 0:
-                        # 在第一个航点附近重新采样
-                        search_radius = 5.0 + attempt * 2.0
-                        base_pos[0] = self.waypoints[0, 0] + np.random.uniform(-search_radius, search_radius)
-                        base_pos[1] = self.waypoints[0, 1] + np.random.uniform(-search_radius, search_radius)
-                        
-                        # 确保在边界内
-                        if self.bounds is not None:
-                            base_pos[0] = np.clip(base_pos[0], self.bounds.x_min + 5, self.bounds.x_max - 5)
-                            base_pos[1] = np.clip(base_pos[1], self.bounds.y_min + 5, self.bounds.y_max - 5)
-                    
-                    seafloor_z = self.terrain.get_seafloor_z(base_pos[0], base_pos[1])
-                    safe_z_min = seafloor_z + min_clearance
-                    safe_z_max = z_max - surface_margin
-                    
-                    # 检查是否有足够的安全空间
-                    if safe_z_min <= safe_z_max:
-                        # 找到安全位置
-                        base_pos[2] = np.clip(base_pos[2], safe_z_min, safe_z_max)
-                        best_pos = base_pos.copy()
-                        break
-                    else:
-                        # 记录当前位置的离地间隙（用于选择最佳失败位置）
-                        current_clearance = safe_z_max - seafloor_z
-                        if current_clearance > best_clearance:
-                            best_clearance = current_clearance
-                            best_pos = base_pos.copy()
-                            best_pos[2] = safe_z_max  # 尽可能高
-                
-                base_pos = best_pos
-            else:
-                base_pos[2] = np.clip(base_pos[2], z_min, z_max)
-            
-            state[0:3] = base_pos
-            
-            # 随机朝向
-            state[5] = np.random.uniform(-np.pi, np.pi)  # yaw
-            
-            # 初始前向速度
-            state[6] = 0.5
-        else:
-            # 默认位置
+        if self.waypoints is None or len(self.waypoints) == 0:
             state[0:3] = [0, 0, -10]
             state[6] = 0.5
+            return state
         
+        # 基础位置：第一个航点 + 随机偏移
+        base_pos = self.waypoints[0].copy()
+        base_pos[0] += np.random.uniform(-5.0, 5.0)
+        base_pos[1] += np.random.uniform(-5.0, 5.0)
+        base_pos[2] += np.random.uniform(-2.0, 2.0)
+        
+        state[0:3] = base_pos
+        
+        # 初始朝向：路径方向 ± π/4 随机化
+        if len(self.waypoints) > 1:
+            delta = self.waypoints[1] - self.waypoints[0]
+            path_heading = np.arctan2(delta[1], delta[0])
+            state[5] = path_heading + np.random.uniform(-np.pi/4, np.pi/4)
+        else:
+            state[5] = np.random.uniform(-np.pi, np.pi)
+        
+        state[6] = 0.5
         return state
 
     def _task_reset(self) -> Dict[str, Any]:

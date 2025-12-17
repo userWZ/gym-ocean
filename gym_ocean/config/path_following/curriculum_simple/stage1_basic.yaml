@@ -36,13 +36,13 @@ env:
     preset: flat
     seafloor_z: -50.0
 
-max_steps: 1500
+max_steps: 1200
 task_config:
   path:
     type: random
-    n_waypoints: 4
+    n_waypoints: 7
     depth_range: [-15, -10]
-    spread: 40
+    spread: 120           # 路径总长约120m
     complexity: simple
   obstacles:
     preset: none

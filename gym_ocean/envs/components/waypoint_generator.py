@@ -229,9 +229,15 @@ def generate_terrain_following_waypoints(
     if start_position is not None:
         start_x, start_y = start_position[0], start_position[1]
     else:
-        # 默认从原点开始，与其他路径类型保持一致
-        start_x = 0.0
-        start_y = 0.0
+        # 从边界的一侧开始，确保路径有足够空间展开
+        # 起始点在边界的左侧区域，留出足够的空间给 spread
+        margin = 10.0  # 距边界的安全距离
+        # 起始 x：从左侧边界开始，留出余量
+        start_x = x_bounds[0] + margin + spread * 0.1
+        # 起始 y：在中间区域随机化，允许一定的横向偏移
+        y_center = (y_bounds[0] + y_bounds[1]) / 2
+        y_range = (y_bounds[1] - y_bounds[0]) * 0.3  # 允许在中心 30% 范围内偏移
+        start_y = y_center + np.random.uniform(-y_range / 2, y_range / 2)
     
     # 计算路径段长度
     segment_length = spread / max(n_waypoints - 1, 1)

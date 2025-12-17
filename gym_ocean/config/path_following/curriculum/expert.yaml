@@ -55,14 +55,14 @@ env:
     resolution: 120
     noise_amplitude: 3.0    # 添加更多随机起伏
 
-max_steps: 6000
+max_steps: 4000
 
 task_config:
   path:
     type: random_3d
-    n_waypoints: 10
-    depth_range: [-25, -5]
-    spread: 100
+    n_waypoints: 18
+    depth_range: [-30, -8]
+    spread: 350           # 路径总长约350m
     complexity: complex
   obstacles:
     preset: custom

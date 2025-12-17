@@ -43,14 +43,14 @@ env:
     seafloor_z: -80.0
     resolution: 100
 
-max_steps: 5000
+max_steps: 3000
 
 task_config:
   path:
     type: random_3d       # 更复杂的3D路径
-    n_waypoints: 8
-    depth_range: [-20, -5]
-    spread: 80
+    n_waypoints: 15
+    depth_range: [-25, -8]
+    spread: 280           # 路径总长约280m
     complexity: complex
   obstacles:
     # gym_auv: n_adv_obstacles = 8

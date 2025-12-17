@@ -39,14 +39,14 @@ env:
   terrain:
     preset: flat
 
-max_steps: 4000
+max_steps: 2500
 
 task_config:
   path:
     type: random
-    n_waypoints: 7
-    depth_range: [-15, -5]
-    spread: 60
+    n_waypoints: 12
+    depth_range: [-20, -8]
+    spread: 220           # 路径总长约220m
     complexity: medium
   obstacles:
     # gym_auv: n_pro_obstacles = 5

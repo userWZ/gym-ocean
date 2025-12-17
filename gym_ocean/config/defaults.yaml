@@ -25,7 +25,7 @@ thrust_mode: manual         # 'auto' (2D action space with PI controller) or 'ma
 # Simulation Parameters (flattened)
 # =============================================================================
 step_size: 0.1              # Simulation timestep (seconds)
-max_steps: 4000             # Maximum episode steps (gym_auv: max_t_steps)
+max_steps: 2500             # Maximum episode steps (balanced with path length)
 min_reward: -1000           # Minimum reward threshold (for early termination)
 
 # =============================================================================
@@ -117,8 +117,8 @@ env:
   ocean: calm              # Ocean current preset: 'calm', 'moderate', 'strong'
   terrain: flat            # Terrain preset: 'flat', 'slope', 'rocky', 'gebco'
   # 边界配置 - 直接指定世界范围
-  # 考虑: max_steps=4000, step_size=0.1s, cruise_speed=1.5m/s
-  #        最大行驶距离 ≈ 600m，边界需要足够大
+  # 考虑: max_steps=2500, step_size=0.1s, cruise_speed=1.5m/s
+  #        最大行驶距离 ≈ 375m，边界需要足够大
   bounds:
     x: [-250, 250]           # X 方向 500m
     y: [-250, 250]           # Y 方向 500m
@@ -133,7 +133,8 @@ task_config:
   # 路径配置
   path:
     type: random           # Path type: 'random', 'straight', 'curved', 'waypoints'
-    n_waypoints: 7         # Number of waypoints
+    n_waypoints: 10        # Number of waypoints
+    spread: 200            # Path spread ~200m
   # 障碍物配置
   obstacles:
     preset: moderate       # Obstacle preset: 'none', 'sparse', 'moderate', 'dense'

@@ -38,16 +38,16 @@ env:
     seafloor_z: -50.0
 
 # 仿真参数
-max_steps: 2000  
+max_steps: 1500  
 # 起点随机偏移（gym_auv: random around start）
 # 通过 world_config 的 initial_state_config 控制
 
 task_config:
   path:
     type: random          # gym_auv: generate_random_waypoints()
-    n_waypoints: 5        # gym_auv: n_waypoints
-    depth_range: [-10, -5]
-    spread: 50
+    n_waypoints: 8        # 增加航点使路径更长
+    depth_range: [-15, -8]
+    spread: 150           # 路径总长约150m
     complexity: simple
   obstacles:
     preset: none          # gym_auv: 无障碍物

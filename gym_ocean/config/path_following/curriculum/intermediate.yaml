@@ -44,14 +44,14 @@ env:
     deep_z: -80.0
     slope_direction: north
 
-max_steps: 3000
+max_steps: 2000
 
 task_config:
   path:
     type: random
-    n_waypoints: 5
-    depth_range: [-10, -5]
-    spread: 50
+    n_waypoints: 10
+    depth_range: [-18, -8]
+    spread: 180           # 路径总长约180m
     complexity: simple
   obstacles:
     # gym_auv: n_int_obstacles = 3

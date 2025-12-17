@@ -62,6 +62,9 @@ class TerrainFollowingEnv(BaseAUVEnv):
         # 终止原因追踪器
         self.termination_tracker = TerminationTracker(verbose=False)
         
+        # 障碍物生成器
+        self.obstacle_generator = ObstacleGenerator()
+        
         # 导航组件
         from ..components.navigation import PathFollower
         self.path_follower = PathFollower(
@@ -72,9 +75,14 @@ class TerrainFollowingEnv(BaseAUVEnv):
         
         # 奖励模型
         reward_configs = cfg.reward_configs
+        tracking_cfg = reward_configs.get('tracking', {})
+        clearance_cfg = reward_configs.get('clearance', {})
+        obstacle_cfg = reward_configs.get('obstacle_avoidance', {})
+        
         self.reward_model = TerrainFollowingReward(
-            tracking_cfg=reward_configs.get('tracking', {}),
-            clearance_cfg=reward_configs.get('clearance', {}),
+            tracking_cfg=tracking_cfg,
+            clearance_cfg=clearance_cfg,
+            obstacle_cfg=obstacle_cfg,
             target_clearance=self._target_clearance,
             accept_rad=self._acceptance_radius,
         )
@@ -109,40 +117,45 @@ class TerrainFollowingEnv(BaseAUVEnv):
     def _initialize_vehicle_state(self) -> np.ndarray:
         """
         初始化 AUV 状态。
+        
+        在第一个航点附近随机化位置 (±5m xy, ±2m z)，
+        初始朝向为路径方向 ± π/4 随机化。
+        
+        注：航点生成时已考虑 clearance_range，无需额外安全检查。
         """
         state = np.zeros(12)
         
-        # 如果有路径，在第一个航点上方开始
+        waypoints = None
         if self.path is not None and getattr(self.path, 'waypoints', None) is not None:
-            # 基础位置：第一个航点
-            start_wp = self.path.waypoints[0]
-            
-            # 加上目标高度 (注意 NED 坐标系 z 轴向下)
-            # 航点通常已经是目标位置，所以直接使用航点位置
-            # 如果航点是在海底表面，则需要减去目标高度 (减去正值使 z 更负/更浅)
-            # 这里的航点生成逻辑通常已经包含了高度，所以直接用
-            
-            state[0:3] = start_wp
-            
-            # 使用路径初始朝向
-            if len(self.path.waypoints) > 1:
-                next_wp = self.path.waypoints[1]
-                delta = next_wp - start_wp
-                initial_yaw = np.arctan2(delta[1], delta[0])
-                state[5] = initial_yaw
-            
-            state[6] = 0.5 # 初始速度
-            
-        else:
-            # 默认
+            waypoints = self.path.waypoints
+        
+        if waypoints is None or len(waypoints) == 0:
             state[0:3] = [0, 0, -10]
             state[6] = 0.5
-            
+            return state
+        
+        # 基础位置：第一个航点 + 随机偏移
+        base_pos = waypoints[0].copy()
+        base_pos[0] += np.random.uniform(-5.0, 5.0)
+        base_pos[1] += np.random.uniform(-5.0, 5.0)
+        base_pos[2] += np.random.uniform(-2.0, 2.0)
+        
+        state[0:3] = base_pos
+        
+        # 初始朝向：路径方向 ± π/4 随机化
+        if len(waypoints) > 1:
+            delta = waypoints[1] - waypoints[0]
+            path_heading = np.arctan2(delta[1], delta[0])
+            state[5] = path_heading + np.random.uniform(-np.pi/4, np.pi/4)
+        else:
+            state[5] = np.random.uniform(-np.pi, np.pi)
+        
+        state[6] = 0.5
         return state
 
     def _task_reset(self) -> Dict[str, Any]:
         """
-        任务特定重置：生成贴地路径。
+        任务特定重置：生成贴地路径和障碍物。
         """
         # 1. 生成路径
         # 注意：TerrainFollowingEnv 必须依赖地形
@@ -162,7 +175,18 @@ class TerrainFollowingEnv(BaseAUVEnv):
         )
         self.path = QPMI(waypoints)
         
-        # 2. 设置航点管理器
+        # 2. 生成障碍物
+        obs_cfg = self._task_config.obstacles
+        if obs_cfg.count is not None and obs_cfg.count > 0 or obs_cfg.preset != 'none':
+            self.obstacles = self.obstacle_generator.generate(
+                obs_cfg,
+                path=self.path,
+                waypoints=waypoints,
+                bounds=self.bounds,
+                terrain=self.terrain
+            )
+        
+        # 3. 设置航点管理器
         self.waypoint_manager = WaypointManager(
             waypoints,
             acceptance_radius=self._acceptance_radius

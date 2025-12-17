@@ -34,6 +34,15 @@ class PathGenerator:
         Returns:
             Tuple: (QPMI 路径对象, 航点数组)
         """
+        # 计算合理的起始位置（从边界的一侧开始，而不是中心）
+        margin = 10.0
+        spread = config.spread
+        start_x = bounds.x_min + margin + spread * 0.1
+        y_center = (bounds.y_min + bounds.y_max) / 2
+        y_range = (bounds.y_max - bounds.y_min) * 0.3
+        start_y = y_center + np.random.uniform(-y_range / 2, y_range / 2)
+        mid_depth = (config.depth_range[0] + config.depth_range[1]) / 2
+        start_position = (start_x, start_y, mid_depth)
         
         # 情况 1: 地形跟随模式
         if config.type == 'terrain_following' or config.terrain_following:
@@ -45,7 +54,7 @@ class PathGenerator:
                     mode='straight',
                     depth_range=config.depth_range,
                     spread=config.spread,
-                    seed=bounds.x_min # chaotic seed if undefined
+                    start_position=start_position,
                 )
             else:
                 waypoints = generate_terrain_following_waypoints(
@@ -55,13 +64,14 @@ class PathGenerator:
                     clearance_range=config.clearance_range,
                     lateral_variation=config.lateral_variation,
                     complexity=config.complexity,
-                    # We don't have explicit start pos in config usually, defaults to 0,0
+                    # 使用计算的起始位置
+                    start_position=start_position,
                 )
             return QPMI(waypoints), waypoints
 
         # 情况 2: 标准模式 (Random, Straight, etc.)
-        # 重用现有的内部生成器
-        path, waypoints = self._generate_path_simple(config)
+        # 重用现有的内部生成器，传递起始位置
+        path, waypoints = self._generate_path_simple(config, start_position)
         
         # 如果存在地形和航点，应用地形约束
         if terrain is not None and waypoints is not None:
@@ -73,7 +83,8 @@ class PathGenerator:
 
     def _generate_path_simple(
         self,
-        config: PathConfig
+        config: PathConfig,
+        start_position: Tuple[float, float, float] = None
     ) -> Tuple[Any, Optional[np.ndarray]]:
         """
         根据配置生成路径 (无地形约束)。
@@ -121,6 +132,7 @@ class PathGenerator:
                     mode='straight',
                     depth_range=config.depth_range,
                     spread=config.spread,
+                    start_position=start_position,
                 )
             return QPMI(waypoints), waypoints
 
@@ -132,6 +144,7 @@ class PathGenerator:
                 depth_range=config.depth_range,
                 spread=config.spread,
                 complexity=config.complexity,
+                start_position=start_position,
             )
             return QPMI(waypoints), waypoints
 
@@ -142,6 +155,7 @@ class PathGenerator:
                 mode='helix',
                 depth_range=config.depth_range,
                 spread=config.spread,
+                start_position=start_position,
             )
             return QPMI(waypoints), waypoints
 
@@ -152,6 +166,7 @@ class PathGenerator:
                 mode='random',
                 depth_range=config.depth_range,
                 spread=config.spread,
+                start_position=start_position,
             )
             return QPMI(waypoints), waypoints
 

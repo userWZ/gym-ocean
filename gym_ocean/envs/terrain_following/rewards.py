@@ -20,6 +20,7 @@ class TerrainFollowingReward:
         self,
         tracking_cfg: Dict[str, Any],
         clearance_cfg: Dict[str, Any],
+        obstacle_cfg: Dict[str, Any],
         target_clearance: float,
         accept_rad: float,
     ):
@@ -27,6 +28,7 @@ class TerrainFollowingReward:
         Args:
             tracking_cfg: 路径跟踪配置
             clearance_cfg: 高度保持配置
+            obstacle_cfg: 避障配置
             target_clearance: 目标离地高度
             accept_rad: 航点接受半径
         """
@@ -45,6 +47,11 @@ class TerrainFollowingReward:
         # 高度保持参数
         self.k_clearance = clearance_cfg.get('k_clearance', 0.1)
         self.target_clearance = target_clearance
+
+        # 避障参数
+        self.sonar_range = obstacle_cfg.get('sonar_range', 25.0)
+        self.sensor_span = obstacle_cfg.get('sensor_span', [140, 140])
+        self.sensor_suite = obstacle_cfg.get('sensor_suite', [15, 15])
 
         self.reset()
 
@@ -85,6 +92,17 @@ class TerrainFollowingReward:
         
         # 姿态稳定性
         reward_components['roll_stability'] = self._compute_motion_stability_reward(state_dict)
+
+        # 避障奖励
+        if 'sensor_readings' in state_dict:
+            reward_components['obstacle_avoidance'] = self._penalize_obstacle_closeness(
+                state_dict['sensor_readings'],
+                self.sonar_range,
+                self.sensor_span,
+                self.sensor_suite
+            )
+        else:
+            reward_components['obstacle_avoidance'] = 0.0
 
         # 更新状态
         self.prev_prog = prog
@@ -155,3 +173,48 @@ class TerrainFollowingReward:
             pitch = attitude[1]
         yaw_rate = state_dict.get('yaw_rate', 0.0)
         return -(roll ** 2 + pitch ** 2) * self.k_attitude - (yaw_rate ** 2) * self.k_yaw_rate
+
+    def _penalize_obstacle_closeness(
+        self,
+        sensor_readings: np.ndarray,
+        sonar_range: float,
+        sensor_span,
+        sensor_suite
+    ) -> float:
+        """
+        基于声纳读数计算避障惩罚。
+        
+        与 PathFollowingReward 中的实现一致。
+        """
+        reward_colav = 0.0
+        sensor_suite_correction = 0.0
+        gamma_c = sonar_range / 2
+        epsilon = 0.05
+        epsilon_closeness = 0.05
+
+        horizontal_angles = np.linspace(
+            -sensor_span[0] / 2, sensor_span[0] / 2, sensor_suite[0]
+        )
+        vertical_angles = np.linspace(
+            -sensor_span[1] / 2, sensor_span[1] / 2, sensor_suite[1]
+        )
+
+        for i, horizontal_angle in enumerate(horizontal_angles):
+            if horizontal_angles[-1] == 0:
+                horizontal_factor = 1.0
+            else:
+                horizontal_factor = (1 - (abs(horizontal_angle) / abs(horizontal_angles[-1])))
+            for j, vertical_angle in enumerate(vertical_angles):
+                if vertical_angles[-1] == 0:
+                    vertical_factor = 1.0
+                else:
+                    vertical_factor = (1 - (abs(vertical_angle) / abs(vertical_angles[-1])))
+                beta = vertical_factor * horizontal_factor + epsilon
+                sensor_suite_correction += beta
+                reward_colav += (
+                    beta * (1 / (gamma_c * max(1 - sensor_readings[j, i], epsilon_closeness) ** 2))
+                ) ** 2
+
+        if sensor_suite_correction == 0:
+            return 0.0
+        return -reward_colav / sensor_suite_correction

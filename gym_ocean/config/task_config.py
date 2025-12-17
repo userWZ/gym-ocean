@@ -23,7 +23,7 @@ class PathConfig:
     type: str = 'random_3d'
 
     # Number of waypoints (for random generation)
-    n_waypoints: int = 5
+    n_waypoints: int = 10
 
     # Custom waypoints (if type='waypoints' or 'custom')
     waypoints: Optional[List[List[float]]] = None
@@ -35,7 +35,7 @@ class PathConfig:
     depth_range: tuple = (-5, -30)
 
     # Horizontal spread for random generation
-    spread: float = 100.0
+    spread: float = 200.0
 
     # For hover task: target position
     hover_position: Optional[List[float]] = None

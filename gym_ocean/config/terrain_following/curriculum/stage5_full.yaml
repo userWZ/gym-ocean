@@ -1,0 +1,75 @@
+# =============================================================================
+# 海底地形跟踪课程 - 阶段 5: 完整场景
+# =============================================================================
+# 目标: 在海流干扰下完成地形跟踪与避障
+# 预计训练: 500K 步
+# 
+# 特点:
+#   - 复杂地形
+#   - 多个障碍物
+#   - 轻度海流干扰
+#   - 完整的海底导航任务
+
+task: terrain_following
+
+env:
+  ocean:
+    preset: moderate             # 轻度海流
+  terrain:
+    preset: rocky
+    seafloor_z: -45.0
+    rock_features:
+      count: 45               # 大量岩石
+      height_range: [6, 20]   # 巨型岩石
+      radius_range: [12, 35]  # 宽广的岩石
+    noise_amplitude: 6.0      # 强噪声
+  bounds:
+    x: [-300, 300]         # 600x600m 完整任务区域
+    y: [-300, 300]
+    z: [-70, 0]
+
+rewards:
+  - tracking
+  - clearance
+  - obstacle_avoidance
+  - roll_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  tracking: 0.3
+  clearance: 0.2
+  obstacle_avoidance: 0.5
+  roll_stability: 0.5
+  smoothness: 0.15
+  energy: 0.3
+
+reward_configs:
+  clearance:
+    k_clearance: 0.12
+  obstacle_avoidance:
+    danger_radius: 10.0
+    safe_radius: 20.0
+
+max_steps: 3000
+task_config:
+  path:
+    type: terrain_following
+    terrain_following: true
+    n_waypoints: 16
+    clearance_range: [4, 10]        # 更接近海底
+    spread: 300          # 路径总长约300m
+    complexity: complex
+    lateral_variation: 0.4
+  obstacles:
+    preset: custom
+    count: 8
+    placement: on_path
+    radius_min: 4.0
+    radius_max: 12.0
+    moving: true
+    moving_ratio: 0.5
+    max_speed: 0.8
+  target_altitude: 7.0
+  altitude_tolerance: 2.5
+  max_altitude_error: 25.0

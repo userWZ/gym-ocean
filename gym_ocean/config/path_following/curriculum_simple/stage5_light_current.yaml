@@ -55,13 +55,13 @@ env:
       height_range: [3, 8]
       radius_range: [8, 18]
 
-max_steps: 5000
+max_steps: 3000
 task_config:
   path:
     type: random_3d
-    n_waypoints: 8
-    depth_range: [-25, -10]
-    spread: 80
+    n_waypoints: 15
+    depth_range: [-28, -10]
+    spread: 280           # 路径总长约280m
     complexity: complex
   obstacles:
     preset: custom

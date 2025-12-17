@@ -27,24 +27,22 @@ task_config:
 
 # 奖励组件
 rewards:
-  - altitude_tracking      # 高度跟踪
+  - tracking              # 路径跟踪（cross_track + heading + pitch）
+  - clearance             # 高度保持（与海底的目标距离）
   - obstacle_avoidance
   - roll_stability
   - smoothness
   - energy
 
-# 奖励权重
 reward_weights:
-  altitude_tracking: 1.0
+  tracking: 0.6
+  clearance: 0.4
   obstacle_avoidance: 0.5
   roll_stability: 0.3
   smoothness: 0.1
   energy: 0.5
-  collision: 10.0
 
 # 奖励组件配置
 reward_configs:
-  altitude_tracking:
-    k_altitude: 1.0        # 高度误差权重
-    k_altitude_rate: 0.5   # 高度变化率权重
-    target_altitude: 10.0
+  clearance:
+    k_clearance: 0.1       # 高度误差权重

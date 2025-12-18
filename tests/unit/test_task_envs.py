@@ -381,12 +381,12 @@ class TestEnvironmentIntegration:
     def test_envs_with_config(self):
         """Test environments work with custom config."""
         from gym_ocean.envs import HoverEnv, DockingEnv, DataCollectionEnv
-        from gym_ocean.config import load_env_config
+        from gym_ocean.config import Config
         
         envs = [
-            HoverEnv(env_config=load_env_config(task='hover', simulation={'max_steps': 100})),
-            DockingEnv(env_config=load_env_config(task='docking', simulation={'max_steps': 100})),
-            DataCollectionEnv(env_config=load_env_config(task='data_collection', simulation={'max_steps': 100})),
+            HoverEnv(env_config=Config(max_steps=100)),
+            DockingEnv(env_config=Config(max_steps=100)),
+            DataCollectionEnv(env_config=Config(max_steps=100)),
         ]
         
         for env in envs:

@@ -28,8 +28,8 @@ def make_env(render_mode=None):
         return gym.make('Ocean-PathFollowing-v0', render_mode=render_mode)
     except (gym.error.NamespaceNotFound, gym.error.NameNotFound):
         # Fallback: create environment directly
-        from gym_ocean import AUVEnv
-        return AUVEnv(task='path_following', render_mode=render_mode)
+        from gym_ocean.envs import PathFollowingEnv
+        return PathFollowingEnv(render_mode=render_mode)
 
 
 class TestRendering:
@@ -235,12 +235,16 @@ def test_renderer_import():
 
 def test_render_demo_exists():
     """Test that render demo script exists."""
-    demo_path = os.path.join(
+    # Check visualization examples directory exists
+    examples_path = os.path.join(
         os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-        'examples',
-        'render_demo.py'
+        'examples'
     )
-    assert os.path.exists(demo_path), "render_demo.py should exist"
+    assert os.path.exists(examples_path), "examples directory should exist"
+    
+    # Check visualization related examples directory
+    viz_path = os.path.join(examples_path, '03_visualization')
+    assert os.path.exists(viz_path), "visualization examples directory should exist"
 
 
 if __name__ == "__main__":

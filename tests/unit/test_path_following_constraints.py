@@ -5,9 +5,8 @@ PathFollowing 任务初始化约束的单元测试。
 import numpy as np
 import pytest
 
-from gym_ocean.config import load_env_config
+from gym_ocean.config import Config, EnvironsConfig, TaskConfig
 from gym_ocean.envs import PathFollowingEnv
-from gym_ocean.config import EnvironsConfig
 from gym_ocean.environment import EnvironsGenerator
 
 
@@ -15,13 +14,13 @@ from gym_ocean.environment import EnvironsGenerator
 def test_cross_track_error_parameter():
     """测试 max_cross_track_error 参数设置。"""
     # 测试默认值
-    config = load_env_config(task='path_following')
-    env = PathFollowingEnv(env_config=config)
+    env = PathFollowingEnv()
     assert env._max_cross_track_error > 0
     env.close()
     
     # 测试自定义值 (使用 task_config)
-    config = load_env_config(task='path_following', task_config={'max_cross_track_error': 20.0})
+    task_cfg = TaskConfig(max_cross_track_error=20.0)
+    config = Config(task_config=task_cfg)
     env = PathFollowingEnv(env_config=config)
     assert env._max_cross_track_error == 20.0
     env.close()

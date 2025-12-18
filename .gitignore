@@ -218,3 +218,5 @@ baselines/results
 evaluation_plots
 demo_output
 **/output   
+
+.agent

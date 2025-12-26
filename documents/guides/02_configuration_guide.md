@@ -63,28 +63,57 @@ reward_weights:
 
 ## 3. 如何修改配置
 
-### 3.1 在代码中覆盖
+### 3.1 使用统一工厂函数（推荐）
 ```python
-import gymnasium as gym
+import gym_ocean
 
-config_overrides = {
-    "vehicle_type": "remus100",
-    "max_steps": 5000,
-    "sonar": {
-        "range": 50.0
-    }
-}
+# 从 YAML 配置创建，带运行时覆盖
+env = gym_ocean.make(
+    'path_following/curriculum/beginner',
+    max_steps=5000,
+    render_mode='human'
+)
 
-env = gym.make('Ocean-PathFollowing-v0', config_overrides=config_overrides)
+# 创建不同任务的环境
+env = gym_ocean.make('hover/default')
+env = gym_ocean.make('docking/default')
+env = gym_ocean.make('trajectory_tracking/default')
 ```
 
-### 3.2 使用 YAML 文件
-您可以创建一个自定义 YAML 文件（例如 `my_config.yaml`）：
-```yaml
-vehicle_type: remus100
-max_steps: 5000
+### 3.2 使用 Config 类
+```python
+from gym_ocean.config import Config
+from gym_ocean.envs import PathFollowingEnv
+
+# 加载配置
+config = Config.from_yaml('path_following/default')
+
+# 修改配置
+config.max_steps = 5000
+config.vehicle_type = 'remus100'
+
+# 创建环境
+env = PathFollowingEnv(env_config=config)
 ```
-然后在加载时指定（具体实现取决于您的加载逻辑，通常支持路径传入）。
+
+### 3.3 使用 YAML 预设文件
+项目在 `gym_ocean/config/` 目录下提供了丰富的预设配置：
+
+```
+config/
+├── path_following/
+│   ├── default.yaml
+│   ├── curriculum/        # 课程学习预设
+│   │   ├── beginner.yaml
+│   │   ├── intermediate.yaml
+│   │   └── expert.yaml
+│   └── tests/             # 测试场景
+├── hover/
+├── docking/
+└── trajectory_tracking/
+```
+
+可以通过 `gym_ocean.make('任务/分类/预设名')` 直接使用这些预设。
 
 ## 4. 预设 (Presets)
 项目在 `gym_ocean/config/environs_config.py` 中定义了一些环境预设（如 `current_test`, `obstacle_course`），用于快速切换不同的海洋环境条件（洋流、障碍物密度等）。

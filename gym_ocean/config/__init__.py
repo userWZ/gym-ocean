@@ -21,17 +21,17 @@ gym-ocean 环境的配置系统。
     └── ...
 
 推荐用法：
+    import gym_ocean
+
+    # 使用统一工厂函数（推荐，会自动选择正确的环境类）
+    env = gym_ocean.make('path_following/curriculum/beginner')
+    env = gym_ocean.make('hover/default', render_mode='human')
+
+    # 或者手动加载配置
     from gym_ocean.config import Config
+    from gym_ocean.envs import PathFollowingEnv
 
-    # 从 YAML 预设加载配置（推荐）
     config = Config.from_yaml('path_following/curriculum/beginner')
-    env = PathFollowingEnv(env_config=config)
-
-    # 编程式配置
-    config = Config(
-        env=EnvironsConfig.create(ocean='moderate'),
-        max_steps=2000
-    )
     env = PathFollowingEnv(env_config=config)
 """
 

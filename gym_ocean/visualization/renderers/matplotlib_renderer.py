@@ -96,7 +96,7 @@ class VisualizationConfig:
         'sensor_normal': '#00CED1',
     })
     figsize: Tuple[int, int] = (14, 10)
-    history_length: int = 1000
+    history_length: int = 10000  # 增加默认值以支持更长的 episode
 
 
 # =============================================================================
@@ -106,7 +106,7 @@ class VisualizationConfig:
 class DataHistory:
     """Container for episode data history."""
 
-    def __init__(self, maxlen: int = 1000):
+    def __init__(self, maxlen: int = 10000):
         self.maxlen = maxlen
         self.reset()
 

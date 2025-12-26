@@ -26,51 +26,43 @@ config/
 
 ## 快速开始
 
-### 方式一：使用 load_env_config（推荐）
+### 方式一：使用 gym_ocean.make()（推荐）
 
 ```python
-from gym_ocean.config import load_env_config
-from gym_ocean.envs import AUVEnv
+import gym_ocean
 
-# 从任务加载默认配置
-config =load_env_config(task='path_following')
+# 从 YAML 配置创建环境（会自动选择正确的环境类）
+env = gym_ocean.make('path_following/curriculum/beginner')
+env = gym_ocean.make('hover/default', render_mode='human')
 
-# 从 YAML 预设加载
-config = load_env_config('path_following/default')
+# 带配置覆盖
+env = gym_ocean.make('path_following/default', max_steps=2000)
+```
+
+### 方式二：使用 Config + 环境类
+
+```python
+from gym_ocean.config import Config
+from gym_ocean.envs import PathFollowingEnv
+
+# 加载配置
+config = Config.from_yaml('path_following/default')
 
 # 带运行时覆盖
-config = load_env_config(
-    'path_following/default',
-    simulation={'max_steps': 2000}
-)
+config = Config.from_yaml('path_following/default', max_steps=2000)
 
 # 创建环境
-env = AUVEnv(env_config=config)
+env = PathFollowingEnv(env_config=config, render_mode='human')
 ```
 
-### 方式二：使用 create_env_from_config
+### 方式三：Gymnasium 标准接口
 
 ```python
-from gym_ocean.config import create_env_from_config
+import gymnasium as gym
+import gym_ocean
 
-# 一步创建环境
-env = create_env_from_config('path_following/default', render_mode='human')
-```
-
-### 方式三：纯 Python 配置
-
-```python
-from gym_ocean.config import EnvConfig, SimulationConfig, NavigationConfig
-from gym_ocean.envs import AUVEnv
-
-config = EnvConfig(
-    task='hover',
-    thrust_mode='auto',
-    simulation=SimulationConfig(max_steps=2000, step_size=0.1),
-    navigation=NavigationConfig(cruise_speed=1.0)
-)
-
-env = AUVEnv(env_config=config)
+env = gym.make('Ocean-PathFollowing-v0')
+env = gym.make('Ocean-Hover-v0')
 ```
 
 ## 配置组合规则
@@ -295,24 +287,24 @@ world:
 
 ## API 参考
 
-### 函数
+### 核心函数
 
-| 函数                                                             | 描述                              |
-| ---------------------------------------------------------------- | --------------------------------- |
-| `load_env_config(name, task, **overrides)`                     | 加载配置并返回 `EnvConfig` 实例 |
-| `create_env_from_config(name, task, render_mode, **overrides)` | 直接创建环境实例                  |
-| `compose_config(name, task, **overrides)`                      | 组合配置并返回字典（内部使用）    |
-| `list_configs()`                                               | 列出所有可用预设                  |
-| `list_tasks()`                                                 | 列出所有可用任务                  |
+| 函数                                                | 描述                              |
+| --------------------------------------------------- | --------------------------------- |
+| `gym_ocean.make(config_or_name, render_mode, **overrides)` | **推荐** 统一工厂函数，自动选择环境类 |
+| `Config.from_yaml(name, **overrides)`              | 从 YAML 预设加载配置              |
+| `compose_config(name, task, **overrides)`          | 组合配置并返回字典（内部使用）    |
+| `list_configs()`                                   | 列出所有可用预设                  |
+| `list_tasks()`                                     | 列出所有可用任务                  |
 
-### EnvConfig 方法
+### Config 方法
 
 | 方法                                       | 描述                         |
 | ------------------------------------------ | ---------------------------- |
-| `EnvConfig.from_dict(data)`              | 从字典创建                   |
-| `EnvConfig.from_yaml(name, **overrides)` | 从 YAML 预设创建             |
-| `config.to_dict()`                       | 转换为嵌套字典               |
-| `config.merge(overrides)`                | 创建合并后的新配置           |
+| `Config.from_dict(data)`                  | 从字典创建                   |
+| `Config.from_yaml(name, **overrides)`     | 从 YAML 预设创建             |
+| `config.to_dict()`                        | 转换为嵌套字典               |
+| `config.merge(overrides)`                 | 创建合并后的新配置           |
 
 ## 常见用法
 

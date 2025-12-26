@@ -37,7 +37,7 @@ project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
 from stable_baselines3 import PPO, SAC
-from gym_ocean.config import create_env_from_config
+import gym_ocean
 from gym_ocean.visualization import (
     AUVVisualizer,
     plot_environment,
@@ -108,7 +108,7 @@ def evaluate_model(
     elif render_mode == 'matplotlib':
         env_render_mode = 'human'
     
-    env = create_env_from_config(scenario, render_mode=env_render_mode)
+    env = gym_ocean.make(scenario, render_mode=env_render_mode)
 
     # 创建可视化器（用于记录数据和保存图像）
     viz = AUVVisualizer()

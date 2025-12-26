@@ -51,9 +51,23 @@ python examples/03_visualization/render_demo.py
 ```
 
 ### 3.2 创建环境
-您可以通过 Gymnasium 标准接口或直接实例化类来创建环境。
+您可以通过多种方式创建环境。
 
-**方法 1: Gymnasium 注册 ID (推荐)**
+**方法 1: 统一工厂函数（推荐）**
+```python
+import gym_ocean
+
+# 从 YAML 配置创建（会自动选择正确的环境类）
+env = gym_ocean.make('path_following/curriculum/beginner')
+env = gym_ocean.make('hover/default', render_mode='human')
+
+# 带配置覆盖
+env = gym_ocean.make('path_following/default', max_steps=1000)
+
+obs, info = env.reset()
+```
+
+**方法 2: Gymnasium 标准接口**
 ```python
 import gymnasium as gym
 import gym_ocean
@@ -62,11 +76,13 @@ env = gym.make('Ocean-PathFollowing-v0')
 obs, info = env.reset()
 ```
 
-**方法 2: 直接实例化**
+**方法 3: 直接实例化**
 ```python
+from gym_ocean.config import Config
 from gym_ocean.envs import PathFollowingEnv
 
-env = PathFollowingEnv()
+config = Config.from_yaml('path_following/default')
+env = PathFollowingEnv(env_config=config)
 obs, info = env.reset()
 ```
 
@@ -88,26 +104,37 @@ Gym-Ocean 目前提供以下核心任务环境：
 ### 5.1 使用 Stable Baselines3 训练
 项目提供了基于 Stable Baselines3 的训练脚本。
 
-**快速训练测试：**
+**训练单个场景：**
 ```bash
-./baselines/quick_train.sh
+python baselines/train.py --scenario path_following/tests/test_path
+```
+
+**课程学习训练：**
+```bash
+python baselines/train.py --scenario-group curriculum --curriculum-transfer --use-recommended-timesteps
 ```
 
 **自定义训练脚本示例：**
 ```python
 from stable_baselines3 import PPO
 import gym_ocean
-import gymnasium as gym
 
-env = gym.make('Ocean-PathFollowing-v0')
+# 使用统一工厂函数创建环境
+env = gym_ocean.make('path_following/curriculum/beginner')
 model = PPO("MlpPolicy", env, verbose=1)
 model.learn(total_timesteps=10000)
 model.save("ppo_ocean_path_following")
 ```
 
-### 5.2 评估模型
+### 5.2 验证环境配置
+在训练前，可以验证环境配置是否合理：
 ```bash
-python baselines/evaluate_scenarios.py --model-path ppo_ocean_path_following.zip --env-id Ocean-PathFollowing-v0
+python baselines/validate_env.py --config path_following/curriculum/beginner
+```
+
+### 5.3 评估模型
+```bash
+python baselines/evaluate.py --model results/.../best_model.zip --scenario-group curriculum
 ```
 
 ## 6. 常见问题

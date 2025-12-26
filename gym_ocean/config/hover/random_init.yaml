@@ -1,6 +1,5 @@
 # Hover 随机初始化配置
-# 训练时使用随机初始位置，学习"移动到目标"的能力
-
+# 任务：AUV 在随机位置初始化，然后保持悬停
 task: hover
 
 env:
@@ -16,12 +15,13 @@ env:
 task_config:
   path:
     type: hover
-    hover_position: [0, 0, -10]     # 目标位置
-    random_init_radius: 10.0        # 在目标周围 10m 半径内随机初始化
+    # 生成区域配置（在此区域内随机初始化）
+    spawn_center: [0, 0, -15]    # 生成区域中心
+    spawn_radius: 20.0           # 生成区域半径 (m)
   obstacles:
     preset: none
-  position_tolerance: 1.0           # 稳定判定阈值
-  hold_duration: 100                # 成功所需持续步数
+  position_tolerance: 1.0        # 稳定判定阈值 (m)
+  hold_duration: 100             # 成功所需持续步数
   max_position_error: 20.0
 
 # 奖励配置
@@ -61,4 +61,3 @@ reward_configs:
     sonar_range: 25.0
     sensor_span: [140, 140]
     sensor_suite: [15, 15]
-

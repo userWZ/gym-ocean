@@ -89,55 +89,21 @@ class HoverEnv(BaseAUVEnv):
         """
         初始化 AUV 位置。
         
-        支持三种模式：
-        1. 默认：初始化到目标位置（hover_position）
-        2. 固定偏移：通过 initial_offset 指定相对于目标的偏移
-        3. 随机偏移：通过 random_init_radius 指定随机偏移半径
+        Hover 任务逻辑：
+        - AUV 初始化到目标位置（在 _task_reset 中已计算）
+        - 目标是保持在该位置不动
         """
         state = np.zeros(12)
         
-        # 获取悬停目标位置
-        path_cfg = self._task_config.path
-        hover_pos = path_cfg.hover_position
-        if hover_pos is not None:
-            target_pos = np.array(hover_pos, dtype=float)
-        elif self.waypoints is not None and len(self.waypoints) > 0:
-            target_pos = self.waypoints[0].copy()
+        # 使用 _task_reset 中已计算的目标位置作为初始位置
+        # 这确保 初始位置 == 目标位置
+        if self._target_position is not None:
+            state[0:3] = self._target_position.copy()
         else:
-            target_pos = np.array([0.0, 0.0, -10.0])
+            # 后备：如果 _target_position 未设置
+            state[0:3] = np.array([0.0, 0.0, -10.0])
         
-        # 计算初始位置
-        pos = target_pos.copy()
-        
-        # 检查是否有固定偏移
-        initial_offset = getattr(path_cfg, 'initial_offset', None)
-        if initial_offset is not None:
-            pos = pos + np.array(initial_offset, dtype=float)
-        
-        # 检查是否有随机偏移
-        random_init_radius = getattr(path_cfg, 'random_init_radius', None)
-        if random_init_radius is not None and random_init_radius > 0:
-            # 在球体内随机采样
-            direction = np.random.randn(3)
-            direction = direction / np.linalg.norm(direction)
-            radius = np.random.uniform(0, random_init_radius)
-            pos = pos + direction * radius
-        
-        # 如果有地形，确保不与海底碰撞
-        min_clearance = 3.0
-        if self.terrain is not None:
-            seafloor_z = self.terrain.get_seafloor_z(pos[0], pos[1])
-            if pos[2] < seafloor_z + min_clearance:
-                pos[2] = seafloor_z + min_clearance
-        
-        # 约束在边界内
-        if self.bounds is not None:
-            z_min, z_max = self.bounds.operational_z_range
-            pos[2] = np.clip(pos[2], z_min, z_max)
-        
-        state[0:3] = pos
-        
-        # 悬停任务：初始速度为 0
+        # Hover 任务：初始速度为 0
         # state[6:9] 已经是 0
         
         return state
@@ -145,15 +111,8 @@ class HoverEnv(BaseAUVEnv):
     def _task_reset(self) -> Dict[str, Any]:
         path_cfg = self._task_config.path
         
-        # 如果需要，生成路径信息（主要用于获取 hover_pos 或 waypoints）
-        if path_cfg.type != 'none':
-             self.path, self.waypoints = self.path_generator.generate(
-                path_cfg,
-                self.terrain,
-                self.bounds
-             )
-        else:
-             self.path, self.waypoints = None, None
+        # Hover 任务不需要路径
+        self.path, self.waypoints = None, None
 
         # 生成障碍物
         obs_cfg = self._task_config.obstacles
@@ -166,17 +125,45 @@ class HoverEnv(BaseAUVEnv):
                 terrain=self.terrain
              )
 
-        hover_pos = path_cfg.hover_position
-        if hover_pos is None and self.path is not None:
-            hover_pos = self.path(0.0)
-
-        self._target_position = np.asarray(hover_pos) if hover_pos is not None else None
+        # 预计算目标位置（与 _initialize_vehicle_state 使用相同逻辑）
+        # 注意：此时 vehicle 还未初始化，所以需要独立计算
+        spawn_center = getattr(path_cfg, 'spawn_center', None)
+        if spawn_center is not None:
+            center = np.array(spawn_center, dtype=float)
+        elif getattr(path_cfg, 'hover_position', None) is not None:
+            center = np.array(path_cfg.hover_position, dtype=float)
+        else:
+            center = np.array([0.0, 0.0, -10.0])
+        
+        spawn_radius = getattr(path_cfg, 'spawn_radius', 0.0)
+        if spawn_radius > 0:
+            direction = np.random.randn(3)
+            direction = direction / np.linalg.norm(direction)
+            radius = np.random.uniform(0, spawn_radius)
+            target_pos = center + direction * radius
+        else:
+            target_pos = center.copy()
+        
+        # 地形约束
+        min_clearance = 3.0
+        if self.terrain is not None:
+            seafloor_z = self.terrain.get_seafloor_z(target_pos[0], target_pos[1])
+            if target_pos[2] < seafloor_z + min_clearance:
+                target_pos[2] = seafloor_z + min_clearance
+        
+        # 边界约束
+        if self.bounds is not None:
+            z_min, z_max = self.bounds.operational_z_range
+            target_pos[2] = np.clip(target_pos[2], z_min, z_max)
+        
+        # 保存目标位置（同时用于 _initialize_vehicle_state）
+        self._target_position = target_pos
         self._consecutive_stable_steps = 0
         self.reward_model.reset()
 
         return {
             'task_name': self.task_name,
-            'target_position': self._target_position.tolist() if self._target_position is not None else None,
+            'target_position': self._target_position.tolist(),
             'position_tolerance': self._position_tolerance,
             'hold_duration': self._hold_duration,
         }

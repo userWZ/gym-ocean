@@ -37,13 +37,15 @@ class PathConfig:
     # Horizontal spread for random generation
     spread: float = 200.0
 
-    # For hover task: target position
+    # For hover task: spawn area center (deprecated: use spawn_center)
     hover_position: Optional[List[float]] = None
     
-    # For hover task: initial position offset from target (for testing)
-    initial_offset: Optional[List[float]] = None
+    # For hover task: spawn area configuration
+    spawn_center: Optional[List[float]] = None   # 生成区域中心 [N, E, D]
+    spawn_radius: Optional[float] = None         # 生成区域半径 (m)
     
-    # For hover task: random initial position radius (for training)
+    # Deprecated: use spawn_center/spawn_radius instead
+    initial_offset: Optional[List[float]] = None
     random_init_radius: Optional[float] = None
 
     # For trajectory tracking: total time

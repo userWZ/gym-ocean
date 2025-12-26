@@ -1,14 +1,13 @@
-# Hover 默认配置（重新设计版）
+# Hover 默认配置
+# 任务：AUV 在初始位置保持悬停
 task: hover
 
 # 世界配置
 env:
   ocean: calm
   terrain:
-    preset: slope
+    preset: flat
     seafloor_z: -60.0
-    shallow_z: -40.0
-    deep_z: -80.0
   bounds:
     x: [-100, 100]
     y: [-100, 100]
@@ -17,14 +16,16 @@ env:
 task_config:
   path:
     type: hover
-    hover_position: [0, 0, -10]  # 悬停目标位置 [N, E, D]
+    # 生成区域配置
+    spawn_center: [0, 0, -10]    # 生成区域中心
+    spawn_radius: 0.0            # 生成区域半径（0=固定位置）
   obstacles:
     preset: none
-  position_tolerance: 1.0      # 稳定判定阈值 (m)
-  hold_duration: 100           # 成功所需持续步数
-  max_position_error: 20.0     # 最大位置误差参考值 (m)
+  position_tolerance: 1.0        # 稳定判定阈值 (m)
+  hold_duration: 100             # 成功所需持续步数
+  max_position_error: 20.0       # 最大位置误差参考值 (m)
 
-# 启用的奖励组件
+# 奖励配置
 rewards:
   - position_tracking
   - stability_bonus
@@ -33,34 +34,31 @@ rewards:
   - smoothness
   - energy
 
-# 奖励权重（新设计：正向激励为主）
 reward_weights:
-  position_tracking: 1.0       # 位置奖励（高斯形式，正值）
-  stability_bonus: 0.5         # 在目标区域内的额外奖励
-  velocity: 0.3                # 速度奖励（仅在目标区域内）
-  attitude_stability: 0.2      # 姿态奖励
-  smoothness: 0.01             # 平滑度（极小）
-  energy: 0.01                 # 能量效率（极小）
-  obstacle_avoidance: 0.4
-  collision: 1.0               # 碰撞惩罚权重
-  success: 1.0                 # 成功奖励权重
+  position_tracking: 1.0
+  stability_bonus: 0.5
+  velocity: 0.3
+  attitude_stability: 0.2
+  smoothness: 0.01
+  energy: 0.01
+  collision: 1.0
+  success: 1.0
 
-# 奖励组件配置
 reward_configs:
   position_tracking:
-    sigma_position: 5.0        # 位置奖励衰减尺度 (m)，越小对位置越敏感
-    sigma_velocity: 0.2        # 速度奖励衰减尺度 (m/s)
-    w_position: 1.0            # 位置奖励权重
-    w_stability: 0.5           # 稳定区域奖励权重
-    w_velocity: 0.3            # 速度奖励权重
-    w_energy: 0.01             # 能量惩罚权重（极小！）
-    success_bonus: 10.0        # 任务完成奖励
+    sigma_position: 5.0
+    sigma_velocity: 0.2
+    w_position: 1.0
+    w_stability: 0.5
+    w_velocity: 0.3
+    w_energy: 0.01
+    success_bonus: 10.0
 
   attitude_stability:
-    sigma_attitude: 0.3        # 姿态奖励衰减尺度 (rad)
-    w_attitude: 0.2            # 姿态奖励权重
+    sigma_attitude: 0.3
+    w_attitude: 0.2
 
   obstacle_avoidance:
     sonar_range: 25.0
-    sensor_span: [140, 140]    # [horizontal, vertical] degrees
-    sensor_suite: [15, 15]     # [horizontal, vertical] sensors
+    sensor_span: [140, 140]
+    sensor_suite: [15, 15]

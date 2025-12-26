@@ -121,16 +121,27 @@ class DataHistory:
         self.cumulative_reward = deque(maxlen=self.maxlen)
         self.reference_path = None
         self.path_waypoints = None
+        self.task_name = None
+        self._hover_target = None
 
     def update(self, env, action: np.ndarray):
         """Update history with current state."""
         step_size = env.config.get('step_size', 0.1) if hasattr(env, 'config') else 0.1
         self.time.append(len(self.time) * step_size)
 
-        if self.reference_path is None and hasattr(env, 'path') and env.path is not None:
-            self.reference_path = env.path
-            if hasattr(env.path, 'waypoints'):
-                self.path_waypoints = np.asarray(env.path.waypoints).copy()
+        # 记录任务类型
+        task_name = getattr(env, 'task_name', '')
+        if self.task_name is None:
+            self.task_name = task_name
+        if task_name not in ('hover', 'docking') and self.reference_path is None:
+            if hasattr(env, 'path') and env.path is not None:
+                self.reference_path = env.path
+                if hasattr(env.path, 'waypoints'):
+                    self.path_waypoints = np.asarray(env.path.waypoints).copy()
+        
+        # 记录 hover 目标位置
+        if task_name == 'hover' and hasattr(env, '_target_position'):
+            self._hover_target = env._target_position
 
         if hasattr(env, 'vehicle') and env.vehicle is not None:
             self.position.append(env.vehicle.position.copy())
@@ -154,7 +165,21 @@ class DataHistory:
 
         self.action.append(action.copy() if action is not None else np.zeros(3))
 
-        if hasattr(env, 'path_follower') and env.path_follower is not None:
+        # 收集误差信息（根据任务类型）
+        task_name = getattr(env, 'task_name', '')
+        if task_name == 'hover':
+            # Hover 任务：收集位置误差
+            target_pos = getattr(env, '_target_position', None)
+            if target_pos is not None and hasattr(env, 'vehicle'):
+                pos_error = np.linalg.norm(env.vehicle.position - target_pos)
+                # [position_error, velocity_magnitude, attitude_error]
+                vel_mag = np.linalg.norm(env.vehicle.velocity)
+                att_error = np.sqrt(env.vehicle.attitude[0]**2 + env.vehicle.attitude[1]**2)
+                self.errors.append([pos_error, vel_mag, att_error])
+            else:
+                self.errors.append([0, 0, 0])
+        elif hasattr(env, 'path_follower') and env.path_follower is not None:
+            # 路径跟踪任务：收集跟踪误差
             self.errors.append([
                 getattr(env.path_follower, 'cross_track_error', 0.0),
                 getattr(env.path_follower, 'heading_error', 0.0),
@@ -165,7 +190,7 @@ class DataHistory:
 
         self.cumulative_reward.append(getattr(env, '_episode_return', 0))
 
-    def to_arrays(self) -> Dict[str, np.ndarray]:
+    def to_arrays(self) -> Dict[str, Any]:
         return {
             'time': np.array(self.time),
             'position': np.array(self.position),
@@ -175,6 +200,8 @@ class DataHistory:
             'actuators': np.array(self.actuators),
             'errors': np.array(self.errors),
             'cumulative_reward': np.array(self.cumulative_reward),
+            'task_name': self.task_name,
+            'hover_target': self._hover_target,
         }
 
     def __len__(self):
@@ -465,26 +492,41 @@ class AUVVisualizer:
         ax = fig.add_subplot(111, projection='3d')
         colors = self.config.colors
         positions = data['position']
+        task_name = data.get('task_name', '')
+        hover_target = data.get('hover_target')
 
         # Bounds
         bounds = self._get_bounds_from_data(data)
         self._draw_ocean_cube(ax, bounds)
 
-        # Reference path
-        if self.history.reference_path is not None:
-            path = self.history.reference_path
-            if hasattr(path, 'length') and hasattr(path, '__call__'):
-                try:
-                    u = np.linspace(0, path.length, 200)
-                    pts = np.array([path(u_) for u_ in u])
-                    ax.plot3D(pts[:, 0], pts[:, 1], pts[:, 2], color=colors['path'],
-                             linestyle='--', linewidth=2.5, alpha=0.8, label='Reference')
-                except:
-                    pass
-            if self.history.path_waypoints is not None:
-                wps = self.history.path_waypoints
-                ax.scatter3D(wps[:, 0], wps[:, 1], wps[:, 2], color=colors['path'],
-                            s=80, marker='^', edgecolors='white', linewidths=1.5, label='Waypoints')
+        if task_name == 'hover':
+            # Hover 任务：显示目标点
+            if hover_target is not None:
+                ax.scatter(*hover_target, c=colors['target'], s=200, marker='*', 
+                          edgecolors='white', linewidths=2, label='Target', zorder=10)
+                # 绘制目标区域球体（容差范围）
+                tolerance = 1.0  # 默认容差
+                u, v = np.linspace(0, 2*np.pi, 20), np.linspace(0, np.pi, 10)
+                x = hover_target[0] + tolerance * np.outer(np.cos(u), np.sin(v))
+                y = hover_target[1] + tolerance * np.outer(np.sin(u), np.sin(v))
+                z = hover_target[2] + tolerance * np.outer(np.ones_like(u), np.cos(v))
+                ax.plot_wireframe(x, y, z, color=colors['target'], alpha=0.2, linewidth=0.5)
+        else:
+            # 路径跟踪任务：显示参考路径
+            if self.history.reference_path is not None:
+                path = self.history.reference_path
+                if hasattr(path, 'length') and hasattr(path, '__call__'):
+                    try:
+                        u = np.linspace(0, path.length, 200)
+                        pts = np.array([path(u_) for u_ in u])
+                        ax.plot3D(pts[:, 0], pts[:, 1], pts[:, 2], color=colors['path'],
+                                 linestyle='--', linewidth=2.5, alpha=0.8, label='Reference')
+                    except:
+                        pass
+                if self.history.path_waypoints is not None:
+                    wps = self.history.path_waypoints
+                    ax.scatter3D(wps[:, 0], wps[:, 1], wps[:, 2], color=colors['path'],
+                                s=80, marker='^', edgecolors='white', linewidths=1.5, label='Waypoints')
 
         # Actual trajectory
         ax.plot3D(positions[:, 0], positions[:, 1], positions[:, 2],
@@ -501,7 +543,8 @@ class AUVVisualizer:
         ax.set_ylim(bounds['y'])
         ax.set_zlim(bounds['z'])
         ax.legend()
-        ax.set_title('Trajectory Comparison')
+        title = 'Hover Position' if task_name == 'hover' else 'Trajectory Comparison'
+        ax.set_title(title)
         plt.tight_layout()
         return fig
 
@@ -574,22 +617,43 @@ class AUVVisualizer:
         fig, axes = plt.subplots(2, 1, figsize=(12, 6), sharex=True)
         t = data['time']
         err = data['errors']
+        task_name = data.get('task_name', '')
+        
+        if task_name == 'hover':
+            # Hover 任务：显示位置误差、速度、姿态误差
+            axes[0].plot(t, err[:, 0], 'r-', linewidth=1.5)
+            axes[0].axhline(y=0, color='gray', linestyle='--', alpha=0.5)
+            axes[0].fill_between(t, 0, err[:, 0], alpha=0.3, color='r')
+            axes[0].set_ylabel('Position Error [m]')
+            axes[0].grid(True, alpha=0.3)
+            
+            axes[1].plot(t, err[:, 1], 'b-', linewidth=1.5, label='Speed [m/s]')
+            axes[1].plot(t, np.rad2deg(err[:, 2]), 'g-', linewidth=1.5, label='Attitude Error [deg]')
+            axes[1].axhline(y=0, color='gray', linestyle='--', alpha=0.5)
+            axes[1].set_ylabel('Value')
+            axes[1].set_xlabel('Time [s]')
+            axes[1].legend()
+            axes[1].grid(True, alpha=0.3)
+            
+            fig.suptitle('Hover Errors', fontsize=14, fontweight='bold')
+        else:
+            # 路径跟踪任务：显示 cross-track、heading、pitch 误差
+            axes[0].plot(t, err[:, 0], 'r-', linewidth=1.5)
+            axes[0].axhline(y=0, color='gray', linestyle='--', alpha=0.5)
+            axes[0].fill_between(t, 0, err[:, 0], alpha=0.3, color='r')
+            axes[0].set_ylabel('Cross-track [m]')
+            axes[0].grid(True, alpha=0.3)
 
-        axes[0].plot(t, err[:, 0], 'r-', linewidth=1.5)
-        axes[0].axhline(y=0, color='gray', linestyle='--', alpha=0.5)
-        axes[0].fill_between(t, 0, err[:, 0], alpha=0.3, color='r')
-        axes[0].set_ylabel('Cross-track [m]')
-        axes[0].grid(True, alpha=0.3)
+            axes[1].plot(t, np.rad2deg(err[:, 1]), 'b-', linewidth=1.5, label='Heading')
+            axes[1].plot(t, np.rad2deg(err[:, 2]), 'g-', linewidth=1.5, label='Pitch')
+            axes[1].axhline(y=0, color='gray', linestyle='--', alpha=0.5)
+            axes[1].set_ylabel('Error [deg]')
+            axes[1].set_xlabel('Time [s]')
+            axes[1].legend()
+            axes[1].grid(True, alpha=0.3)
 
-        axes[1].plot(t, np.rad2deg(err[:, 1]), 'b-', linewidth=1.5, label='Heading')
-        axes[1].plot(t, np.rad2deg(err[:, 2]), 'g-', linewidth=1.5, label='Pitch')
-        axes[1].axhline(y=0, color='gray', linestyle='--', alpha=0.5)
-        axes[1].set_ylabel('Error [deg]')
-        axes[1].set_xlabel('Time [s]')
-        axes[1].legend()
-        axes[1].grid(True, alpha=0.3)
-
-        fig.suptitle('Tracking Errors', fontsize=14, fontweight='bold')
+            fig.suptitle('Tracking Errors', fontsize=14, fontweight='bold')
+        
         plt.tight_layout()
         return fig
 

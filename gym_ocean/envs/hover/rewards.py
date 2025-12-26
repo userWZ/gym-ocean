@@ -1,72 +1,87 @@
 """
-悬停任务的奖励计算（二级架构）。
+悬停任务奖励计算（重新设计版）
+
+设计理念：
+1. 正向激励为主：用"靠近目标得奖励"代替"远离目标受惩罚"
+2. 条件化惩罚：速度惩罚只在目标区域内生效
+3. 能量惩罚极轻：不能阻止必要的控制输出
+4. 密集反馈：每步都有清晰的梯度信号
 
 奖励组件：
-    - position_tracking: 位置跟踪奖励（position + velocity + stability）
-    - attitude_stability: 姿态稳定性（roll + pitch + yaw_rate）
-    - smoothness: 动作平滑���
-    - energy: 能量效率
-    - obstacle_avoidance: 避障（如有传感器）
+    - position_tracking: 位置跟踪奖励（高斯形式，正值）
+    - stability_bonus: 在目标区域内的额外奖励
+    - velocity: 速度奖励（仅在目标区域内鼓励静止）
+    - attitude_stability: 姿态稳定性
+    - energy: 能量效率（极小权重）
     - collision: 碰撞惩罚
     - success: 任务完成奖励
 """
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 
 
 class HoverReward:
-    """悬停任务的奖励计算器（二级架构）。"""
+    """
+    悬停任务奖励计算器（重新设计版）
+    
+    核心改进：
+    1. 位置奖励使用高斯形式（正值），而非平方惩罚（负值）
+    2. 速度惩罚只在目标区域内生效，不会阻止向目标移动
+    3. 能量惩罚权重极小，允许必要的控制输出
+    """
 
     def __init__(
         self,
         position_tracking_cfg: Dict[str, Any],
         attitude_cfg: Dict[str, Any],
         obstacle_cfg: Dict[str, Any],
-        position_tolerance: float,
-        hold_duration: int,
-        max_position_error: float,
+        position_tolerance: float = 1.0,
+        hold_duration: int = 100,
+        max_position_error: float = 20.0,
     ):
         """
         Args:
-            position_tracking_cfg: reward_configs.position_tracking 配置
-            attitude_cfg: reward_configs.attitude_stability 配置
-            obstacle_cfg: reward_configs.obstacle_avoidance 配置
-            position_tolerance: 判定稳定的位置容差
-            hold_duration: 需要保持的步数
-            max_position_error: 最大允许位置误差（用于归一化）
+            position_tracking_cfg: 位置跟踪奖励配置
+            attitude_cfg: 姿态稳定配置
+            obstacle_cfg: 避障配置
+            position_tolerance: 判定稳定的位置容差 (m)
+            hold_duration: 成功所需持续步数
+            max_position_error: 最大位置误差参考值 (m)
         """
-        # 位置跟踪参数
-        self.k_position = position_tracking_cfg.get('k_position', 1.0)
-        self.k_velocity = position_tracking_cfg.get('k_velocity', 0.5)
-        self.k_stability_bonus = position_tracking_cfg.get('k_stability_bonus', 0.1)
-        self.k_stability_progress = position_tracking_cfg.get('k_stability_progress', 0.5)
-        self.success_bonus = position_tracking_cfg.get('success_bonus', 100.0)
-
-        # 姿态稳定参数
-        self.k_attitude = attitude_cfg.get('k_attitude', 0.1)
-        self.k_yaw_rate = attitude_cfg.get('k_yaw_rate', 0.05)
-
+        # 位置奖励参数
+        self.sigma_position = position_tracking_cfg.get('sigma_position', 5.0)
+        self.sigma_velocity = position_tracking_cfg.get('sigma_velocity', 0.2)
+        self.success_bonus = position_tracking_cfg.get('success_bonus', 10.0)
+        
+        # 姿态参数
+        self.sigma_attitude = attitude_cfg.get('sigma_attitude', 0.3)
+        
         # 避障参数
         self.sonar_range = obstacle_cfg.get('sonar_range', 25.0)
         self.sensor_span = obstacle_cfg.get('sensor_span', [140, 140])
         self.sensor_suite = obstacle_cfg.get('sensor_suite', [15, 15])
-
+        
         # 任务参数
         self.position_tolerance = position_tolerance
         self.hold_duration = hold_duration
         self.max_position_error = max_position_error
-
-        # 状态
+        
+        # 奖励权重
+        self.w_position = position_tracking_cfg.get('w_position', 1.0)
+        self.w_stability = position_tracking_cfg.get('w_stability', 0.5)
+        self.w_velocity = position_tracking_cfg.get('w_velocity', 0.3)
+        self.w_attitude = attitude_cfg.get('w_attitude', 0.2)
+        self.w_energy = position_tracking_cfg.get('w_energy', 0.01)
+        
+        # 内部状态
         self._last_action: Optional[np.ndarray] = None
-        self.k_smoothness = position_tracking_cfg.get('k_smoothness', 0.1)
-        self.k_control_efficiency = position_tracking_cfg.get('k_control_efficiency', 0.05)
 
     def reset(self) -> None:
-        """重置内部状态。"""
+        """重置内部状态"""
         self._last_action = None
 
     def compute(
@@ -74,12 +89,12 @@ class HoverReward:
         state_dict: Dict[str, Any],
         action: np.ndarray,
         energy_monitor=None,
-    ) -> tuple[Dict[str, float], Dict[str, float]]:
+    ) -> Tuple[Dict[str, float], Dict[str, float]]:
         """
-        计算奖��组件。
+        计算奖励组件。
 
         Args:
-            state_dict: 状态字典（包含 position_error, velocity, attitude 等）
+            state_dict: 状态字典
             action: 当前动作
             energy_monitor: 能量监控器（可选）
 
@@ -90,143 +105,126 @@ class HoverReward:
         reward_components: Dict[str, float] = {}
         info: Dict[str, float] = {}
 
-        # 1. 位置跟踪（综合奖励）
-        reward_components['position_tracking'], tracking_info = self._compute_position_tracking(
-            state_dict
-        )
-        info.update(tracking_info)
-
-        # 2. 姿态稳定
-        reward_components['attitude_stability'] = self._compute_attitude_stability(state_dict)
-
-        # 3. 控制质量（平滑度 + 效率）
-        smoothness, energy_ctl = self._compute_control_quality(action)
-        reward_components['smoothness'] = smoothness
-        info['smoothness_raw'] = smoothness
-        info['control_efficiency'] = energy_ctl
-
-        # 4. 能量效率
-        if energy_monitor is not None:
-            reward_components['energy'] = energy_monitor.calculate_energy_reward()
-        else:
-            reward_components['energy'] = 0.0
-
-        # 5. 避障
-        if 'sensor_readings' in state_dict:
-            reward_components['obstacle_avoidance'] = self._compute_obstacle_avoidance(
-                state_dict['sensor_readings']
-            )
-        else:
-            reward_components['obstacle_avoidance'] = 0.0
-
-        # 6. 碰撞惩罚
-        if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
-            reward_components['collision'] = -10.0
-            info['collision_penalty'] = -10.0
-        else:
-            reward_components['collision'] = 0.0
-
-        # 7. 任务完成奖励
-        consecutive = state_dict.get('consecutive_stable_steps', 0)
-        if consecutive >= self.hold_duration:
-            reward_components['success'] = self.success_bonus
-            info['success_bonus'] = self.success_bonus
-        else:
-            reward_components['success'] = 0.0
-
-        # 更新状态
-        self._last_action = np.array(action, copy=True)
-
-        return reward_components, info
-
-    def _compute_position_tracking(self, state_dict: Dict[str, Any]) -> tuple[float, Dict[str, float]]:
-        """
-        计算位置跟踪奖励（综合）。
-
-        组成：
-            - 位置误差惩罚（归一化）
-            - 速度惩罚（鼓励静止）
-            - 稳定奖励（在容差内）
-            - 稳定进度奖励（随时间累积）
-        """
-        info = {}
-
-        # 位置误差（归一化到 [0, 1]）
+        # 提取状态
         position_error = state_dict.get('position_error', 0.0)
-        normalized_error = min(position_error / self.max_position_error, 1.0)
-        position_penalty = -(normalized_error ** 2) * self.k_position
-        info['position_penalty'] = position_penalty
-
-        # 速度惩罚（鼓励保持静止）
         velocity = state_dict.get('velocity', np.zeros(3))
-        if isinstance(velocity, np.ndarray):
-            speed = float(np.linalg.norm(velocity))
+        attitude = state_dict.get('attitude', np.zeros(3))
+        speed = float(np.linalg.norm(velocity)) if isinstance(velocity, np.ndarray) else 0.0
+        consecutive_stable = state_dict.get('consecutive_stable_steps', 0)
+        
+        in_tolerance = position_error <= self.position_tolerance
+        
+        # ============================================================
+        # 1. 位置奖励（高斯形式，正值！）
+        # ============================================================
+        # r = exp(-d²/2σ²)，范围 [0, 1]
+        # 在目标点得 1，远离目标平滑衰减到 0
+        r_position = float(np.exp(-0.5 * (position_error / self.sigma_position) ** 2))
+        reward_components['position_tracking'] = r_position
+        info['position_error'] = position_error
+        info['r_position_raw'] = r_position
+        
+        # ============================================================
+        # 2. 稳定区域奖励（在容差内额外奖励）
+        # ============================================================
+        if in_tolerance:
+            # 离目标越近，奖励越高
+            r_stability = 1.0 - (position_error / self.position_tolerance)
         else:
-            speed = 0.0
-        velocity_penalty = -(speed ** 2) * self.k_velocity
-        info['velocity_penalty'] = velocity_penalty
-
-        # 稳定奖励（在容差内）
-        is_stable = position_error <= self.position_tolerance
-        stability_bonus = self.k_stability_bonus if is_stable else 0.0
-        info['stability_bonus'] = stability_bonus
-
-        # 稳定进度奖励（0~1，随着连续保持时间增加）
-        stability_progress = state_dict.get('stability_progress', 0.0)
-        progress_reward = stability_progress * self.k_stability_progress
-        info['stability_progress_reward'] = progress_reward
-
-        total = position_penalty + velocity_penalty + stability_bonus + progress_reward
-        return total, info
-
-    def _compute_attitude_stability(self, state_dict: Dict[str, Any]) -> float:
-        """
-        计算姿态稳定性奖励。
-
-        惩罚：
-            - Roll/Pitch 偏离零点
-            - 偏航率过大
-        """
-        roll = state_dict.get('roll', 0.0)
-        pitch = state_dict.get('pitch', 0.0)
-
-        # 从 attitude 中提取（如果提供）
-        attitude = state_dict.get('attitude')
-        if attitude is not None and isinstance(attitude, np.ndarray) and attitude.size >= 2:
-            roll = attitude[0]
-            pitch = attitude[1]
-
-        yaw_rate = state_dict.get('yaw_rate', 0.0)
-
-        attitude_penalty = -(roll ** 2 + pitch ** 2) * self.k_attitude
-        yaw_rate_penalty = -(yaw_rate ** 2) * self.k_yaw_rate
-
-        return attitude_penalty + yaw_rate_penalty
-
-    def _compute_control_quality(self, action: np.ndarray) -> tuple[float, float]:
-        """
-        计算控制质量奖励。
-
-        Returns:
-            smoothness_reward: 动作平滑度奖励
-            efficiency_reward: 控制效率奖励
-        """
-        smoothness_reward = 0.0
+            r_stability = 0.0
+        reward_components['stability_bonus'] = r_stability
+        info['in_tolerance'] = float(in_tolerance)
+        info['stability_bonus_raw'] = r_stability
+        
+        # ============================================================
+        # 3. 速度奖励（条件化！关键改进）
+        # ============================================================
+        # 只有在目标区域内才惩罚速度
+        # 这样不会阻止 AUV 向目标移动
+        if in_tolerance:
+            # 在目标区域内，鼓励保持静止
+            r_velocity = float(np.exp(-0.5 * (speed / self.sigma_velocity) ** 2))
+        else:
+            # 不在目标区域，给予中性值（不惩罚也不奖励速度）
+            r_velocity = 0.5
+        reward_components['velocity'] = r_velocity
+        info['speed'] = speed
+        info['r_velocity_raw'] = r_velocity
+        
+        # ============================================================
+        # 4. 姿态奖励（保持水平）
+        # ============================================================
+        roll = float(attitude[0]) if len(attitude) > 0 else 0.0
+        pitch = float(attitude[1]) if len(attitude) > 1 else 0.0
+        attitude_error = np.sqrt(roll**2 + pitch**2)
+        r_attitude = float(np.exp(-0.5 * (attitude_error / self.sigma_attitude) ** 2))
+        reward_components['attitude_stability'] = r_attitude
+        info['attitude_error'] = attitude_error
+        info['r_attitude_raw'] = r_attitude
+        
+        # ============================================================
+        # 5. 能量惩罚（极轻！）
+        # ============================================================
+        # 不能让能量惩罚阻止必要的控制
+        action_magnitude = float(np.sum(action ** 2))
+        r_energy = -action_magnitude  # 负值，但权重很小
+        reward_components['energy'] = r_energy
+        info['action_magnitude'] = action_magnitude
+        
+        # ============================================================
+        # 6. 平滑度（可选，极轻）
+        # ============================================================
         if self._last_action is not None:
             action_change = float(np.linalg.norm(action - self._last_action))
-            smoothness_reward = -action_change * self.k_smoothness
-
-        control_magnitude = float(np.sum(action ** 2))
-        efficiency_reward = -control_magnitude * self.k_control_efficiency
-
-        return smoothness_reward, efficiency_reward
+            r_smoothness = -action_change * 0.01
+        else:
+            r_smoothness = 0.0
+        reward_components['smoothness'] = r_smoothness
+        info['action_change'] = action_change if self._last_action is not None else 0.0
+        
+        # ============================================================
+        # 7. 避障（如有传感器）
+        # ============================================================
+        if 'sensor_readings' in state_dict:
+            r_obstacle = self._compute_obstacle_avoidance(state_dict['sensor_readings'])
+        else:
+            r_obstacle = 0.0
+        reward_components['obstacle_avoidance'] = r_obstacle
+        
+        # ============================================================
+        # 8. 碰撞惩罚
+        # ============================================================
+        if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
+            reward_components['collision'] = -10.0
+            info['collision'] = True
+        else:
+            reward_components['collision'] = 0.0
+            info['collision'] = False
+        
+        # ============================================================
+        # 9. 成功奖励
+        # ============================================================
+        if consecutive_stable >= self.hold_duration:
+            reward_components['success'] = self.success_bonus
+            info['task_success'] = True
+        else:
+            reward_components['success'] = 0.0
+            info['task_success'] = False
+        
+        info['consecutive_stable'] = consecutive_stable
+        info['stability_progress'] = min(consecutive_stable / self.hold_duration, 1.0)
+        
+        # 更新状态
+        self._last_action = np.array(action, copy=True)
+        
+        return reward_components, info
 
     def _compute_obstacle_avoidance(self, sensor_readings: np.ndarray) -> float:
         """
         计算避障奖励（基于传感器读数）。
 
         Args:
-            sensor_readings: 传感器读数数组 [vertical_sensors, horizontal_sensors]
+            sensor_readings: 传感器读数数组
 
         Returns:
             float: 避障奖励（负值表示惩罚）

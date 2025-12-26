@@ -1,0 +1,64 @@
+# Hover 测试配置：从偏移位置开始
+# 用于测试模型是否能从非目标位置移动到目标点
+
+task: hover
+
+env:
+  ocean: calm
+  terrain:
+    preset: flat
+    seafloor_z: -60.0
+  bounds:
+    x: [-100, 100]
+    y: [-100, 100]
+
+# 任务参数
+task_config:
+  path:
+    type: hover
+    hover_position: [0, 0, -10]  # 目标位置
+    initial_offset: [5, 3, -5]   # 初始偏移：距离目标约 6m
+  obstacles:
+    preset: none
+  position_tolerance: 1.0
+  hold_duration: 100
+  max_position_error: 20.0
+
+# 使用与 default 相同的奖励配置
+rewards:
+  - position_tracking
+  - stability_bonus
+  - velocity
+  - attitude_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  position_tracking: 1.0
+  stability_bonus: 0.5
+  velocity: 0.3
+  attitude_stability: 0.2
+  smoothness: 0.01
+  energy: 0.01
+  collision: 1.0
+  success: 1.0
+
+reward_configs:
+  position_tracking:
+    sigma_position: 5.0
+    sigma_velocity: 0.2
+    w_position: 1.0
+    w_stability: 0.5
+    w_velocity: 0.3
+    w_energy: 0.01
+    success_bonus: 10.0
+
+  attitude_stability:
+    sigma_attitude: 0.3
+    w_attitude: 0.2
+
+  obstacle_avoidance:
+    sonar_range: 25.0
+    sensor_span: [140, 140]
+    sensor_suite: [15, 15]
+

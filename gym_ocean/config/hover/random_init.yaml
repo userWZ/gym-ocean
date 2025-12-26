@@ -1,0 +1,64 @@
+# Hover 随机初始化配置
+# 训练时使用随机初始位置，学习"移动到目标"的能力
+
+task: hover
+
+env:
+  ocean: calm
+  terrain:
+    preset: flat
+    seafloor_z: -60.0
+  bounds:
+    x: [-100, 100]
+    y: [-100, 100]
+
+# 任务参数
+task_config:
+  path:
+    type: hover
+    hover_position: [0, 0, -10]     # 目标位置
+    random_init_radius: 10.0        # 在目标周围 10m 半径内随机初始化
+  obstacles:
+    preset: none
+  position_tolerance: 1.0           # 稳定判定阈值
+  hold_duration: 100                # 成功所需持续步数
+  max_position_error: 20.0
+
+# 奖励配置
+rewards:
+  - position_tracking
+  - stability_bonus
+  - velocity
+  - attitude_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  position_tracking: 1.0
+  stability_bonus: 0.5
+  velocity: 0.3
+  attitude_stability: 0.2
+  smoothness: 0.01
+  energy: 0.01
+  collision: 1.0
+  success: 1.0
+
+reward_configs:
+  position_tracking:
+    sigma_position: 5.0
+    sigma_velocity: 0.2
+    w_position: 1.0
+    w_stability: 0.5
+    w_velocity: 0.3
+    w_energy: 0.01
+    success_bonus: 10.0
+
+  attitude_stability:
+    sigma_attitude: 0.3
+    w_attitude: 0.2
+
+  obstacle_avoidance:
+    sonar_range: 25.0
+    sensor_span: [140, 140]
+    sensor_suite: [15, 15]
+

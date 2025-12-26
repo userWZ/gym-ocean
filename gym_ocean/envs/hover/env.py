@@ -68,6 +68,7 @@ class HoverEnv(BaseAUVEnv):
             sonar_size = sonar_cfg.horizontal_beams * sonar_cfg.vertical_beams
 
         base_obs = 9  # 载具状态
+        base_obs += 3  # 目标相对位置 (Hover 任务关键信息)
         if cfg.observe_current:
             base_obs += 3  # 海流
         base_obs += sonar_size  # 声纳
@@ -86,19 +87,41 @@ class HoverEnv(BaseAUVEnv):
 
     def _initialize_vehicle_state(self) -> np.ndarray:
         """
-        初始化 AUV 到悬停目标位置，初始速度为零。
-        确保位置不与地形碰撞。
+        初始化 AUV 位置。
+        
+        支持三种模式：
+        1. 默认：初始化到目标位置（hover_position）
+        2. 固定偏移：通过 initial_offset 指定相对于目标的偏移
+        3. 随机偏移：通过 random_init_radius 指定随机偏移半径
         """
         state = np.zeros(12)
         
         # 获取悬停目标位置
-        hover_pos = self._task_config.path.hover_position
+        path_cfg = self._task_config.path
+        hover_pos = path_cfg.hover_position
         if hover_pos is not None:
-            pos = np.array(hover_pos, dtype=float)
+            target_pos = np.array(hover_pos, dtype=float)
         elif self.waypoints is not None and len(self.waypoints) > 0:
-            pos = self.waypoints[0].copy()
+            target_pos = self.waypoints[0].copy()
         else:
-            pos = np.array([0.0, 0.0, -10.0])
+            target_pos = np.array([0.0, 0.0, -10.0])
+        
+        # 计算初始位置
+        pos = target_pos.copy()
+        
+        # 检查是否有固定偏移
+        initial_offset = getattr(path_cfg, 'initial_offset', None)
+        if initial_offset is not None:
+            pos = pos + np.array(initial_offset, dtype=float)
+        
+        # 检查是否有随机偏移
+        random_init_radius = getattr(path_cfg, 'random_init_radius', None)
+        if random_init_radius is not None and random_init_radius > 0:
+            # 在球体内随机采样
+            direction = np.random.randn(3)
+            direction = direction / np.linalg.norm(direction)
+            radius = np.random.uniform(0, random_init_radius)
+            pos = pos + direction * radius
         
         # 如果有地形，确保不与海底碰撞
         min_clearance = 3.0
@@ -194,7 +217,7 @@ class HoverEnv(BaseAUVEnv):
         }
 
     def _get_observation(self) -> np.ndarray:
-        """构建观测向量（悬停不使用航向误差）。"""
+        """构建观测向量（悬停任务包含目标相对位置）。"""
         from ..components.observation_utils import (
             normalize_vehicle_state,
             normalize_current_velocity,
@@ -207,14 +230,23 @@ class HoverEnv(BaseAUVEnv):
         # 1. 载具状态 (9维)
         obs_parts.append(normalize_vehicle_state(self.vehicle))
         
-        # 2. 海流速度 (3维，如果启用)
+        # 2. 目标相对位置 (3维) - Hover 任务关键信息
+        if self._target_position is not None:
+            relative_pos = self._target_position - self.vehicle.position
+            # 归一化：假设最大距离 50m
+            normalized_rel_pos = relative_pos / 50.0
+            obs_parts.append(np.clip(normalized_rel_pos, -1, 1))
+        else:
+            obs_parts.append(np.zeros(3))
+        
+        # 3. 海流速度 (3维，如果启用)
         if self._env_config.observe_current:
             current_velocity = np.zeros(3)
             if self.current is not None:
                 current_velocity = self.current(self.vehicle.state)
             obs_parts.append(normalize_current_velocity(current_velocity))
         
-        # 3. 声纳观测
+        # 4. 声纳观测
         sensor_readings = self.sensor_system.get_sensor_readings()
         sonar_cfg = self._env_config.sonar
         obs_parts.append(process_sonar(
@@ -223,7 +255,7 @@ class HoverEnv(BaseAUVEnv):
             target_size=tuple(sonar_cfg.downsampled_size)
         ))
         
-        # 4. 能量状态 (3维，如果启用)
+        # 5. 能量状态 (3维，如果启用)
         if self._env_config.energy_enabled:
             obs_parts.append(normalize_energy_state(self.energy_monitor))
         

@@ -39,6 +39,12 @@ class PathConfig:
 
     # For hover task: target position
     hover_position: Optional[List[float]] = None
+    
+    # For hover task: initial position offset from target (for testing)
+    initial_offset: Optional[List[float]] = None
+    
+    # For hover task: random initial position radius (for training)
+    random_init_radius: Optional[float] = None
 
     # For trajectory tracking: total time
     trajectory_duration: Optional[float] = None

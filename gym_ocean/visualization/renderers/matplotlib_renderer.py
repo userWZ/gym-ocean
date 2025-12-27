@@ -467,9 +467,20 @@ class AUVVisualizer:
     def plot_rollout_results(
         self,
         save_dir: Optional[str] = None,
-        show: bool = True
+        show: bool = True,
+        termination_reason: str = None,
+        termination_details: Dict = None,
+        is_success: bool = None,
     ) -> Dict[str, plt.Figure]:
-        """Plot comprehensive rollout results."""
+        """Plot comprehensive rollout results.
+        
+        Args:
+            save_dir: Directory to save figures
+            show: Whether to display figures
+            termination_reason: Reason for episode termination
+            termination_details: Additional termination details
+            is_success: Whether the episode was successful
+        """
         if len(self.history) < 2:
             print("Warning: Not enough data")
             return {}
@@ -504,8 +515,13 @@ class AUVVisualizer:
         if save_dir:
             fig.savefig(os.path.join(save_dir, 'error_history.png'), dpi=150)
 
-        # Summary
-        fig = self._plot_summary(data)
+        # Summary (with termination info)
+        fig = self._plot_summary(
+            data, 
+            termination_reason=termination_reason,
+            termination_details=termination_details,
+            is_success=is_success,
+        )
         figures['summary'] = fig
         if save_dir:
             fig.savefig(os.path.join(save_dir, 'summary.png'), dpi=150)
@@ -689,8 +705,14 @@ class AUVVisualizer:
         plt.tight_layout()
         return fig
 
-    def _plot_summary(self, data: Dict) -> plt.Figure:
-        """Plot summary."""
+    def _plot_summary(
+        self, 
+        data: Dict,
+        termination_reason: str = None,
+        termination_details: Dict = None,
+        is_success: bool = None,
+    ) -> plt.Figure:
+        """Plot summary with termination information."""
         fig, axes = plt.subplots(2, 2, figsize=(12, 8))
         t = data['time']
 
@@ -718,10 +740,35 @@ class AUVVisualizer:
         axes[1, 0].grid(True, alpha=0.3, axis='y')
         axes[1, 0].set_title('Error Distribution')
 
-        # Summary text
+        # Summary text with termination info
         axes[1, 1].axis('off')
         total_time = t[-1] - t[0]
         total_dist = np.sum(np.linalg.norm(np.diff(data['position'], axis=0), axis=1))
+        
+        # 确定结果状态和颜色
+        if is_success is not None:
+            status = "SUCCESS" if is_success else "FAILED"
+            status_color = '#28a745' if is_success else '#dc3545'
+        else:
+            status = "UNKNOWN"
+            status_color = '#6c757d'
+        
+        # 格式化终止原因
+        reason_str = termination_reason or "unknown"
+        reason_display = reason_str.replace('_', ' ').upper()
+        
+        # 格式化终止详情
+        details_str = ""
+        if termination_details:
+            detail_items = []
+            for k, v in termination_details.items():
+                if isinstance(v, float):
+                    detail_items.append(f"  {k}: {v:.2f}")
+                else:
+                    detail_items.append(f"  {k}: {v}")
+            if detail_items:
+                details_str = "\n" + "\n".join(detail_items[:4])  # 最多显示4项
+        
         summary = (
             f"Duration:      {total_time:.1f} s\n"
             f"Steps:         {len(t)}\n"
@@ -731,9 +778,28 @@ class AUVVisualizer:
             f"Mean CT Error: {np.mean(np.abs(data['errors'][:, 0])):.3f} m\n"
             f"Max CT Error:  {np.max(np.abs(data['errors'][:, 0])):.3f} m"
         )
-        axes[1, 1].text(0.1, 0.9, summary, transform=axes[1, 1].transAxes,
-                       fontsize=12, verticalalignment='top', fontfamily='monospace',
-                       bbox=dict(boxstyle='round', facecolor='white', edgecolor='gray'))
+        
+        # 绘制状态标签
+        axes[1, 1].text(0.5, 0.98, status, transform=axes[1, 1].transAxes,
+                       fontsize=16, fontweight='bold', ha='center', va='top',
+                       color='white',
+                       bbox=dict(boxstyle='round,pad=0.3', facecolor=status_color, edgecolor='none'))
+        
+        # 绘制终止原因
+        axes[1, 1].text(0.5, 0.85, f"Reason: {reason_display}", transform=axes[1, 1].transAxes,
+                       fontsize=11, ha='center', va='top', color='#333333')
+        
+        # 绘制统计摘要
+        axes[1, 1].text(0.1, 0.72, summary, transform=axes[1, 1].transAxes,
+                       fontsize=11, verticalalignment='top', fontfamily='monospace',
+                       bbox=dict(boxstyle='round', facecolor='white', edgecolor='gray', alpha=0.8))
+        
+        # 绘制终止详情（如果有）
+        if details_str:
+            axes[1, 1].text(0.1, 0.15, f"Details:{details_str}", transform=axes[1, 1].transAxes,
+                           fontsize=9, verticalalignment='top', fontfamily='monospace',
+                           color='#666666')
+        
         axes[1, 1].set_title('Summary')
 
         fig.suptitle('Performance Summary', fontsize=14, fontweight='bold')

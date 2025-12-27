@@ -185,13 +185,23 @@ def evaluate_model(
         all_rewards.append(episode_reward)
         all_lengths.append(episode_length)
 
-        # 检查是否成功
+        # 获取终止原因
+        termination_reason = "unknown"
+        termination_details = {}
+        if hasattr(env, 'get_termination_reason'):
+            termination_reason = str(env.get_termination_reason().value)
+        if hasattr(env, 'get_termination_info'):
+            term_info = env.get_termination_info()
+            termination_details = term_info.get('details', {})
+        
+        # 检查是否成功（优先使用终止原因判断）
         task_info = info.get('task', {})
-        if task_info.get('success', False):
+        is_success = termination_reason == "success" or task_info.get('success', False)
+        if is_success:
             successes += 1
 
         # 保存回放结果图（每个episode）
-        success_str = "success" if task_info.get('success', False) else "failed"
+        success_str = "success" if is_success else "failed"
         
         if save_plots and output_dir:
             scenario_name = scenario.replace('/', '_')
@@ -200,6 +210,9 @@ def evaluate_model(
             viz.plot_rollout_results(
                 save_dir=str(episode_dir),
                 show=False,
+                termination_reason=termination_reason,
+                termination_details=termination_details,
+                is_success=is_success,
             )
         
         # 保存 3D 截图（最后一帧）

@@ -4,25 +4,25 @@
 
 Usage:
     # 评估单个模型
-    python baselines/evaluate_scenarios.py --model results/.../best_model.zip
+    python baselines/evaluate.py --model results/.../best_model.zip
 
     # 评估所有test场景
-    python baselines/evaluate_scenarios.py --model-dir results/ --scenario-group tests
+    python baselines/evaluate.py --model-dir results/ --scenario-group tests
 
     # 启用 PyVista 3D 可视化
-    python baselines/evaluate_scenarios.py --model results/.../best_model.zip --render pyvista
+    python baselines/evaluate.py --model results/.../best_model.zip --render pyvista
 
     # 启用 2D 可视化
-    python baselines/evaluate_scenarios.py --model results/.../best_model.zip --render matplotlib
+    python baselines/evaluate.py --model results/.../best_model.zip --render matplotlib
 
     # 保存轨迹图
-    python baselines/evaluate_scenarios.py --model results/.../best_model.zip --save-plots
+    python baselines/evaluate.py --model results/.../best_model.zip --save-plots
     
     # 保存 3D 截图
-    python baselines/evaluate_scenarios.py --model results/.../best_model.zip --save-screenshot
+    python baselines/evaluate.py --model results/.../best_model.zip --save-screenshot
     
     # 录制 PyVista 3D 视频
-    python baselines/evaluate_scenarios.py --model results/.../best_model.zip --save-video --video-fps 30
+    python baselines/evaluate.py --model results/.../best_model.zip --save-video --video-fps 30
 """
 
 import argparse
@@ -118,7 +118,7 @@ def evaluate_model(
     successes = 0
 
     # 准备输出目录
-    if (save_plots or save_video) and output_dir:
+    if (save_plots or save_screenshot or save_video) and output_dir:
         output_path = Path(output_dir)
         output_path.mkdir(parents=True, exist_ok=True)
     
@@ -242,28 +242,28 @@ def main():
         epilog="""
 示例:
   # 评估单个场景
-  python baselines/evaluate_scenarios.py \\
+  python baselines/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario path_following/curriculum/beginner
 
   # 评估curriculum所有阶段
-  python baselines/evaluate_scenarios.py \\
+  python baselines/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario-group curriculum
 
   # 启用 PyVista 3D 可视化
-  python baselines/evaluate_scenarios.py \\
+  python baselines/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario path_following/curriculum/beginner \\
       --render pyvista
 
   # 启用 Matplotlib 2D 可视化
-  python baselines/evaluate_scenarios.py \\
+  python baselines/evaluate.py \\
       --model results/.../best_model.zip \\
       --render matplotlib
 
   # 保存轨迹图和 3D 截图
-  python baselines/evaluate_scenarios.py \\
+  python baselines/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario-group curriculum \\
       --render pyvista \\
@@ -341,8 +341,8 @@ def main():
     parser.add_argument(
         '--output-dir',
         type=str,
-        default='evaluation_plots',
-        help='图像/视频保存目录 (默认: evaluation_plots)'
+        default=None,
+        help='图像/视频保存目录 (默认: 模型目录下的 evaluation_plots)'
     )
 
     args = parser.parse_args()
@@ -405,18 +405,27 @@ def main():
         parser.print_help()
         return
 
+    # 确定输出目录：如果未指定，则在模型目录下创建 evaluation_plots
+    if args.output_dir is None:
+        model_dir = model_path.parent
+        output_dir = str(model_dir / 'evaluation_plots')
+    else:
+        output_dir = args.output_dir
+
     # 评估
     print("=" * 70)
     print(f"评估 {len(scenarios)} 个场景")
     print(f"每场景 {args.n_episodes} 个episode")
     if render_mode:
         print(f"渲染模式: {render_mode}")
+    if args.save_plots or args.save_screenshot or args.save_video:
+        print(f"输出目录: {output_dir}/")
     if args.save_plots:
-        print(f"2D 轨迹图保存到: {args.output_dir}/")
+        print(f"  2D 轨迹图")
     if args.save_screenshot:
-        print(f"3D 截图保存到: {args.output_dir}/")
+        print(f"  3D 截图")
     if args.save_video:
-        print(f"3D 视频保存到: {args.output_dir}/ (FPS: {args.video_fps})")
+        print(f"  3D 视频 (FPS: {args.video_fps})")
     print("=" * 70)
 
     all_results = {}
@@ -435,7 +444,7 @@ def main():
             save_screenshot=args.save_screenshot,
             save_video=args.save_video,
             video_fps=args.video_fps,
-            output_dir=args.output_dir,
+            output_dir=output_dir,
         )
 
         # 移除详细数据用于显示

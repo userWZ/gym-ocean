@@ -2,7 +2,7 @@
 title: 任务环境模块
 version: 1.0.0
 created: 2025-12-17
-updated: 2025-12-17
+updated: 2025-12-28
 status: published
 ---
 
@@ -91,9 +91,37 @@ class BaseAUVEnv:
 | `_is_terminated()` | 判断是否完成 |
 | `_is_truncated()` | 判断是否截断 |
 
+### 通用终止/截断条件
+
+所有任务都共享 BaseAUVEnv 的通用截断逻辑（在 `step()` 中统一检查）：
+
+- 数值不稳定：若状态向量中存在非有限值，则立即截断
+- 基础资源限制：当步数或累积奖励触发阈值时截断
+
+公式表示：
+
+```
+truncated_numerical = any(not isfinite(state_i))
+truncated_base = (k >= K_max) OR (R_cum < R_min)
+```
+
+其中：
+- `k` 为当前步数，`K_max` 为 `_max_steps`
+- `R_cum` 为累积奖励，`R_min` 为 `_min_reward`
+
 ---
 
 ## 任务环境
+
+### 符号约定
+
+- 位置向量 `p = [x, y, z]`，NED 坐标系（z 为负）
+- 欧氏距离 `||a|| = sqrt(a_x^2 + a_y^2 + a_z^2)`
+- `U(a, b)` 表示在区间 `[a, b]` 上均匀采样
+- `w_i` 为第 i 个航点，`r_acc` 为航点接受半径
+- `e_ct` 为路径横向误差（cross-track error）
+- `k` 为当前步数，`K_max` 为最大步数
+- `R_cum` 为累积奖励，`R_min` 为最低奖励阈值
 
 ### PathFollowingEnv（路径跟踪）
 
@@ -111,7 +139,26 @@ env = PathFollowingEnv(env_config=config)
 
 **奖励组件**: `tracking`, `obstacle_avoidance`, `roll_stability`, `energy`
 
-**终止条件**: 到达目标点、碰撞、偏离过大
+**起始条件**:
+- 若未显式提供航点，PathGenerator 按边界生成起点 `w0`：
+  `x0 = x_min + 10 + 0.1 * spread`，
+  `y0 = y_center + U(-0.15 * (y_max - y_min), 0.15 * (y_max - y_min))`，
+  `z0 = (depth_min + depth_max) / 2`
+- 若显式提供航点，则 `w0` 为配置中的首航点
+- 初始位置：`p0 = w0 + [Δx, Δy, Δz]`，其中 `Δx ~ U(-5, 5)`，`Δy ~ U(-5, 5)`，`Δz ~ U(-2, 2)`
+- 初始航向：
+  `ψ0 = atan2(w1_y - w0_y, w1_x - w0_x) + U(-π/4, π/4)`；
+  若仅有一个航点，则 `ψ0 ~ U(-π, π)`
+- 初始前向速度：`u0 = 0.5`
+
+**终止条件**:
+- 成功终止：航点依次通过，满足 `||p - w_i|| < r_acc` 则航点索引前移；当所有航点均通过时 `reached_goal = True`
+- 失败截断：
+  - 碰撞：`collided = True` 或 `seafloor_collision = True`
+  - 路径偏离：`|e_ct| > e_max`（`e_max = max_cross_track_error`）
+  - 涡流危险区：存在涡流 `i` 使 `||p_xy - c_i|| < ρ_v * R_i`
+    （`p_xy = [x, y]`，`c_i` 为涡流中心，`R_i` 为涡流半径，`ρ_v` 为 `vortex_min_distance_ratio`）
+  - 通用截断：`k >= K_max` 或 `R_cum < R_min`（数值不稳定由 BaseAUVEnv 直接截断）
 
 ---
 
@@ -129,6 +176,22 @@ env = TrajectoryTrackingEnv(env_config=config)
 
 **观测**: 载具状态 + 轨迹跟踪误差 + 时间进度
 
+**起始条件**:
+- 初始位置：
+  - 若提供轨迹 `trajectory`，则 `p0 = trajectory(0)`
+  - 否则若已生成航点，则 `p0 = w0`
+  - 否则 `p0 = [0, 0, -10]`
+- 地形约束：若存在海底，则 `p0_z = max(p0_z, z_seafloor(x0, y0) + 3)`
+- 边界约束：`p0_z = clip(p0_z, z_min, z_max)`
+- 初始航向：`ψ0 ~ U(-π, π)`；初始前向速度：`u0 = 0.5`
+
+**终止条件**:
+- 成功终止：若轨迹对象实现 `is_complete(t)`，则当 `trajectory.is_complete(t) = True` 时终止
+- 失败截断：
+  - 碰撞：`collided = True` 或 `seafloor_collision = True`
+  - 位置误差过大：`||e_p|| > e_max`（`e_p = position_error`，`e_max = max_position_error`）
+  - 通用截断：`k >= K_max` 或 `R_cum < R_min`（数值不稳定由 BaseAUVEnv 直接截断）
+
 ---
 
 ### TerrainFollowingEnv（地形跟随）
@@ -145,6 +208,23 @@ env = TerrainFollowingEnv(env_config=config)
 **特点**: 路径根据海底地形生成，保持指定间隙
 
 **观测**: 载具状态 + 地形高度 + 路径误差
+
+**起始条件**:
+- 贴地路径由 `generate_terrain_following_waypoints` 生成，起点与边界相关：
+  `x0 = x_min + 10 + 0.1 * spread`，
+  `y0 = y_center + U(-0.15 * (y_max - y_min), 0.15 * (y_max - y_min))`
+- 初始位置：`p0 = w0 + [Δx, Δy, Δz]`，其中 `Δx ~ U(-5, 5)`，`Δy ~ U(-5, 5)`，`Δz ~ U(-2, 2)`
+- 初始航向：
+  `ψ0 = atan2(w1_y - w0_y, w1_x - w0_x) + U(-π/4, π/4)`；
+  若仅有一个航点，则 `ψ0 ~ U(-π, π)`
+- 初始前向速度：`u0 = 0.5`
+
+**终止条件**:
+- 成功终止：航点依次通过，满足 `||p - w_i|| < r_acc` 则航点索引前移；当所有航点均通过时 `reached_goal = True`
+- 失败截断：
+  - 海底碰撞：`clearance = z - z_seafloor(x, y) < 2.0`
+  - 路径偏离：`|e_ct| > e_max`（`e_max = max_cross_track_error`）
+  - 通用截断：`k >= K_max` 或 `R_cum < R_min`（数值不稳定由 BaseAUVEnv 直接截断）
 
 ---
 
@@ -166,6 +246,29 @@ env = HoverEnv(env_config=config)
 
 **奖励组件**: `position_holding`, `attitude_stability`, `energy`
 
+**起始条件**:
+- 目标中心 `c` 的来源：
+  - 若配置 `spawn_center`，取 `c = spawn_center`
+  - 否则若配置 `hover_position`，取 `c = hover_position`
+  - 否则 `c = [0, 0, -10]`
+- 若 `spawn_radius > 0`：
+  - 方向向量 `v = d / ||d||`，`d ~ N(0, I)`
+  - 半径 `r ~ U(0, spawn_radius)`
+  - 目标位置 `p_target = c + r * v`
+  - 否则 `p_target = c`
+- 地形/边界约束：
+  - `p_target_z >= z_seafloor(x, y) + 3`
+  - `p_target_z = clip(p_target_z, z_min, z_max)`
+- 初始位置：`p0 = p_target`，初始速度为 0
+
+**终止条件**:
+- 成功终止：连续稳定步数满足 `stable_steps >= hold_duration`
+  - 稳定判据：`||p - p_target|| <= position_tolerance`
+- 失败截断：
+  - 碰撞：`collided = True` 或 `seafloor_collision = True`
+  - 位置误差过大：`position_error > max_position_error`
+  - 通用截断：`k >= K_max` 或 `R_cum < R_min`（数值不稳定由 BaseAUVEnv 直接截断）
+
 ---
 
 ### DockingEnv（对接任务）
@@ -186,7 +289,34 @@ env = DockingEnv(env_config=config)
 
 **观测**: 载具状态 + 对接误差 + 接近角度
 
-**终止条件**: 成功对接（位置+姿态在容差内）
+**起始条件**:
+- 对接站位置 `p_dock`：
+  - 若外部传入 `docking_position`，则直接使用
+  - 若启用随机化，则 `x ~ U(x_min, x_max)`，`y ~ U(y_min, y_max)`，`z ~ U(z_min, z_max)`
+  - 否则若存在路径航点，则 `p_dock = w_last`，否则 `p_dock = [0, 0, 0]`
+- 进港方向 `a`：
+  - 固定方向：`a = fixed_direction`
+  - 水平随机：`a = [cosθ, sinθ, 0]`，`θ ~ U(0, 2π)`
+  - 3D 随机：`yaw ~ U(0, 2π)`，`pitch ~ U(pitch_min, pitch_max)`
+    `a = [cos(yaw)cos(pitch), sin(yaw)cos(pitch), sin(pitch)]`
+- 初始位置：
+  - 距离 `d ~ U(20, 40)`，横向偏移 `δ ~ U(-10, 10)`
+  - 垂直向量 `n = [-a_y, a_x, 0] / ||[-a_y, a_x, 0]||`（若 `a_xy = 0`，则 `n = [1, 0, 0]`）
+  - `p0 = p_dock - a * d + n * δ`
+- 初始航向：`ψ0 ~ U(-π, π)`；初始前向速度：`u0 = 0.5`
+
+**终止条件**:
+- 成功终止：`distance <= d_thresh` 且 `alignment <= θ_thresh`
+  - `distance = ||p - p_dock||`
+  - 方向误差：
+    `d_vec = p_dock - p`，
+    `desired_heading = atan2(d_vec_y, d_vec_x)`，
+    `desired_pitch = atan2(-d_vec_z, ||d_vec_xy||)`
+  - `alignment = max(|ssa(heading - desired_heading)|, |ssa(pitch - desired_pitch)|)`
+- 失败截断：
+  - 碰撞：`collided = True` 或 `seafloor_collision = True`
+  - 距离过远：`distance > max_distance`
+  - 通用截断：`k >= K_max` 或 `R_cum < R_min`（数值不稳定由 BaseAUVEnv 直接截断）
 
 ---
 
@@ -203,6 +333,21 @@ env = DataCollectionEnv(env_config=config)
 **观测**: 载具状态 + 已访问点 + 下一目标点
 
 **奖励组件**: `collection_progress`, `coverage`, `energy`
+
+**起始条件**:
+- 初始位置（使用边界与安全距离）：
+  - `x ~ U(x_min + safe_dist, x_max - safe_dist)`
+  - `y ~ U(y_min + safe_dist, y_max - safe_dist)`
+  - 若有地形：`z = z_seafloor(x, y) + U(10, 25)`
+  - 否则：`z = z_min + U(15, 0.5 * |z_min|)`
+- 初始航向：`ψ0 ~ U(-π, π)`；初始前向速度：`u0 = 0.5`
+
+**终止条件**:
+- 成功终止：`collection_count >= max_collections`
+- 失败截断：
+  - 碰撞：`collided = True` 或 `seafloor_collision = True`
+  - 越界：`x < x_min` 或 `x > x_max` 或 `y < y_min` 或 `y > y_max`
+  - 通用截断：`k >= K_max` 或 `R_cum < R_min`（数值不稳定由 BaseAUVEnv 直接截断）
 
 ---
 

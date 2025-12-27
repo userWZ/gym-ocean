@@ -52,10 +52,28 @@ def transform_model(vertices: np.ndarray, position: np.ndarray,
     if len(vertices) == 0:
         return vertices
     
-    v = vertices.copy() * scale
+    # Validate and clean vertices
+    v = np.asarray(vertices, dtype=np.float64)
+    if np.any(np.isnan(v)) or np.any(np.isinf(v)):
+        # Replace invalid values with zeros
+        v = np.nan_to_num(v, nan=0.0, posinf=0.0, neginf=0.0)
+    
+    v = v * scale
     
     if attitude is not None and len(attitude) >= 3:
         roll, pitch, yaw = attitude
+        
+        # Validate and clamp angles to reasonable ranges
+        # Clamp to [-2π, 2π] to prevent overflow in cos/sin
+        roll = np.clip(roll, -2*np.pi, 2*np.pi)
+        pitch = np.clip(pitch, -2*np.pi, 2*np.pi)
+        yaw = np.clip(yaw, -2*np.pi, 2*np.pi)
+        
+        # Replace NaN/Inf with 0
+        roll = np.nan_to_num(roll, nan=0.0, posinf=0.0, neginf=0.0)
+        pitch = np.nan_to_num(pitch, nan=0.0, posinf=0.0, neginf=0.0)
+        yaw = np.nan_to_num(yaw, nan=0.0, posinf=0.0, neginf=0.0)
+        
         # Rotation matrices
         Rz = np.array([[np.cos(yaw), -np.sin(yaw), 0],
                        [np.sin(yaw), np.cos(yaw), 0],
@@ -66,8 +84,22 @@ def transform_model(vertices: np.ndarray, position: np.ndarray,
         Rx = np.array([[1, 0, 0],
                        [0, np.cos(roll), -np.sin(roll)],
                        [0, np.sin(roll), np.cos(roll)]])
-        R = Rz @ Ry @ Rx
-        v = (R @ v.T).T
+        
+        # Check for invalid values in rotation matrices
+        if np.any(np.isnan(Rx)) or np.any(np.isnan(Ry)) or np.any(np.isnan(Rz)):
+            # Skip rotation if matrices are invalid
+            pass
+        else:
+            R = Rz @ Ry @ Rx
+            # Check result before applying
+            if not (np.any(np.isnan(R)) or np.any(np.isinf(R))):
+                v = (R @ v.T).T
+                # Clean up any invalid results
+                v = np.nan_to_num(v, nan=0.0, posinf=0.0, neginf=0.0)
+    
+    # Validate position
+    position = np.asarray(position, dtype=np.float64)
+    position = np.nan_to_num(position, nan=0.0, posinf=0.0, neginf=0.0)
     
     v += position
     return v

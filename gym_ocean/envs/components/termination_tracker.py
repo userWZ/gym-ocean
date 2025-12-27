@@ -22,9 +22,11 @@ class TerminationReason(str, Enum):
     
     # 偏离类失败
     CROSS_TRACK_EXCEEDED = "cross_track_exceeded"  # 路径偏离过大
+    HEADING_DEVIATION = "heading_deviation"  # 航向偏离过大（如反向行驶）
     ALTITUDE_EXCEEDED = "altitude_exceeded"  # 高度偏离过大
     OUT_OF_BOUNDS = "out_of_bounds"  # 超出工作区域
     VORTEX_DANGER = "vortex_danger"  # 进入流危险区域
+    PROGRESS_STALLED = "progress_stalled"  # 进度停滞（未能前进）
     
     # 资源类失败
     MAX_STEPS_EXCEEDED = "max_steps_exceeded"  # 步数超限

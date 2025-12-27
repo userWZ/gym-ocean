@@ -37,8 +37,11 @@ reward_weights:
 reward_configs:
   clearance:
     k_clearance: 0.1
+  tracking:
+    k_progress: 5.0          # 添加进度奖励，激励前进
+    k_control_efficiency: 0.01  # 降低能量惩罚
 
-max_steps: 1500
+max_steps: 3000              # 增加步数限制
 task_config:
   path:
     type: terrain_following

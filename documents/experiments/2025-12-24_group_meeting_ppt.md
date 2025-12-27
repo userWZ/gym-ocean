@@ -370,9 +370,9 @@ status: draft
 - 训练 tests 场景组：
   - `python baselines/train_v2.py --scenario-group tests --total_timesteps 200000 --n_envs 4 --seed 42`
 - 评估并保存结果：
-  - `python baselines/evaluate_scenarios.py --model-dir results/... --scenario-group tests --save-results evaluation.yaml --render none`
+  - `python baselines/evaluate.py --model-dir results/... --scenario-group tests --save-results evaluation.yaml --render none`
 - 评估并渲染：
-  - `python baselines/evaluate_scenarios.py --model-dir results/... --scenario-group tests --render pyvista --save-plots --save-screenshot`
+  - `python baselines/evaluate.py --model-dir results/... --scenario-group tests --render pyvista --save-plots --save-screenshot`
 
 ## A2｜建议的“论文主表”字段模板
 

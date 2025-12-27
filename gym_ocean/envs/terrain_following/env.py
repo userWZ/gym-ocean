@@ -195,6 +195,10 @@ class TerrainFollowingEnv(BaseAUVEnv):
         self._last_waypoint_info = self._empty_waypoint_info()
         self._last_progress = 0.0
         
+        # 重置进度停滞检测
+        self._stagnation_counter = 0
+        self._last_check_progress = 0.0
+        
         if self.reward_model is not None:
             self.reward_model.reset()
             
@@ -400,18 +404,48 @@ class TerrainFollowingEnv(BaseAUVEnv):
             )
             return True
         
-        # 2. 路径偏离过大
+        # 2. 路径偏离过大（横向误差）
         if self.termination_tracker.check_path_deviation(
             state_dict, 
             max_cross_track_error=self._max_cross_track_error
         ):
             return True
         
-        # 3. 步数超限
+        # 3. 航向误差过大（检测反向行驶）
+        # 只在热身期后检查（前 100 步允许 AUV 调整方向）
+        heading_error = abs(state_dict.get('heading_error', 0.0))
+        if self._step_count > 100 and heading_error > np.pi * 0.6:  # 大于 108° 视为方向错误
+            self.termination_tracker._set_truncated(
+                TerminationReason.HEADING_DEVIATION,
+                heading_error=np.degrees(heading_error)
+            )
+            return True
+        
+        # 4. 进度停滞检测（连续 N 步进度未增加）
+        progress = state_dict.get('progress', 0.0)
+        if not hasattr(self, '_stagnation_counter'):
+            self._stagnation_counter = 0
+            self._last_check_progress = 0.0
+        
+        if progress <= self._last_check_progress + 0.001:  # 进度几乎没有增加
+            self._stagnation_counter += 1
+        else:
+            self._stagnation_counter = 0
+            self._last_check_progress = progress
+        
+        if self._stagnation_counter > 200:  # 连续 200 步（20 秒）无进展
+            self.termination_tracker._set_truncated(
+                TerminationReason.PROGRESS_STALLED,
+                progress=progress,
+                stagnation_steps=self._stagnation_counter
+            )
+            return True
+        
+        # 5. 步数超限
         if self.termination_tracker.check_step_limit(self._step_count, self._max_steps):
             return True
         
-        # 4. 累积奖励过低
+        # 6. 累积奖励过低
         if self.termination_tracker.check_reward_threshold(
             self._cumulative_reward, 
             self._min_reward

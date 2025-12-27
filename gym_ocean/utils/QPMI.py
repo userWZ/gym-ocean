@@ -211,7 +211,7 @@ class QPMI():
         return output
 
     def get_closest_position(self, position, wp_idx):
-        return self(self.get_closest_u(position))
+        return self(self.get_closest_u(position, wp_idx))
 
     def get_endpoint(self):
         return self(self.length)

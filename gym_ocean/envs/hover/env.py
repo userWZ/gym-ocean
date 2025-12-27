@@ -117,13 +117,13 @@ class HoverEnv(BaseAUVEnv):
         # 生成障碍物
         obs_cfg = self._task_config.obstacles
         if obs_cfg.count is not None and obs_cfg.count > 0 or obs_cfg.preset != 'none':
-             self.obstacles = self.obstacle_generator.generate(
+            self.obstacles = self.obstacle_generator.generate(
                 obs_cfg,
                 path=self.path,
                 waypoints=self.waypoints,
                 bounds=self.bounds,
                 terrain=self.terrain
-             )
+            )
 
         # 预计算目标位置（与 _initialize_vehicle_state 使用相同逻辑）
         # 注意：此时 vehicle 还未初始化，所以需要独立计算

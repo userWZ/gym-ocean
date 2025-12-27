@@ -135,10 +135,12 @@ class TerrainFollowingEnv(BaseAUVEnv):
             return state
         
         # 基础位置：第一个航点 + 随机偏移
+        # 确保初始位置在 WP0 接受半径内（默认 5m）
+        # 最大偏移: sqrt(3² + 3² + 1.5²) ≈ 4.5m < 5m
         base_pos = waypoints[0].copy()
-        base_pos[0] += np.random.uniform(-5.0, 5.0)
-        base_pos[1] += np.random.uniform(-5.0, 5.0)
-        base_pos[2] += np.random.uniform(-2.0, 2.0)
+        base_pos[0] += np.random.uniform(-3.0, 3.0)
+        base_pos[1] += np.random.uniform(-3.0, 3.0)
+        base_pos[2] += np.random.uniform(-1.5, 1.5)
         
         state[0:3] = base_pos
         

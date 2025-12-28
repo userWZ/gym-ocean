@@ -5,11 +5,12 @@ Renderers for AUV environments.
 - PyVistaRenderer: Real-time 3D rendering (PyVista) for env.render()
 """
 
-# Matplotlib-based renderer
+# 配置类
+from ..config import VisualizationConfig, DataHistory
+
+# Matplotlib 渲染器
 from .matplotlib_renderer import (
     AUVVisualizer,
-    VisualizationConfig,
-    DataHistory,
     plot_environment,
     create_visualizer,
 )

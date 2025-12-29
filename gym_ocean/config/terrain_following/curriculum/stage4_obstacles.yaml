@@ -50,16 +50,16 @@ reward_configs:
     danger_radius: 10.0
     safe_radius: 20.0
 
-max_steps: 2500
+max_steps: 5000
 task_config:
   path:
     type: terrain_following
     terrain_following: true
     n_waypoints: 14
     clearance_range: [5, 12]
-    spread: 260          # 路径总长约260m
-    complexity: complex
-    lateral_variation: 0.35
+    spread: 260                  # 路径总长约260m
+    y_amplitude: 45              # Y 方向偏移 45m（明显 S 形）
+    randomness: 0.3              # 30% 随机扰动
   obstacles:
     preset: custom
     count: 6

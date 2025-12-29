@@ -41,16 +41,16 @@ reward_configs:
     k_progress: 5.0          # 添加进度奖励，激励前进
     k_control_efficiency: 0.01  # 降低能量惩罚
 
-max_steps: 3000              # 增加步数限制
+max_steps: 3000              # 基础阶段步数
 task_config:
   path:
     type: terrain_following
     terrain_following: true
     n_waypoints: 8
     clearance_range: [8, 12]      # 距海底 8-12m
-    spread: 150           # 路径总长约150m
-    complexity: simple
-    lateral_variation: 0.2
+    spread: 150                   # 路径总长约150m
+    y_amplitude: 15               # Y 方向偏移 15m（轻微 S 形）
+    randomness: 0.2               # 20% 随机扰动
   obstacles:
     preset: none
   target_altitude: 10.0

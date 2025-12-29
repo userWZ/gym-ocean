@@ -59,8 +59,13 @@ class PathConfig:
     # 距海底距离范围 [min, max]
     clearance_range: tuple = (5.0, 12.0)
 
-    # 横向偏移变化系数 (0-1)
-    lateral_variation: float = 0.3
+    # Y 方向最大偏移量（米）- 控制 S 形曲率
+    # 0 = 直线, 20 = 轻微弯曲, 40 = 明显弯曲, 60+ = 强烈弯曲
+    y_amplitude: float = 30.0
+
+    # 随机扰动系数 (0-1)
+    # 在确定性 S 形曲线基础上添加随机变化
+    randomness: float = 0.3
 
 
 @dataclass

@@ -62,9 +62,8 @@ class PathGenerator:
                     n_waypoints=config.n_waypoints,
                     spread=config.spread,
                     clearance_range=config.clearance_range,
-                    lateral_variation=config.lateral_variation,
-                    complexity=config.complexity,
-                    # 使用计算的起始位置
+                    y_amplitude=config.y_amplitude,
+                    randomness=config.randomness,
                     start_position=start_position,
                 )
             return QPMI(waypoints), waypoints

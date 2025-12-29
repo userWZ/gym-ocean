@@ -171,9 +171,9 @@ class TerrainFollowingEnv(BaseAUVEnv):
             n_waypoints=self._n_waypoints,
             spread=self._path_length,
             clearance_range=self._clearance_range,
-            lateral_variation=0.2,
-            complexity='simple',
-            seed=None, # 随机种子已经在 BaseAUVEnv 设置了全局 np.random
+            y_amplitude=self._task_config.path.y_amplitude,
+            randomness=self._task_config.path.randomness,
+            seed=None,  # 随机种子已经在 BaseAUVEnv 设置了全局 np.random
         )
         self.path = QPMI(waypoints)
         

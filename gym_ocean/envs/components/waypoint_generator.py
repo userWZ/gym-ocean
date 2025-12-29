@@ -177,43 +177,35 @@ def generate_terrain_following_waypoints(
     n_waypoints: int = 6,
     spread: float = 100.0,
     clearance_range: Tuple[float, float] = (5.0, 12.0),
-    lateral_variation: float = 0.3,
-    complexity: str = 'medium',
+    y_amplitude: float = 30.0,
+    randomness: float = 0.3,
     start_position: Optional[Tuple[float, float, float]] = None,
     seed: Optional[int] = None,
     safety_radius: float = 3.0,
 ) -> np.ndarray:
     """
-    生成沿海底地形的航点。
+    生成沿海底地形的 S 形航点。
     
-    航点深度会根据地形自动调整，保持与海底的目标距离。
-    这种路径适合海底测绘、管道检测等需要贴近海底作业的任务。
-    
-    注意：为确保横向安全，会在每个航点周围采样多个点的海床高度，
-    取最高值作为参考，防止路径穿过岩石等突起。
+    算法：
+    1. 在 X 方向均匀分布航点（总跨度 = spread）
+    2. Y 方向使用正弦曲线产生 S 形轨迹（振幅 = y_amplitude）
+    3. Z 方向根据地形自动调整（保持 clearance_range 距离）
+    4. 添加随机扰动（系数 = randomness）
     
     Args:
-        terrain: 地形对象，用于获取海底深度信息
+        terrain: 地形对象，用于获取海底深度
         n_waypoints: 航点数量
-        spread: 路径总水平长度
-        clearance_range: (min, max) 距海底距离范围，类似 depth_range
-                         例如 (5, 12) 表示路径在海底上方 5-12 米变化
-        lateral_variation: 横向变化系数 (0-1)，控制水平方向曲折程度
-        complexity: 复杂度 ('simple', 'medium', 'complex')
+        spread: X 方向总长度（米）
+        clearance_range: (min, max) 距海底距离范围
+        y_amplitude: Y 方向最大偏移量（米）
+                     0 = 直线, 20 = 轻微弯曲, 40 = 明显弯曲
+        randomness: 随机扰动系数 (0-1)
         start_position: 起始位置 [x, y, z]
         seed: 随机种子
-        safety_radius: 横向安全半径（米），用于采样周围区域的海床高度，
-                       确保路径在该半径范围内不会碰撞岩石等突起
+        safety_radius: 横向安全半径（米）
     
     Returns:
         航点数组 (n, 3)
-        
-    Example:
-        >>> from gym_ocean.environment.terrain import Terrain
-        >>> terrain = Terrain.generate_slope(seafloor_z=-50.0, shallow_z=-20.0)
-        >>> waypoints = generate_terrain_following_waypoints(
-        ...     terrain, n_waypoints=6, clearance_range=(5, 10)
-        ... )
     """
     if n_waypoints < 3:
         n_waypoints = 3
@@ -226,7 +218,7 @@ def generate_terrain_following_waypoints(
     if min_clearance > max_clearance:
         min_clearance, max_clearance = max_clearance, min_clearance
     
-    # 获取地形边界 (bounds 返回 {'x': (min, max), 'y': (min, max), 'z': ...})
+    # 获取地形边界
     bounds = terrain.bounds
     x_bounds = bounds['x']
     y_bounds = bounds['y']
@@ -235,70 +227,50 @@ def generate_terrain_following_waypoints(
     if start_position is not None:
         start_x, start_y = start_position[0], start_position[1]
     else:
-        # 从边界的一侧开始，确保路径有足够空间展开
-        # 起始点在边界的左侧区域，留出足够的空间给 spread
-        margin = 10.0  # 距边界的安全距离
-        # 起始 x：从左侧边界开始，留出余量
+        margin = 10.0
         start_x = x_bounds[0] + margin + spread * 0.1
-        # 起始 y：在中间区域随机化，允许一定的横向偏移
         y_center = (y_bounds[0] + y_bounds[1]) / 2
-        y_range = (y_bounds[1] - y_bounds[0]) * 0.3  # 允许在中心 30% 范围内偏移
+        y_range = (y_bounds[1] - y_bounds[0]) * 0.3
         start_y = y_center + np.random.uniform(-y_range / 2, y_range / 2)
     
-    # 计算路径段长度
+    # 计算每段长度
     segment_length = spread / max(n_waypoints - 1, 1)
     
-    # 复杂度影响参数
-    complexity_params = {
-        'simple': {'turn_angle_max': np.pi / 8, 'y_amplitude': 0.15},
-        'medium': {'turn_angle_max': np.pi / 4, 'y_amplitude': 0.25},
-        'complex': {'turn_angle_max': np.pi / 3, 'y_amplitude': 0.35},
-    }
-    params = complexity_params.get(complexity, complexity_params['medium'])
-    
     waypoints = []
-    current_x, current_y = start_x, start_y
-    current_heading = 0.0  # 初始朝向 (前进方向)
     
     for i in range(n_waypoints):
-        # 获取周围区域的最高海床点，确保横向安全
-        seafloor_z = _get_max_seafloor_z_in_radius(
-            terrain, current_x, current_y, safety_radius
-        )
+        t = i / max(n_waypoints - 1, 1)  # 进度 0 -> 1
         
-        # 计算目标高度（距海底距离）- 在 clearance_range 内平滑变化
-        t = i / max(n_waypoints - 1, 1)
+        # === X 坐标：均匀分布 ===
+        x = start_x + i * segment_length
+        
+        # === Y 坐标：S 形曲线 + 随机扰动 ===
+        # 基础 S 形：使用完整正弦周期
+        base_y_offset = y_amplitude * np.sin(2 * np.pi * t)
+        
+        # 随机扰动
+        random_y_offset = randomness * y_amplitude * np.random.uniform(-0.5, 0.5)
+        
+        y = start_y + base_y_offset + random_y_offset
+        
+        # 确保在边界内
+        x = np.clip(x, x_bounds[0] + 5, x_bounds[1] - 5)
+        y = np.clip(y, y_bounds[0] + 5, y_bounds[1] - 5)
+        
+        # === Z 坐标：跟随地形 ===
+        # 获取周围区域最高海床点，确保安全
+        seafloor_z = _get_max_seafloor_z_in_radius(terrain, x, y, safety_radius)
+        
+        # 计算离地高度（在 clearance_range 内平滑变化）
         clearance = min_clearance + (max_clearance - min_clearance) * (
             0.5 + 0.5 * np.sin(2 * np.pi * t + np.random.uniform(-0.5, 0.5))
         )
         
-        # 航点深度 = 海底深度 + 安全距离
         z = seafloor_z + clearance
+        z = min(z, -2.0)  # 确保不超过水面
         
-        # 确保不超过水面
-        z = min(z, -2.0)
-        
-        waypoints.append(np.array([current_x, current_y, z]))
-        
-        # 计算下一个航点的水平位置
-        if i < n_waypoints - 1:
-            # 航向变化（S形曲线效果）
-            turn_angle = np.random.uniform(
-                -params['turn_angle_max'] * lateral_variation,
-                params['turn_angle_max'] * lateral_variation
-            )
-            current_heading += turn_angle
-            
-            # 限制航向变化范围，防止路径过于曲折
-            current_heading = np.clip(current_heading, -np.pi / 3, np.pi / 3)
-            
-            # 计算下一个位置
-            current_x += segment_length * np.cos(current_heading)
-            current_y += segment_length * np.sin(current_heading)
-            
-            # 确保在地形边界内
-            current_x = np.clip(current_x, x_bounds[0] + 5, x_bounds[1] - 5)
-            current_y = np.clip(current_y, y_bounds[0] + 5, y_bounds[1] - 5)
+        waypoints.append(np.array([x, y, z]))
+    
     return np.array(waypoints)
 
 

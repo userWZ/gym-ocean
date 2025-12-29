@@ -352,18 +352,14 @@ class PathFollowingEnv(BaseAUVEnv):
         """
         self.termination_tracker.set_step_count(self._step_count)
         
-        # 1. 障碍物碰撞
-        if self.termination_tracker.check_collision(state_dict):
-            return True
-        
-        # 2. 路径偏离过大
+        # 1. 路径偏离过大
         if self.termination_tracker.check_path_deviation(
             state_dict, 
             max_cross_track_error=self._max_cross_track_error
         ):
             return True
         
-        # 3. 涡流危险区域检查
+        # 2. 涡流危险区域检查
         if self.current is not None:
             # 从配置中获取涡流安全距离比例，默认 0.3（不能进入 30% 半径内）
             vortex_min_ratio = self._task_config.extra.get('vortex_min_distance_ratio', 0.3)
@@ -374,18 +370,8 @@ class PathFollowingEnv(BaseAUVEnv):
             ):
                 return True
         
-        # 4. 步数超限
-        if self.termination_tracker.check_step_limit(self._step_count, self._max_steps):
-            return True
-        
-        # 5. 累积奖励过低
-        if self.termination_tracker.check_reward_threshold(
-            self._cumulative_reward, 
-            self._min_reward
-        ):
-            return True
-        
-        return False
+        # 3. 基础截断条件（碰撞、步数、奖励、姿态）
+        return self._check_base_truncation(state_dict)
     
     def get_termination_reason(self) -> 'TerminationReason':
         """获取当前终止原因"""

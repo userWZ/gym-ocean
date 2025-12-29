@@ -15,6 +15,11 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from mpl_toolkits.mplot3d import Axes3D
 
+    try:
+        import pyvista as pv
+    except ImportError:
+        pv = None
+
 
 @register('data_collection')
 class DataCollectionVisualizer(TaskVisualizer):
@@ -181,8 +186,105 @@ class DataCollectionVisualizer(TaskVisualizer):
         task_data = data.get('task_data', [])
         if not task_data:
             return {}
-        
+
         final_collected = task_data[-1].get('collected_count', 0) if task_data else 0
         return {
             'total_collected': final_collected,
         }
+
+    # =========================================================================
+    # PyVista 3D 渲染
+    # =========================================================================
+
+    def add_pyvista_actors(
+        self,
+        plotter: 'pv.Plotter',
+        env,
+        colors: Dict[str, str]
+    ) -> None:
+        """在 PyVista 场景中添加传感器节点。"""
+        try:
+            import pyvista as pv
+        except ImportError:
+            return
+
+        sensor_nodes = getattr(env, '_sensor_nodes', None) or getattr(env, 'sensor_nodes', None)
+        if not sensor_nodes:
+            return
+
+        target_idx = getattr(env, '_target_node_idx', -1)
+        collection_radius = getattr(env, '_collection_radius', 15.0)
+        terrain = getattr(env, 'terrain', None)
+
+        target_color = colors.get('sensor_target', '#FFD700')
+        normal_color = colors.get('sensor_normal', '#00CED1')
+
+        for i, node in enumerate(sensor_nodes):
+            pos = node.position if hasattr(node, 'position') else None
+            if pos is None:
+                continue
+
+            is_target = (i == target_idx)
+            color = target_color if is_target else normal_color
+
+            # 使用地形查询确保贴合地面
+            if terrain is not None:
+                seafloor_z = terrain.get_seafloor_z(pos[0], pos[1])
+            else:
+                seafloor_z = pos[2] - 1.5
+
+            # 缩小传感器尺寸，底座底部贴合地面
+            base_bottom_z = seafloor_z + 0.2
+            base_height = 0.5
+            base_center_z = base_bottom_z + base_height / 2
+            base = pv.Cylinder(center=(pos[0], pos[1], base_center_z), direction=(0, 0, 1),
+                              radius=1.0, height=base_height)
+            plotter.add_mesh(base, color=color, opacity=0.9)
+
+            # 主体
+            body_bottom_z = base_bottom_z + base_height
+            body_height = 1.0
+            body_center_z = body_bottom_z + body_height / 2
+            body = pv.Cylinder(center=(pos[0], pos[1], body_center_z), direction=(0, 0, 1),
+                              radius=0.5, height=body_height)
+            plotter.add_mesh(body, color=color, opacity=0.9)
+
+            # 天线
+            antenna_bottom_z = body_bottom_z + body_height
+            antenna_height = 1.0
+            antenna_center_z = antenna_bottom_z + antenna_height / 2
+            antenna = pv.Cylinder(center=(pos[0], pos[1], antenna_center_z), direction=(0, 0, 1),
+                                 radius=0.08, height=antenna_height)
+            plotter.add_mesh(antenna, color='#A0A0A0', opacity=0.9)
+
+            # 采集范围（仅目标节点）
+            if is_target:
+                zone = pv.Sphere(radius=collection_radius, center=pos)
+                plotter.add_mesh(zone, color='#00FF00', opacity=0.1)
+
+            # 缓冲指示灯
+            buffer_ratio = getattr(node, 'buffer_ratio', 0)
+            if buffer_ratio < 0.3:
+                indicator_color = '#00FF00'
+            elif buffer_ratio < 0.7:
+                indicator_color = '#FFFF00'
+            else:
+                indicator_color = '#FF0000'
+            indicator_z = antenna_center_z + antenna_height / 2 + 0.5
+            indicator = pv.Sphere(radius=0.5, center=(pos[0], pos[1], indicator_z))
+            plotter.add_mesh(indicator, color=indicator_color, opacity=0.9)
+
+    def update_pyvista_actors(
+        self,
+        plotter: 'pv.Plotter',
+        env,
+        actors: Dict[str, Any],
+        colors: Dict[str, str]
+    ) -> Dict[str, Any]:
+        """更新传感器节点的动态状态（如指示灯颜色）。"""
+        # 指示灯颜色可能根据缓冲状态变化
+        return actors
+
+    def get_pyvista_actor_names(self) -> List[str]:
+        """返回此任务管理的 actor 名称。"""
+        return ['sensor_base', 'sensor_body', 'sensor_antenna', 'sensor_zone', 'sensor_indicator']

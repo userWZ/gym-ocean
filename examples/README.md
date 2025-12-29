@@ -53,10 +53,32 @@ python examples/02_task_demos/run_all.py
 
 ## 03_visualization - 可视化演示
 
+### Matplotlib 可视化
+
+| 文件 | 说明 |
+|------|------|
+| `matplotlib_initial_state_demo.py` | 环境初始状态可视化（四视图） |
+| `matplotlib_rollout_demo.py` | Rollout 结果分析（轨迹/状态/误差） |
+| `task_visualizers_demo.py` | 任务可视化器插件系统演示 |
+
+```bash
+# 初始状态可视化
+python examples/03_visualization/matplotlib_initial_state_demo.py --save
+
+# Rollout 分析
+python examples/03_visualization/matplotlib_rollout_demo.py --task terrain_following
+
+# 任务可视化器系统
+python examples/03_visualization/task_visualizers_demo.py
+```
+
+### PyVista 3D 可视化
+
 | 文件 | 说明 |
 |------|------|
 | `render_modes_demo.py` | 渲染模式演示（human/rgb_array/无渲染） |
 | `pyvista_3d_demo.py` | PyVista 3D 可视化完整演示 |
+| `pyvista_terrain_demo.py` | 地形预设 3D 可视化 |
 | `terrain_visualization.py` | 地形预设可视化 |
 
 ```bash

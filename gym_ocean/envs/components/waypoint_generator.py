@@ -181,12 +181,16 @@ def generate_terrain_following_waypoints(
     complexity: str = 'medium',
     start_position: Optional[Tuple[float, float, float]] = None,
     seed: Optional[int] = None,
+    safety_radius: float = 3.0,
 ) -> np.ndarray:
     """
     生成沿海底地形的航点。
     
     航点深度会根据地形自动调整，保持与海底的目标距离。
     这种路径适合海底测绘、管道检测等需要贴近海底作业的任务。
+    
+    注意：为确保横向安全，会在每个航点周围采样多个点的海床高度，
+    取最高值作为参考，防止路径穿过岩石等突起。
     
     Args:
         terrain: 地形对象，用于获取海底深度信息
@@ -198,6 +202,8 @@ def generate_terrain_following_waypoints(
         complexity: 复杂度 ('simple', 'medium', 'complex')
         start_position: 起始位置 [x, y, z]
         seed: 随机种子
+        safety_radius: 横向安全半径（米），用于采样周围区域的海床高度，
+                       确保路径在该半径范围内不会碰撞岩石等突起
     
     Returns:
         航点数组 (n, 3)
@@ -255,8 +261,10 @@ def generate_terrain_following_waypoints(
     current_heading = 0.0  # 初始朝向 (前进方向)
     
     for i in range(n_waypoints):
-        # 获取当前位置的海底深度
-        seafloor_z = terrain.get_seafloor_z(current_x, current_y)
+        # 获取周围区域的最高海床点，确保横向安全
+        seafloor_z = _get_max_seafloor_z_in_radius(
+            terrain, current_x, current_y, safety_radius
+        )
         
         # 计算目标高度（距海底距离）- 在 clearance_range 内平滑变化
         t = i / max(n_waypoints - 1, 1)
@@ -292,6 +300,43 @@ def generate_terrain_following_waypoints(
             current_x = np.clip(current_x, x_bounds[0] + 5, x_bounds[1] - 5)
             current_y = np.clip(current_y, y_bounds[0] + 5, y_bounds[1] - 5)
     return np.array(waypoints)
+
+
+def _get_max_seafloor_z_in_radius(
+    terrain: 'Terrain',
+    x: float,
+    y: float,
+    radius: float,
+    n_samples: int = 8
+) -> float:
+    """
+    获取指定半径范围内的最高海床点。
+    
+    在中心点周围采样多个点，返回最高的海床 z 坐标。
+    这确保了如果附近有岩石等突起，航点会设置在安全高度。
+    
+    Args:
+        terrain: 地形对象
+        x, y: 中心位置
+        radius: 采样半径（米）
+        n_samples: 周围采样点数量（默认8个方向）
+    
+    Returns:
+        该区域内最高的海床 z 坐标
+    """
+    # 从中心点开始
+    max_z = terrain.get_seafloor_z(x, y)
+    
+    # 在周围 n_samples 个方向采样
+    for i in range(n_samples):
+        angle = 2 * np.pi * i / n_samples
+        sample_x = x + radius * np.cos(angle)
+        sample_y = y + radius * np.sin(angle)
+        
+        sample_z = terrain.get_seafloor_z(sample_x, sample_y)
+        max_z = max(max_z, sample_z)
+    
+    return max_z
 
 
 def validate_waypoints(waypoints: np.ndarray) -> dict:

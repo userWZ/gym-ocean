@@ -15,6 +15,11 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from mpl_toolkits.mplot3d import Axes3D
 
+    try:
+        import pyvista as pv
+    except ImportError:
+        pv = None
+
 
 @register('docking')
 class DockingVisualizer(TaskVisualizer):
@@ -154,9 +159,78 @@ class DockingVisualizer(TaskVisualizer):
         errors = data.get('errors', np.zeros((1, 3)))
         if len(errors) == 0:
             return {}
-        
+
         errors = np.array(errors)
         return {
             'final_distance': float(errors[-1, 0]) if len(errors) > 0 else 0.0,
             'min_distance': float(np.min(errors[:, 0])),
         }
+
+    # =========================================================================
+    # PyVista 3D 渲染
+    # =========================================================================
+
+    def add_pyvista_actors(
+        self,
+        plotter: 'pv.Plotter',
+        env,
+        colors: Dict[str, str]
+    ) -> None:
+        """在 PyVista 场景中添加对接站和进近通道。"""
+        try:
+            import pyvista as pv
+        except ImportError:
+            return
+
+        dock_pos = getattr(env, '_docking_position', None)
+        if dock_pos is None:
+            return
+
+        station = getattr(env, 'docking_station', {})
+        approach_dir = np.array(station.get('approach_direction', [1, 0, 0]))
+        approach_dir = np.array(approach_dir)
+
+        # 获取配置参数
+        radius = station.get('radius', 3.0)
+        height = station.get('height', 2.0)
+
+        # 对接站主体
+        dock = pv.Cylinder(center=dock_pos, direction=(0, 0, 1), radius=radius, height=height)
+        plotter.add_mesh(dock, color='#8B0000', opacity=0.9, label='Dock')
+
+        # 对接口
+        opening = station.get('dock_opening', {})
+        open_radius = opening.get('radius', 1.5)
+        open_depth = opening.get('depth', 2.0)
+        open_center = dock_pos + approach_dir * radius
+        dock_opening = pv.Cylinder(center=open_center, direction=approach_dir,
+                                  radius=open_radius, height=open_depth)
+        plotter.add_mesh(dock_opening, color='#DC143C', opacity=0.9)
+
+        # 进近通道
+        cone_config = station.get('approach_cone', {})
+        if cone_config.get('visible', True):
+            cone_length = cone_config.get('length', 15.0)
+            cone_angle = np.deg2rad(cone_config.get('angle', 30))
+            cone_radius = cone_length * np.tan(cone_angle / 2)
+            cone_center = dock_pos + approach_dir * (radius + cone_length / 2)
+            approach_cone = pv.Cone(center=cone_center, direction=-approach_dir,
+                                   height=cone_length, radius=cone_radius)
+            plotter.add_mesh(approach_cone, color='#00FF00', opacity=0.15)
+
+        # 信标灯
+        beacon_config = station.get('beacons', {})
+        n_beacons = beacon_config.get('count', 4)
+        beacon_radius = beacon_config.get('radius', 0.4)
+        beacon_color = beacon_config.get('color', 'yellow')
+        color_map = {'yellow': '#FFFF00', 'red': '#FF0000', 'green': '#00FF00', 'blue': '#0000FF'}
+        bc = color_map.get(beacon_color, '#FFFF00')
+        for i in range(n_beacons):
+            angle = i * 2 * np.pi / n_beacons
+            beacon_pos = dock_pos + np.array([0, (radius + 0.5) * np.cos(angle), (radius + 0.5) * np.sin(angle)])
+            beacon = pv.Sphere(radius=beacon_radius, center=beacon_pos)
+            plotter.add_mesh(beacon, color=bc, opacity=0.9)
+
+    def get_pyvista_actor_names(self) -> List[str]:
+        """返回此任务管理的 actor 名称。"""
+        return ['dock_cylinder', 'dock_opening', 'approach_cone', 'beacons']

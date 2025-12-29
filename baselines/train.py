@@ -387,7 +387,34 @@ def train_single_scenario(
         print(f"检查点: {checkpoint_dir}")
         print(f"日志: {log_dir}")
         print("=" * 70)
-        print(f"\n查看训练曲线: tensorboard --logdir {log_dir}")
+        
+        # 输出后续命令
+        print("\n📋 后续操作命令（可直接复制执行）:")
+        print("-" * 70)
+        
+        # TensorBoard 命令
+        print(f"\n# 查看训练曲线")
+        print(f"tensorboard --logdir {log_dir}")
+        
+        # 评估命令
+        eval_output_dir = f"evaluation_plots/{scenario_path.parent}_{scenario_base}"
+        print(f"\n# 评估模型（5个episode，保存图片）")
+        print(f"python baselines/evaluate.py \\")
+        print(f"    --model {results_dir}/best_model.zip \\")
+        print(f"    --scenario {scenario} \\")
+        print(f"    --n-episodes 5 \\")
+        print(f"    --save-plots \\")
+        print(f"    --output-dir {eval_output_dir}")
+        
+        # 实时渲染评估命令
+        print(f"\n# 评估模型（实时渲染）")
+        print(f"python baselines/evaluate.py \\")
+        print(f"    --model {results_dir}/best_model.zip \\")
+        print(f"    --scenario {scenario} \\")
+        print(f"    --n-episodes 3 \\")
+        print(f"    --render pyvista")
+        
+        print("-" * 70)
     
     return str(results_dir), str(best_model_path)
 
@@ -500,6 +527,24 @@ def train_scenario_group(
     if curriculum_transfer and previous_model_path:
         print(f"\n🎓 课程学习完成!")
         print(f"   最终模型: {previous_model_path}")
+    
+    # 输出评估命令
+    print(f"\n📋 评估命令（可直接复制执行）:")
+    print("-" * 70)
+    
+    for scenario, result in results.items():
+        if result['status'] == 'success':
+            model_path = result.get('model', 'N/A')
+            scenario_path = Path(scenario)
+            eval_output = f"evaluation_plots/{scenario_path.parent}_{scenario_path.name}"
+            print(f"\n# 评估 {scenario}")
+            print(f"python baselines/evaluate.py \\")
+            print(f"    --model {model_path} \\")
+            print(f"    --scenario {scenario} \\")
+            print(f"    --n-episodes 5 --save-plots \\")
+            print(f"    --output-dir {eval_output}")
+    
+    print("-" * 70)
     print(f"{'='*70}\n")
     
     return results

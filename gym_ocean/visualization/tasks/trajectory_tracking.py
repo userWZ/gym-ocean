@@ -15,6 +15,11 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from mpl_toolkits.mplot3d import Axes3D
 
+    try:
+        import pyvista as pv
+    except ImportError:
+        pv = None
+
 
 @register('trajectory_tracking')
 class TrajectoryTrackingVisualizer(TaskVisualizer):
@@ -150,9 +155,56 @@ class TrajectoryTrackingVisualizer(TaskVisualizer):
         errors = data.get('errors', np.zeros((1, 3)))
         if len(errors) == 0:
             return {}
-        
+
         errors = np.array(errors)
         return {
             'mean_tracking_error': float(np.mean(np.abs(errors[:, 0]))),
             'max_tracking_error': float(np.max(np.abs(errors[:, 0]))),
         }
+
+    # =========================================================================
+    # PyVista 3D 渲染
+    # =========================================================================
+
+    def add_pyvista_actors(
+        self,
+        plotter: 'pv.Plotter',
+        env,
+        colors: Dict[str, str]
+    ) -> None:
+        """在 PyVista 场景中添加参考轨迹。"""
+        try:
+            import pyvista as pv
+        except ImportError:
+            return
+
+        trajectory = getattr(env, 'trajectory', None) or getattr(env, 'reference_trajectory', None)
+        if trajectory is None:
+            return
+
+        # 获取轨迹点
+        positions = None
+        if hasattr(trajectory, 'positions') and len(trajectory.positions) > 1:
+            positions = np.array(trajectory.positions)
+        elif hasattr(trajectory, 'waypoints') and len(trajectory.waypoints) > 1:
+            positions = np.array(trajectory.waypoints)
+        elif hasattr(trajectory, 'get_position'):
+            # 时间参数化轨迹：采样生成点
+            duration = getattr(trajectory, 'duration', 100.0)
+            t_samples = np.linspace(0, duration, 100)
+            positions = np.array([trajectory.get_position(t) for t in t_samples])
+
+        if positions is not None and len(positions) > 1:
+            # 绘制参考轨迹线
+            ref_line = pv.Spline(positions, n_points=200)
+            plotter.add_mesh(ref_line, color='#9932CC', line_width=4, label='Reference')
+
+            # 起点终点标记
+            start = pv.Sphere(radius=1.0, center=positions[0])
+            plotter.add_mesh(start, color='#00FF00', opacity=0.9, label='Start')
+            end = pv.Sphere(radius=1.0, center=positions[-1])
+            plotter.add_mesh(end, color='#FF0000', opacity=0.9, label='End')
+
+    def get_pyvista_actor_names(self) -> List[str]:
+        """返回此任务管理的 actor 名称。"""
+        return ['reference_trajectory', 'start_marker', 'end_marker']

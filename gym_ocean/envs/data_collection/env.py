@@ -618,19 +618,13 @@ class DataCollectionEnv(BaseAUVEnv):
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
         """截断：碰撞、越界或超时。"""
-        # 碰撞
-        if state_dict.get('collided', False):
-            return True
-        if state_dict.get('seafloor_collision', False):
-            return True
-
         # 越界检查
         position = state_dict.get('position', np.zeros(3))
         if self._is_out_of_bounds(position):
             return True
 
-        # 基础截断（步数、奖励）
-        return self._check_base_truncation()
+        # 基础截断（碰撞、步数、奖励、姿态）
+        return self._check_base_truncation(state_dict)
 
     def _is_out_of_bounds(self, position: np.ndarray) -> bool:
         """检查是否越界。"""

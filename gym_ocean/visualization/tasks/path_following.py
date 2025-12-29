@@ -15,6 +15,11 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from mpl_toolkits.mplot3d import Axes3D
 
+    try:
+        import pyvista as pv
+    except ImportError:
+        pv = None
+
 
 @register('path_following')
 class PathFollowingVisualizer(TaskVisualizer):
@@ -163,9 +168,46 @@ class PathFollowingVisualizer(TaskVisualizer):
         errors = data.get('errors', np.zeros((1, 3)))
         if len(errors) == 0:
             return {}
-        
+
         return {
             'mean_cross_track_error': float(np.mean(np.abs(errors[:, 0]))),
             'max_cross_track_error': float(np.max(np.abs(errors[:, 0]))),
             'mean_heading_error_deg': float(np.rad2deg(np.mean(np.abs(errors[:, 1])))),
         }
+
+    # =========================================================================
+    # PyVista 3D 渲染
+    # =========================================================================
+
+    def add_pyvista_actors(
+        self,
+        plotter: 'pv.Plotter',
+        env,
+        colors: Dict[str, str]
+    ) -> None:
+        """在 PyVista 场景中添加路径和航点。"""
+        try:
+            import pyvista as pv
+        except ImportError:
+            return
+
+        path = getattr(env, 'path', None)
+        if path is None:
+            return
+
+        color = colors.get('path', '#16a34a')
+
+        # 绘制路径曲线
+        if hasattr(path, 'waypoints') and len(path.waypoints) > 1:
+            wp = np.asarray(path.waypoints)
+            path_line = pv.Spline(wp, n_points=100)
+            plotter.add_mesh(path_line, color=color, line_width=3, label='Path')
+
+            # 航点标记
+            wp_mesh = pv.PolyData(wp)
+            plotter.add_mesh(wp_mesh, color='#228B22', point_size=8,
+                           render_points_as_spheres=True, label='Waypoints')
+
+    def get_pyvista_actor_names(self) -> List[str]:
+        """返回此任务管理的 actor 名称。"""
+        return ['path_line', 'waypoints']

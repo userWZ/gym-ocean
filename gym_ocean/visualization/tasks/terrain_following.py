@@ -249,6 +249,46 @@ class TerrainFollowingVisualizer(TaskVisualizer):
         
         return fig
     
+    def customize_trajectory_plot(
+        self, 
+        ax: 'Axes3D', 
+        data: Dict[str, Any],
+        colors: Dict[str, str]
+    ) -> None:
+        """在轨迹图中绘制参考路径。"""
+        reference_path = data.get('reference_path')
+        path_waypoints = data.get('path_waypoints')
+        terrain = data.get('terrain')
+        
+        color = colors.get('path', '#16a34a')
+        
+        # 绘制参考路径
+        if reference_path is not None:
+            if hasattr(reference_path, 'length') and hasattr(reference_path, '__call__'):
+                try:
+                    u = np.linspace(0, reference_path.length, 200)
+                    pts = np.array([reference_path(u_) for u_ in u])
+                    ax.plot3D(pts[:, 0], pts[:, 1], pts[:, 2], 
+                             color=color, linestyle='--', linewidth=2.5, 
+                             alpha=0.8, label='Reference', zorder=5)
+                    
+                    # 在地形上绘制投影（如果有地形）
+                    if terrain is not None and hasattr(terrain, 'get_seafloor_z'):
+                        terrain_z = np.array([terrain.get_seafloor_z(p[0], p[1]) for p in pts])
+                        ax.plot3D(pts[:, 0], pts[:, 1], terrain_z, 
+                                 color='#8B4513', linestyle='-', linewidth=1.5, 
+                                 alpha=0.5, label='Terrain Profile', zorder=3)
+                except Exception:
+                    pass
+        
+        # 绘制航点
+        if path_waypoints is not None and len(path_waypoints) > 0:
+            wps = np.asarray(path_waypoints)
+            ax.scatter3D(wps[:, 0], wps[:, 1], wps[:, 2], 
+                        color=color, s=80, marker='^', 
+                        edgecolors='white', linewidths=1.5, 
+                        label='Waypoints', zorder=6)
+    
     def customize_error_plot(
         self, 
         axes: List['Axes'], 
@@ -273,17 +313,72 @@ class TerrainFollowingVisualizer(TaskVisualizer):
         """计算地形跟踪统计。"""
         task_data = data.get('task_data', [])
         errors = data.get('errors', np.zeros((1, 3)))
-        
+
         stats = {}
-        
+
         if task_data:
             clearance = [d.get('terrain_clearance', 0) for d in task_data]
             stats['mean_clearance'] = float(np.mean(clearance))
             stats['min_clearance'] = float(np.min(clearance))
             stats['max_clearance'] = float(np.max(clearance))
-        
+
         if len(errors) > 0:
             errors = np.array(errors)
             stats['mean_cross_track_error'] = float(np.mean(np.abs(errors[:, 0])))
-        
+
         return stats
+
+    # =========================================================================
+    # PyVista 3D 渲染
+    # =========================================================================
+
+    def add_pyvista_actors(
+        self,
+        plotter: 'pv.Plotter',
+        env,
+        colors: Dict[str, str]
+    ) -> None:
+        """在 PyVista 场景中添加路径和地形轮廓。"""
+        try:
+            import pyvista as pv
+        except ImportError:
+            return
+
+        path = getattr(env, 'path', None)
+        terrain = getattr(env, 'terrain', None)
+
+        if path is None:
+            return
+
+        color = colors.get('path', '#16a34a')
+
+        # 绘制路径曲线（与 PathFollowingVisualizer 相同）
+        if hasattr(path, 'waypoints') and len(path.waypoints) > 1:
+            wp = np.asarray(path.waypoints)
+            path_line = pv.Spline(wp, n_points=100)
+            plotter.add_mesh(path_line, color=color, line_width=3, label='Path')
+
+            # 航点标记
+            wp_mesh = pv.PolyData(wp)
+            plotter.add_mesh(wp_mesh, color='#228B22', point_size=8,
+                           render_points_as_spheres=True, label='Waypoints')
+
+            # 如果有地形，绘制路径在地形上的投影
+            if terrain is not None:
+                try:
+                    u = np.linspace(0, 100, 100)  # 采样 100 个点
+                    pts = np.array([path(min(u_, path.length)) for u_ in u])
+                    terrain_z = np.array([terrain.get_seafloor_z(p[0], p[1]) for p in pts])
+
+                    # 创建地形投影线
+                    terrain_pts = np.column_stack([pts[:, 0], pts[:, 1], terrain_z])
+                    terrain_line = pv.Spline(terrain_pts, n_points=100)
+                    plotter.add_mesh(terrain_line, color='#8B4513', line_width=1.5,
+                                   opacity=0.5, label='Terrain Profile')
+
+                    # 绘制离地高度指示线（每隔一段距离）
+                    for i in range(0, len(pts), len(pts) // 10):
+                        line = pv.Line(pts[i], terrain_pts[i])
+                        plotter.add_mesh(line, color='orange', line_width=1, opacity=0.6)
+                except Exception:
+                    pass

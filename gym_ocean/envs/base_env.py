@@ -25,6 +25,7 @@ from .components import (
     ConstraintEvaluator,
     EnergyMonitor,
     SensorSystem,
+    TerminationTracker,
     ThrustControlMode,
 )
 from .components.collision_detector import CollisionDetector
@@ -149,6 +150,9 @@ class BaseAUVEnv(gym.Env, ABC):
         self.collision_detector = CollisionDetector(
             vehicle_radius=self.vehicle.config.safety_radius
         )
+        
+        # 终止原因追踪器
+        self.termination_tracker = TerminationTracker(verbose=False)
 
 
     def _initialize_observation_system(self) -> None:
@@ -474,12 +478,44 @@ class BaseAUVEnv(gym.Env, ABC):
             progress, info = result, {}
         return progress, info
 
-    def _check_base_truncation(self) -> bool:
-        """基础截断条件：步数超限或累积奖励过低。"""
+    def _check_base_truncation(self, state_dict: Dict[str, Any] = None) -> bool:
+        """基础截断条件：碰撞、步数超限、累积奖励过低、姿态超限。
+        
+        Args:
+            state_dict: 状态字典，包含碰撞检测结果。如果提供，将检查碰撞终止。
+        """
+        tracker = self.termination_tracker
+        
+        # 0. 碰撞检测（如果提供了 state_dict）
+        if state_dict is not None:
+            if tracker.check_collision(state_dict):
+                return True
+        
+        # 1. 步数超限
         if self._step_count >= self._max_steps:
+            tracker.check_step_limit(self._step_count, self._max_steps)
             return True
+        
+        # 2. 累积奖励过低
         if self._cumulative_reward < self._min_reward:
+            tracker.check_reward_threshold(self._cumulative_reward, self._min_reward)
             return True
+        
+        # 3. 姿态超限检查（防止万向锁奇异性）
+        # 默认限制：roll 60°, pitch 70°（接近垂直时动力学模型奇异）
+        max_roll = 1.05  # ~60°
+        max_pitch = 1.22  # ~70°
+        if hasattr(self, '_task_config') and self._task_config is not None:
+            extra = getattr(self._task_config, 'extra', {}) or {}
+            max_roll = extra.get('max_roll', max_roll)
+            max_pitch = extra.get('max_pitch', max_pitch)
+        
+        roll = abs(self.vehicle.roll) if hasattr(self.vehicle, 'roll') else 0.0
+        pitch = abs(self.vehicle.pitch) if hasattr(self.vehicle, 'pitch') else 0.0
+        if roll > max_roll or pitch > max_pitch:
+            tracker.check_attitude(roll, pitch, max_roll, max_pitch)
+            return True
+        
         return False
 
 

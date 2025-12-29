@@ -405,23 +405,14 @@ class TerrainFollowingEnv(BaseAUVEnv):
         """检查是否失败截断。"""
         self.termination_tracker.set_step_count(self._step_count)
         
-        # 1. 海底碰撞（clearance 太小）
-        clearance = state_dict.get('clearance', self._target_clearance)
-        if clearance < 2.0:  # 小于 2 米视为碰撞
-            self.termination_tracker._set_truncated(
-                TerminationReason.COLLISION_SEAFLOOR,
-                clearance=clearance
-            )
-            return True
-        
-        # 2. 路径偏离过大（横向误差）
+        # 1. 路径偏离过大（横向误差）
         if self.termination_tracker.check_path_deviation(
             state_dict, 
             max_cross_track_error=self._max_cross_track_error
         ):
             return True
         
-        # 3. 航向误差过大（检测反向行驶）
+        # 2. 航向误差过大（检测反向行驶）
         # 只在热身期后检查（前 100 步允许 AUV 调整方向）
         heading_error = abs(state_dict.get('heading_error', 0.0))
         if self._step_count > 200 and heading_error > np.pi * 0.6:  # 大于 108° 视为方向错误
@@ -431,18 +422,8 @@ class TerrainFollowingEnv(BaseAUVEnv):
             )
             return True
         
-        # 4. 步数超限
-        if self.termination_tracker.check_step_limit(self._step_count, self._max_steps):
-            return True
-        
-        # 5. 累积奖励过低
-        if self.termination_tracker.check_reward_threshold(
-            self._cumulative_reward, 
-            self._min_reward
-        ):
-            return True
-        
-        return False
+        # 3. 基础截断条件（碰撞、步数、奖励、姿态）
+        return self._check_base_truncation(state_dict)
 
     def get_termination_reason(self) -> 'TerminationReason':
         """获取当前终止原因。"""

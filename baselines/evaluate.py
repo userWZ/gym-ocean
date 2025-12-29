@@ -102,16 +102,25 @@ def evaluate_model(
         output_dir: 输出目录
     """
     # 确定环境渲染模式
+    # 注意：matplotlib 渲染使用 AUVVisualizer，不需要设置环境渲染模式
     env_render_mode = None
     if render_mode == 'pyvista' and HAS_PYVISTA:
         env_render_mode = 'pyvista'
-    elif render_mode == 'matplotlib':
-        env_render_mode = 'human'
+    # matplotlib 模式不设置 env_render_mode，使用 AUVVisualizer 单独渲染
     
     env = gym_ocean.make(scenario, render_mode=env_render_mode)
 
     # 创建可视化器（用于记录数据和保存图像）
     viz = AUVVisualizer()
+    
+    # 对于 matplotlib 模式，绘制初始场景
+    matplotlib_fig = None
+    matplotlib_ax = None
+    if render_mode == 'matplotlib':
+        import matplotlib.pyplot as plt
+        matplotlib_fig = viz.plot_initial_state(env, save_path=None)
+        plt.ion()  # 开启交互模式
+        plt.show(block=False)
 
     all_rewards = []
     all_lengths = []
@@ -162,10 +171,12 @@ def evaluate_model(
             viz.update(env, action)
 
             # 实时渲染
-            if render_mode:
+            if render_mode == 'pyvista':
                 env.render()
-                if render_mode == 'matplotlib':
-                    time.sleep(0.02)
+            elif render_mode == 'matplotlib':
+                # matplotlib 模式：更新图表（可选，这里只是保持窗口响应）
+                import matplotlib.pyplot as plt
+                plt.pause(0.01)
             
             # PyVista 视频录制
             if save_video and pyvista_renderer:

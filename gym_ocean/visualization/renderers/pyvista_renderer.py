@@ -8,12 +8,7 @@ Provides real-time 3D visualization using PyVista with:
 - Animated vortex spirals
 - AUV model and trajectory
 
-Supports multiple task types:
-- PathFollowing: waypoints and path
-- Hover: target position
-- Docking: docking station
-- DataCollection: sensor nodes
-- TrajectoryTracking: reference trajectory
+Uses TaskVisualizer plugin system for task-specific visualization.
 """
 
 from typing import Optional, Dict, Any, List, TYPE_CHECKING
@@ -27,7 +22,11 @@ try:
     import pyvista as pv
     HAS_PYVISTA = True
 except ImportError:
+    pv = None  # type: ignore
     HAS_PYVISTA = False
+
+# 导入任务可视化器系统
+from ..tasks import get_visualizer, TaskVisualizer
 
 
 class PyVistaRenderer:
@@ -175,171 +174,28 @@ class PyVistaRenderer:
         self.initialized = True
     
     def _add_task_elements(self, env) -> None:
-        """Add task-specific visualization elements."""
+        """Add task-specific visualization elements using TaskVisualizer plugins."""
         task_name = getattr(env, 'task_name', None)
-        
-        # PathFollowing: path and waypoints
-        if hasattr(env, 'path') and env.path and hasattr(env.path, 'waypoints'):
-            wp = env.path.waypoints
-            if len(wp) > 1:
-                path_line = pv.Spline(wp, n_points=100)
-                self.plotter.add_mesh(path_line, color='#32CD32', line_width=3)
-                # Waypoint markers
-                wp_mesh = pv.PolyData(wp)
-                self.plotter.add_mesh(wp_mesh, color='#228B22', point_size=8, render_points_as_spheres=True)
-        
-        # Hover: target position (圆环 + 圆柱样式)
-        if hasattr(env, '_target_position') and env._target_position is not None:
-            target = env._target_position
-            tolerance = getattr(env, '_position_tolerance', 5.0)
-            
-            # 1. 中心小球
-            center_sphere = pv.Sphere(radius=0.8, center=target)
-            self.plotter.add_mesh(center_sphere, color='#FF6600', opacity=0.9)
-            
-            # 2. 多层圆环（容差范围指示）
-            for i, (r_factor, alpha) in enumerate([(1.0, 0.6), (2.0, 0.4), (3.0, 0.25)]):
-                ring_radius = tolerance * r_factor
-                disc = pv.Disc(center=target, inner=ring_radius - 0.3, outer=ring_radius + 0.3, 
-                              normal=(0, 0, 1), r_res=1, c_res=32)
-                self.plotter.add_mesh(disc, color='#FF4500', opacity=alpha)
-            
-            # 3. 垂直圆柱（向上的位置标记杆）
-            pole_height = 8.0
-            pole_center = np.array([target[0], target[1], target[2] + pole_height / 2])
-            pole = pv.Cylinder(center=pole_center, direction=(0, 0, 1), 
-                              radius=0.3, height=pole_height)
-            self.plotter.add_mesh(pole, color='#DAA520', opacity=0.8)
-        
-        # Docking: docking station (使用环境配置)
-        if hasattr(env, '_docking_position') and env._docking_position is not None:
-            dock_pos = env._docking_position
-            station = getattr(env, 'docking_station', {})
-            
-            # 获取配置参数
-            radius = station.get('radius', 3.0)
-            height = station.get('height', 2.0)
-            approach_dir = station.get('approach_direction', np.array([1, 0, 0]))
-            approach_dir = np.array(approach_dir)
-            
-            # 对接站主体
-            dock = pv.Cylinder(center=dock_pos, direction=(0, 0, 1), radius=radius, height=height)
-            self.plotter.add_mesh(dock, color='#8B0000', opacity=0.9)
-            
-            # 对接口
-            opening = station.get('dock_opening', {})
-            open_radius = opening.get('radius', 1.5)
-            open_depth = opening.get('depth', 2.0)
-            open_center = dock_pos + approach_dir * radius
-            dock_opening = pv.Cylinder(center=open_center, direction=approach_dir, radius=open_radius, height=open_depth)
-            self.plotter.add_mesh(dock_opening, color='#DC143C', opacity=0.9)
-            
-            # 进近通道
-            cone_config = station.get('approach_cone', {})
-            if cone_config.get('visible', True):
-                cone_length = cone_config.get('length', 15.0)
-                cone_angle = np.deg2rad(cone_config.get('angle', 30))
-                cone_radius = cone_length * np.tan(cone_angle / 2)
-                cone_center = dock_pos + approach_dir * (radius + cone_length / 2)
-                approach_cone = pv.Cone(center=cone_center, direction=-approach_dir, height=cone_length, radius=cone_radius)
-                self.plotter.add_mesh(approach_cone, color='#00FF00', opacity=0.15)
-            
-            # 信标灯
-            beacon_config = station.get('beacons', {})
-            n_beacons = beacon_config.get('count', 4)
-            beacon_radius = beacon_config.get('radius', 0.4)
-            beacon_color = beacon_config.get('color', 'yellow')
-            color_map = {'yellow': '#FFFF00', 'red': '#FF0000', 'green': '#00FF00', 'blue': '#0000FF'}
-            bc = color_map.get(beacon_color, '#FFFF00')
-            for i in range(n_beacons):
-                angle = i * 2 * np.pi / n_beacons
-                # 信标在对接站周围
-                beacon_pos = dock_pos + np.array([0, (radius + 0.5) * np.cos(angle), (radius + 0.5) * np.sin(angle)])
-                beacon = pv.Sphere(radius=beacon_radius, center=beacon_pos)
-                self.plotter.add_mesh(beacon, color=bc, opacity=0.9)
-        
-        # DataCollection: sensor nodes (注意属性名是 _sensor_nodes)
-        sensor_nodes = getattr(env, '_sensor_nodes', None) or getattr(env, 'sensor_nodes', None)
-        if sensor_nodes:
-            target_idx = getattr(env, '_target_node_idx', -1)
-            collection_radius = getattr(env, '_collection_radius', 15.0)
-            terrain = getattr(env, 'terrain', None)
-            
-            for i, node in enumerate(sensor_nodes):
-                pos = node.position if hasattr(node, 'position') else None
-                if pos is not None:
-                    is_target = (i == target_idx)
-                    color = '#FFD700' if is_target else '#00CED1'
-                    
-                    # 使用地形查询确保贴合地面
-                    if terrain is not None:
-                        seafloor_z = terrain.get_seafloor_z(pos[0], pos[1])
-                    else:
-                        seafloor_z = pos[2] - 1.5
-                    
-                    # 缩小传感器尺寸，底座底部贴合地面
-                    base_bottom_z = seafloor_z + 0.2
-                    base_height = 0.5
-                    base_center_z = base_bottom_z + base_height / 2
-                    base = pv.Cylinder(center=(pos[0], pos[1], base_center_z), direction=(0, 0, 1), radius=1.0, height=base_height)
-                    self.plotter.add_mesh(base, color=color, opacity=0.9)
-                    
-                    # 主体（缩小）
-                    body_bottom_z = base_bottom_z + base_height
-                    body_height = 1.0
-                    body_center_z = body_bottom_z + body_height / 2
-                    body = pv.Cylinder(center=(pos[0], pos[1], body_center_z), direction=(0, 0, 1), radius=0.5, height=body_height)
-                    self.plotter.add_mesh(body, color=color, opacity=0.9)
-                    
-                    # 天线（缩小）
-                    antenna_bottom_z = body_bottom_z + body_height
-                    antenna_height = 1.0
-                    antenna_center_z = antenna_bottom_z + antenna_height / 2
-                    antenna = pv.Cylinder(center=(pos[0], pos[1], antenna_center_z), direction=(0, 0, 1), radius=0.08, height=antenna_height)
-                    self.plotter.add_mesh(antenna, color='#A0A0A0', opacity=0.9)
-                    
-                    # 采集范围（仅目标节点）
-                    if is_target:
-                        zone = pv.Sphere(radius=collection_radius, center=pos)
-                        self.plotter.add_mesh(zone, color='#00FF00', opacity=0.1)
-                    
-                    # 缓冲指示灯
-                    buffer_ratio = getattr(node, 'buffer_ratio', 0)
-                    if buffer_ratio < 0.3:
-                        indicator_color = '#00FF00'
-                    elif buffer_ratio < 0.7:
-                        indicator_color = '#FFFF00'
-                    else:
-                        indicator_color = '#FF0000'
-                    indicator_z = antenna_center_z + antenna_height / 2 + 0.5
-                    indicator = pv.Sphere(radius=0.5, center=(pos[0], pos[1], indicator_z))
-                    self.plotter.add_mesh(indicator, color=indicator_color, opacity=0.9)
-        
-        # TrajectoryTracking: trajectory object
-        trajectory = getattr(env, 'trajectory', None) or getattr(env, 'reference_trajectory', None)
-        if trajectory is not None:
-            # 尝试获取轨迹点
-            positions = None
-            if hasattr(trajectory, 'positions') and len(trajectory.positions) > 1:
-                positions = np.array(trajectory.positions)
-            elif hasattr(trajectory, 'waypoints') and len(trajectory.waypoints) > 1:
-                positions = np.array(trajectory.waypoints)
-            elif hasattr(trajectory, 'get_position'):
-                # 时间参数化轨迹：采样生成点
-                duration = getattr(trajectory, 'duration', 100.0)
-                t_samples = np.linspace(0, duration, 100)
-                positions = np.array([trajectory.get_position(t) for t in t_samples])
-            
-            if positions is not None and len(positions) > 1:
-                ref_line = pv.Spline(positions, n_points=200)
-                self.plotter.add_mesh(ref_line, color='#9932CC', line_width=4)
-                
-                # 起点终点标记
-                start = pv.Sphere(radius=1.0, center=positions[0])
-                self.plotter.add_mesh(start, color='#00FF00', opacity=0.9)
-                end = pv.Sphere(radius=1.0, center=positions[-1])
-                self.plotter.add_mesh(end, color='#FF0000', opacity=0.9)
-    
+        task_viz = get_visualizer(task_name) if task_name else None
+
+        if task_viz is not None:
+            colors = {
+                'path': '#16a34a',
+                'trajectory': '#dc2626',
+                'obstacle': '#7c3aed',
+                'terrain': '#6b7280',
+                'current': '#0891b2',
+                'vehicle': '#f59e0b',
+                'start': '#22c55e',
+                'goal': '#ef4444',
+                'water_surface': '#60a5fa',
+                'target': '#FF6600',
+                'dock': '#8B0000',
+                'sensor_target': '#FFD700',
+                'sensor_normal': '#00CED1',
+            }
+            task_viz.add_pyvista_actors(self.plotter, env, colors)
+
     def _create_terrain_mesh(self, terrain, subsample: int = 2) -> pv.PolyData:
         """Create terrain mesh from Terrain object."""
         x = np.linspace(terrain.x_min, terrain.x_max, terrain.terrain_data.shape[1])[::subsample]

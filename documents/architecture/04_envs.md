@@ -1,8 +1,8 @@
 ---
 title: 任务环境模块
-version: 1.0.0
+version: 1.1.0
 created: 2025-12-17
-updated: 2025-12-28
+updated: 2025-12-30
 status: published
 ---
 
@@ -93,21 +93,20 @@ class BaseAUVEnv:
 
 ### 通用终止/截断条件
 
-所有任务都共享 BaseAUVEnv 的通用截断逻辑（在 `step()` 中统一检查）：
+所有任务都共享 BaseAUVEnv 的通用截断逻辑（通过 `_check_base_truncation(state_dict)` 统一检查）：
 
-- 数值不稳定：若状态向量中存在非有限值，则立即截断
-- 基础资源限制：当步数或累积奖励触发阈值时截断
+| 截断条件 | 判断逻辑 | 配置来源 |
+|----------|----------|----------|
+| 数值不稳定 | `any(not isfinite(state_i))` | - |
+| 碰撞 | `collided` 或 `seafloor_collision` | `vehicle.config.safety_radius` |
+| 步数超限 | `k >= K_max` | `_max_steps` |
+| 累积奖励过低 | `R_cum < R_min` | `_min_reward` |
+| 姿态超限 | `|roll| > max_roll` 或 `|pitch| > max_pitch` | `task_config.extra.max_roll/max_pitch` |
 
-公式表示：
-
-```
-truncated_numerical = any(not isfinite(state_i))
-truncated_base = (k >= K_max) OR (R_cum < R_min)
-```
-
-其中：
-- `k` 为当前步数，`K_max` 为 `_max_steps`
-- `R_cum` 为累积奖励，`R_min` 为 `_min_reward`
+**碰撞检测**由 `CollisionDetector` 统一处理：
+- 使用 `vehicle.config.safety_radius`（默认 1.0m）作为碰撞阈值
+- 检查障碍物碰撞（球-球检测）和海底碰撞（地形间隙检测）
+- 各子环境无需单独实现碰撞检测，自动继承基类逻辑
 
 ---
 
@@ -154,11 +153,10 @@ env = PathFollowingEnv(env_config=config)
 **终止条件**:
 - 成功终止：航点依次通过，满足 `||p - w_i|| < r_acc` 则航点索引前移；当所有航点均通过时 `reached_goal = True`
 - 失败截断：
-  - 碰撞：`collided = True` 或 `seafloor_collision = True`
   - 路径偏离：`|e_ct| > e_max`（`e_max = max_cross_track_error`）
   - 涡流危险区：存在涡流 `i` 使 `||p_xy - c_i|| < ρ_v * R_i`
     （`p_xy = [x, y]`，`c_i` 为涡流中心，`R_i` 为涡流半径，`ρ_v` 为 `vortex_min_distance_ratio`）
-  - 通用截断：`k >= K_max` 或 `R_cum < R_min`（数值不稳定由 BaseAUVEnv 直接截断）
+  - 通用截断：碰撞、步数超限、累积奖励过低、姿态超限（由 `_check_base_truncation` 统一处理）
 
 ---
 
@@ -188,9 +186,8 @@ env = TrajectoryTrackingEnv(env_config=config)
 **终止条件**:
 - 成功终止：若轨迹对象实现 `is_complete(t)`，则当 `trajectory.is_complete(t) = True` 时终止
 - 失败截断：
-  - 碰撞：`collided = True` 或 `seafloor_collision = True`
   - 位置误差过大：`||e_p|| > e_max`（`e_p = position_error`，`e_max = max_position_error`）
-  - 通用截断：`k >= K_max` 或 `R_cum < R_min`（数值不稳定由 BaseAUVEnv 直接截断）
+  - 通用截断：碰撞、步数超限、累积奖励过低、姿态超限（由 `_check_base_truncation` 统一处理）
 
 ---
 
@@ -220,11 +217,13 @@ env = TerrainFollowingEnv(env_config=config)
 - 初始前向速度：`u0 = 0.5`
 
 **终止条件**:
-- 成功终止：航点依次通过，满足 `||p - w_i|| < r_acc` 则航点索引前移；当所有航点均通过时 `reached_goal = True`
+- 成功终止：
+  - 航点依次通过，满足 `||p - w_i|| < r_acc` 则航点索引前移；当所有航点均通过时 `reached_goal = True`
+  - 备用条件：`goal_distance < goal_threshold`
 - 失败截断：
-  - 海底碰撞：`clearance = z - z_seafloor(x, y) < 2.0`
   - 路径偏离：`|e_ct| > e_max`（`e_max = max_cross_track_error`）
-  - 通用截断：`k >= K_max` 或 `R_cum < R_min`（数值不稳定由 BaseAUVEnv 直接截断）
+  - 航向偏离：热身期（前 200 步）后，若 `|heading_error| > 0.6π`（约 108°）则视为反向行驶
+  - 通用截断：碰撞、步数超限、累积奖励过低、姿态超限（由 `_check_base_truncation` 统一处理）
 
 ---
 
@@ -265,9 +264,8 @@ env = HoverEnv(env_config=config)
 - 成功终止：连续稳定步数满足 `stable_steps >= hold_duration`
   - 稳定判据：`||p - p_target|| <= position_tolerance`
 - 失败截断：
-  - 碰撞：`collided = True` 或 `seafloor_collision = True`
   - 位置误差过大：`position_error > max_position_error`
-  - 通用截断：`k >= K_max` 或 `R_cum < R_min`（数值不稳定由 BaseAUVEnv 直接截断）
+  - 通用截断：碰撞、步数超限、累积奖励过低、姿态超限（由 `_check_base_truncation` 统一处理）
 
 ---
 
@@ -314,9 +312,8 @@ env = DockingEnv(env_config=config)
     `desired_pitch = atan2(-d_vec_z, ||d_vec_xy||)`
   - `alignment = max(|ssa(heading - desired_heading)|, |ssa(pitch - desired_pitch)|)`
 - 失败截断：
-  - 碰撞：`collided = True` 或 `seafloor_collision = True`
   - 距离过远：`distance > max_distance`
-  - 通用截断：`k >= K_max` 或 `R_cum < R_min`（数值不稳定由 BaseAUVEnv 直接截断）
+  - 通用截断：碰撞、步数超限、累积奖励过低、姿态超限（由 `_check_base_truncation` 统一处理）
 
 ---
 
@@ -345,9 +342,8 @@ env = DataCollectionEnv(env_config=config)
 **终止条件**:
 - 成功终止：`collection_count >= max_collections`
 - 失败截断：
-  - 碰撞：`collided = True` 或 `seafloor_collision = True`
   - 越界：`x < x_min` 或 `x > x_max` 或 `y < y_min` 或 `y > y_max`
-  - 通用截断：`k >= K_max` 或 `R_cum < R_min`（数值不稳定由 BaseAUVEnv 直接截断）
+  - 通用截断：碰撞、步数超限、累积奖励过低、姿态超限（由 `_check_base_truncation` 统一处理）
 
 ---
 

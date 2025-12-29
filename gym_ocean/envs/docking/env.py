@@ -334,8 +334,8 @@ class DockingEnv(BaseAUVEnv):
         return distance <= self._docking_distance_threshold and alignment <= self._alignment_threshold
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
-        if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
-            return True
+        # 距离过远
         if state_dict.get('docking_distance', 0.0) > self._max_distance:
             return True
-        return self._check_base_truncation()
+        # 基础截断（碰撞、步数、奖励、姿态）
+        return self._check_base_truncation(state_dict)

@@ -136,7 +136,7 @@ class HoverEnv(BaseAUVEnv):
             center = np.array([0.0, 0.0, -10.0])
         
         spawn_radius = getattr(path_cfg, 'spawn_radius', 0.0)
-        if spawn_radius > 0:
+        if spawn_radius is not None and spawn_radius > 0:
             direction = np.random.randn(3)
             direction = direction / np.linalg.norm(direction)
             radius = np.random.uniform(0, spawn_radius)
@@ -305,8 +305,8 @@ class HoverEnv(BaseAUVEnv):
         return self._consecutive_stable_steps >= self._hold_duration
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
-        if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
-            return True
+        # 位置误差过大
         if self._target_position is not None and state_dict.get('position_error', 0.0) > self._max_position_error:
             return True
-        return self._check_base_truncation()
+        # 基础截断（碰撞、步数、奖励、姿态）
+        return self._check_base_truncation(state_dict)

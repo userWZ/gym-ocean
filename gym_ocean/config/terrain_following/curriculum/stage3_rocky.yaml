@@ -46,7 +46,7 @@ reward_configs:
   clearance:
     k_clearance: 0.12
 
-max_steps: 2200
+max_steps: 3000
 task_config:
   path:
     type: terrain_following

@@ -13,6 +13,11 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from mpl_toolkits.mplot3d import Axes3D
 
+    try:
+        import pyvista as pv
+    except ImportError:
+        pv = None
+
 
 class TaskVisualizer(ABC):
     """
@@ -209,11 +214,61 @@ class TaskVisualizer(ABC):
     def get_summary_stats(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """
         计算任务特定的汇总统计。
-        
+
         Args:
             data: 历史数据字典
-            
+
         Returns:
             统计数据字典，如 {'mean_clearance': 5.2, 'min_clearance': 2.1}
         """
         return {}
+
+    # =========================================================================
+    # PyVista 3D 渲染 (用于 PyVistaRenderer)
+    # =========================================================================
+
+    def add_pyvista_actors(
+        self,
+        plotter: 'pv.Plotter',
+        env,
+        colors: Dict[str, str]
+    ) -> None:
+        """
+        在 PyVista 场景中添加任务特定的 3D 元素。
+
+        Args:
+            plotter: PyVista Plotter 实例
+            env: 环境实例
+            colors: 颜色配置字典
+        """
+        pass
+
+    def update_pyvista_actors(
+        self,
+        plotter: 'pv.Plotter',
+        env,
+        actors: Dict[str, Any],
+        colors: Dict[str, str]
+    ) -> Dict[str, Any]:
+        """
+        更新 PyVista 场景中的动态元素。
+
+        Args:
+            plotter: PyVista Plotter 实例
+            env: 环境实例
+            actors: 当前演员字典，包含已添加的 actor 引用
+            colors: 颜色配置字典
+
+        Returns:
+            更新后的演员字典
+        """
+        return actors
+
+    def get_pyvista_actor_names(self) -> List[str]:
+        """
+        返回此任务可视化器管理的 PyVista actor 名称列表。
+
+        Returns:
+            Actor 名称列表，用于动态更新时识别和管理
+        """
+        return []

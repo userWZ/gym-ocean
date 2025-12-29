@@ -16,6 +16,11 @@ if TYPE_CHECKING:
     from mpl_toolkits.mplot3d import Axes3D
     from matplotlib.patches import Circle
 
+    try:
+        import pyvista as pv
+    except ImportError:
+        pv = None
+
 
 @register('hover')
 class HoverVisualizer(TaskVisualizer):
@@ -202,10 +207,55 @@ class HoverVisualizer(TaskVisualizer):
         errors = data.get('errors', np.zeros((1, 3)))
         if len(errors) == 0:
             return {}
-        
+
         errors = np.array(errors)
         return {
             'final_position_error': float(errors[-1, 0]) if len(errors) > 0 else 0.0,
             'mean_position_error': float(np.mean(errors[:, 0])),
             'min_position_error': float(np.min(errors[:, 0])),
         }
+
+    # =========================================================================
+    # PyVista 3D 渲染
+    # =========================================================================
+
+    def add_pyvista_actors(
+        self,
+        plotter: 'pv.Plotter',
+        env,
+        colors: Dict[str, str]
+    ) -> None:
+        """在 PyVista 场景中添加目标位置和容差指示。"""
+        try:
+            import pyvista as pv
+        except ImportError:
+            return
+
+        target = getattr(env, '_target_position', None)
+        if target is None:
+            return
+
+        color = colors.get('target', '#FF6600')
+        tolerance = getattr(env, '_position_tolerance', 5.0)
+
+        # 1. 中心小球
+        center_sphere = pv.Sphere(radius=0.8, center=target)
+        plotter.add_mesh(center_sphere, color=color, opacity=0.9, label='Target')
+
+        # 2. 多层圆环（容差范围指示）
+        for i, (r_factor, alpha) in enumerate([(1.0, 0.6), (2.0, 0.4), (3.0, 0.25)]):
+            ring_radius = tolerance * r_factor
+            disc = pv.Disc(center=target, inner=ring_radius - 0.3, outer=ring_radius + 0.3,
+                          normal=(0, 0, 1), r_res=1, c_res=32)
+            plotter.add_mesh(disc, color='#FF4500', opacity=alpha)
+
+        # 3. 垂直圆柱（向上的位置标记杆）
+        pole_height = 8.0
+        pole_center = np.array([target[0], target[1], target[2] + pole_height / 2])
+        pole = pv.Cylinder(center=pole_center, direction=(0, 0, 1),
+                          radius=0.3, height=pole_height)
+        plotter.add_mesh(pole, color='#DAA520', opacity=0.8)
+
+    def get_pyvista_actor_names(self) -> List[str]:
+        """返回此任务管理的 actor 名称。"""
+        return ['target_sphere', 'tolerance_discs', 'target_pole']

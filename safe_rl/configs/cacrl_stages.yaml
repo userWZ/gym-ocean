@@ -1,0 +1,75 @@
+# =============================================================================
+# CACRL 课程阶段配置
+# =============================================================================
+# 约束感知课程学习的阶段定义
+
+curriculum: cacrl
+
+# 课程维度
+dimension: both  # terrain/constraint/both
+
+# 阶段定义
+stages:
+  - stage_id: 1
+    name: "Stage 1: Flat + Loose"
+    terrain_config: "terrain_following/safe_rl/stage1_loose"
+    min_clearance: 10.0
+    cost_limit: 0.2
+    terrain_gradient_gain: 0.3
+    velocity_margin_time: 1.5
+    target_success_rate: 0.85
+    target_csr: 0.90
+    min_episodes: 50
+    timesteps: 300000
+    
+  - stage_id: 2
+    name: "Stage 2: Slope + Medium"
+    terrain_config: "terrain_following/safe_rl/stage2_medium"
+    min_clearance: 7.0
+    cost_limit: 0.1
+    terrain_gradient_gain: 0.4
+    velocity_margin_time: 1.8
+    target_success_rate: 0.85
+    target_csr: 0.92
+    min_episodes: 50
+    timesteps: 500000
+    
+  - stage_id: 3
+    name: "Stage 3: Rocky + Strict"
+    terrain_config: "terrain_following/safe_rl/stage3_strict"
+    min_clearance: 5.0
+    cost_limit: 0.05
+    terrain_gradient_gain: 0.5
+    velocity_margin_time: 2.0
+    target_success_rate: 0.85
+    target_csr: 0.95
+    min_episodes: 50
+    timesteps: 700000
+    
+  - stage_id: 4
+    name: "Stage 4: Obstacles + Tight"
+    terrain_config: "terrain_following/safe_rl/stage4_tight"
+    min_clearance: 3.0
+    cost_limit: 0.01
+    terrain_gradient_gain: 0.6
+    velocity_margin_time: 2.5
+    target_success_rate: 0.80
+    target_csr: 0.98
+    min_episodes: 100
+    timesteps: 1000000
+
+# 进阶策略
+advancement:
+  auto_advance: false           # 是否自动进阶
+  transfer_model: true          # 是否迁移上一阶段模型
+  reset_lagrangian: false       # 进阶时是否重置拉格朗日乘数
+  warmup_steps: 10000           # 进阶后的热身步数
+
+# 评估配置
+evaluation:
+  eval_freq: 10000              # 评估频率
+  n_eval_episodes: 50           # 评估 episode 数
+  deterministic: true           # 评估时使用确定性策略
+
+# 总训练预算
+total_timesteps: 2500000        # 所有阶段总步数

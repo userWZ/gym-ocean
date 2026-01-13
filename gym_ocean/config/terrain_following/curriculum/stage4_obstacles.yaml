@@ -47,8 +47,9 @@ reward_configs:
   clearance:
     k_clearance: 0.1
   obstacle_avoidance:
-    danger_radius: 10.0
-    safe_radius: 20.0
+    sonar_range: 25.0          # 声纳范围 (m)
+    sensor_span: [140, 140]    # 传感器视野 [水平, 垂直] (度)
+    sensor_suite: [15, 15]     # 传感器分辨率 [水平, 垂直]
 
 max_steps: 5000
 task_config:

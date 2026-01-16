@@ -62,17 +62,20 @@ def create_env(
     Returns:
         Wrapped environment
     """
+    from gym_ocean.config import EnvironsConfig
+    
     # 加载配置
     if config_path:
         config = Config.from_yaml(config_path)
     else:
-        # 使用默认配置
-        config = Config()
-        config.ocean.preset = "moderate"
-        config.bounds.x_range = (0, 200)
-        config.bounds.y_range = (0, 200)
-        config.bounds.z_range = (-50, 0)
-        config.simulation.max_steps = 500
+        # 使用默认配置创建TrajectoryTracking环境
+        config = Config.from_yaml('trajectory_tracking/default')
+        # 覆盖部分参数
+        config.max_steps = 500
+    
+    # 确保有洋流环境配置
+    if config.env is None:
+        config.env = EnvironsConfig.create(ocean='moderate')
     
     # 创建基础环境
     env = TrajectoryTrackingEnv(env_config=config)

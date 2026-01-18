@@ -50,6 +50,7 @@ def create_env(
     pinn_predictor=None,
     online_adapt: bool = False,
     config_path: str = None,
+    ocean_preset: str = "moderate",
 ):
     """
     创建环境
@@ -59,6 +60,7 @@ def create_env(
         pinn_predictor: PINN预测器（mode为pinn时需要）
         online_adapt: 是否启用在线适应
         config_path: 环境配置路径
+        ocean_preset: 洋流预设 (calm/moderate/rough/eddy_rich/extreme_eddy)
     
     Returns:
         Wrapped environment
@@ -74,9 +76,9 @@ def create_env(
         # 覆盖部分参数
         config.max_steps = 500
     
-    # 确保有洋流环境配置
-    if config.env is None:
-        config.env = EnvironsConfig.create(ocean='moderate')
+    # 设置洋流环境配置
+    config.env = EnvironsConfig.create(ocean=ocean_preset)
+
     
     # 创建基础环境
     env = TrajectoryTrackingEnv(env_config=config)
@@ -107,6 +109,7 @@ def train_rl(
     eval_freq: int = 10000,
     save_dir: str = None,
     seed: int = 42,
+    ocean_preset: str = "moderate",
 ):
     """
     训练RL智能体
@@ -120,6 +123,7 @@ def train_rl(
         eval_freq: 评估频率
         save_dir: 保存目录
         seed: 随机种子
+        ocean_preset: 洋流预设 (calm/moderate/rough/eddy_rich/extreme_eddy)
     """
     print("=" * 60)
     print(f"PINN-RL对比实验: {mode}")
@@ -140,9 +144,10 @@ def train_rl(
     # 设置保存目录
     if save_dir is None:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        save_dir = f"pinn/results/{mode}_{timestamp}"
+        save_dir = f"pinn/results/{mode}_{ocean_preset}_{timestamp}"
     os.makedirs(save_dir, exist_ok=True)
     print(f"保存目录: {save_dir}")
+    print(f"洋流预设: {ocean_preset}")
     
     # 创建训练环境
     def make_env(rank: int = 0):
@@ -151,6 +156,7 @@ def train_rl(
                 mode=mode,
                 pinn_predictor=pinn_predictor,
                 online_adapt=online_adapt,
+                ocean_preset=ocean_preset,
             )
             env.reset(seed=seed + rank)
             return env
@@ -310,6 +316,9 @@ def main():
                         help="训练总步数")
     parser.add_argument("--n_envs", type=int, default=8,
                         help="并行环境数量 (默认: 8)")
+    parser.add_argument("--ocean_preset", type=str, default="moderate",
+                        choices=["calm", "moderate", "rough", "eddy_rich", "extreme_eddy"],
+                        help="洋流预设 (默认: moderate)")
     parser.add_argument("--eval_freq", type=int, default=10000,
                         help="评估频率")
     parser.add_argument("--save_dir", type=str, default=None,
@@ -339,6 +348,7 @@ def main():
             eval_freq=args.eval_freq,
             save_dir=args.save_dir,
             seed=args.seed,
+            ocean_preset=args.ocean_preset,
         )
 
 

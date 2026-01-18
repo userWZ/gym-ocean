@@ -273,7 +273,8 @@ def evaluate_pinn(
 def main():
     parser = argparse.ArgumentParser(description="PINN训练脚本")
     parser.add_argument("--preset", type=str, default="moderate",
-                        help="洋流预设 (calm, moderate, rough)")
+                        choices=["calm", "moderate", "rough", "eddy_rich", "extreme_eddy"],
+                        help="洋流预设 (calm/moderate/rough/eddy_rich/extreme_eddy)")
     parser.add_argument("--hidden_dim", type=int, default=256,
                         help="网络隐层宽度")
     parser.add_argument("--num_layers", type=int, default=5,

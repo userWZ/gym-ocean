@@ -35,9 +35,10 @@ project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
 from stable_baselines3 import SAC
-from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 from stable_baselines3.common.callbacks import EvalCallback, CheckpointCallback
 from stable_baselines3.common.monitor import Monitor
+from stable_baselines3.common.utils import set_random_seed
 
 from gym_ocean.envs import TrajectoryTrackingEnv
 from gym_ocean.envs.wrappers import PINNObservationWrapper
@@ -102,6 +103,7 @@ def train_rl(
     pinn_path: str = None,
     online_adapt: bool = False,
     total_timesteps: int = 500000,
+    n_envs: int = 8,
     eval_freq: int = 10000,
     save_dir: str = None,
     seed: int = 42,
@@ -114,6 +116,7 @@ def train_rl(
         pinn_path: PINN模型路径
         online_adapt: 是否在线适应
         total_timesteps: 训练总步数
+        n_envs: 并行环境数量
         eval_freq: 评估频率
         save_dir: 保存目录
         seed: 随机种子
@@ -142,26 +145,35 @@ def train_rl(
     print(f"保存目录: {save_dir}")
     
     # 创建训练环境
-    def make_env():
-        return create_env(
-            mode=mode,
-            pinn_predictor=pinn_predictor,
-            online_adapt=online_adapt,
-        )
+    def make_env(rank: int = 0):
+        def _init():
+            env = create_env(
+                mode=mode,
+                pinn_predictor=pinn_predictor,
+                online_adapt=online_adapt,
+            )
+            env.reset(seed=seed + rank)
+            return env
+        set_random_seed(seed + rank)
+        return _init
     
-    train_env = DummyVecEnv([make_env])
+    print(f"并行环境数: {n_envs}")
+    
+    if n_envs == 1:
+        train_env = DummyVecEnv([make_env(0)])
+    else:
+        train_env = SubprocVecEnv([make_env(i) for i in range(n_envs)])
     train_env = VecNormalize(train_env, norm_obs=True, norm_reward=True)
     
     # 创建评估环境
-    eval_env = DummyVecEnv([make_env])
+    eval_env = DummyVecEnv([make_env(1000)])
     eval_env = VecNormalize(eval_env, norm_obs=True, norm_reward=False, training=False)
     
-    # 回调
     eval_callback = EvalCallback(
         eval_env,
         best_model_save_path=save_dir,
         log_path=save_dir,
-        eval_freq=eval_freq,
+        eval_freq=max(eval_freq // n_envs, 1),
         deterministic=True,
         render=False,
     )
@@ -296,6 +308,8 @@ def main():
                         help="启用PINN在线适应")
     parser.add_argument("--total_timesteps", type=int, default=500000,
                         help="训练总步数")
+    parser.add_argument("--n_envs", type=int, default=8,
+                        help="并行环境数量 (默认: 8)")
     parser.add_argument("--eval_freq", type=int, default=10000,
                         help="评估频率")
     parser.add_argument("--save_dir", type=str, default=None,
@@ -321,6 +335,7 @@ def main():
             pinn_path=args.pinn_path,
             online_adapt=args.online_adapt,
             total_timesteps=args.total_timesteps,
+            n_envs=args.n_envs,
             eval_freq=args.eval_freq,
             save_dir=args.save_dir,
             seed=args.seed,

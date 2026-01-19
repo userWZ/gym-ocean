@@ -173,7 +173,47 @@ Abstract (200词)
 References (~30篇)
 ```
 
-### 3.2 Introduction 核心论点
+### 3.2 仿生设计说明（Bio-inspired Design）
+
+#### 关键图表
+
+![仿生流梯度感知对比图](figures/fig1_bio_inspired_comparison.png)
+
+**Figure 1 说明**：
+> Comparison of biological and computational underwater flow sensing. 
+> Left: Fish lateral line system uses distributed neuromasts to detect local 
+> flow velocity, velocity gradients, and vorticity. Right: Our PINN-based 
+> approach mimics this biological sensing by reconstructing the complete flow 
+> field from sparse measurements, enabling the AUV to perceive similar flow 
+> characteristics for enhanced navigation in unknown currents.
+
+#### 仿生设计对应关系
+
+| 鱼类侧线结构 | 功能 | 我们的设计 | 实现方式 |
+|------------|------|-----------|---------|
+| 神经丘 (Neuromast) | 感知局部流速 | 流速预测 | PINN输出 (u,v,w) |
+| 毛细胞阵列 | 感知流速梯度 | 流梯度特征 | 自动微分 (∂u/∂x, ...) |
+| 运河系统 | 检测涡旋 | 涡度特征 | ωx, ωy, ωz |
+| 分布式感知 | 空间流场感知 | PINN重建 | 从稀疏测量重建流场 |
+
+#### Introduction 参考段落
+
+```text
+Inspired by the lateral line system of fish, which enables them to detect 
+water flow velocity and its spatial gradients, we propose a flow gradient 
+sensing mechanism for AUVs. Fish use arrays of mechanoreceptors (neuromasts) 
+distributed along their body to perceive local flow velocities and their 
+derivatives, enabling remarkable abilities to navigate in turbulent waters, 
+maintain station in currents, and detect nearby objects through flow 
+disturbances (Montgomery et al., 1997; Coombs & Montgomery, 1999).
+
+Our approach mimics this biological sensing by extracting flow velocity, 
+its spatial gradients (∂u/∂x, ∂v/∂y, etc.), and vorticity (ω) from a 
+Physics-Informed Neural Network, providing the AUV with a "virtual lateral 
+line" that enhances its awareness of the surrounding flow field.
+```
+
+### 3.3 Introduction 核心论点
 
 1. **涡流挑战**
    - 涡旋场复杂、时变、难以预测

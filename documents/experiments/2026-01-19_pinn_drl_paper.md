@@ -13,17 +13,17 @@ status: draft
 
 ### 1.1 研究主题
 
-**基于在线自适应物理信息神经网络的AUV涡流环境轨迹跟踪**
+**仿生流梯度感知与在线自适应PINN用于AUV未知洋流导航**
 
-*Online Adaptive Physics-Informed Neural Networks for AUV Trajectory Tracking in Eddy-Rich Ocean Environments*
+*Bio-inspired Flow Gradient Sensing with Online Adaptive PINN for AUV Navigation in Unknown Currents*
 
 ### 1.2 核心创新点
 
 | 创新点 | 描述 | 技术深度 | 创新级别 |
 |--------|------|----------|----------|
+| **仿生流梯度感知** | 类似鱼类侧线感知洋流梯度的机制 | ⭐⭐⭐⭐⭐ | 核心创新 |
 | **在线自适应PINN** | PINN在运行时持续学习，实时适应未知流场 | ⭐⭐⭐⭐⭐ | 核心创新 |
 | **涡度感知状态特征** | 15维流场特征（速度+梯度+涡度）增强RL观测 | ⭐⭐⭐⭐ | 重要创新 |
-| **仿生启发设计** | 类似鱼类侧线感知洋流梯度的机制 | ⭐⭐⭐ | 概念创新 |
 
 ### 1.3 创新性论证
 
@@ -111,14 +111,14 @@ pinn/
 ### 3.1 完整大纲
 
 ```
-Title: Online Adaptive Physics-Informed Neural Networks for AUV 
-       Trajectory Tracking in Eddy-Rich Ocean Environments
+Title: Bio-inspired Flow Gradient Sensing with Online Adaptive 
+       PINN for AUV Navigation in Unknown Currents
 
 Abstract (200词)
-- 问题：AUV在涡流环境中的轨迹跟踪挑战
-- 方法：在线自适应PINN + 涡度感知RL
-- 结果：性能提升、泛化能力
-- 结论：首次将在线自适应PINN应用于AUV控制
+- 问题：AUV在未知涡流环境中的导航挑战
+- 方法：仿生流梯度感知 + 在线自适应PINN + DRL
+- 结果：性能提升、泛化能力、在线适应效果
+- 结论：首次将仿生流梯度感知与在线自适应PINN结合应用于AUV导航
 
 1. Introduction (1.5页)
    1.1 涡流环境对AUV的挑战

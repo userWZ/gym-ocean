@@ -1189,6 +1189,336 @@ def render_single_step(target_step=100, seed=42):
     return str(output_path)
 
 
+def render_multiscale_ocean_demo(save_path=None):
+    """
+    多尺度海洋扰动仿真平台展示图
+    
+    专为基金申请配图设计，展示：
+    - AUV 水下航行器
+    - 大尺度：背景海流（箭头场）
+    - 中尺度：涡旋场（螺旋可视化）
+    - 小尺度：湍流扰动（粒子效果）
+    - 参数信息面板
+    """
+    print("="*60)
+    print("多尺度海洋扰动仿真平台 Demo")
+    print("="*60)
+    
+    from gym_ocean.environment.ocean import OceanEnvironment
+    from gym_ocean.environment.ocean.configs import (
+        OceanConfig, EddyFieldConfig, EddyConfig, 
+        MeanCurrentConfig, TurbulenceConfig
+    )
+    from gym_ocean.environment.terrain import Terrain
+    
+    # ==================== 配置参数 ====================
+    # 大尺度：背景流配置
+    mean_current_config = MeanCurrentConfig(
+        enabled=True,
+        strength=0.5,           # 背景流速 0.5 m/s
+        direction=np.pi/6,      # 流向 30°
+        tidal_enabled=True,
+        tidal_period=44712.0,   # M2潮周期 ~12.42h
+        tidal_amplitude=0.2,    # 潮汐振幅 0.2 m/s
+        depth_decay_rate=0.02,  # 深度衰减率
+        ou_enabled=True,
+        ou_time_scale=300.0,    # OU相关时间 300s
+        ou_intensity=0.1,       # OU扰动强度 0.1 m/s
+    )
+    
+    # 中尺度：涡旋场配置
+    eddy_configs = [
+        EddyConfig(
+            center=np.array([60.0, 30.0]),
+            strength=0.45,      # 最大切向速度 0.45 m/s
+            radius=35.0,        # 核心半径 35m
+            rotation=1,         # 逆时针
+            depth_range=(-80.0, 0.0)
+        ),
+        EddyConfig(
+            center=np.array([120.0, -20.0]),
+            strength=0.35,
+            radius=28.0,
+            rotation=-1,        # 顺时针
+            depth_range=(-80.0, 0.0)
+        ),
+        EddyConfig(
+            center=np.array([30.0, -40.0]),
+            strength=0.4,
+            radius=30.0,
+            rotation=1,
+            depth_range=(-80.0, 0.0)
+        ),
+    ]
+    
+    eddy_field_config = EddyFieldConfig(
+        enabled=True,
+        eddies=eddy_configs,
+        model='lamb_oseen',     # Lamb-Oseen涡旋模型
+    )
+    
+    # 小尺度：湍流配置
+    turbulence_config = TurbulenceConfig(
+        enabled=True,
+        intensity=0.08,         # 湍流强度 0.08 m/s
+        time_scale=2.0,         # 相关时间 2s
+    )
+    
+    # 组合配置
+    ocean_config = OceanConfig(
+        mean_current=mean_current_config,
+        eddy_field=eddy_field_config,
+        turbulence=turbulence_config,
+        bounds=((-20, 180), (-80, 80)),
+    )
+    
+    print("\n创建海洋环境...")
+    ocean = OceanEnvironment(config=ocean_config)
+    ocean.reset(seed=42)
+    
+    # 模拟一段时间让湍流发展
+    for _ in range(50):
+        ocean.simulate_step(0.1)
+    
+    # 创建复杂地形
+    print("创建海底地形...")
+    terrain = Terrain.generate_with_features(
+        x_bounds=(-20, 180),
+        y_bounds=(-80, 80),
+        base_z=-60.0,
+        features=[
+            {'type': 'seamount', 'center': (50, 20), 'height': 25, 'radius': 35, 'shape': 'gaussian'},
+            {'type': 'seamount', 'center': (130, -30), 'height': 18, 'radius': 25, 'shape': 'cone'},
+            {'type': 'canyon', 'start': (0, -50), 'end': (100, -60), 'depth': 20, 'width': 25},
+            {'type': 'ridge', 'start': (80, 50), 'end': (160, 30), 'height': 12, 'width': 20},
+        ],
+        resolution=100,
+        noise_amplitude=3.0,
+    )
+    
+    bounds = {
+        'x': (-20, 180),
+        'y': (-80, 80),
+        'z': (-75, 5)
+    }
+    
+    # ==================== 创建场景 ====================
+    print("\n创建 PyVista 场景...")
+    plotter = pv.Plotter(window_size=(1920, 1080), off_screen=True)
+    plotter.set_background('#1a3a5c', top='#4a7c9b')  # 深海蓝渐变
+    
+    # 1. 海底地形
+    print("  添加海底地形...")
+    terrain_mesh = create_terrain_mesh(terrain, subsample=1)
+    plotter.add_mesh(
+        terrain_mesh,
+        scalars=terrain_mesh.points[:, 2],
+        cmap='ocean',
+        show_scalar_bar=False,
+        opacity=0.9,
+    )
+    
+    # 2. 海面（半透明）
+    print("  添加海面...")
+    wave_mesh = create_wave_mesh(bounds, t=5.0, resolution=100)
+    plotter.add_mesh(
+        wave_mesh,
+        color='#3498db',
+        opacity=0.25,
+        smooth_shading=True,
+        specular=0.8,
+        specular_power=20
+    )
+    
+    # 3. 大尺度背景流（箭头场）- 多层
+    print("  添加大尺度背景流...")
+    for z_lvl, alpha in [(-15, 0.7), (-35, 0.5), (-55, 0.4)]:
+        lines, tips = create_current_arrows_2d(
+            ocean, bounds, z_level=z_lvl, n_points=12, line_length=6.0
+        )
+        if lines:
+            plotter.add_mesh(lines, color='#f39c12', opacity=alpha, line_width=2.5)
+            plotter.add_mesh(tips, color='#f39c12', opacity=alpha, smooth_shading=True)
+    
+    # 4. 中尺度涡旋（螺旋效果）
+    print("  添加中尺度涡旋...")
+    for i, eddy in enumerate(eddy_configs):
+        # 螺旋管道
+        tube, _ = create_vortex_spiral(
+            center=eddy.center,
+            radius=eddy.radius,
+            rotation=eddy.rotation,
+            z_top=0,
+            z_bottom=-60,
+            n_turns=4,
+            n_points_per_turn=50,
+            phase=i * np.pi / 3
+        )
+        color = '#e74c3c' if eddy.rotation < 0 else '#2ecc71'  # 红=顺时针, 绿=逆时针
+        plotter.add_mesh(tube, color=color, opacity=0.7, smooth_shading=True)
+        
+        # 涡旋漏斗效果
+        funnel = create_vortex_funnel(
+            center=eddy.center,
+            radius=eddy.radius,
+            rotation=eddy.rotation,
+            z_top=0,
+            z_bottom=-50
+        )
+        if funnel:
+            plotter.add_mesh(funnel, color=color, opacity=0.2)
+        
+        # 涡旋中心标记
+        center_sphere = pv.Sphere(radius=2, center=[eddy.center[0], eddy.center[1], -30])
+        plotter.add_mesh(center_sphere, color=color, opacity=0.9)
+    
+    # 5. 小尺度湍流（粒子云效果）
+    print("  添加小尺度湍流粒子...")
+    n_particles = 300
+    particle_positions = []
+    particle_velocities = []
+    
+    for _ in range(n_particles):
+        x = np.random.uniform(bounds['x'][0]+10, bounds['x'][1]-10)
+        y = np.random.uniform(bounds['y'][0]+10, bounds['y'][1]-10)
+        z = np.random.uniform(-55, -10)
+        pos = np.array([x, y, z])
+        particle_positions.append(pos)
+        
+        # 获取该点的洋流速度
+        vel = ocean.get_velocity(pos, ocean.current_time)
+        particle_velocities.append(vel)
+    
+    particle_positions = np.array(particle_positions)
+    particle_velocities = np.array(particle_velocities)
+    
+    # 粒子点云
+    particles = pv.PolyData(particle_positions)
+    vel_mag = np.linalg.norm(particle_velocities, axis=1)
+    particles['velocity_magnitude'] = vel_mag
+    
+    plotter.add_mesh(
+        particles,
+        scalars='velocity_magnitude',
+        cmap='coolwarm',
+        point_size=4,
+        render_points_as_spheres=True,
+        opacity=0.6,
+        show_scalar_bar=False,
+    )
+    
+    # 6. AUV 模型
+    print("  添加 AUV...")
+    auv_position = np.array([80.0, 0.0, -25.0])
+    auv_attitude = np.array([0.0, 0.05, np.pi/8])  # 略有俯仰和偏航
+    auv_mesh = create_auv_mesh(auv_position, auv_attitude, length=6.0)
+    plotter.add_mesh(auv_mesh, color='#f1c40f', smooth_shading=True)
+    
+    # AUV 运动方向指示
+    direction = np.array([np.cos(auv_attitude[2]), np.sin(auv_attitude[2]), 0])
+    arrow_start = auv_position + direction * 4
+    arrow_end = auv_position + direction * 12
+    auv_arrow = pv.Arrow(start=arrow_start, direction=direction, scale=8)
+    plotter.add_mesh(auv_arrow, color='#f1c40f', opacity=0.8)
+    
+    # ==================== 参数信息面板 ====================
+    print("  添加参数信息...")
+    
+    # 参数文本内容
+    info_text = (
+        "Multi-scale Ocean Current Model\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        "\n"
+        "【Large-scale: Mean Current】\n"
+        f"  • Strength: {mean_current_config.strength:.1f} m/s\n"
+        f"  • Direction: {np.degrees(mean_current_config.direction):.0f}°\n"
+        f"  • Tidal period: {mean_current_config.tidal_period/3600:.1f} h\n"
+        f"  • Tidal amplitude: {mean_current_config.tidal_amplitude:.2f} m/s\n"
+        f"  • Depth decay: {mean_current_config.depth_decay_rate:.3f} /m\n"
+        "\n"
+        "【Mesoscale: Eddy Field】\n"
+        f"  • Model: {eddy_field_config.model.replace('_', '-').title()}\n"
+        f"  • Eddy count: {len(eddy_configs)}\n"
+        f"  • Strength: {min(e.strength for e in eddy_configs):.2f}-{max(e.strength for e in eddy_configs):.2f} m/s\n"
+        f"  • Radius: {min(e.radius for e in eddy_configs):.0f}-{max(e.radius for e in eddy_configs):.0f} m\n"
+        "\n"
+        "【Small-scale: Turbulence (O-U)】\n"
+        f"  • Intensity (σ): {turbulence_config.intensity:.3f} m/s\n"
+        f"  • Time scale (τ): {turbulence_config.time_scale:.1f} s\n"
+        "\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        "Gym-Ocean Simulation Platform"
+    )
+    
+    # 添加文本标注（左上角）
+    plotter.add_text(
+        info_text,
+        position='upper_left',
+        font_size=10,
+        color='white',
+        font='courier',
+        shadow=True,
+    )
+    
+    # 图例
+    legend_entries = [
+        ['Mean Current (arrows)', '#f39c12'],
+        ['Eddy CCW (spiral)', '#2ecc71'],
+        ['Eddy CW (spiral)', '#e74c3c'],
+        ['Turbulence (particles)', '#3498db'],
+        ['AUV', '#f1c40f'],
+    ]
+    plotter.add_legend(
+        legend_entries,
+        bcolor=(0.1, 0.2, 0.3, 0.7),
+        face='circle',
+        size=(0.15, 0.18),
+        loc='lower right',
+    )
+    
+    # 标题
+    plotter.add_title(
+        "Multi-scale Controllable Ocean Disturbance Simulation Platform",
+        font_size=16,
+        color='white',
+        shadow=True,
+    )
+    
+    # 坐标轴
+    plotter.add_axes(
+        xlabel='X (North) [m]',
+        ylabel='Y (East) [m]',
+        zlabel='Z (Depth) [m]',
+        color='white',
+        line_width=2,
+    )
+    
+    # ==================== 相机设置 ====================
+    center = np.array([80, 0, -30])
+    plotter.camera_position = [
+        (center[0] - 120, center[1] - 150, 80),  # 相机位置
+        center,                                   # 焦点
+        (0, 0, 1)                                 # 上方向
+    ]
+    
+    # ==================== 保存截图 ====================
+    if save_path is None:
+        output_path = Path(__file__).parent / "output" / "multiscale_ocean_demo.png"
+    else:
+        output_path = Path(save_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    
+    print(f"\n保存截图...")
+    plotter.screenshot(str(output_path))
+    plotter.close()
+    
+    print(f"\n✓ 截图已保存: {output_path}")
+    print(f"  分辨率: 1920x1080")
+    print(f"  包含: AUV + 3种尺度洋流 + 参数信息面板")
+    
+    return str(output_path)
+
+
 if __name__ == '__main__':
     if HAS_PYVISTA:
         import sys
@@ -1203,6 +1533,9 @@ if __name__ == '__main__':
             # 渲染跟踪最终结果
             max_steps = int(sys.argv[2]) if len(sys.argv) > 2 else 500
             result = render_final_result(seed=42, max_steps=max_steps)
+        elif len(sys.argv) > 1 and sys.argv[1] == 'multiscale':
+            # 多尺度海洋demo（基金配图）
+            result = render_multiscale_ocean_demo()
         else:
             # 静态截图模式
             result = visualize_environment()

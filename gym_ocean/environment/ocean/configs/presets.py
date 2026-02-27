@@ -97,6 +97,56 @@ OCEAN_PRESETS: Dict[str, OceanConfig] = {
             time_scale=1.5,
         ),
     ),
+
+    # 涡旋密集环境 - 用于PINN-DRL论文实验
+    "eddy_rich": OceanConfig(
+        mean_current=MeanCurrentConfig(
+            enabled=True,
+            strength=0.4,  # 中等平均流
+            direction=None,
+            tidal_enabled=False,
+            depth_decay_rate=0.015,
+        ),
+        eddy_field=EddyFieldConfig(
+            enabled=True,
+            count=6,  # 6个涡旋
+            strength_range=(0.2, 0.45),  # 较强涡旋
+            radius_range=(80.0, 200.0),  # 较小半径，更密集
+            model="lamb_oseen",  # Lamb-Oseen 涡旋模型
+        ),
+        turbulence=TurbulenceConfig(
+            enabled=True,
+            intensity=0.08,
+            time_scale=1.8,
+        ),
+    ),
+
+    # 极端涡旋环境 - 用于泛化测试
+    "extreme_eddy": OceanConfig(
+        mean_current=MeanCurrentConfig(
+            enabled=True,
+            strength=0.5,
+            direction=None,
+            tidal_enabled=True,
+            tidal_period=44712.0,
+            tidal_amplitude=0.2,
+            depth_decay_rate=0.02,
+        ),
+        eddy_field=EddyFieldConfig(
+            enabled=True,
+            count=10,  # 10个涡旋
+            strength_range=(0.25, 0.5),  # 强涡旋
+            radius_range=(60.0, 150.0),  # 小半径
+            model="lamb_oseen",
+            dynamic=True,  # 涡旋漂移
+            drift_speed=0.1,
+        ),
+        turbulence=TurbulenceConfig(
+            enabled=True,
+            intensity=0.15,  # 强湍流
+            time_scale=1.2,
+        ),
+    ),
 }
 
 

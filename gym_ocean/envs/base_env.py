@@ -243,6 +243,9 @@ class BaseAUVEnv(gym.Env, ABC):
         self._last_action = None
         self._episode_count += 1
         self.current_time = 0.0
+        
+        # 重置终止追踪器（重要：必须在每个episode开始时重置）
+        self.termination_tracker.reset()
 
         if self.path_follower is not None:
             self.path_follower.reset()

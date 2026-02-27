@@ -98,11 +98,11 @@ SCENARIO_GROUPS = {
     ],
     # 海底地形跟踪课程
     'terrain_following': [
-        'path_following/terrain_following/stage1_basic',
-        'path_following/terrain_following/stage2_slope',
-        'path_following/terrain_following/stage3_rocky',
-        'path_following/terrain_following/stage4_obstacles',
-        'path_following/terrain_following/stage5_full',
+        'terrain_following/curriculum/stage1_basic',
+        'terrain_following/curriculum/stage2_slope',
+        'terrain_following/curriculum/stage3_rocky',
+        'terrain_following/curriculum/stage4_obstacles',
+        'terrain_following/curriculum/stage5_full',
     ],
 }
 
@@ -119,11 +119,11 @@ CURRICULUM_TIMESTEPS = {
     'path_following/curriculum/advanced': 5_000_000,
     'path_following/curriculum/expert': 8_000_000,
     # 地形跟踪课程
-    'path_following/terrain_following/stage1_basic': 150_000,
-    'path_following/terrain_following/stage2_slope': 200_000,
-    'path_following/terrain_following/stage3_rocky': 250_000,
-    'path_following/terrain_following/stage4_obstacles': 300_000,
-    'path_following/terrain_following/stage5_full': 400_000,
+    'terrain_following/curriculum/stage1_basic': 150_000,
+    'terrain_following/curriculum/stage2_slope': 200_000,
+    'terrain_following/curriculum/stage3_rocky': 250_000,
+    'terrain_following/curriculum/stage4_obstacles': 300_000,
+    'terrain_following/curriculum/stage5_full': 400_000,
 }
 
 

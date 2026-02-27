@@ -46,9 +46,7 @@ setup(
             "tensorboard>=2.10.0",
         ],
     },
-    entry_points={
-        "gymnasium.envs": [
-            "gym_ocean = gym_ocean",
-        ],
-    },
+    # Note: Gymnasium environment registration is done in gym_ocean/__init__.py
+    # via direct calls to gymnasium.envs.registration.register()
+    # No entry_points needed for Gymnasium >= 0.26
 )

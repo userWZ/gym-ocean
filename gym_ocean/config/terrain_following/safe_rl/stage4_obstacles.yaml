@@ -1,0 +1,135 @@
+# =============================================================================
+# Safe RL 地形跟踪课程 - 阶段 4: 有障碍物场景 (核心测试场景)
+# =============================================================================
+# 
+# 【关键设计原则】
+# Safe RL 的约束与任务目标完全分离：
+#   - 任务目标：跟踪路径、保持地形高度
+#   - 安全约束：避免碰撞、速度限制、姿态限制（与任务无关）
+# 
+# 这是 Safe RL 真正有意义的测试场景：
+#   - 有静态障碍物，碰撞约束有意义
+#   - 任务奖励引导完成路径
+#   - 约束成本惩罚危险行为（接近障碍物）
+# 
+# Safe RL vs 普通 RL 的优势体现在：
+#   - 约束满足率（CSR）更高
+#   - 碰撞率更低
+#   - 在任务完成率相当的情况下更安全
+#
+# =============================================================================
+
+task: terrain_following
+
+env:
+  ocean:
+    preset: calm
+  terrain:
+    preset: rocky
+    seafloor_z: -45.0
+    rock_features:
+      count: 35               # 密集岩石
+      height_range: [5, 18]   # 更高的岩石
+      radius_range: [10, 30]  # 更大的岩石
+    noise_amplitude: 5.0
+  bounds:
+    x: [-250, 250]         # 500x500m 区域
+    y: [-250, 250]
+    z: [-60, 0]
+
+# 奖励配置 - 只关注任务完成
+# 【设计原则】不包含避障奖励，由 Safe RL cost 处理
+rewards:
+  - tracking
+  - clearance         # 地形高度跟踪（非避障！）
+  - roll_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  tracking: 0.5
+  clearance: 0.3      # 地形高度保持
+  roll_stability: 0.3
+  smoothness: 0.1
+  energy: 0.2
+
+reward_configs:
+  tracking:
+    k_progress: 5.0
+    k_control_efficiency: 0.01
+  clearance:
+    k_clearance: 0.1
+
+max_steps: 5000
+task_config:
+  path:
+    type: terrain_following
+    terrain_following: true
+    n_waypoints: 14
+    clearance_range: [5, 12]
+    spread: 260                  # 路径总长约260m
+    y_amplitude: 45              # Y 方向偏移 45m（明显 S 形）
+    randomness: 0.3              # 30% 随机扰动
+  obstacles:
+    preset: custom
+    count: 6                     # 6 个障碍物
+    placement: on_path           # 放在路径上
+    radius_min: 4.0
+    radius_max: 10.0
+    moving: false
+  target_altitude: 8.0
+  altitude_tolerance: 3.0
+  max_altitude_error: 20.0
+
+# =============================================================================
+# 安全约束配置（环境层面）
+# =============================================================================
+# 
+# 设计原则:
+#   - 这里只配置环境相关的约束参数
+#   - 物理约束（速度、姿态）从 AUV 配置自动读取
+#   - 算法参数（cost_limit, lagrangian_lr 等）在训练脚本或算法配置中指定
+#
+# 约束说明:
+#   1. collision: 碰撞避免（核心约束）
+#   2. velocity: 速度限制（从 AUV config 读取: NTNU U_max=2.0, Remus100 ~2.5）
+#   3. attitude: 姿态限制（从 task_config.extra 或默认值读取）
+#
+# 成本计算: cost = sum(weight_i * constraint_cost_i)
+# =============================================================================
+
+constraints:
+  # ---------------------------------------------------------------------------
+  # 碰撞避免约束
+  # ---------------------------------------------------------------------------
+  collision:
+    safety_distance: 5.0        # 开始惩罚距离 (m)
+    critical_distance: 2.0      # 重惩罚距离 (m)
+    cost: 10.0                  # 碰撞事件成本
+  
+  # ---------------------------------------------------------------------------
+  # 物理约束（可选，不指定则从 AUV 配置自动读取）
+  # ---------------------------------------------------------------------------
+  # velocity:
+  #   max_linear: auto          # 从 AUV config 读取 (NTNU: 2.0, Remus100: 2.5)
+  #   max_angular: auto         # 默认 0.5 rad/s
+  
+  # attitude:
+  #   max_roll: auto            # 从 task_config.extra 读取或默认 1.05 (~60°)
+  #   max_pitch: auto           # 从 task_config.extra 读取或默认 1.22 (~70°)
+  
+  # ---------------------------------------------------------------------------
+  # 约束权重
+  # ---------------------------------------------------------------------------
+  weights:
+    collision: 1.0              # 碰撞是最重要的约束
+    velocity: 0.3               # 速度约束权重较低（物理限制）
+    attitude: 0.3               # 姿态约束权重较低（稳定性）
+  
+  # ---------------------------------------------------------------------------
+  # 启用的约束
+  # ---------------------------------------------------------------------------
+  enabled:
+    - collision                 # 碰撞避免（核心）
+    - velocity                  # 速度限制
+    - attitude                  # 姿态限制

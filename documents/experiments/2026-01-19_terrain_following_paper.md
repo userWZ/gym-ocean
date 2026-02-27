@@ -1,8 +1,8 @@
 ---
 title: AUV地形跟踪安全强化学习论文计划
-version: 2.0.0
+version: 2.1.0
 created: 2025-12-31
-updated: 2025-12-31
+updated: 2026-01-19
 author: Wang Zihao
 status: draft
 ---
@@ -99,13 +99,13 @@ status: draft
 ```
 # 已训练模型
 baselines/results/terrain_following/curriculum/
-├── stage1_basic_ppo_20251230_032129/
+├── stage1_basic_ppo_*/
 │   ├── best_model.zip      # ← Stage 1 最佳模型（迁移基础）
 │   └── logs/evaluations.npz
-├── stage2_slope_ppo_20251230_032253/
-├── stage3_rocky_ppo_20251230_032247/
-├── stage4_obstacles_ppo_20251230_032152/
-└── stage5_full_ppo_20251230_032239/
+├── stage2_slope_ppo_*/
+├── stage3_rocky_ppo_*/
+├── stage4_complex_ppo_*/    # 注意：已从 stage4_obstacles 重命名
+└── stage5_full_ppo_*/
 
 # 配置文件
 gym_ocean/config/terrain_following/
@@ -114,8 +114,8 @@ gym_ocean/config/terrain_following/
     ├── stage1_basic.yaml
     ├── stage2_slope.yaml
     ├── stage3_rocky.yaml
-    ├── stage4_obstacles.yaml    # 已修改奖励权重
-    └── stage5_full.yaml         # 已修改奖励权重
+    ├── stage4_complex.yaml      # 复杂地形（无独立障碍物）
+    └── stage5_full.yaml         # 复杂地形 + 中等海流
 ```
 
 ---
@@ -264,13 +264,15 @@ def compute_constraint_cost(clearance, terrain_gradient, velocity):
   Stage 1: 平坦地形
   Stage 2: 斜坡地形
   Stage 3: 岩石地形
-  Stage 4: 障碍物地形
+  Stage 4: 复杂地形（高密度岩石）
+  Stage 5: 复杂地形 + 海流
 
 维度2 - 约束严格度递增:
   Stage 1: 宽松约束 (h_min = 10m, cost_limit = 0.2)
   Stage 2: 中等约束 (h_min = 7m,  cost_limit = 0.1)
   Stage 3: 严格约束 (h_min = 5m,  cost_limit = 0.05)
-  Stage 4: 最严约束 (h_min = 3m,  cost_limit = 0.01)
+  Stage 4: 较严约束 (h_min = 4m,  cost_limit = 0.02)
+  Stage 5: 最严约束 (h_min = 3m,  cost_limit = 0.01)
 ```
 
 **Lagrangian PPO 算法**
@@ -333,9 +335,13 @@ scenarios:
     config: terrain_following/curriculum/stage3_rocky
     difficulty: Hard
     
-  - name: "Obstacles"
-    config: terrain_following/curriculum/stage4_obstacles
+  - name: "Complex Terrain"
+    config: terrain_following/curriculum/stage4_complex
     difficulty: Expert
+    
+  - name: "Full Challenge"
+    config: terrain_following/curriculum/stage5_full
+    difficulty: Master
 
 evaluation:
   n_episodes: 20          # 每个场景运行次数
@@ -583,13 +589,18 @@ cacrl_analysis:
       cost_limit: 0.05
       
     - stage: 4
-      terrain: "Obstacles"
+      terrain: "Complex"
+      h_min: 4.0
+      cost_limit: 0.02
+      
+    - stage: 5
+      terrain: "Complex + Ocean"
       h_min: 3.0
       cost_limit: 0.01
 
   experiments:
     - name: "No Curriculum"
-      description: "直接在 Stage 4 训练"
+      description: "直接在 Stage 5 训练"
       
     - name: "Terrain Only"
       description: "只递增地形难度"
@@ -598,7 +609,7 @@ cacrl_analysis:
       description: "只递增约束严格度"
       
     - name: "CACRL (Full)"
-      description: "双维度课程"
+      description: "双维度课程（地形复杂度 + 约束严格度）"
 
   analysis_metrics:
     - 学习曲线
@@ -943,7 +954,8 @@ DEFAULT_CACRL_STAGES = [
     CACRLStage(1, "terrain_following/curriculum/stage1_basic", 10.0, 0.2),
     CACRLStage(2, "terrain_following/curriculum/stage2_slope", 7.0, 0.1),
     CACRLStage(3, "terrain_following/curriculum/stage3_rocky", 5.0, 0.05),
-    CACRLStage(4, "terrain_following/curriculum/stage4_obstacles", 3.0, 0.01),
+    CACRLStage(4, "terrain_following/curriculum/stage4_complex", 4.0, 0.02),
+    CACRLStage(5, "terrain_following/curriculum/stage5_full", 3.0, 0.01),
 ]
 ```
 
@@ -1081,7 +1093,7 @@ done
 
 ```bash
 # 使用奖励惩罚的PPO
-for stage in stage1_basic stage2_slope stage3_rocky stage4_obstacles; do
+for stage in stage1_basic stage2_slope stage3_rocky stage4_complex stage5_full; do
     python baselines/train.py \
         --scenario terrain_following/curriculum/$stage \
         --algo ppo \

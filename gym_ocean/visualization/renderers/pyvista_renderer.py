@@ -417,13 +417,14 @@ class PyVistaRenderer:
         """
         if self._recording and self.plotter is not None:
             try:
-                self.plotter.close_movie()
+                # PyVista 会在 plotter.close() 时自动关闭视频文件
+                # 这里只需要标记录制结束
                 self._recording = False
                 video_path = self._video_path
                 self._video_path = None
                 return video_path
             except Exception as e:
-                print(f"Warning: Failed to close movie: {e}")
+                print(f"Warning: Failed to stop recording: {e}")
         return None
 
     def reset(self) -> None:
@@ -523,7 +524,8 @@ class PyVistaRenderer:
         # Start recording if video_path is set and not yet recording
         if self._video_path and not self._recording:
             try:
-                self.plotter.open_movie(self._video_path, framerate=self._video_fps)
+                # quality 参数确保使用 ffmpeg 编码器而非 tifffile
+                self.plotter.open_movie(self._video_path, framerate=self._video_fps, quality=8)
                 self._recording = True
             except Exception as e:
                 print(f"Warning: Failed to start video recording: {e}")

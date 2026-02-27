@@ -30,18 +30,21 @@ rewards:
 
 reward_weights:
   tracking: 0.6
-  clearance: 0.4
+  clearance: 0.6              # 提高权重，优先保持安全高度
   roll_stability: 0.3
   smoothness: 0.1
 
 reward_configs:
   clearance:
-    k_clearance: 0.1
+    k_clearance: 0.05        # 降低 clearance 惩罚权重（原 0.1）
   tracking:
-    k_progress: 5.0          # 添加进度奖励，激励前进
-    k_control_efficiency: 0.01  # 降低能量惩罚
+    k_progress: 8.0          # 增加进度奖励，强激励前进（原 5.0）
+    k_cross_track: 0.005     # 降低横向误差惩罚（原 0.01）
+    k_control_efficiency: 0.01
 
-max_steps: 3000              # 基础阶段步数
+# 修复方案1: 放宽终止条件，给模型更多探索机会
+min_reward: -3000            # 放宽最小奖励阈值（原 -1000）
+max_steps: 4000              # 增加最大步数（原 3000）
 task_config:
   path:
     type: terrain_following

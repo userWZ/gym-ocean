@@ -33,10 +33,10 @@ class TerrainFollowingReward:
             accept_rad: 航点接受半径
         """
         # 路径跟踪参数
-        self.k_cross_track = tracking_cfg.get('k_cross_track', 0.01)
+        self.k_cross_track = tracking_cfg.get('k_cross_track', 0.5)
         self.k_heading = tracking_cfg.get('k_heading', 2.0)
         self.k_pitch = tracking_cfg.get('k_pitch', 2.0)
-        self.k_progress = tracking_cfg.get('k_progress', 0.0)
+        self.k_progress = tracking_cfg.get('k_progress', 5.0)
         self.k_smoothness = tracking_cfg.get('k_smoothness', 0.1)
         self.k_control_efficiency = tracking_cfg.get('k_control_efficiency', 0.05)
         self.k_attitude = tracking_cfg.get('k_attitude', 0.1)
@@ -52,6 +52,10 @@ class TerrainFollowingReward:
         self.sonar_range = obstacle_cfg.get('sonar_range', 25.0)
         self.sensor_span = obstacle_cfg.get('sensor_span', [140, 140])
         self.sensor_suite = obstacle_cfg.get('sensor_suite', [15, 15])
+        # 新增避障参数
+        self.collision_penalty = obstacle_cfg.get('collision_penalty', -50.0)  # 碰撞大惩罚
+        self.safe_distance_bonus = obstacle_cfg.get('safe_distance_bonus', 0.5)  # 安全距离正奖励
+        self.danger_zone = obstacle_cfg.get('danger_zone', 0.4)  # 危险区域阈值 (归一化)
 
         self.reset()
 
@@ -95,8 +99,9 @@ class TerrainFollowingReward:
 
         # 避障奖励
         if 'sensor_readings' in state_dict:
-            reward_components['obstacle_avoidance'] = self._penalize_obstacle_closeness(
+            reward_components['obstacle_avoidance'] = self._compute_obstacle_avoidance_reward(
                 state_dict['sensor_readings'],
+                state_dict.get('collided', False),
                 self.sonar_range,
                 self.sensor_span,
                 self.sensor_suite
@@ -129,13 +134,50 @@ class TerrainFollowingReward:
 
     def _compute_clearance_reward(self, clearance: float) -> float:
         """
-        高度保持奖励。
+        高度保持奖励 v2 - 增加危险区惩罚和安全距离奖励。
         
-        目标：保持与海底的目标距离。
+        目标：保持与海底的目标距离（target_clearance, 默认7m）。
+        
+        奖励逻辑：
+        1. 安全区 (clearance >= target_clearance * 0.7): 给予正向奖励
+        2. 警戒区 (danger_zone < clearance < safe_zone): 轻微惩罚
+        3. 危险区 (clearance <= danger_zone): 强惩罚，接近海底惩罚更重
+        
+        Args:
+            clearance: 当前离海底的距离 (米)
+        
+        Returns:
+            奖励值 (正值表示良好，负值表示危险)
         """
+        # 定义阈值
+        min_safe_clearance = 3.0  # 最小安全距离 (米)
+        danger_zone_clearance = 2.0  # 危险区阈值 (米)
+        
+        # 1. 危险区: 非常接近海底 - 强惩罚
+        if clearance <= danger_zone_clearance:
+            # 线性惩罚，越接近海底惩罚越重
+            # clearance=2m -> penalty=-3.0, clearance=0m -> penalty=-10.0
+            penalty = -3.0 - 7.0 * (1 - clearance / danger_zone_clearance)
+            return penalty
+        
+        # 2. 警戒区: 接近最小安全距离 - 中等惩罚
+        if clearance < min_safe_clearance:
+            # 线性惩罚
+            # clearance=3m -> penalty=-0.5, clearance=2m -> penalty=-3.0
+            t = (clearance - danger_zone_clearance) / (min_safe_clearance - danger_zone_clearance)
+            penalty = -3.0 + 2.5 * t
+            return penalty
+        
+        # 3. 目标跟踪区: 保持目标高度
         clearance_error = abs(clearance - self.target_clearance)
-        # 使用平方惩罚，误差越大惩罚越重
-        return -(clearance_error ** 2) * self.k_clearance
+        
+        # 在安全区时给予基础正奖励
+        base_reward = 0.3
+        
+        # 误差惩罚（平方惩罚，但幅度降低）
+        error_penalty = -(clearance_error ** 2) * self.k_clearance * 0.5
+        
+        return base_reward + error_penalty
 
     def _compute_completion_reward(self, state_dict: Dict[str, Any]) -> float:
         """完成奖励。"""
@@ -174,6 +216,77 @@ class TerrainFollowingReward:
         yaw_rate = state_dict.get('yaw_rate', 0.0)
         return -(roll ** 2 + pitch ** 2) * self.k_attitude - (yaw_rate ** 2) * self.k_yaw_rate
 
+    def _compute_obstacle_avoidance_reward(
+        self,
+        sensor_readings: np.ndarray,
+        collided: bool,
+        sonar_range: float,
+        sensor_span,
+        sensor_suite
+    ) -> float:
+        """
+        改进的避障奖励函数 v3。
+        
+        关键修复：
+        - sensor_readings 的语义是"接近度"（closeness）：0 = 远/无障碍，1 = 接触
+        - 当 max(sensor_readings) ≈ 0 时，表示没有检测到障碍物，应该是安全状态
+        
+        特点：
+        1. 碰撞时给予适度惩罚
+        2. 检测到障碍物接近时给予渐进惩罚
+        3. 无障碍物或远离障碍物时给予正奖励
+        """
+        # 碰撞惩罚
+        if collided:
+            return self.collision_penalty
+        
+        # 分析传感器读数
+        # sensor_readings 是接近度 [0, 1]：0 = 最远/无障碍，1 = 接触
+        max_closeness = np.max(sensor_readings)  # 最大接近度 = 最近障碍物
+        
+        reward = 0.0
+        
+        # 如果没有检测到任何障碍物（所有读数都接近0），给予正奖励
+        if max_closeness < 0.01:
+            # 完全安全，给予小的正奖励
+            reward += self.safe_distance_bonus * 0.5
+            return reward
+        
+        # 危险区域惩罚（当最近障碍物接近度超过阈值）
+        # danger_zone 现在表示"接近度阈值"：超过此值认为危险
+        closeness_threshold = 1.0 - self.danger_zone  # 0.35 -> 0.65 接近度阈值
+        
+        if max_closeness > closeness_threshold:
+            # 接近度越高，惩罚越大
+            danger_factor = (max_closeness - closeness_threshold) / (1.0 - closeness_threshold)
+            penalty = -3.0 * danger_factor
+            reward += penalty
+        
+        # 安全区域正奖励（接近度低于 0.5）
+        elif max_closeness < 0.5:
+            safety_factor = (0.5 - max_closeness) / 0.5
+            reward += self.safe_distance_bonus * safety_factor
+        
+        # 正前方扇区关注
+        n_horizontal = sensor_suite[0]
+        center_start = max(0, n_horizontal // 2 - 2)
+        center_end = min(n_horizontal, n_horizontal // 2 + 3)
+        
+        if sensor_readings.ndim == 2:
+            front_readings = sensor_readings[:, center_start:center_end]
+        else:
+            front_readings = sensor_readings[center_start:center_end]
+        
+        front_max = np.max(front_readings)
+        
+        # 正前方有障碍物接近时额外惩罚
+        front_threshold = 0.6  # 接近度超过 0.6 才惩罚
+        if front_max > front_threshold:
+            front_penalty = -2.0 * ((front_max - front_threshold) / (1.0 - front_threshold))
+            reward += front_penalty
+        
+        return reward
+
     def _penalize_obstacle_closeness(
         self,
         sensor_readings: np.ndarray,
@@ -182,7 +295,7 @@ class TerrainFollowingReward:
         sensor_suite
     ) -> float:
         """
-        基于声纳读数计算避障惩罚。
+        基于声纳读数计算避障惩罚（旧版本，保留兼容）。
         
         与 PathFollowingReward 中的实现一致。
         """

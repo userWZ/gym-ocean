@@ -37,7 +37,7 @@ rewards:
 
 reward_weights:
   tracking: 0.5
-  clearance: 0.3
+  clearance: 0.6              # 提高权重，优先保持安全高度
   roll_stability: 0.5
   smoothness: 0.2
   energy: 0.3

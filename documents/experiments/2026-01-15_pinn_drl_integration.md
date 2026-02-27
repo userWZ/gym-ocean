@@ -120,14 +120,49 @@ python pinn/train_rl_comparison.py --mode pinn_full \
   - 5个文件, 925行代码
 ```
 
+## 初步实验结果 (2026-01-24)
+
+### PINN训练结果
+
+```
+Preset: moderate
+最佳损失: 1.5383e-01
+MAE: u=0.0263, v=0.0181, w=0.0045
+Rel L2: u=21.17%, v=17.86%
+```
+
+### RL对比实验 (100K步)
+
+| 模式 | 观测维度 | 评估奖励 | 评估步长 |
+|------|---------|---------|---------|
+| baseline | 240 | 277 ± 128 | 340 ± 137 |
+| **oracle** | 243 (+3) | **503 ± 1** | **500 ± 0** |
+| pinn_full | 255 (+15) | 193 ± 127 | 196 ± 128 |
+
+### 关键发现
+
+1. **Oracle性能显著优于baseline**：验证了海流信息对AUV控制的重要性
+2. **PINN模式表现不佳**：可能原因：
+   - PINN预测误差较大（17-21%相对误差）
+   - 15维特征增加了学习难度
+   - 训练步数不足（需要更多步数）
+
+### Bug修复
+
+- 修复了 `termination_tracker` 在 `reset()` 时未重置的问题
+- 该bug导致第二个episode开始时立即truncated
+
 ---
 
 ## 下一步
 
-1. [ ] 运行PINN训练并验证预测精度
-2. [ ] 运行三组RL对比实验
-3. [ ] 分析实验结果，验证PINN特征有效性
-4. [ ] 测试在线适应对新环境的泛化能力
+1. [x] 运行PINN训练并验证预测精度
+2. [x] 运行三组RL对比实验
+3. [x] 分析实验结果，验证PINN特征有效性
+4. [ ] **改进PINN精度**：增加训练数据、调整网络结构
+5. [ ] **延长RL训练**：500K-1M步以充分收敛
+6. [ ] **测试在线适应**：验证核心创新点
+7. [ ] **简化PINN特征**：尝试只用PINN预测的3维流速
 
 ---
 
@@ -136,3 +171,4 @@ python pinn/train_rl_comparison.py --mode pinn_full \
 - [可行性分析](file:///Users/wangzihao/.gemini/antigravity/brain/9e2fcd9f-5085-42cc-a30b-28d5bf0cdf02/PINN_DRL_AUV_Feasibility_Analysis.md)
 - [实施方案](file:///Users/wangzihao/.gemini/antigravity/brain/9e2fcd9f-5085-42cc-a30b-28d5bf0cdf02/implementation_plan.md)
 - [创新方向文档](file:///Users/wangzihao/Projects/gym_ocean/documents/paper/Innovation_Directions_PINN_RL_AUV.md)
+

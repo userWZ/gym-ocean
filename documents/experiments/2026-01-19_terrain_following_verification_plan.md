@@ -1,12 +1,24 @@
+---
+title: 地形跟踪任务验证方案
+version: 1.1.0
+created: 2025-12-01
+updated: 2026-01-19
+author: Gym-Ocean Team
+status: published
+---
+
 # 地形跟踪任务验证方案
 
 此文档描述了如何逐步验证 `TerrainFollowingEnv` (地形跟踪) 任务的稳定性、正确性和可学习性。
+
+> **设计理念 (2026-01-19 更新)**：地形跟踪任务中，挑战来自**地形本身**（山丘、岩石、起伏），
+> 而不是独立的悬浮障碍物。Stage 4-5 已移除 `obstacle_avoidance` 奖励，改用增强的地形复杂度。
 
 ## 1. 验证目标
 
 1.  **功能正确性**：确保地形生成、贴地路径生成、奖励计算和观测构建符合预期。
 2.  **任务可行性**：确保生成的路径在物理上是可跟踪的（没有瞬间的高度突变）。
-3.  **梯度合理性**：验证课程学习的难度梯度（从平坦地形到复杂地形）是否合理。
+3.  **梯度合理性**：验证课程学习的难度梯度（从平坦地形到复杂地形+海流）是否合理。
 
 ## 2. 验证阶段规划
 
@@ -22,7 +34,7 @@
         *   是否位于地形上方目标 `clearance` 高度。
         *   航点间距是否符合 `spread` 参数。
         *   是否存在从起点到终点的连通性。
-    *   **奖励计算**：手动构造状态字典，验证 `TerrainFollowingReward` 的输出（特别是 `clearance` 奖励和 `obstacle_avoidance` 奖励）是否符合公式预期。
+    *   **奖励计算**：手动构造状态字典，验证 `TerrainFollowingReward` 的输出（特别是 `clearance` 和 `tracking` 奖励）是否符合公式预期。
 
 *   **产出**：
     *   `scripts/verify_components.py`: 单元测试风格的脚本。
@@ -63,12 +75,14 @@
 *   **重点内容**：
     *   编写并在所有 Stage 上运行评估脚本。
     *   检查关键指标变化：
-        *   **地形复杂度**：Stage 1 应平坦，Stage 5 应陡峭。
+        *   **地形复杂度**：Stage 1 应平坦，Stage 4-5 应陡峭（高密度岩石）。
         *   **安全距离保持**：在复杂地形下，保持恒定高度的难度应增加。
+        *   **海流影响**：Stage 5 添加中等海流，增加姿态稳定挑战。
     *   验证 Config 加载：确保 `stage1_basic.yaml` 到 `stage5_full.yaml` 正确覆盖了默认参数。
+    *   **确认无独立障碍物**：Stage 4-5 不应有 `obstacles` 配置块或 `obstacle_avoidance` 奖励。
 
 *   **产出**：
-    *   `scripts/verify_curriculum.py`: 打印每个 Stage 加载后的关键参数（地形起伏度、障碍物数量）。
+    *   `scripts/verify_curriculum.py`: 打印每个 Stage 加载后的关键参数（地形起伏度、岩石数量）。
     *   (可选) 可视化对比：生成每个 Stage 的 PyVista 截图。
 
 ### 阶段五：性能测试 (Performance)

@@ -34,16 +34,20 @@ rewards:
 
 reward_weights:
   tracking: 0.6
-  clearance: 0.4
+  clearance: 0.6              # 提高权重，优先保持安全高度
   roll_stability: 0.4
   smoothness: 0.15
   energy: 0.2
 
 reward_configs:
   clearance:
-    k_clearance: 0.1
+    k_clearance: 0.05           # 降低高度惩罚（与 Stage 1 修复一致）
+  tracking:
+    k_progress: 8.0             # 强化前进奖励
+    k_cross_track: 0.005        # 降低横向误差惩罚
 
-max_steps: 3000
+min_reward: -3000               # 放宽终止阈值（修复关键）
+max_steps: 4000                 # 增加探索时间
 task_config:
   path:
     type: terrain_following

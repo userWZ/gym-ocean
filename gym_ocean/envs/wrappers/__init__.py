@@ -5,6 +5,7 @@ Available wrappers:
 - SafeRLWrapper: Adds cost computation for Safe RL algorithms
 - SafeVecEnv: Vectorized environment for parallel Safe RL training
 - PINNObservationWrapper: Adds PINN flow features to observation
+- OmniSafeWrapper: Converts gym_ocean envs to OmniSafe CMDP format
 """
 
 from .safe_rl_wrapper import SafeRLWrapper, wrap_safe_rl
@@ -15,6 +16,12 @@ from .safe_vec_env import (
     make_safe_vec_env,
 )
 from .pinn_wrapper import PINNObservationWrapper
+from .omnisafe_wrapper import (
+    OmniSafeWrapper,
+    GymOceanCMDP,
+    wrap_for_omnisafe,
+    register_gym_ocean_envs,
+)
 
 __all__ = [
     # Single environment wrapper
@@ -27,5 +34,10 @@ __all__ = [
     'make_safe_vec_env',
     # PINN wrapper
     'PINNObservationWrapper',
+    # OmniSafe integration
+    'OmniSafeWrapper',
+    'GymOceanCMDP',
+    'wrap_for_omnisafe',
+    'register_gym_ocean_envs',
 ]
 

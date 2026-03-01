@@ -1,0 +1,27 @@
+# Residual RL - Conservative Configuration
+# Small residual range for maximum safety; PID does most of the work
+
+residual:
+  scale: 0.1             # RL can only shift ±10% — micro-corrections
+  augment_obs: true
+  residual_penalty: 0.01  # Light penalty discouraging unnecessary corrections
+  baseline: los_pid
+
+training:
+  algorithm: ppo
+  total_timesteps: 500_000
+  n_envs: 4
+  seed: 42
+  learning_rate: 3e-4
+  n_steps: 2048
+  batch_size: 64
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.15        # Tighter clipping for stability
+  ent_coef: 0.005
+  net_arch: [128, 128]    # Smaller network — fewer params to explore
+
+evaluation:
+  n_episodes: 100
+  deterministic: true

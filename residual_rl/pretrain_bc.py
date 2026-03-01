@@ -12,13 +12,13 @@ Two usage modes:
 
 Usage:
     # Pre-train and export weights
-    python baselines/residual_rl/pretrain_bc.py \\
+    python residual_rl/pretrain_bc.py \\
         --data data/pid_rollouts/terrain_stage1.npz \\
         --epochs 100 \\
         --output results/residual_rl/bc_pretrained.zip
 
     # Pre-train then immediately start online RL
-    python baselines/residual_rl/pretrain_bc.py \\
+    python residual_rl/pretrain_bc.py \\
         --data data/pid_rollouts/terrain_stage1.npz \\
         --epochs 50 \\
         --online-finetune --online-timesteps 500000 \\
@@ -39,7 +39,7 @@ import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader, TensorDataset
 
-project_root = Path(__file__).parent.parent.parent
+project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
 

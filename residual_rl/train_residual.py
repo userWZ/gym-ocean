@@ -7,23 +7,23 @@ The RL agent learns a residual correction Δu; the executed action is:
 
 Usage:
     # Basic training
-    python baselines/residual_rl/train_residual.py \\
+    python residual_rl/train_residual.py \\
         --task terrain_following \\
         --config terrain_following/curriculum/stage1_basic
 
     # With custom residual scale
-    python baselines/residual_rl/train_residual.py \\
+    python residual_rl/train_residual.py \\
         --task terrain_following \\
         --config terrain_following/curriculum/stage3_rocky \\
         --scale 0.3 --timesteps 1000000
 
     # Continue from pre-trained model
-    python baselines/residual_rl/train_residual.py \\
+    python residual_rl/train_residual.py \\
         --pretrained results/residual_rl/.../best_model.zip \\
         --config terrain_following/curriculum/stage3_rocky
 
     # Ablation: pure RL baseline (scale=1.0, no baseline augmentation)
-    python baselines/residual_rl/train_residual.py \\
+    python residual_rl/train_residual.py \\
         --scale 1.0 --no-augment-obs
 """
 
@@ -37,7 +37,7 @@ from typing import Optional
 
 import numpy as np
 
-project_root = Path(__file__).parent.parent.parent
+project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
 from stable_baselines3 import PPO, SAC

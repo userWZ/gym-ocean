@@ -4,13 +4,13 @@
 # ============================================================
 #
 # Run individual experiments or the full pipeline:
-#   ./baselines/residual_rl/run_experiments.sh all       # full pipeline
-#   ./baselines/residual_rl/run_experiments.sh collect    # data collection only
-#   ./baselines/residual_rl/run_experiments.sh pretrain   # BC pre-training only
-#   ./baselines/residual_rl/run_experiments.sh e1         # E1: basic comparison
-#   ./baselines/residual_rl/run_experiments.sh e2         # E2: scale ablation
-#   ./baselines/residual_rl/run_experiments.sh e3         # E3: PID failure
-#   ./baselines/residual_rl/run_experiments.sh e4         # E4: training safety
+#   ./residual_rl/run_experiments.sh all       # full pipeline
+#   ./residual_rl/run_experiments.sh collect    # data collection only
+#   ./residual_rl/run_experiments.sh pretrain   # BC pre-training only
+#   ./residual_rl/run_experiments.sh e1         # E1: basic comparison
+#   ./residual_rl/run_experiments.sh e2         # E2: scale ablation
+#   ./residual_rl/run_experiments.sh e3         # E3: PID failure
+#   ./residual_rl/run_experiments.sh e4         # E4: training safety
 #
 # Prerequisites:
 #   pip install -e ".[training]"
@@ -44,7 +44,7 @@ collect_data() {
 
     for stage in stage1_basic stage2_slope stage3_rocky; do
         echo "  Collecting $stage ..."
-        $PYTHON baselines/residual_rl/collect_pid_data.py \
+        $PYTHON residual_rl/collect_pid_data.py \
             --task terrain_following \
             --config "terrain_following/curriculum/$stage" \
             --controller los_pid \
@@ -64,7 +64,7 @@ pretrain_bc() {
     echo ">>> Phase 0.5: BC Pre-training"
     echo "---"
 
-    $PYTHON baselines/residual_rl/pretrain_bc.py \
+    $PYTHON residual_rl/pretrain_bc.py \
         --data "$DATA_DIR/terrain_stage3_rocky.npz" \
         --epochs 100 \
         --output "$RESULTS_DIR/bc_pretrained/bc_stage3.pt" \
@@ -83,7 +83,7 @@ run_e1() {
 
     # 1a. Train pure PPO baseline
     echo "  [E1] Training Pure PPO on stage3_rocky ..."
-    $PYTHON baselines/residual_rl/train_residual.py \
+    $PYTHON residual_rl/train_residual.py \
         --task terrain_following \
         --config terrain_following/curriculum/stage3_rocky \
         --scale 1.0 --no-augment-obs \
@@ -93,7 +93,7 @@ run_e1() {
 
     # 1b. Train Residual-PPO (scale=0.3)
     echo "  [E1] Training Residual-PPO (scale=0.3) on stage3_rocky ..."
-    $PYTHON baselines/residual_rl/train_residual.py \
+    $PYTHON residual_rl/train_residual.py \
         --task terrain_following \
         --config terrain_following/curriculum/stage3_rocky \
         --scale 0.3 --augment-obs \
@@ -106,7 +106,7 @@ run_e1() {
     local PPO_MODEL=$(find "$E1_DIR/pure_ppo" -name "best_model.zip" -type f | head -1)
     local RES_MODEL=$(find "$E1_DIR/residual_ppo_s03" -name "best_model.zip" -type f | head -1)
 
-    $PYTHON baselines/residual_rl/evaluate_residual.py \
+    $PYTHON residual_rl/evaluate_residual.py \
         --task terrain_following \
         --config terrain_following/curriculum/stage3_rocky \
         --residual-model "$RES_MODEL" \
@@ -129,7 +129,7 @@ run_e2() {
 
     for scale in 0.1 0.2 0.3 0.5 1.0; do
         echo "  [E2] Training scale=$scale ..."
-        $PYTHON baselines/residual_rl/train_residual.py \
+        $PYTHON residual_rl/train_residual.py \
             --task terrain_following \
             --config terrain_following/curriculum/stage3_rocky \
             --scale $scale --augment-obs \
@@ -154,7 +154,7 @@ run_e3() {
     # Train residual on hard stages
     for stage in stage4_complex stage5_full; do
         echo "  [E3] Training residual on $stage ..."
-        $PYTHON baselines/residual_rl/train_residual.py \
+        $PYTHON residual_rl/train_residual.py \
             --task terrain_following \
             --config "terrain_following/curriculum/$stage" \
             --scale 0.3 --augment-obs \
@@ -178,7 +178,7 @@ run_e4() {
 
     # Pure PPO
     echo "  [E4] Training Pure PPO (safety baseline) ..."
-    $PYTHON baselines/residual_rl/train_residual.py \
+    $PYTHON residual_rl/train_residual.py \
         --task terrain_following \
         --config terrain_following/curriculum/stage3_rocky \
         --scale 1.0 --no-augment-obs \
@@ -188,7 +188,7 @@ run_e4() {
 
     # Residual PPO
     echo "  [E4] Training Residual-PPO (safety comparison) ..."
-    $PYTHON baselines/residual_rl/train_residual.py \
+    $PYTHON residual_rl/train_residual.py \
         --task terrain_following \
         --config terrain_following/curriculum/stage3_rocky \
         --scale 0.3 --augment-obs \
@@ -217,7 +217,7 @@ run_curriculum() {
             EXTRA_ARGS="--pretrained $PREV_MODEL"
         fi
 
-        $PYTHON baselines/residual_rl/train_residual.py \
+        $PYTHON residual_rl/train_residual.py \
             --task terrain_following \
             --config "terrain_following/curriculum/$stage" \
             --scale 0.3 --augment-obs \

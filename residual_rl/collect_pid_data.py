@@ -11,7 +11,7 @@ Saved format (npz):
     observations, actions, rewards, next_observations, terminals, truncateds
 
 Usage:
-    python baselines/residual_rl/collect_pid_data.py \\
+    python residual_rl/collect_pid_data.py \\
         --task terrain_following \\
         --config terrain_following/curriculum/stage1_basic \\
         --controller los_pid \\
@@ -28,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-project_root = Path(__file__).parent.parent.parent
+project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
 from gym_ocean.config import Config

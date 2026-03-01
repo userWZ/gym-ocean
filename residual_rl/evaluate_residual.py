@@ -7,14 +7,14 @@ summary table. Optionally saves per-episode CSVs for further analysis.
 
 Usage:
     # Evaluate residual model vs PID baseline
-    python baselines/residual_rl/evaluate_residual.py \\
+    python residual_rl/evaluate_residual.py \\
         --task terrain_following \\
         --config terrain_following/curriculum/stage3_rocky \\
         --residual-model results/residual_rl/.../best_model.zip \\
         --episodes 100
 
     # Also compare against pure RL
-    python baselines/residual_rl/evaluate_residual.py \\
+    python residual_rl/evaluate_residual.py \\
         --residual-model results/.../best_model.zip \\
         --pure-rl-model results/.../best_model.zip \\
         --episodes 100
@@ -29,7 +29,7 @@ from typing import Dict, List, Optional
 
 import numpy as np
 
-project_root = Path(__file__).parent.parent.parent
+project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
 from stable_baselines3 import PPO, SAC

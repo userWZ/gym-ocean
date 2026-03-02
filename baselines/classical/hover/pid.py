@@ -176,8 +176,9 @@ class PIDController:
         rudder = -self.heading_pid.compute(heading_error, output_limit=1.0)
 
         # Elevator: control depth
-        # Positive depth_error means target is below, need to pitch down
-        elevator = -self.depth_pid.compute(depth_error, output_limit=1.0)
+        # NTNU convention: positive elevator → pitch down (nose down)
+        # depth_error = target_z - vehicle_z; positive → target deeper → need to pitch down → positive elevator
+        elevator = self.depth_pid.compute(depth_error, output_limit=1.0)
 
         return np.array([thrust, rudder, elevator], dtype=np.float32)
 

@@ -72,6 +72,8 @@ class DockingEnv(BaseAUVEnv):
             sonar_size = sonar_cfg.horizontal_beams * sonar_cfg.vertical_beams
 
         base_obs = 9  # 载具状态
+        base_obs += 3  # 对接站相对位置（RL必需）
+        base_obs += 3  # 接近方向（RL必需）
         if self._env_config.observe_current:
             base_obs += 3  # 海流
         base_obs += sonar_size  # 声纳
@@ -130,6 +132,7 @@ class DockingEnv(BaseAUVEnv):
     def _load_docking_station_config(self) -> None:
         """加载对接站可视化配置。"""
         station_config = self._task_config.docking_station or {}
+        extra = self._task_config.extra or {}
         
         self.docking_station = {
             'type': station_config.get('type', 'cylinder'),
@@ -139,22 +142,22 @@ class DockingEnv(BaseAUVEnv):
                 'radius': 1.5,
                 'depth': 2.0,
             }),
-            'approach_cone': station_config.get('approach_cone', {
+            'approach_cone': extra.get('approach_cone', station_config.get('approach_cone', {
                 'length': 15.0,
                 'angle': 30,
                 'visible': True,
-            }),
-            'beacons': station_config.get('beacons', {
+            })),
+            'beacons': extra.get('beacons', station_config.get('beacons', {
                 'count': 4,
                 'radius': 0.4,
                 'color': 'yellow',
-            }),
-            'approach_direction': np.array([1, 0, 0]),  # 将在 reset 时更新
-            'randomization': station_config.get('randomization', {
+            })),
+            'approach_direction': np.array([1, 0, 0]),
+            'randomization': extra.get('randomization', station_config.get('randomization', {
                 'enabled': False,
                 'position': {'x_range': [30, 100], 'y_range': [-50, 50], 'z_range': [-40, -15]},
                 'direction': {'mode': 'fixed', 'fixed_direction': [1, 0, 0]},
-            }),
+            })),
         }
 
     def _load_reward_weights(self) -> Dict[str, float]:
@@ -271,7 +274,7 @@ class DockingEnv(BaseAUVEnv):
         }
 
     def _get_observation(self) -> np.ndarray:
-        """构建观测向量（对接不使用航向误差）。"""
+        """构建观测向量（包含对接站相对位置和接近方向）。"""
         from ..components.observation_utils import (
             normalize_vehicle_state,
             normalize_current_velocity,
@@ -284,14 +287,26 @@ class DockingEnv(BaseAUVEnv):
         # 1. 载具状态 (9维)
         obs_parts.append(normalize_vehicle_state(self.vehicle))
         
-        # 2. 海流速度 (3维，如果启用)
+        # 2. 对接站相对位置 (3维) - 归一化到 max_distance
+        if self._docking_position is not None:
+            relative_pos = self._docking_position - self.vehicle.position
+            normalized_rel = relative_pos / max(self._max_distance, 1.0)
+            obs_parts.append(np.clip(normalized_rel, -1, 1).astype(np.float32))
+        else:
+            obs_parts.append(np.zeros(3, dtype=np.float32))
+        
+        # 3. 接近方向 (3维) - 单位向量，范围已在 [-1, 1]
+        approach_dir = self.docking_station.get('approach_direction', np.array([1, 0, 0]))
+        obs_parts.append(np.asarray(approach_dir, dtype=np.float32))
+        
+        # 4. 海流速度 (3维，如果启用)
         if self._env_config.observe_current:
             current_velocity = np.zeros(3)
             if self.current is not None:
                 current_velocity = self.current(self.vehicle.state)
             obs_parts.append(normalize_current_velocity(current_velocity))
         
-        # 3. 声纳观测
+        # 5. 声纳观测
         sensor_readings = self.sensor_system.get_sensor_readings()
         sonar_cfg = self._env_config.sonar
         obs_parts.append(process_sonar(
@@ -300,7 +315,7 @@ class DockingEnv(BaseAUVEnv):
             target_size=tuple(sonar_cfg.downsampled_size)
         ))
         
-        # 4. 能量状态 (3维，如果启用)
+        # 6. 能量状态 (3维，如果启用)
         if self._env_config.energy_enabled:
             obs_parts.append(normalize_energy_state(self.energy_monitor))
         

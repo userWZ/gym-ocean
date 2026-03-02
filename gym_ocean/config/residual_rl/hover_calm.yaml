@@ -1,0 +1,71 @@
+# =============================================================================
+# Residual RL 研究 — Hover (Calm)
+# =============================================================================
+# 目标: 验证 Residual RL 框架在最简单的定点保持任务上是否有效
+# 无洋流干扰，PID 基线应能完美完成
+# 训练预算: 200K steps
+#
+# 对比:
+#   PID baseline → 应能持续稳定
+#   Pure PPO     → 从零学习, 需较多步数
+#   Res-PPO      → PID + RL残差, 应比 Pure PPO 更快收敛
+
+task: hover
+
+env:
+  ocean:
+    preset: calm              # 无洋流 → PID 基线应完美
+  terrain:
+    preset: flat
+    seafloor_z: -60.0
+  bounds:
+    x: [-100, 100]
+    y: [-100, 100]
+
+# 仿真参数（参照 TerrainFollowing 验证过的倍率）
+max_steps: 2000               # Hover 不需要太长 (无路径)
+min_reward: -3000              # 放宽, 给 RL 足够探索空间
+
+# 任务参数
+task_config:
+  path:
+    type: hover
+    spawn_center: [0, 0, -10]
+    spawn_radius: 0.0          # 固定位置, 先验证最简场景
+  obstacles:
+    preset: none
+  position_tolerance: 1.0      # 1m 容差
+  hold_duration: 100           # 连续 100 步即成功
+  max_position_error: 25.0     # 放宽到 25m, 给 RL 更多探索空间
+
+# 奖励配置
+rewards:
+  - position_tracking
+  - stability_bonus
+  - velocity
+  - attitude_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  position_tracking: 1.0
+  stability_bonus: 0.5
+  velocity: 0.3
+  attitude_stability: 0.2
+  smoothness: 0.01
+  energy: 0.01
+  collision: 1.0
+  success: 1.0
+
+reward_configs:
+  position_tracking:
+    sigma_position: 5.0
+    sigma_velocity: 0.2
+    w_position: 1.0
+    w_stability: 0.5
+    w_velocity: 0.3
+    w_energy: 0.01
+    success_bonus: 10.0
+  attitude_stability:
+    sigma_attitude: 0.3
+    w_attitude: 0.2

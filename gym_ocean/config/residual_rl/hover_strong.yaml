@@ -1,0 +1,67 @@
+# =============================================================================
+# Residual RL 研究 — Hover (Strong Current)
+# =============================================================================
+# 目标: 强洋流下的极端场景, 展示 Residual RL 的鲁棒性优势
+# 训练预算: 500K steps
+#
+# 预期:
+#   PID baseline → 快速漂移失败
+#   Pure PPO     → 很难从零学习
+#   Res-PPO      → PID 提供初始稳定性, RL 学习补偿
+
+task: hover
+
+env:
+  ocean:
+    preset: strong
+  terrain:
+    preset: flat
+    seafloor_z: -60.0
+  bounds:
+    x: [-100, 100]
+    y: [-100, 100]
+
+max_steps: 2500
+min_reward: -5000
+
+task_config:
+  path:
+    type: hover
+    spawn_center: [0, 0, -10]
+    spawn_radius: 0.0
+  obstacles:
+    preset: none
+  position_tolerance: 2.0      # 强洋流下放宽容差
+  hold_duration: 50            # 降低成功门槛
+  max_position_error: 40.0
+
+rewards:
+  - position_tracking
+  - stability_bonus
+  - velocity
+  - attitude_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  position_tracking: 1.0
+  stability_bonus: 0.5
+  velocity: 0.3
+  attitude_stability: 0.2
+  smoothness: 0.01
+  energy: 0.01
+  collision: 1.0
+  success: 1.0
+
+reward_configs:
+  position_tracking:
+    sigma_position: 8.0        # 放宽 sigma, 强洋流下更宽容
+    sigma_velocity: 0.3
+    w_position: 1.0
+    w_stability: 0.5
+    w_velocity: 0.3
+    w_energy: 0.01
+    success_bonus: 10.0
+  attitude_stability:
+    sigma_attitude: 0.3
+    w_attitude: 0.2

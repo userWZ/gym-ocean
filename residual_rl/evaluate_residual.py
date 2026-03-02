@@ -35,7 +35,13 @@ sys.path.insert(0, str(project_root))
 from stable_baselines3 import PPO, SAC
 
 from gym_ocean.config import Config
-from gym_ocean.envs import TerrainFollowingEnv, PathFollowingEnv
+from gym_ocean.envs import (
+    TerrainFollowingEnv,
+    PathFollowingEnv,
+    HoverEnv,
+    TrajectoryTrackingEnv,
+    DockingEnv,
+)
 from gym_ocean.envs.wrappers.residual import (
     create_baseline_controller,
     wrap_residual_rl,
@@ -44,6 +50,17 @@ from gym_ocean.envs.wrappers.residual import (
 TASK_ENV_MAP = {
     'terrain_following': TerrainFollowingEnv,
     'path_following': PathFollowingEnv,
+    'hover': HoverEnv,
+    'trajectory_tracking': TrajectoryTrackingEnv,
+    'docking': DockingEnv,
+}
+
+TASK_DEFAULT_CONTROLLER = {
+    'terrain_following': 'los_pid',
+    'path_following': 'pid',
+    'hover': 'hover_pid',
+    'trajectory_tracking': 'trajectory_tracking',
+    'docking': 'docking_pid',
 }
 
 
@@ -76,12 +93,13 @@ def run_pid_episodes(env, controller, n_episodes: int, seed: int) -> List[Dict]:
 def run_rl_episodes(
     env, model, n_episodes: int, seed: int, deterministic: bool = True,
 ) -> List[Dict]:
-    """Evaluate an RL model (pure or residual)."""
+    """Evaluate an RL model (pure, residual, or adaptive)."""
     results = []
     for ep in range(n_episodes):
         obs, _ = env.reset(seed=seed + ep)
         ep_return, ep_len, collisions = 0.0, 0, 0
         residual_norms: list[float] = []
+        gate_values: list[float] = []
         done = False
         while not done:
             action, _ = model.predict(obs, deterministic=deterministic)
@@ -92,6 +110,8 @@ def run_rl_episodes(
                 collisions += 1
             if 'residual_norm' in info:
                 residual_norms.append(info['residual_norm'])
+            if 'gate_value' in info:
+                gate_values.append(info['gate_value'])
             done = terminated or truncated
 
         results.append({
@@ -102,6 +122,8 @@ def run_rl_episodes(
             'mean_residual_norm': float(np.mean(residual_norms)) if residual_norms else None,
             'residual_active_ratio': float(np.mean([n > 0.05 for n in residual_norms]))
             if residual_norms else None,
+            'mean_gate_value': float(np.mean(gate_values)) if gate_values else None,
+            'max_gate_value': float(np.max(gate_values)) if gate_values else None,
         })
     return results
 
@@ -126,23 +148,37 @@ def print_summary(name: str, results: List[Dict]):
         print(f"  Residual norm: {np.mean(res_norms):8.3f} ± {np.std(res_norms):.3f}")
         print(f"  Residual active: {np.mean(res_active)*100:6.1f}%")
 
+    if results[0].get('mean_gate_value') is not None:
+        gate_vals = [r['mean_gate_value'] for r in results]
+        max_gates = [r['max_gate_value'] for r in results]
+        print(f"  Mean gate:     {np.mean(gate_vals):8.3f} ± {np.std(gate_vals):.3f}")
+        print(f"  Max gate:      {np.mean(max_gates):8.3f}")
+
 
 def main():
     parser = argparse.ArgumentParser(description='Evaluate Residual RL')
-    parser.add_argument('--task', default='terrain_following',
+    parser.add_argument('--task', default='path_following',
                         choices=list(TASK_ENV_MAP.keys()))
-    parser.add_argument('--config', default='terrain_following/curriculum/stage3_rocky')
-    parser.add_argument('--controller', default='los_pid')
+    parser.add_argument('--config', default='path_following/curriculum/beginner')
+    parser.add_argument('--controller', default='auto',
+                        help='Baseline controller name or "auto"')
+    parser.add_argument('--mode', default='additive',
+                        choices=['additive', 'adaptive'])
     parser.add_argument('--residual-model', default=None,
                         help='Path to trained residual RL model')
     parser.add_argument('--pure-rl-model', default=None,
                         help='Path to pure RL model for comparison')
+    parser.add_argument('--demo-aug-model', default=None,
+                        help='Path to demo-augmented RL model')
     parser.add_argument('--scale', type=float, default=0.3)
     parser.add_argument('--episodes', type=int, default=100)
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--output', default=None,
                         help='Save results to npz file')
     args = parser.parse_args()
+
+    if args.controller == 'auto':
+        args.controller = TASK_DEFAULT_CONTROLLER.get(args.task, 'pid')
 
     config = Config.from_yaml(args.config)
     env_cls = TASK_ENV_MAP[args.task]
@@ -160,17 +196,19 @@ def main():
 
     # 2. Residual RL
     if args.residual_model:
-        print("\nEvaluating Residual RL...")
+        mode_label = "Adaptive" if args.mode == 'adaptive' else "Additive"
+        print(f"\nEvaluating {mode_label} Residual RL...")
         env = env_cls(env_config=config)
         env = wrap_residual_rl(
             env,
             baseline_name=args.controller,
             residual_scale=args.scale,
             augment_obs=True,
+            mode=args.mode,
         )
         model = PPO.load(args.residual_model)
         res_results = run_rl_episodes(env, model, args.episodes, args.seed)
-        print_summary(f"Residual RL (scale={args.scale})", res_results)
+        print_summary(f"{mode_label} Residual RL (scale={args.scale})", res_results)
         all_results['residual'] = res_results
         env.close()
 
@@ -182,6 +220,16 @@ def main():
         pure_results = run_rl_episodes(env, model, args.episodes, args.seed)
         print_summary("Pure RL (PPO)", pure_results)
         all_results['pure_rl'] = pure_results
+        env.close()
+
+    # 4. Demo-Augmented RL (optional)
+    if args.demo_aug_model:
+        print("\nEvaluating Demo-Augmented RL...")
+        env = env_cls(env_config=config)
+        model = SAC.load(args.demo_aug_model)
+        da_results = run_rl_episodes(env, model, args.episodes, args.seed)
+        print_summary("Demo-Aug RL (SAC)", da_results)
+        all_results['demo_aug'] = da_results
         env.close()
 
     # Comparative summary

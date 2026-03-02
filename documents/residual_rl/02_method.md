@@ -1,6 +1,6 @@
 ---
 title: 残差强化学习方法详解
-version: 1.0.0
+version: 2.0.0
 created: 2026-03-01
 updated: 2026-03-01
 author: Wang Zihao
@@ -13,7 +13,7 @@ status: draft
 
 ### 1.1 问题建模
 
-AUV 地形跟踪任务建模为标准马尔可夫决策过程 (MDP) $\mathcal{M} = (\mathcal{S}, \mathcal{A}, P, R, \gamma)$：
+AUV 多任务控制（PathFollowing / Hover / TrajectoryTracking / Docking）建模为标准马尔可夫决策过程 (MDP) $\mathcal{M} = (\mathcal{S}, \mathcal{A}, P, R, \gamma)$：
 
 - **状态空间** $\mathcal{S}$：包含载具状态（位置、姿态、速度）、导航信息（航向/俯仰误差）、环境感知（声纳、海流）、任务状态（地形净空误差）
 - **动作空间** $\mathcal{A}$：舵面控制指令 $[rudder, elevator] \in [-1, 1]^2$（auto 推力模式）或 $[thrust, rudder, elevator] \in [0,1] \times [-1,1]^2$（manual 模式）
@@ -80,6 +80,26 @@ $$a_t = \text{clip}\Big(\pi_{\text{base}}(s_t) + \alpha \cdot (\mathbf{a}_{\text
 - 从环境中提取：载具位置/速度/姿态、离底高度、路径对象、路径进度
 - 通过 `_QPMIPathAdapter` 桥接 QPMI 路径接口（`path(u)` / `calculate_gradient(u)`）与 LOSPIDController 期望的接口（`path.evaluate(u)` / `path.get_tangent(u)`）
 - 输出顺序统一为 `[rudder, elevator]`（auto 模式）
+
+**HoverPIDBaselineController** — 用于 Hover 任务：
+- 内部使用 `PIDController`（来自 `baselines/classical/hover/pid.py`）
+- 位置 PID 控制水平距离 → thrust，航向 PID → rudder，深度 PID → elevator
+- 输出：`[thrust, rudder, elevator]`（manual 模式）或 `[rudder, elevator]`（auto 模式）
+
+**HoverLQRBaselineController** — 用于 Hover 任务（替代方案）：
+- 内部使用 `LQRController`（来自 `baselines/classical/hover/lqr.py`）
+- 基于离散时间 Riccati 方程的最优反馈增益
+- 8 维简化状态 → 3 维控制输出
+
+**TrajectoryTrackingBaselineController** — 用于 TrajectoryTracking 任务：
+- PD 控制器，从轨迹上提取当前参考点
+- 计算航向/俯仰误差并施加比例-微分控制
+- 自动处理轨迹时间参数化和航点跟踪
+
+**DockingPIDBaselineController** — 用于 Docking 任务：
+- 两阶段策略：接近阶段（巡航速度对准）+ 精确阶段（减速精确对齐）
+- PID 控制航向和深度，距离依赖的推力调节
+- 在对接站附近自动减速
 
 #### 2.2.2 ResidualRLWrapper
 
@@ -249,3 +269,49 @@ safe_env = SafeRLWrapper(residual_env, cost_limit=25.0)  # 可选
 ```
 
 `SafeRLWrapper` 在最外层看到的是组合后的动作效果，cost 计算不受 wrapper 叠加顺序影响。这提供了双重安全机制：残差约束（隐式）+ 约束 RL（显式）。
+
+---
+
+## 六、自适应融合模式（核心创新）
+
+### 6.1 State-Conditioned Adaptive Blending
+
+受 DR-MPC (Han et al., IEEE RA-L 2025) 启发，我们提出超越固定 α 加法残差的自适应融合机制：
+
+$$a_t = g(s_t) \cdot \pi_{\text{RL}}(s_t) + (1 - g(s_t)) \cdot \pi_{\text{base}}(s_t)$$
+
+其中 $g: \mathcal{S} \to [0, 1]$ 是一个可学习的门控网络：
+
+$$g(s) = \sigma\big(f_\phi(s) + \beta\big)$$
+
+- $f_\phi$：2 层 MLP (64 隐藏单元)
+- $\beta$：可学习偏置，初始化为 $-2.0$（偏向基线控制器）
+- $\sigma$：Sigmoid 激活函数
+
+### 6.2 与标准残差 RL 的关键区别
+
+| 维度 | 标准残差 RL | Adaptive Blending (本文) |
+|------|-----------|------------------------|
+| 融合公式 | $u = u_{\text{PID}} + \alpha \cdot \Delta u$ | $u = g(s) \cdot u_{\text{RL}} + (1-g(s)) \cdot u_{\text{PID}}$ |
+| α / g 来源 | 固定超参数 | 状态条件的学习函数 |
+| 初始行为 | PID + 小扰动 | 几乎纯 PID（$\beta$ 初始化偏向 0） |
+| 自适应性 | 无（同一 α 应用于所有状态） | 按状态动态调节（困难区域 g↑，简单区域 g↓） |
+| RL 策略语义 | 输出残差修正 | 输出完整动作 |
+
+### 6.3 与 DR-MPC 的差异
+
+| 维度 | DR-MPC | 本文 |
+|------|--------|------|
+| 领域 | 地面社交导航（2D） | 水下 AUV（6-DOF，3D） |
+| 任务数量 | 1 个 | **4 个** |
+| 基线控制器 | MPC | **PID + MPC + LQR**（多种） |
+| 融合方式 | 离散候选 + categorical 选择 | **连续** gating |
+| 预训练 | 无 | **BC warm-start + Demo-Aug** |
+
+### 6.4 GatingNetwork 实现
+
+门控网络通过 `AdaptiveResidualRLWrapper` 和 `AdaptiveResidualExtractor` 集成到 SB3 训练流程中：
+
+- `GatingNetwork`：独立 PyTorch 模块，可序列化和分析
+- `AdaptiveResidualExtractor`：SB3 自定义特征提取器，将 gate 值嵌入 actor-critic 特征
+- `AdaptiveResidualRLWrapper`：Gymnasium Wrapper，在 `step()` 中执行融合逻辑

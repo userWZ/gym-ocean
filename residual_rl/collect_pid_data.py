@@ -32,12 +32,29 @@ project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
 from gym_ocean.config import Config
-from gym_ocean.envs import TerrainFollowingEnv, PathFollowingEnv
+from gym_ocean.envs import (
+    TerrainFollowingEnv,
+    PathFollowingEnv,
+    HoverEnv,
+    TrajectoryTrackingEnv,
+    DockingEnv,
+)
 from gym_ocean.envs.wrappers.residual import create_baseline_controller
 
 TASK_ENV_MAP = {
     'terrain_following': TerrainFollowingEnv,
     'path_following': PathFollowingEnv,
+    'hover': HoverEnv,
+    'trajectory_tracking': TrajectoryTrackingEnv,
+    'docking': DockingEnv,
+}
+
+TASK_DEFAULT_CONTROLLER = {
+    'terrain_following': 'los_pid',
+    'path_following': 'pid',
+    'hover': 'hover_pid',
+    'trajectory_tracking': 'trajectory_tracking',
+    'docking': 'docking_pid',
 }
 
 
@@ -131,16 +148,19 @@ def collect(
 
 def main():
     parser = argparse.ArgumentParser(description='Collect PID baseline data')
-    parser.add_argument('--task', default='terrain_following',
+    parser.add_argument('--task', default='path_following',
                         choices=list(TASK_ENV_MAP.keys()))
-    parser.add_argument('--config', default='terrain_following/curriculum/stage1_basic',
+    parser.add_argument('--config', default='path_following/curriculum/beginner',
                         help='Config preset path')
-    parser.add_argument('--controller', default='los_pid',
-                        choices=['pid', 'los_pid'])
+    parser.add_argument('--controller', default='auto',
+                        help='Baseline controller name or "auto"')
     parser.add_argument('--episodes', type=int, default=500)
     parser.add_argument('--output', default='data/pid_rollouts/terrain_stage1.npz')
     parser.add_argument('--seed', type=int, default=42)
     args = parser.parse_args()
+
+    if args.controller == 'auto':
+        args.controller = TASK_DEFAULT_CONTROLLER.get(args.task, 'pid')
 
     t0 = time.time()
     collect(

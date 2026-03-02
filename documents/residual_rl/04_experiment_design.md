@@ -1,6 +1,6 @@
 ---
 title: 实验环境与设计
-version: 1.0.0
+version: 2.0.0
 created: 2026-03-01
 updated: 2026-03-01
 author: Wang Zihao
@@ -16,11 +16,11 @@ status: draft
 | RQ | 研究问题 | 对应实验 |
 |----|---------|---------|
 | RQ1 | 残差 RL 能否在性能上超越纯 PID、同时不劣于纯 RL？ | E1 |
-| RQ2 | 残差幅度系数 α 如何影响性能-安全 trade-off？最优值在什么范围？ | E2 |
-| RQ3 | 在 PID 明确失效的极端场景中，残差修正的价值有多大？ | E3 |
-| RQ4 | 残差 RL 在训练过程中是否比纯 RL 更安全？ | E4 |
-| RQ5 | PID 数据的 offline 预训练能否加速收敛？ | E5 |
-| RQ6 | 残差策略能否跨任务迁移？ | E6 |
+| RQ2 | 残差框架能否泛化到多种不同 AUV 任务？ | E2 |
+| RQ3 | Adaptive Blending 是否优于固定 α？最优 gating 策略是什么？ | E3 |
+| RQ4 | PID 数据 warm-start 能否加速收敛？哪种方式最有效？ | E4 |
+| RQ5 | 残差 RL 在不同难度环境中的鲁棒性如何？ | E5 |
+| RQ6 | Gate 网络学到了什么？何时/为何让 RL 介入？ | E6 |
 
 ---
 
@@ -30,11 +30,13 @@ status: draft
 
 | 方法 | 代号 | 架构 | 描述 |
 |------|------|------|------|
-| PID/LOS 基线 | **PID** | $u = \pi_{\text{PID}}(s)$ | LOS 导引 + PID 跟踪，固定增益，无训练 |
+| PID/MPC/LQR 基线 | **PID** | $u = \pi_{\text{base}}(s)$ | 经典控制器，固定增益，无训练 |
 | 纯 PPO | **PPO** | $u = \pi_\theta(s)$ | 标准 PPO，从零学习完整策略 |
-| 残差 PPO | **Res-PPO** | $u = \pi_{\text{PID}} + 0.3\Delta\pi_\theta$ | PPO 训练残差策略，α=0.3 |
-| 残差 PPO + BC | **Res-PPO-BC** | 同上，BC 预训练 | BC 预训练 + online PPO 训练 |
-| 残差 SAC | **Res-SAC** | $u = \pi_{\text{PID}} + 0.3\Delta\pi_\theta$ | SAC 训练残差策略 |
+| 纯 SAC | **SAC** | $u = \pi_\theta(s)$ | 标准 SAC，off-policy |
+| Demo-Aug SAC | **DA-SAC** | SAC + buffer 预填 | PID 数据预填 replay buffer，参考 OCEANS 2025 |
+| 标准残差 PPO | **Res-PPO** | $u = \pi_{\text{PID}} + 0.3\Delta\pi_\theta$ | 加法残差，固定 α=0.3 |
+| 残差 PPO + BC | **Res-PPO-BC** | 同上 + BC 预训练 | BC 预训练 + online PPO |
+| **Adaptive Residual PPO (Ours)** | **AR-PPO** | $u = g(s)\pi_\theta + (1-g(s))\pi_{\text{PID}}$ | 学习状态条件融合权重 |
 
 ---
 
@@ -87,12 +89,14 @@ status: draft
 
 | 方法 | 训练 | 评估 |
 |------|------|------|
-| PID | 无训练 | 100 episodes × 5 stages |
+| PID/MPC | 无训练 | 100 episodes × 5 levels |
 | PPO | 1M steps，4 并行环境 | 同上 |
+| SAC | 1M steps，1 环境 | 同上 |
+| DA-SAC | 1M steps + PID buffer | 同上 |
 | Res-PPO (α=0.3) | 1M steps，4 并行 | 同上 |
-| Res-PPO-BC (α=0.3) | 100 epochs BC + 500K online | 同上 |
+| AR-PPO (Ours) | 1M steps，4 并行 | 同上 |
 
-**评估环境**：stage1_basic → stage5_full 全部 5 阶段，每阶段 100 评估 episodes。
+**评估环境**：PathFollowing beginner → expert 全部 5 难度级别，每级 100 评估 episodes。
 
 **展示方式**：
 - 表格：5 stages × 4 methods 的 MACTE / MCE / PCR / CR 矩阵
@@ -106,85 +110,69 @@ status: draft
 
 ---
 
-### E2: 残差幅度消融
+### E2: 多任务泛化性
 
-**目的**：回答 RQ2 — 找到最优 α 值和 Pareto 前沿。
+**目的**：回答 RQ2 — 验证残差框架的 plug-and-play 泛化能力。
 
 **实验配置**：
 
-| α | 含义 | 训练 |
-|---|------|------|
-| 0.1 | 微调，RL 只做极小修正 | 1M steps |
-| 0.2 | 保守模式 | 1M steps |
-| **0.3** | **标准模式** | **1M steps** |
-| 0.5 | 激进模式 | 1M steps |
-| 1.0 | 全范围残差（≈ PID + 纯 RL） | 1M steps |
+| 任务 | 基线控制器 | 方法 |
+|------|-----------|------|
+| PathFollowing | PID | PID / PPO / Res-PPO / AR-PPO |
+| Hover | PID (or LQR) | PID / PPO / Res-PPO / AR-PPO |
+| TrajectoryTracking | PD Tracker | PD / PPO / Res-PPO / AR-PPO |
+| Docking | Docking PID | PID / PPO / Res-PPO / AR-PPO |
 
-**评估环境**：固定 Stage 3（复杂岩石地形），100 评估 episodes。
+**训练**：每个任务 × 每种方法 500K steps。
 
 **展示方式**：
-- **Pareto 前沿图**：X 轴 = 碰撞率 (CR)，Y 轴 = 完成率 (PCR)，每个 α 一个点
-- 折线图：各指标随 α 的变化趋势
-- 残差分析：不同 α 下的 RAR 和 MRN 分布
+- 4×4 任务-方法矩阵（Return / Completion Rate / Safety）
+- 雷达图：每个方法在 4 个任务上的综合表现
+- 学习曲线：同一框架在不同任务上的收敛行为
 
 **预期结论**：
-- α=0.2–0.3 为最优区间（Pareto 前沿拐点）
-- α < 0.1：性能受限，接近纯 PID
-- α > 0.5：安全性下降，接近纯 RL
-- α=1.0 的表现是否与纯 PPO 相近（验证退化假设）
+- AR-PPO 在所有任务上均优于或不劣于 PID 基线
+- 多任务泛化性：同一框架无需修改即可迁移到新任务
+- 不同控制器（PID/LQR/PD）作为基线均能有效工作
 
 ---
 
-### E3: PID 失效场景
+### E3: Adaptive Blending 消融
 
-**目的**：回答 RQ3 — 残差修正在极端工况中的关键价值。
+**目的**：回答 RQ3 — 验证 gating network 的价值。
 
-设计三个 PID 明确失败的场景：
+**实验配置**：
 
-#### S1: 陡峭地形突变
+#### Part A: 固定 α 消融
 
-```yaml
-terrain:
-  preset: rocky
-  rock_features:
-    count: 30
-    height_range: [12, 25]     # 非常高的岩石
-    radius_range: [5, 15]      # 但较窄，形成陡峭突变
-  noise_amplitude: 8.0
-```
+| α | 含义 | 训练 |
+|---|------|------|
+| 0.1 | 微调模式 | 1M steps |
+| 0.2 | 保守模式 | 1M steps |
+| **0.3** | **标准模式** | **1M steps** |
+| 0.5 | 激进模式 | 1M steps |
+| 1.0 | 全范围（≈ PID + 纯 RL） | 1M steps |
 
-PID 失效原因：纯反馈控制，面对突然的地形上升时反应滞后，导致俯仰角过冲和碰撞风险。
+#### Part B: 学习 gate 初始化消融
 
-#### S2: 强侧向海流
+| init_beta | 初始 g 均值 | 含义 |
+|-----------|-----------|------|
+| -3.0 | ~0.05 | 极度偏向 PID |
+| **-2.0** | **~0.12** | **默认（推荐）** |
+| -1.0 | ~0.27 | 中度偏向 PID |
+| 0.0 | ~0.50 | 均匀混合 |
 
-```yaml
-env:
-  ocean:
-    preset: strong               # 1.5 m/s 侧向海流
-    current_direction: [0, 1, 0] # 纯侧向
-```
-
-PID 失效原因：LOS 导引假设无侧滑，强横流导致路径偏移累积，cross-track error 持续增大。
-
-#### S3: 涡旋穿越
-
-```yaml
-env:
-  ocean:
-    preset: vortex               # 集中涡旋场
-    vortex_center: [100, 0, -30]
-    vortex_radius: 50
-    vortex_strength: 2.0
-```
-
-PID 失效原因：涡旋中的旋转流场使 PID 的线性反馈产生震荡或发散。
-
-**评估**：每个场景 50 episodes，对比 PID vs Res-PPO (α=0.3)。
+**评估环境**：PathFollowing intermediate，100 评估 episodes。
 
 **展示方式**：
-- 表格：3 场景 × 2 方法的性能/安全指标
-- **轨迹叠加图**：PID 轨迹（红色）vs Res-PPO 轨迹（蓝色）在 3D 地形上的对比
-- **残差激活热力图**：在路径上标注残差范数，展示 RL 在哪些位置做了大幅修正
+- **Pareto 前沿图**：X 轴 = 碰撞率，Y 轴 = 完成率，每个配置一个点
+- 折线图：各指标随 α / beta 的变化趋势
+- 对比：最优固定 α vs 学习 gate 的性能差距
+
+**预期结论**：
+- 学习 gate 在大多数情况下优于任意固定 α
+- init_beta = -2.0 是最佳初始化（安全与学习速度的平衡）
+- 固定 α=0.2-0.3 是次优选择
 
 ---
 

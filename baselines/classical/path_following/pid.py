@@ -129,11 +129,15 @@ class PIDController:
         thrust_adj = self.speed_pid.compute(speed_error, output_limit=0.5)
         thrust = np.clip(self.base_thrust + thrust_adj, 0.0, 1.0)
 
-        # Heading -> rudder (negative because positive error needs negative rudder)
-        rudder = -self.heading_pid.compute(heading_error, output_limit=1.0)
+        # Heading -> rudder
+        # NTNU convention: positive rudder → yaw decreases (turn left)
+        # pitch_error = actual - desired; positive error → need to turn left → positive rudder
+        rudder = self.heading_pid.compute(heading_error, output_limit=1.0)
 
-        # Pitch -> elevator (negative because positive error needs negative elevator)
-        elevator = -self.pitch_pid.compute(pitch_error, output_limit=1.0)
+        # Pitch -> elevator
+        # NTNU convention: positive elevator → pitch decreases (nose down)
+        # pitch_error = actual - desired; positive error → need to pitch down → positive elevator
+        elevator = self.pitch_pid.compute(pitch_error, output_limit=1.0)
 
         return np.array([thrust, rudder, elevator], dtype=np.float32)
 

@@ -1,16 +1,18 @@
 #!/bin/bash
 # ============================================================
-# Residual RL Experiment Suite
+# Residual RL Experiment Suite (Multi-Task Version)
 # ============================================================
 #
 # Run individual experiments or the full pipeline:
 #   ./residual_rl/run_experiments.sh all       # full pipeline
 #   ./residual_rl/run_experiments.sh collect    # data collection only
 #   ./residual_rl/run_experiments.sh pretrain   # BC pre-training only
-#   ./residual_rl/run_experiments.sh e1         # E1: basic comparison
-#   ./residual_rl/run_experiments.sh e2         # E2: scale ablation
-#   ./residual_rl/run_experiments.sh e3         # E3: PID failure
-#   ./residual_rl/run_experiments.sh e4         # E4: training safety
+#   ./residual_rl/run_experiments.sh e1         # E1: basic comparison (PathFollowing)
+#   ./residual_rl/run_experiments.sh e2         # E2: multi-task generalization
+#   ./residual_rl/run_experiments.sh e3         # E3: adaptive blending ablation
+#   ./residual_rl/run_experiments.sh e4         # E4: warm-start comparison
+#   ./residual_rl/run_experiments.sh e5         # E5: robustness test
+#   ./residual_rl/run_experiments.sh e6         # E6: gating analysis
 #
 # Prerequisites:
 #   pip install -e ".[training]"
@@ -19,7 +21,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$PROJECT_ROOT"
 
 PYTHON="${PYTHON:-python3}"
@@ -29,29 +31,41 @@ SEED=42
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 
 echo "============================================================"
-echo " Residual RL Experiments — $TIMESTAMP"
+echo " Residual RL Multi-Task Experiments — $TIMESTAMP"
 echo " Results: $RESULTS_DIR"
 echo " Python:  $PYTHON"
 echo "============================================================"
 
 # --------------------------------------------------
-# Phase 0: Collect PID baseline data
+# Phase 0: Collect PID baseline data (all tasks)
 # --------------------------------------------------
 collect_data() {
     echo ""
     echo ">>> Phase 0: Collecting PID baseline data"
     echo "---"
 
-    for stage in stage1_basic stage2_slope stage3_rocky; do
-        echo "  Collecting $stage ..."
-        $PYTHON residual_rl/collect_pid_data.py \
-            --task terrain_following \
-            --config "terrain_following/curriculum/$stage" \
-            --controller los_pid \
-            --episodes 500 \
-            --output "$DATA_DIR/terrain_${stage}.npz" \
-            --seed $SEED
-    done
+    # PathFollowing
+    echo "  Collecting PathFollowing (beginner) ..."
+    $PYTHON residual_rl/collect_pid_data.py \
+        --task path_following \
+        --config path_following/curriculum/beginner \
+        --controller pid --episodes 300 \
+        --output "$DATA_DIR/pf_beginner.npz" --seed $SEED
+
+    echo "  Collecting PathFollowing (intermediate) ..."
+    $PYTHON residual_rl/collect_pid_data.py \
+        --task path_following \
+        --config path_following/curriculum/intermediate \
+        --controller pid --episodes 300 \
+        --output "$DATA_DIR/pf_intermediate.npz" --seed $SEED
+
+    # Hover
+    echo "  Collecting Hover ..."
+    $PYTHON residual_rl/collect_pid_data.py \
+        --task hover \
+        --config hover/benchmarks/hover_stability \
+        --controller hover_pid --episodes 300 \
+        --output "$DATA_DIR/hover_stability.npz" --seed $SEED
 
     echo ">>> Data collection complete"
 }
@@ -65,172 +79,264 @@ pretrain_bc() {
     echo "---"
 
     $PYTHON residual_rl/pretrain_bc.py \
-        --data "$DATA_DIR/terrain_stage3_rocky.npz" \
+        --data "$DATA_DIR/pf_intermediate.npz" \
         --epochs 100 \
-        --output "$RESULTS_DIR/bc_pretrained/bc_stage3.pt" \
+        --output "$RESULTS_DIR/bc_pretrained/bc_pf.pt" \
         --augment-obs
 }
 
 # --------------------------------------------------
-# E1: Basic Performance Comparison
-#     PID vs PPO vs Residual-PPO
+# E1: Basic Performance Comparison (PathFollowing)
+#     PID vs MPC vs PPO vs SAC vs DA-PPO vs Res-PPO vs AR-PPO
 # --------------------------------------------------
 run_e1() {
     echo ""
-    echo ">>> E1: Basic Performance Comparison (PID vs PPO vs Residual)"
+    echo ">>> E1: Basic Performance Comparison on PathFollowing"
     echo "---"
     local E1_DIR="$RESULTS_DIR/E1_basic_comparison"
 
     # 1a. Train pure PPO baseline
-    echo "  [E1] Training Pure PPO on stage3_rocky ..."
+    echo "  [E1] Training Pure PPO ..."
     $PYTHON residual_rl/train_residual.py \
-        --task terrain_following \
-        --config terrain_following/curriculum/stage3_rocky \
+        --task path_following \
+        --config path_following/curriculum/intermediate \
+        --controller pid --mode additive \
         --scale 1.0 --no-augment-obs \
         --algorithm ppo --timesteps 1000000 --n-envs 4 \
-        --seed $SEED \
-        --output-dir "$E1_DIR/pure_ppo"
+        --seed $SEED --output-dir "$E1_DIR/pure_ppo"
 
-    # 1b. Train Residual-PPO (scale=0.3)
-    echo "  [E1] Training Residual-PPO (scale=0.3) on stage3_rocky ..."
+    # 1b. Train pure SAC baseline
+    echo "  [E1] Training Pure SAC ..."
     $PYTHON residual_rl/train_residual.py \
-        --task terrain_following \
-        --config terrain_following/curriculum/stage3_rocky \
+        --task path_following \
+        --config path_following/curriculum/intermediate \
+        --controller pid --mode additive \
+        --scale 1.0 --no-augment-obs \
+        --algorithm sac --timesteps 1000000 --n-envs 1 \
+        --seed $SEED --output-dir "$E1_DIR/pure_sac"
+
+    # 1c. Train Standard Residual-PPO (additive, scale=0.3)
+    echo "  [E1] Training Residual-PPO (additive, scale=0.3) ..."
+    $PYTHON residual_rl/train_residual.py \
+        --task path_following \
+        --config path_following/curriculum/intermediate \
+        --controller pid --mode additive \
         --scale 0.3 --augment-obs \
         --algorithm ppo --timesteps 1000000 --n-envs 4 \
-        --seed $SEED \
-        --output-dir "$E1_DIR/residual_ppo_s03"
+        --seed $SEED --output-dir "$E1_DIR/res_ppo_additive"
 
-    # 1c. Evaluate all three
-    echo "  [E1] Evaluating all methods ..."
-    local PPO_MODEL=$(find "$E1_DIR/pure_ppo" -name "best_model.zip" -type f | head -1)
-    local RES_MODEL=$(find "$E1_DIR/residual_ppo_s03" -name "best_model.zip" -type f | head -1)
+    # 1d. Train Adaptive Residual-PPO (ours)
+    echo "  [E1] Training AR-PPO (adaptive gating) ..."
+    $PYTHON residual_rl/train_residual.py \
+        --task path_following \
+        --config path_following/curriculum/intermediate \
+        --controller pid --mode adaptive \
+        --gate-init-beta -2.0 --augment-obs \
+        --algorithm ppo --timesteps 1000000 --n-envs 4 \
+        --seed $SEED --output-dir "$E1_DIR/ar_ppo_adaptive"
 
-    $PYTHON residual_rl/evaluate_residual.py \
-        --task terrain_following \
-        --config terrain_following/curriculum/stage3_rocky \
-        --residual-model "$RES_MODEL" \
-        --pure-rl-model "$PPO_MODEL" \
-        --episodes 100 --seed 0 \
-        --output "$E1_DIR/e1_results.npz"
+    # 1e. Train Demo-Augmented SAC
+    echo "  [E1] Training Demo-Aug SAC ..."
+    $PYTHON residual_rl/train_demo_augmented.py \
+        --task path_following \
+        --config path_following/curriculum/intermediate \
+        --demo-data "$DATA_DIR/pf_intermediate.npz" \
+        --timesteps 1000000 --n-envs 1 \
+        --seed $SEED --output-dir "$E1_DIR/demo_aug_sac"
 
     echo ">>> E1 complete. Results in $E1_DIR"
 }
 
 # --------------------------------------------------
-# E2: Residual Scale Ablation
-#     scale = 0.1, 0.2, 0.3, 0.5, 1.0
+# E2: Multi-Task Generalization
+#     4 tasks x (PID/PPO/Res-PPO/AR-PPO)
 # --------------------------------------------------
 run_e2() {
     echo ""
-    echo ">>> E2: Residual Scale Ablation"
+    echo ">>> E2: Multi-Task Generalization"
     echo "---"
-    local E2_DIR="$RESULTS_DIR/E2_scale_ablation"
+    local E2_DIR="$RESULTS_DIR/E2_multi_task"
 
-    for scale in 0.1 0.2 0.3 0.5 1.0; do
-        echo "  [E2] Training scale=$scale ..."
+    for task_cfg in \
+        "path_following:path_following/curriculum/intermediate:pid" \
+        "hover:hover/benchmarks/hover_stability:hover_pid" \
+        "trajectory_tracking:trajectory_tracking/default:trajectory_tracking" \
+        "docking:docking/default:docking_pid"; do
+
+        IFS=: read -r task config ctrl <<< "$task_cfg"
+
+        echo "  [E2] Task: $task — Pure PPO"
         $PYTHON residual_rl/train_residual.py \
-            --task terrain_following \
-            --config terrain_following/curriculum/stage3_rocky \
-            --scale $scale --augment-obs \
-            --algorithm ppo --timesteps 1000000 --n-envs 4 \
-            --seed $SEED \
-            --output-dir "$E2_DIR/scale_${scale}"
+            --task "$task" --config "$config" \
+            --controller "$ctrl" --mode additive \
+            --scale 1.0 --no-augment-obs \
+            --algorithm ppo --timesteps 500000 --n-envs 4 \
+            --seed $SEED --output-dir "$E2_DIR/${task}/pure_ppo"
+
+        echo "  [E2] Task: $task — Res-PPO (additive)"
+        $PYTHON residual_rl/train_residual.py \
+            --task "$task" --config "$config" \
+            --controller "$ctrl" --mode additive \
+            --scale 0.3 --augment-obs \
+            --algorithm ppo --timesteps 500000 --n-envs 4 \
+            --seed $SEED --output-dir "$E2_DIR/${task}/res_ppo"
+
+        echo "  [E2] Task: $task — AR-PPO (adaptive)"
+        $PYTHON residual_rl/train_residual.py \
+            --task "$task" --config "$config" \
+            --controller "$ctrl" --mode adaptive \
+            --gate-init-beta -2.0 --augment-obs \
+            --algorithm ppo --timesteps 500000 --n-envs 4 \
+            --seed $SEED --output-dir "$E2_DIR/${task}/ar_ppo"
     done
 
     echo ">>> E2 complete. Results in $E2_DIR"
 }
 
 # --------------------------------------------------
-# E3: PID Failure Scenarios
-#     Test residual on challenging configs where PID degrades
+# E3: Adaptive Blending Ablation
+#     Fixed alpha vs Learned gate vs Different alpha values
 # --------------------------------------------------
 run_e3() {
     echo ""
-    echo ">>> E3: PID Failure Scenarios"
+    echo ">>> E3: Adaptive Blending Ablation"
     echo "---"
-    local E3_DIR="$RESULTS_DIR/E3_pid_failure"
+    local E3_DIR="$RESULTS_DIR/E3_blending_ablation"
 
-    # Train residual on hard stages
-    for stage in stage4_complex stage5_full; do
-        echo "  [E3] Training residual on $stage ..."
+    # Fixed alpha sweep
+    for scale in 0.1 0.2 0.3 0.5 1.0; do
+        echo "  [E3] Fixed alpha=$scale ..."
         $PYTHON residual_rl/train_residual.py \
-            --task terrain_following \
-            --config "terrain_following/curriculum/$stage" \
-            --scale 0.3 --augment-obs \
-            --algorithm ppo --timesteps 1500000 --n-envs 4 \
-            --seed $SEED \
-            --output-dir "$E3_DIR/$stage"
+            --task path_following \
+            --config path_following/curriculum/intermediate \
+            --controller pid --mode additive \
+            --scale $scale --augment-obs \
+            --algorithm ppo --timesteps 1000000 --n-envs 4 \
+            --seed $SEED --output-dir "$E3_DIR/fixed_alpha_${scale}"
+    done
+
+    # Learned gate with different init_beta
+    for beta in -3.0 -2.0 -1.0 0.0; do
+        echo "  [E3] Learned gate, beta=$beta ..."
+        $PYTHON residual_rl/train_residual.py \
+            --task path_following \
+            --config path_following/curriculum/intermediate \
+            --controller pid --mode adaptive \
+            --gate-init-beta $beta --augment-obs \
+            --algorithm ppo --timesteps 1000000 --n-envs 4 \
+            --seed $SEED --output-dir "$E3_DIR/learned_gate_beta_${beta}"
     done
 
     echo ">>> E3 complete. Results in $E3_DIR"
 }
 
 # --------------------------------------------------
-# E4: Training Safety
-#     Compare collision counts during training
+# E4: Warm-Start Comparison
+#     From scratch vs BC warm-start vs Demo-Aug
 # --------------------------------------------------
 run_e4() {
     echo ""
-    echo ">>> E4: Training Safety Comparison"
+    echo ">>> E4: Warm-Start Comparison"
     echo "---"
-    local E4_DIR="$RESULTS_DIR/E4_training_safety"
+    local E4_DIR="$RESULTS_DIR/E4_warm_start"
 
-    # Pure PPO
-    echo "  [E4] Training Pure PPO (safety baseline) ..."
+    # From scratch
+    echo "  [E4] Res-PPO from scratch ..."
     $PYTHON residual_rl/train_residual.py \
-        --task terrain_following \
-        --config terrain_following/curriculum/stage3_rocky \
-        --scale 1.0 --no-augment-obs \
+        --task path_following \
+        --config path_following/curriculum/intermediate \
+        --controller pid --mode additive --scale 0.3 \
         --algorithm ppo --timesteps 500000 --n-envs 4 \
-        --seed $SEED \
-        --output-dir "$E4_DIR/pure_ppo"
+        --seed $SEED --output-dir "$E4_DIR/from_scratch"
 
-    # Residual PPO
-    echo "  [E4] Training Residual-PPO (safety comparison) ..."
-    $PYTHON residual_rl/train_residual.py \
-        --task terrain_following \
-        --config terrain_following/curriculum/stage3_rocky \
-        --scale 0.3 --augment-obs \
-        --algorithm ppo --timesteps 500000 --n-envs 4 \
-        --seed $SEED \
-        --output-dir "$E4_DIR/residual_ppo"
+    # BC warm-start (if pretrained exists)
+    BC_MODEL="$RESULTS_DIR/bc_pretrained/bc_pf.pt"
+    if [ -f "$BC_MODEL" ]; then
+        echo "  [E4] Res-PPO with BC warm-start ..."
+        $PYTHON residual_rl/train_residual.py \
+            --task path_following \
+            --config path_following/curriculum/intermediate \
+            --controller pid --mode additive --scale 0.3 \
+            --pretrained "$BC_MODEL" \
+            --algorithm ppo --timesteps 500000 --n-envs 4 \
+            --seed $SEED --output-dir "$E4_DIR/bc_warmstart"
+    fi
 
-    echo ">>> E4 complete. Analyse collision logs in $E4_DIR"
+    # Demo-Augmented
+    echo "  [E4] Demo-Aug SAC ..."
+    $PYTHON residual_rl/train_demo_augmented.py \
+        --task path_following \
+        --config path_following/curriculum/intermediate \
+        --demo-data "$DATA_DIR/pf_intermediate.npz" \
+        --timesteps 500000 --n-envs 1 \
+        --seed $SEED --output-dir "$E4_DIR/demo_aug"
+
+    echo ">>> E4 complete. Results in $E4_DIR"
 }
 
 # --------------------------------------------------
-# Curriculum training: stage1 → stage5
+# E5: Robustness Test
+#     Different ocean current strengths
 # --------------------------------------------------
-run_curriculum() {
+run_e5() {
     echo ""
-    echo ">>> Curriculum Training: stage1 → stage5"
+    echo ">>> E5: Robustness Test"
     echo "---"
-    local CUR_DIR="$RESULTS_DIR/curriculum"
-    local PREV_MODEL=""
+    local E5_DIR="$RESULTS_DIR/E5_robustness"
 
-    for stage in stage1_basic stage2_slope stage3_rocky stage4_complex stage5_full; do
-        echo "  [Curriculum] Training $stage ..."
+    # Train on intermediate
+    echo "  [E5] Training AR-PPO on intermediate ..."
+    $PYTHON residual_rl/train_residual.py \
+        --task path_following \
+        --config path_following/curriculum/intermediate \
+        --controller pid --mode adaptive \
+        --gate-init-beta -2.0 --augment-obs \
+        --algorithm ppo --timesteps 1000000 --n-envs 4 \
+        --seed $SEED --output-dir "$E5_DIR/train"
 
-        EXTRA_ARGS=""
-        if [ -n "$PREV_MODEL" ]; then
-            EXTRA_ARGS="--pretrained $PREV_MODEL"
+    # Evaluate on different difficulty levels
+    for level in beginner intermediate advanced expert; do
+        echo "  [E5] Evaluating on $level ..."
+        local MODEL=$(find "$E5_DIR/train" -name "best_model.zip" -type f | head -1)
+        if [ -n "$MODEL" ]; then
+            $PYTHON residual_rl/evaluate_residual.py \
+                --task path_following \
+                --config "path_following/curriculum/$level" \
+                --controller pid --mode adaptive \
+                --residual-model "$MODEL" \
+                --episodes 50 --seed 0 \
+                --output "$E5_DIR/eval_${level}.npz"
         fi
-
-        $PYTHON residual_rl/train_residual.py \
-            --task terrain_following \
-            --config "terrain_following/curriculum/$stage" \
-            --scale 0.3 --augment-obs \
-            --algorithm ppo --timesteps 500000 --n-envs 4 \
-            --seed $SEED \
-            --output-dir "$CUR_DIR/$stage" \
-            $EXTRA_ARGS
-
-        PREV_MODEL=$(find "$CUR_DIR/$stage" -name "best_model.zip" -type f | sort | tail -1)
-        echo "  [Curriculum] Best model: $PREV_MODEL"
     done
 
-    echo ">>> Curriculum training complete. Final model: $PREV_MODEL"
+    echo ">>> E5 complete. Results in $E5_DIR"
+}
+
+# --------------------------------------------------
+# E6: Gating Behaviour Analysis
+# --------------------------------------------------
+run_e6() {
+    echo ""
+    echo ">>> E6: Gating Behaviour Analysis"
+    echo "---"
+    local E6_DIR="$RESULTS_DIR/E6_gating_analysis"
+
+    local MODEL=$(find "$RESULTS_DIR/E1_basic_comparison/ar_ppo_adaptive" -name "best_model.zip" -type f 2>/dev/null | head -1)
+    if [ -z "$MODEL" ]; then
+        echo "  [E6] No trained adaptive model found. Run E1 first."
+        return
+    fi
+
+    # Detailed evaluation with gate value logging
+    $PYTHON residual_rl/evaluate_residual.py \
+        --task path_following \
+        --config path_following/curriculum/intermediate \
+        --controller pid --mode adaptive \
+        --residual-model "$MODEL" \
+        --episodes 100 --seed 0 \
+        --output "$E6_DIR/gate_analysis.npz"
+
+    echo ">>> E6 complete. Results in $E6_DIR"
 }
 
 # --------------------------------------------------
@@ -245,7 +351,8 @@ case "$CMD" in
     e2)        run_e2 ;;
     e3)        run_e3 ;;
     e4)        run_e4 ;;
-    curriculum) run_curriculum ;;
+    e5)        run_e5 ;;
+    e6)        run_e6 ;;
     all)
         collect_data
         pretrain_bc
@@ -253,20 +360,22 @@ case "$CMD" in
         run_e2
         run_e3
         run_e4
-        run_curriculum
+        run_e5
+        run_e6
         ;;
     help|*)
         echo ""
-        echo "Usage: $0 {collect|pretrain|e1|e2|e3|e4|curriculum|all}"
+        echo "Usage: $0 {collect|pretrain|e1|e2|e3|e4|e5|e6|all}"
         echo ""
-        echo "  collect    — Collect PID baseline rollout data"
-        echo "  pretrain   — BC pre-training from PID data"
-        echo "  e1         — E1: PID vs PPO vs Residual-PPO"
-        echo "  e2         — E2: Residual scale ablation"
-        echo "  e3         — E3: PID failure scenarios"
-        echo "  e4         — E4: Training safety comparison"
-        echo "  curriculum — Curriculum training (stage1→stage5)"
-        echo "  all        — Run full pipeline"
+        echo "  collect  — Collect PID baseline data (PathFollowing + Hover)"
+        echo "  pretrain — BC pre-training from PID data"
+        echo "  e1       — E1: Basic Performance Comparison (PathFollowing)"
+        echo "  e2       — E2: Multi-Task Generalization (4 tasks)"
+        echo "  e3       — E3: Adaptive Blending Ablation"
+        echo "  e4       — E4: Warm-Start Comparison"
+        echo "  e5       — E5: Robustness Test"
+        echo "  e6       — E6: Gating Behaviour Analysis"
+        echo "  all      — Run full pipeline"
         ;;
 esac
 

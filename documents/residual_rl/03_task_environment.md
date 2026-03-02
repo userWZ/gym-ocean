@@ -1,271 +1,187 @@
 ---
-title: 任务环境描述
-version: 1.0.0
+title: 多任务实验环境
+version: 2.0.0
 created: 2026-03-01
 updated: 2026-03-01
 author: Wang Zihao
 status: draft
 ---
 
-# 任务环境描述
+# 多任务实验环境
 
-## 一、仿真平台概述
+## 一、Gym-Ocean 仿真平台概述
 
-本研究基于 **Gym-Ocean** 仿真平台，一个面向水下航行器强化学习研究的模块化 Gymnasium 环境。平台核心特性：
+Gym-Ocean 是一个面向水下航行器 (AUV) 导航与控制的 Gymnasium 兼容仿真平台，提供：
 
-- 6-DOF 非线性 AUV 动力学（NTNU 模型）
-- 真实海洋环境模型（JONSWAP 波浪谱、分层海流）
-- 多种海底地形（平坦、斜坡、岩石地形，支持 GEBCO 数据）
-- 声纳传感器模型（前视声纳，可配置分辨率）
-- YAML 配置系统，支持课程学习阶段切换
+| 能力 | 描述 |
+|------|------|
+| 7 种任务环境 | PathFollowing, Hover, TrajectoryTracking, Docking, DataCollection, TerrainFollowing, TidalNav |
+| 多种载具模型 | NTNU（轻量，推荐 RL）、Remus100（高保真）、TTAUV（重型） |
+| 真实海洋环境 | JONSWAP 波谱、多尺度海流（平均流 + 涡旋 + 湍流）、GEBCO 海底地形 |
+| 经典控制器库 | PID、MPC、LQR、SMC、LOS 导引律 |
+| RL 框架集成 | Stable-Baselines3、OmniSafe、Safe RL Wrapper |
 
-## 二、AUV 动力学模型
+### 1.1 载具模型：NTNU AUV
 
-### 2.1 NTNU 载具模型
+所有实验使用 NTNU AUV 模型（推荐用于 RL 训练）：
 
-采用 NTNU AUV 模型（源自 gym_auv），参数轻量化适合 RL 训练。
-
-**状态向量**（12 维）：
-
-$$\mathbf{x} = [\underbrace{x, y, z}_{\text{NED 位置}},\; \underbrace{\phi, \theta, \psi}_{\text{姿态角}},\; \underbrace{u, v, w}_{\text{体坐标速度}},\; \underbrace{p, q, r}_{\text{角速度}}]$$
-
-**动力学方程**：
-
-$$M\dot{\nu} + C(\nu)\nu + D(\nu)\nu + g(\eta) = \tau + \tau_{\text{env}}$$
-
-其中 $M$ 为惯性矩阵（含附加质量），$C$ 为科里奥利/向心力矩阵，$D$ 为水动力阻尼矩阵，$g$ 为浮力/重力恢复力，$\tau$ 为推进力/力矩，$\tau_{\text{env}}$ 为环境扰动力。
-
-**执行器模型**：
-
-| 执行器 | 输入范围 | 物理输出 | 特性 |
-|--------|---------|---------|------|
-| 推进器 (thrust) | [0, 1] | [0, 14] N | 低通滤波建模惯性 |
-| 方向舵 (rudder) | [-1, 1] | [-30°, 30°] | 偏航控制 |
-| 升降舵 (elevator) | [-1, 1] | [-30°, 30°] | 俯仰控制 |
-
-**数值积分**：RK45 自适应步长积分器，默认步长 0.1s。
-
-### 2.2 推力控制模式
-
-| 模式 | 动作维度 | 说明 |
-|------|---------|------|
-| `manual` | 3D: [thrust, rudder, elevator] | RL 或控制器控制全部通道 |
-| `auto` | 2D: [rudder, elevator] | 推力由 PI 控制器自动维持巡航速度，RL 只控方向 |
-
-TerrainFollowing 任务默认使用 `manual` 模式（3D 动作空间），但推荐 `auto` 模式降低学习难度。
+| 参数 | 值 | 说明 |
+|------|-----|------|
+| 自由度 | 6-DOF | surge, sway, heave, roll, pitch, yaw |
+| 质量 | ~30 kg | 含附加质量 |
+| 最大推力 | 100 N | 前向推进 |
+| 最大速度 | ~2 m/s | 巡航 |
+| 积分器 | RK4 | 时间步 0.1s |
+| 控制模式 | auto / manual | 2D 或 3D 动作空间 |
 
 ---
 
-## 三、地形跟踪任务 (TerrainFollowing)
+## 二、四大实验任务
 
-### 3.1 任务目标
+### 2.1 PathFollowing（主实验任务）
 
-AUV 在复杂海底地形上方以目标高度跟踪一条 3D 路径，同时避免碰撞海底。
+**目标**：沿预定义的 3D 路径航行，最小化横向偏差。
 
-**成功条件**：到达最后一个航路点（距离 < `goal_threshold`）
-**失败条件**：碰撞海底、路径偏离过大、航向误差过大、或步数耗尽
+| 属性 | 详情 |
+|------|------|
+| 环境类 | `PathFollowingEnv` |
+| 动作空间 | `[rudder, elevator]` (auto) 或 `[thrust, rudder, elevator]` (manual) |
+| 观测空间 | 载具状态 + 航向/俯仰误差 + 海流 + 声纳 + 能量 |
+| 基线控制器 | PID (`PIDBaselineController`) + MPC (`MPCController`) |
+| 课程阶段 | beginner → intermediate → advanced → proficient → expert |
+| 奖励 | 横向误差 + 航向跟踪 + 速度跟踪 + 能耗 + 碰撞惩罚 |
 
-### 3.2 路径生成
+**为何选为主实验**：
+- 最完整的经典控制器覆盖（PID + MPC）
+- 有成熟的课程学习配置（5 阶段）
+- 文献支撑强：Model-based Offline RL for AUV Path-Following (Drones 2025)
+- PID 在简单场景足够好，但在复杂海流/障碍物下退化 → 残差修正价值显著
 
-路径由 `generate_terrain_following_waypoints` 生成：
+### 2.2 Hover（辅助任务 — 抗流验证）
 
-1. 沿 X 轴均匀分布航路点
-2. Y 方向加入正弦偏移（S 形路径）+ 随机扰动
-3. Z 方向（高度）= 海底高程 + 目标离底距离（从 `clearance_range` 采样）
-4. 使用 QPMI（Quadratic Polynomial Matrix Interpolation）生成平滑 3D 参数化路径
+**目标**：在目标位置悬停/驻留，抵抗海流扰动。
 
-### 3.3 导航组件
+| 属性 | 详情 |
+|------|------|
+| 环境类 | `HoverEnv` |
+| 动作空间 | `[rudder, elevator]` (auto) 或 `[thrust, rudder, elevator]` (manual) |
+| 基线控制器 | PID (`HoverPIDBaselineController`) + LQR (`HoverLQRBaselineController`) |
+| 奖励 | 位置误差 + 速度惩罚 + 姿态稳定 |
 
-**PathFollower**（LOS 导引）：
-- 根据路径进度计算前视点 (lookahead point)
-- 输出期望航向角 $\chi_d$ 和期望俯仰角 $\upsilon_d$
-- 归一化误差：$e_\chi = \chi_d - \psi$，$e_\upsilon = \upsilon_d - \theta$
+**在论文中的角色**：验证残差 RL 在 station-keeping 场景下的抗扰动能力。PID 在强海流下位置保持误差增大，残差修正可以学习前馈补偿。
 
-**WaypointManager**：
-- 追踪当前目标航路点索引
-- 当 AUV 进入航路点接受半径（默认 5m）时切换到下一个航路点
-- 报告到最终目标的距离
+### 2.3 TrajectoryTracking（辅助任务 — 时间约束）
 
-### 3.4 观测空间
+**目标**：跟踪时间参数化轨迹，同时满足位置和时间约束。
 
-总观测维度约 243 维（依配置而异）：
+| 属性 | 详情 |
+|------|------|
+| 环境类 | `TrajectoryTrackingEnv` |
+| 动作空间 | 同上 |
+| 基线控制器 | PD Tracker (`TrajectoryTrackingBaselineController`) |
+| 奖励 | 位置跟踪 + 速度跟踪 + 姿态跟踪 + 平滑度 + 完成率 |
 
-| 组件 | 维度 | 内容 | 归一化方式 |
-|------|------|------|-----------|
-| 载具状态 | 9 | 归一化位置（相对于边界）、姿态（$\sin/\cos$）、速度 | 线性归一化到 [-1, 1] |
-| 海流速度 | 3 | 当前体坐标系流速（如果启用） | 除以最大流速 |
-| 航向/俯仰误差 | 2 | LOS 导引计算的归一化误差 | 除以 π |
-| 声纳读数 | ~225 | 15×15 前视声纳的障碍物接近度矩阵 | 0=远/无障碍，1=接触 |
-| 能量状态 | 3 | 累计能耗、瞬时功率、剩余能量比例 | 归一化到 [0, 1] |
-| 地形净空误差 | 1 | $(clearance - target\_clearance) / 10$ | clip 到 [-1, 1] |
+**在论文中的角色**：展示残差 RL 在有时间约束的任务中的优势。PD 跟踪器难以同时满足位置精度和时间进度要求。
 
-### 3.5 奖励函数
+### 2.4 Docking（辅助任务 — 精确控制）
 
-TerrainFollowingReward 由多个组件加权组合：
+**目标**：接近并对接水下对接站，要求精确的位置对准和方向对齐。
 
-$$r_t = \sum_{i} w_i \cdot r_i(s_t, a_t)$$
+| 属性 | 详情 |
+|------|------|
+| 环境类 | `DockingEnv` |
+| 动作空间 | 同上 |
+| 基线控制器 | PID (`DockingPIDBaselineController`) |
+| 奖励 | 距离 + 对准 + 碰撞惩罚 + 对接成功奖励 |
+| 文献参考 | TD3+Visual Servoing (OCEANS 2025), PID training wheels |
 
-| 组件 | 权重 (典型) | 公式 | 说明 |
-|------|------------|------|------|
-| **tracking** | 0.5–0.6 | $-k_e e^2 - k_\chi \chi_e^2 - k_\upsilon \upsilon_e^2 + k_p \Delta p$ | 横向误差 + 航向误差 + 俯仰误差 + 前进奖励 |
-| **clearance** | 0.6–0.8 | 分段函数（见下方） | 离底高度保持 |
-| **roll_stability** | 0.3–0.5 | $-k_{att}(\phi^2 + \theta^2) - k_r r^2$ | 姿态稳定性 |
-| **smoothness** | 0.1–0.2 | $-k_s \|a_t - a_{t-1}\|$ | 动作平滑度 |
-| **energy** | 0.2–0.3 | 能耗相关（如果启用） | 能效优化 |
-| **completion** | — | 到达终点时 +100 | 任务完成奖励 |
-| **obstacle_avoidance** | — | 基于声纳的渐进惩罚 | 避障安全 |
+**在论文中的角色**：验证残差 RL 在末段精确控制中的价值。PID 在远距离接近阶段表现合理，但在末段对准时缺乏精度。
 
-**Clearance 奖励分段设计**：
+---
 
-```
-clearance ≤ 2m  (危险区): penalty = -3 - 7×(1 - c/2)     → [-10, -3]
-2m < c < 3m     (警戒区): penalty = -3 + 2.5×(c-2)       → [-3, -0.5]
-c ≥ 3m         (安全区): reward = 0.3 - k×(c - target)²  → 正奖励
-```
+## 三、观测空间设计
 
-### 3.6 终止条件
+### 3.1 通用观测结构
 
-| 条件 | 阈值 | 类型 |
+所有任务共享以下基础观测：
+
+| 组件 | 维度 | 描述 |
 |------|------|------|
-| 到达终点 | `goal_distance < goal_threshold` | 成功终止 |
-| 路径偏离 | `cross_track_error > max_cross_track_error` | 截断 |
-| 航向偏离 | `heading_error > 108°`（热身期后） | 截断 |
-| 碰撞海底 | `clearance ≤ 0` | 截断 |
-| 步数耗尽 | `step > max_steps` | 截断 |
-| 累计低奖励 | `total_reward < min_reward` | 截断 |
+| 载具状态 | 9 | 归一化的位置、姿态（roll/pitch/yaw）、速度（surge/sway/heave） |
+| 海流速度 | 3 | 当前环境流速 (可选) |
+| 声纳观测 | ~225 | 前视声纳网格的障碍物接近度 |
+| 能量状态 | 3 | 累计能耗/瞬时功率/剩余能量 (可选) |
+
+### 3.2 任务特有观测
+
+| 任务 | 额外维度 | 描述 |
+|------|---------|------|
+| PathFollowing | +2 | 航向误差、俯仰误差 |
+| Hover | +3 | 与目标的相对位置 (dx, dy, dz) |
+| TrajectoryTracking | +6 | 参考点位置偏差 + 速度偏差 |
+| Docking | +4 | 对接站相对位置 + 对准角度 |
+
+### 3.3 残差 RL 增强观测
+
+`ResidualRLWrapper` 在观测末尾附加基线控制器的输出：
+
+| 模式 | 附加维度 | 描述 |
+|------|---------|------|
+| auto | +2 | `[rudder_base, elevator_base]` |
+| manual | +3 | `[thrust_base, rudder_base, elevator_base]` |
+
+让 RL agent 了解"基线打算做什么"，学习更有针对性的修正。
 
 ---
 
-## 四、课程学习阶段
+## 四、经典控制器基线
 
-环境通过 YAML 配置系统支持 5 个课程阶段，难度递增：
+### 4.1 控制器总览
 
-### Stage 1: 基础地形跟踪
+| 任务 | 控制器 | 类名 | 特点 |
+|------|--------|------|------|
+| PathFollowing | LOS + PID | `PIDBaselineController` | 航向/俯仰/速度三通道 PID |
+| PathFollowing | MPC | `MPCController` | 滚动优化，10步预测窗 |
+| Hover | Position PID | `HoverPIDBaselineController` | 位置/航向/深度三回路 |
+| Hover | LQR | `HoverLQRBaselineController` | 离散时间 Riccati 最优反馈 |
+| TrajectoryTracking | PD | `TrajectoryTrackingBaselineController` | 比例-微分跟踪 |
+| Docking | Approach PID | `DockingPIDBaselineController` | 两阶段：接近 + 精确 |
 
-| 参数 | 值 |
-|------|-----|
-| 地形 | 平坦 (`flat`)，seafloor_z = -50m |
-| 海流 | 无 (`calm`) |
-| 区域 | 300×300m |
-| 航路点 | 8 个，路径长 150m |
-| 离底高度 | 8–12m（目标 10m） |
-| Y 偏移 | 15m（轻微 S 形） |
-| 最大步数 | 4000 |
-| 训练预估 | 200K 步 |
+### 4.2 各控制器的已知局限
 
-目标：学会基本的路径跟踪和高度保持，残差策略应该学到接近零的输出。
+| 控制器 | 擅长 | 失效场景 |
+|--------|------|---------|
+| PathFollowing PID | 稳态路径跟踪 | 急转弯、强侧流、密集障碍 |
+| Hover PID | 平静环境驻留 | 强海流扰动、位置偏移累积 |
+| TrajTracking PD | 慢速轨迹跟踪 | 快速机动、时间约束紧 |
+| Docking PID | 远距离接近 | 末段精确对准、侧向偏移修正 |
 
-### Stage 2: 斜坡地形
-
-| 参数 | 值 |
-|------|-----|
-| 地形 | 斜坡 (`slope`)，浅端 -25m → 深端 -60m |
-| 海流 | 无 |
-| 区域 | 400×400m |
-| 航路点 | 10 个，路径长 180m |
-| 离底高度 | 6–10m（目标 8m） |
-| Y 偏移 | 25m |
-| 训练预估 | 250K 步 |
-
-目标：学会跟踪变化的地形深度，残差策略开始学习俯仰修正。
-
-### Stage 3: 复杂地形
-
-| 参数 | 值 |
-|------|-----|
-| 地形 | 岩石 (`rocky`)，25 个岩石特征，高度 5–15m |
-| 海流 | 无 |
-| 区域 | 500×500m |
-| 航路点 | 12 个，路径长 220m |
-| 离底高度 | 5–12m（目标 8m） |
-| Y 偏移 | 40m（明显 S 形） |
-| 噪声幅度 | 4.0m |
-| 训练预估 | 300K 步 |
-
-目标：处理快速变化的地形，残差策略学习快速方向修正。**这是主要的消融实验环境。**
-
-### Stage 4: 密集复杂地形
-
-| 参数 | 值 |
-|------|-----|
-| 地形 | 岩石 (`rocky`)，45 个特征，高度 6–18m，半径 12–35m |
-| 海流 | 无 |
-| 区域 | 500×500m |
-| 航路点 | 14 个，路径长 260m |
-| 离底高度 | 5–12m |
-| Y 偏移 | 45m |
-| 噪声幅度 | 6.0m |
-| 最大步数 | 5000 |
-| 训练预估 | 400K 步 |
-
-目标：在高度变化剧烈的地形中保持跟踪，PID 开始明显力不从心。
-
-### Stage 5: 完整场景（复杂地形 + 海流）
-
-| 参数 | 值 |
-|------|-----|
-| 地形 | 岩石 (`rocky`)，50 个特征，高度 6–20m，半径 10–40m |
-| 海流 | 中等 (`moderate`)，含时变成分 |
-| 区域 | 600×600m |
-| 航路点 | 16 个，路径长 300m |
-| 离底高度 | 4–10m（目标 7m，更贴近海底） |
-| Y 偏移 | 55m（强烈 S 形） |
-| 噪声幅度 | 7.0m |
-| 最大步数 | 5000 |
-| 训练预估 | 500K 步 |
-
-目标：完整挑战 — 复杂地形 + 海流干扰。这是最终评估环境。
-
-### 课程阶段难度递进汇总
-
-```
-                地形复杂度
-                    ▲
-                    │                    ★ Stage 5
-                    │               ★ Stage 4
-                    │          ★ Stage 3
-                    │     ★ Stage 2
-                    │★ Stage 1
-                    │
-                    └─────────────────────────▶ 环境扰动
-                    无                    中等海流
-```
+这些已知局限正是残差 RL 的修正价值所在。
 
 ---
 
-## 五、基线控制器 (LOS + PID)
+## 五、配置系统
 
-### 5.1 LOS 导引律
+### 5.1 YAML 配置层次
 
-Line-of-Sight 导引律基于前视点计算期望航向：
+```
+defaults.yaml → {task}/default.yaml → curriculum/{level}.yaml → 运行时覆盖
+```
 
-$$\chi_d = \text{atan2}(y_{\text{los}} - y, \; x_{\text{los}} - x) + \beta$$
+### 5.2 主实验配置（PathFollowing）
 
-其中 $(x_{\text{los}}, y_{\text{los}})$ 为路径上的前视点，$\beta$ 为可选的侧滑角补偿。
+| 阶段 | 配置文件 | 海流 | 障碍物 | 路径复杂度 |
+|------|---------|------|--------|-----------|
+| beginner | `path_following/curriculum/beginner` | 无 | 无 | 简单直线 |
+| intermediate | `path_following/curriculum/intermediate` | 弱 | 少量 | 曲线 |
+| advanced | `path_following/curriculum/advanced` | 中 | 中等 | 复杂曲线 |
+| proficient | `path_following/curriculum/proficient` | 强 | 密集 | 3D 曲线 |
+| expert | `path_following/curriculum/expert` | 极强 | 密集 | 复杂 3D |
 
-### 5.2 高度控制器
+### 5.3 辅助任务配置
 
-离底高度控制器计算期望俯仰角：
-
-$$\theta_d = -K_{\text{alt}} \cdot (h_{\text{current}} - h_{\text{target}}) \cdot \frac{1}{\max(v, v_{\text{min}})}$$
-
-其中 $h_{\text{current}}$ 为当前离底高度（clearance），$h_{\text{target}}$ 为目标高度，$v$ 为前进速度。
-
-### 5.3 PID 跟踪
-
-两个独立的 PID 控制器分别跟踪期望航向和期望俯仰：
-
-$$\delta_r = K_p^r e_\chi + K_i^r \int e_\chi \, dt + K_d^r \dot{e}_\chi$$
-$$\delta_e = K_p^e e_\theta + K_i^e \int e_\theta \, dt + K_d^e \dot{e}_\theta$$
-
-输出 $[\delta_e, \delta_r]$ 裁剪到 $[-1, 1]$。
-
-### 5.4 PID 的已知不足
-
-| 场景 | PID 失效模式 | 残差 RL 的修正机会 |
-|------|-------------|------------------|
-| 陡峭地形突变 | 反馈滞后，过冲明显 | 提前响应地形变化（前馈效果） |
-| 强侧向海流 | 无流补偿，横漂积累 | 学习抗流偏置修正 |
-| 涡旋区域 | 旋转流中震荡/发散 | 学习非线性流场适应 |
-| 路径急转弯 | 大角度转向响应慢 | 提前增大舵角修正 |
-| 低速工况 | 舵效降低，PID 增益不匹配 | 自适应地增大控制力度 |
+| 任务 | 配置文件 | 描述 |
+|------|---------|------|
+| Hover | `hover/benchmarks/hover_stability` | 标准悬停测试 |
+| TrajectoryTracking | `trajectory_tracking/default` | 默认轨迹跟踪 |
+| Docking | `docking/default` | 默认对接任务 |

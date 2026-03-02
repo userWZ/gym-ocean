@@ -7,6 +7,7 @@ Available wrappers:
 - PINNObservationWrapper: Adds PINN flow features to observation
 - OmniSafeWrapper: Converts gym_ocean envs to OmniSafe CMDP format
 - ResidualRLWrapper: Combines classical controller with RL residual
+- AdaptiveResidualRLWrapper: Learned gating between baseline and RL
 """
 
 from .safe_rl_wrapper import SafeRLWrapper, wrap_safe_rl
@@ -25,11 +26,18 @@ from .omnisafe_wrapper import (
 )
 from .residual import (
     ResidualRLWrapper,
+    AdaptiveResidualRLWrapper,
     wrap_residual_rl,
     BaselineController,
     PIDBaselineController,
     LOSPIDBaselineController,
+    HoverPIDBaselineController,
+    HoverLQRBaselineController,
+    TrajectoryTrackingBaselineController,
+    DockingPIDBaselineController,
     create_baseline_controller,
+    GatingNetwork,
+    AdaptiveResidualExtractor,
 )
 
 __all__ = [
@@ -50,10 +58,16 @@ __all__ = [
     'register_gym_ocean_envs',
     # Residual RL
     'ResidualRLWrapper',
+    'AdaptiveResidualRLWrapper',
     'wrap_residual_rl',
     'BaselineController',
     'PIDBaselineController',
     'LOSPIDBaselineController',
+    'HoverPIDBaselineController',
+    'HoverLQRBaselineController',
+    'TrajectoryTrackingBaselineController',
+    'DockingPIDBaselineController',
     'create_baseline_controller',
+    'GatingNetwork',
+    'AdaptiveResidualExtractor',
 ]
-

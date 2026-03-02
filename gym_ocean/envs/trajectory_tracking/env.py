@@ -76,6 +76,8 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             sonar_size = sonar_cfg.horizontal_beams * sonar_cfg.vertical_beams
 
         base_obs = 9  # 载具状态
+        base_obs += 3  # 轨迹参考点相对位置（RL必需）
+        base_obs += 1  # 时间进度 t/T（RL必需）
         if cfg.observe_current:
             base_obs += 3  # 海流
         base_obs += sonar_size  # 声纳
@@ -118,10 +120,25 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         
         state[0:3] = pos
         
-        # 随机朝向
-        state[5] = np.random.uniform(-np.pi, np.pi)  # yaw
+        # Align initial heading with trajectory direction when available
+        if self.trajectory is not None and hasattr(self.trajectory, 'velocity'):
+            v0 = self.trajectory.velocity(0.0)
+            if np.linalg.norm(v0[:2]) > 1e-6:
+                desired_yaw = np.arctan2(v0[1], v0[0])
+                state[5] = desired_yaw + np.random.uniform(-0.3, 0.3)
+            else:
+                state[5] = np.random.uniform(-np.pi, np.pi)
+        elif self.waypoints is not None and len(self.waypoints) >= 2:
+            delta = self.waypoints[1] - self.waypoints[0]
+            if np.linalg.norm(delta[:2]) > 1e-6:
+                desired_yaw = np.arctan2(delta[1], delta[0])
+                state[5] = desired_yaw + np.random.uniform(-0.3, 0.3)
+            else:
+                state[5] = np.random.uniform(-np.pi, np.pi)
+        else:
+            state[5] = np.random.uniform(-np.pi, np.pi)
         
-        # 初始前向速度
+        # Initial forward velocity
         state[6] = 0.5
         
         return state
@@ -149,6 +166,17 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
                 bounds=self.bounds,
                 terrain=self.terrain
              )
+
+        # If no external trajectory but we have waypoints, create one
+        # using constant-velocity timing so trajectory_complete can trigger
+        if self._external_trajectory is not None:
+            self.trajectory = self._external_trajectory
+        elif self.waypoints is not None and len(self.waypoints) >= 2:
+            from ..components.navigation import create_constant_velocity_trajectory
+            cruise_speed = self._task_config.extra.get('cruise_speed', 1.5)
+            self.trajectory = create_constant_velocity_trajectory(
+                np.array(self.waypoints), velocity=cruise_speed,
+            )
 
         self.trajectory_tracker.reset()
         duration = 0.0
@@ -204,7 +232,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         }
 
     def _get_observation(self) -> np.ndarray:
-        """构建观测向量（轨迹跟踪不使用航向误差）。"""
+        """构建观测向量（包含轨迹参考点相对位置和时间进度）。"""
         from ..components.observation_utils import (
             normalize_vehicle_state,
             normalize_current_velocity,
@@ -217,14 +245,43 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         # 1. 载具状态 (9维)
         obs_parts.append(normalize_vehicle_state(self.vehicle))
         
-        # 2. 海流速度 (3维，如果启用)
+        # 2. 轨迹参考点相对位置 (3维) - 归一化到 max_position_error
+        ref_relative = np.zeros(3, dtype=np.float32)
+        if self.trajectory is not None and callable(self.trajectory):
+            duration = getattr(self.trajectory, 'duration', self._trajectory_duration)
+            if duration > 0:
+                t_norm = min(self.current_time / duration, 1.0)
+                ref_pos = np.asarray(self.trajectory(t_norm), dtype=np.float64)
+            else:
+                ref_pos = np.asarray(self.trajectory(0.0), dtype=np.float64)
+            ref_relative = (ref_pos - self.vehicle.position) / max(self._max_position_error, 1.0)
+            ref_relative = np.clip(ref_relative, -1, 1).astype(np.float32)
+        elif self.waypoints is not None and len(self.waypoints) > 0:
+            wp_idx = min(
+                getattr(self, '_current_waypoint_idx', 0),
+                len(self.waypoints) - 1,
+            )
+            ref_pos = np.asarray(self.waypoints[wp_idx], dtype=np.float64)
+            ref_relative = (ref_pos - self.vehicle.position) / max(self._max_position_error, 1.0)
+            ref_relative = np.clip(ref_relative, -1, 1).astype(np.float32)
+        obs_parts.append(ref_relative)
+        
+        # 3. 归一化进度 (1维): t/T if trajectory mode, else step/max_steps
+        duration = self._trajectory_duration
+        if duration > 0:
+            progress = min(self.current_time / duration, 1.0)
+        else:
+            progress = min(self._step_count / max(self._max_steps, 1), 1.0)
+        obs_parts.append(np.array([progress], dtype=np.float32))
+        
+        # 4. 海流速度 (3维，如果启用)
         if self._env_config.observe_current:
             current_velocity = np.zeros(3)
             if self.current is not None:
                 current_velocity = self.current(self.vehicle.state)
             obs_parts.append(normalize_current_velocity(current_velocity))
         
-        # 3. 声纳观测
+        # 5. 声纳观测
         sensor_readings = self.sensor_system.get_sensor_readings()
         sonar_cfg = self._env_config.sonar
         obs_parts.append(process_sonar(
@@ -233,7 +290,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             target_size=tuple(sonar_cfg.downsampled_size)
         ))
         
-        # 4. 能量状态 (3维，如果启用)
+        # 6. 能量状态 (3维，如果启用)
         if self._env_config.energy_enabled:
             obs_parts.append(normalize_energy_state(self.energy_monitor))
         

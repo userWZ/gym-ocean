@@ -1,6 +1,6 @@
 ---
 title: 残差强化学习方法背景与文献综述
-version: 1.0.0
+version: 2.0.0
 created: 2026-03-01
 updated: 2026-03-01
 author: Wang Zihao
@@ -144,6 +144,14 @@ $$u = \pi_{\text{base}}(s) + \alpha \cdot \Delta\pi_{\text{RL}}(s)$$
 | 11 | Rajeswaran et al., *Learning Complex Dexterous Manipulation with Deep RL and Demonstrations* | RSS 2018 | 提出 DAPG（Demo Augmented Policy Gradient）：用行为克隆预训练策略网络，再用 PPO/TRPO 微调。证明了"BC 预训练 + online RL"是一条高效路径 |
 | 12 | Nair et al., *Overcoming Exploration in RL with Demonstrations* | ICRA 2018 | 系统性研究了如何将示教数据融入 RL 训练流程：replay buffer 注入、BC 预训练、辅助损失。对残差 RL 中利用 PID 数据的策略有直接指导 |
 
+### 3.6 自适应控制融合 (Adaptive Controller Blending)
+
+| # | 论文 | 发表 | 核心贡献 |
+|---|------|------|---------|
+| 13 | Han et al., *DR-MPC: Deep Residual Model Predictive Control for Real-World Social Navigation* | IEEE RA-L 2025 | 提出将 MPC 与 DRL 通过学习的融合权重 α 动态结合：`a = α·a_RL + (1-α)·a_MPC`。α 初始化偏向 MPC，逐渐学习何时让 RL 介入。在社交导航中显著优于标准残差 RL。本文将此思想迁移到水下领域 |
+| 14 | HiLMa-Res, *Hierarchical Framework via Residual RL for Quadrupedal Loco-Manipulation* | arXiv 2024 | 四足机器人上使用分层残差 RL：高层轨迹规划 + 低层残差修正。验证了残差 RL 在移动操作中的多任务泛化能力 |
+| 15 | RobotDancing, *Residual-Action RL for Humanoid Motion Tracking* | arXiv 2025 | 人形机器人使用残差动作 RL 跟踪复杂舞蹈动作，实现零样本 sim-to-real 迁移。证明残差 RL 在长视野任务中的鲁棒性 |
+
 ---
 
 ## 四、残差 RL 在 AUV 控制中的研究空白
@@ -161,11 +169,13 @@ $$u = \pi_{\text{base}}(s) + \alpha \cdot \Delta\pi_{\text{RL}}(s)$$
 
 本研究旨在填补以上空白，核心创新点：
 
-1. **首次系统性研究**残差 RL 在 AUV 地形跟踪任务中的应用
+1. **首次系统性研究**残差 RL 在多任务 AUV 控制中的应用（PathFollowing / Hover / TrajectoryTracking / Docking）
 2. **残差幅度约束**作为隐式安全机制的有效性验证与理论分析
 3. **PID 数据驱动**的 offline 预训练 + online 微调两阶段训练管线
 4. **定量分析**残差策略的时空激活模式，揭示 RL 与 PID 的互补关系
 5. **PID 失效场景设计**：构造 PID 明确失败的极端工况，展示残差修正的关键价值
+6. **State-Conditioned Adaptive Blending**：受 DR-MPC (Han et al., IEEE RA-L 2025) 启发，提出学习状态条件融合权重 $g(s) \in [0,1]$，动态调节 RL 与 PID 的融合比例，超越固定 α 加法残差的局限
+7. **Multi-Task Residual Transfer**：验证同一残差框架在 4 种不同 AUV 任务上的 plug-and-play 泛化能力，只需更换基线控制器
 
 ---
 
@@ -178,7 +188,8 @@ $$u = \pi_{\text{base}}(s) + \alpha \cdot \Delta\pi_{\text{RL}}(s)$$
 | **纯 PID/LOS** | $u = \pi_{\text{PID}}(s)$ | 稳定、可靠、可解释 | 固定增益、无自适应 | 标准工况 |
 | **纯 DRL (PPO/SAC)** | $u = \pi_{\text{RL}}(s)$ | 自适应、多目标优化 | 不安全、样本低效 | 仿真环境 |
 | **Safe RL (CMDP)** | $\min_\pi J(\pi)$ s.t. $C(\pi) \le d$ | 显式安全约束 | 约束设计复杂、收敛慢 | 有明确安全边界时 |
-| **Residual RL (本文)** | $u = \pi_{\text{PID}} + \alpha\Delta\pi_{\text{RL}}$ | 安全、高效、可解释 | 受限于基线质量 | PID 可用但不够好 |
+| **Residual RL (加法)** | $u = \pi_{\text{PID}} + \alpha\Delta\pi_{\text{RL}}$ | 安全、高效、可解释 | 固定 α 无法自适应 | PID 可用但不够好 |
+| **Adaptive Residual (本文)** | $u = g(s)\pi_{\text{RL}} + (1-g(s))\pi_{\text{PID}}$ | 自适应融合、多任务泛化 | 需要学习 gating | 多变环境、多任务 |
 | **自适应 PID** | $u = \pi_{\text{PID}}(s; K(s))$ | 参数自适应 | 仅调增益、无结构变化 | 参数缓慢变化时 |
 
 ### 5.2 残差 RL 的独特价值

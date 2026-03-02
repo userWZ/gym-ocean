@@ -51,12 +51,29 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.utils import set_random_seed
 
 from gym_ocean.config import Config
-from gym_ocean.envs import TerrainFollowingEnv, PathFollowingEnv
+from gym_ocean.envs import (
+    TerrainFollowingEnv,
+    PathFollowingEnv,
+    HoverEnv,
+    TrajectoryTrackingEnv,
+    DockingEnv,
+)
 from gym_ocean.envs.wrappers.residual import wrap_residual_rl
 
 TASK_ENV_MAP = {
     'terrain_following': TerrainFollowingEnv,
     'path_following': PathFollowingEnv,
+    'hover': HoverEnv,
+    'trajectory_tracking': TrajectoryTrackingEnv,
+    'docking': DockingEnv,
+}
+
+TASK_DEFAULT_CONTROLLER = {
+    'terrain_following': 'los_pid',
+    'path_following': 'pid',
+    'hover': 'hover_pid',
+    'trajectory_tracking': 'trajectory_tracking',
+    'docking': 'docking_pid',
 }
 
 ALGORITHMS = {
@@ -75,6 +92,8 @@ def make_env(
     seed: int,
     rank: int = 0,
     log_dir: Optional[str] = None,
+    mode: str = 'additive',
+    gate_init_beta: float = -2.0,
 ):
     """Factory for creating a monitored residual-RL environment."""
 
@@ -89,6 +108,8 @@ def make_env(
             residual_scale=residual_scale,
             augment_obs=augment_obs,
             residual_penalty=residual_penalty,
+            mode=mode,
+            gate_init_beta=gate_init_beta,
         )
 
         if log_dir:
@@ -104,10 +125,14 @@ def make_env(
 
 
 def train(args):
+    # Resolve controller name
+    if args.controller == 'auto':
+        args.controller = TASK_DEFAULT_CONTROLLER.get(args.task, 'pid')
+
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
     run_name = (
         f"residual_{args.task}_{args.algorithm}"
-        f"_s{args.scale}_{timestamp}"
+        f"_{args.mode}_s{args.scale}_{timestamp}"
     )
     output_dir = Path(args.output_dir) / run_name
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -120,41 +145,42 @@ def train(args):
     print(f"  Task:            {args.task}")
     print(f"  Config:          {args.config}")
     print(f"  Baseline:        {args.controller}")
+    print(f"  Mode:            {args.mode}")
     print(f"  Residual scale:  {args.scale}")
     print(f"  Algorithm:       {args.algorithm}")
     print(f"  Timesteps:       {args.timesteps:,}")
     print(f"  N envs:          {args.n_envs}")
     print(f"  Augment obs:     {args.augment_obs}")
     print(f"  Residual penalty:{args.residual_penalty}")
+    print(f"  Gate init beta:  {args.gate_init_beta}")
     print(f"  Output:          {output_dir}")
     print(f"{'='*60}")
+
+    env_kwargs = dict(
+        task=args.task,
+        config_preset=args.config,
+        baseline_name=args.controller,
+        residual_scale=args.scale,
+        augment_obs=args.augment_obs,
+        residual_penalty=args.residual_penalty,
+        mode=args.mode,
+        gate_init_beta=args.gate_init_beta,
+    )
 
     # Vectorized training environments
     if args.n_envs > 1:
         train_env = SubprocVecEnv([
-            make_env(
-                args.task, args.config, args.controller,
-                args.scale, args.augment_obs, args.residual_penalty,
-                args.seed, rank=i, log_dir=str(log_dir),
-            )
+            make_env(**env_kwargs, seed=args.seed, rank=i, log_dir=str(log_dir))
             for i in range(args.n_envs)
         ])
     else:
         train_env = DummyVecEnv([
-            make_env(
-                args.task, args.config, args.controller,
-                args.scale, args.augment_obs, args.residual_penalty,
-                args.seed, rank=0, log_dir=str(log_dir),
-            )
+            make_env(**env_kwargs, seed=args.seed, rank=0, log_dir=str(log_dir))
         ])
 
     # Evaluation environment (single, no subproc)
     eval_env = DummyVecEnv([
-        make_env(
-            args.task, args.config, args.controller,
-            args.scale, args.augment_obs, args.residual_penalty,
-            args.seed + 1000, rank=0,
-        )
+        make_env(**env_kwargs, seed=args.seed + 1000, rank=0)
     ])
 
     # Callbacks
@@ -233,13 +259,18 @@ def train(args):
 
 def main():
     parser = argparse.ArgumentParser(description='Residual RL Training')
-    parser.add_argument('--task', default='terrain_following',
+    parser.add_argument('--task', default='path_following',
                         choices=list(TASK_ENV_MAP.keys()))
-    parser.add_argument('--config', default='terrain_following/curriculum/stage1_basic')
-    parser.add_argument('--controller', default='los_pid',
-                        choices=['pid', 'los_pid'])
+    parser.add_argument('--config', default='path_following/curriculum/beginner')
+    parser.add_argument('--controller', default='auto',
+                        help='Baseline controller name or "auto" to pick per task')
+    parser.add_argument('--mode', default='additive',
+                        choices=['additive', 'adaptive'],
+                        help='Residual mode: additive or adaptive (gating)')
     parser.add_argument('--scale', type=float, default=0.3,
-                        help='Residual scale factor')
+                        help='Residual scale factor (additive mode)')
+    parser.add_argument('--gate-init-beta', type=float, default=-2.0,
+                        help='Initial gating bias (adaptive mode)')
     parser.add_argument('--algorithm', default='ppo', choices=['ppo', 'sac'])
     parser.add_argument('--timesteps', type=int, default=500_000)
     parser.add_argument('--n-envs', type=int, default=4)

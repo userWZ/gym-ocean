@@ -1,8 +1,8 @@
 ---
 title: 工具函数模块
-version: 1.0.0
+version: 1.1.0
 created: 2025-12-17
-updated: 2025-12-17
+updated: 2026-03-04
 status: published
 ---
 
@@ -29,8 +29,8 @@ Quintic Polynomial Motion Interpolation，用于生成平滑的 3D 路径。
 ```python
 from gym_ocean.utils import QPMI
 
-# 创建插值器
-qpmi = QPMI(waypoints)
+# 创建插值器（可指定查找表分辨率）
+qpmi = QPMI(waypoints, lut_resolution=2000)
 
 # 获取路径点
 path_length = qpmi.get_total_length()
@@ -47,7 +47,10 @@ curvature = qpmi.get_curvature(s)
 | `get_position(s)` | 路径上 s 处的位置 |
 | `get_tangent(s)` | s 处的切线方向 |
 | `get_curvature(s)` | s 处的曲率 |
-| `get_closest_point(point)` | 最近点查询 |
+| `get_closest_u(position, wp_idx)` | 最近弧长参数查询 |
+| `get_closest_position(position, wp_idx)` | 最近点查询 |
+
+> 最近点查询已从 `scipy.fminbound` 优化为预计算查找表 + 黄金分割局部搜索，大幅提升查询性能。
 
 ---
 

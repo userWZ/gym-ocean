@@ -1,8 +1,8 @@
 ---
 title: 开发者指南
-version: 1.0.0
+version: 1.1.0
 created: 2025-12-17
-updated: 2025-12-17
+updated: 2026-03-04
 author: Gym-Ocean Team
 status: published
 ---
@@ -13,11 +13,11 @@ status: published
 
 Gym-Ocean 采用模块化设计，核心组件位于 `gym_ocean/` 目录下：
 
-- **`gym_ocean/envs/`**: Gymnasium 环境封装。定义了 `step()`, `reset()`, 观察空间和动作空间。
-- **`gym_ocean/environment/`**: 物理环境模拟。包含 `Ocean` (洋流), `Terrain` (地形), `Obstacle` (障碍物)。
-- **`gym_ocean/vehicles/`**: AUV 动力学模型。核心类 `Vehicle`，以及具体实现如 `NTNU_AUV`, `Remus100`。
-- **`gym_ocean/tasks/`**: 任务逻辑。定义了奖励计算、终止条件和特定任务的目标生成。
-- **`gym_ocean/config/`**: 配置系统。管理所有参数的加载与覆盖。
+- **`gym_ocean/config/`**: 配置系统。实现在 `_core/` 子目录（`Config`, `EnvironsConfig`, `BaseTaskConfig` 及子类），YAML 预设按任务分目录存放。
+- **`gym_ocean/environment/`**: 物理环境生成。包含 `current/`（多尺度洋流模型）和 `terrain/`（地形生成与查询），由 `EnvironsGenerator` 统一协调。
+- **`gym_ocean/envs/`**: Gymnasium 环境封装。`BaseAUVEnv` 基类 + 7 种任务环境。`components/` 含共享组件（障碍物、传感器、路径、导航等），`wrappers/` 含 SafeRL/ResidualRL/PINN 包装器。
+- **`gym_ocean/vehicles/`**: AUV 动力学模型。`NTNU`（轻量，RK4 积分），`Remus100`（高保真），`TT-AUV`。
+- **`gym_ocean/pinn/`**: PINN 洋流观测器，用于数据驱动的洋流预测。
 
 ## 2. 核心类说明
 
@@ -41,9 +41,9 @@ Gym-Ocean 采用模块化设计，核心组件位于 `gym_ocean/` 目录下：
 ## 3. 扩展指南
 
 ### 3.1 添加新任务
-1. 在 `gym_ocean/tasks/` 下创建新任务文件（如 `my_new_task.py`）。
-2. 继承 `BaseTask` 类，实现 `compute_reward`, `is_done`, `reset` 等方法。
-3. 在 `gym_ocean/envs/` 下创建对应的环境类，继承 `BaseAUVEnv`，并在 `__init__` 中指定你的 Task 类。
+1. 在 `gym_ocean/envs/` 下创建新任务目录（如 `my_task/env.py`）。
+2. 继承 `BaseAUVEnv` 类，实现 `_task_reset()`, `_task_step()`, `_get_observation()`, `_is_terminated()`, `_is_truncated()` 等扩展点。
+3. 在 `gym_ocean/config/_core/task_config.py` 中添加对应的 `MyTaskConfig` 并注册到 `TASK_CONFIG_REGISTRY`。
 4. 在 `gym_ocean/__init__.py` 中注册新环境。
 
 ### 3.2 添加新载具

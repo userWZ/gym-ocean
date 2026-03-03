@@ -1,33 +1,44 @@
 ---
 title: 任务环境模块
-version: 1.2.0
+version: 2.0.0
 created: 2025-12-17
-updated: 2026-02-27
+updated: 2026-03-04
 status: published
 ---
 
 # 任务环境模块
 
-`envs/` 模块定义了 6 种 AUV 任务环境，所有环境继承自 `BaseAUVEnv`。
+`envs/` 模块定义了 7 种 AUV 任务环境，所有环境继承自 `BaseAUVEnv`。
 
 ## 模块结构
 
 ```
 envs/
-├── base_env.py             # 基类
+├── base_env.py             # BaseAUVEnv 基类
 ├── path_following/         # 路径跟踪
 ├── trajectory_tracking/    # 轨迹跟踪
 ├── terrain_following/      # 地形跟随
 ├── hover/                  # 定点悬停
 ├── docking/                # 对接任务
 ├── data_collection/        # 数据采集
+├── tidal_nav/              # 潮汐导航
 ├── components/             # 共享组件
+│   ├── obstacles.py        # Obstacle, MovingObstacle
+│   ├── obstacle_generator.py # ObstacleGenerator
+│   ├── sensor_system.py    # SensorSystem
+│   ├── path_generator.py   # PathGenerator
+│   ├── waypoint_generator.py # WaypointGenerator
+│   ├── energy_monitor.py   # EnergyMonitor
+│   ├── constraint_evaluator.py # ConstraintEvaluator
+│   ├── collision_detector.py   # CollisionDetector
 │   ├── navigation/         # 导航器
 │   ├── reward_calculator.py
 │   ├── termination_tracker.py
 │   └── ...
-└── wrappers/               # 环境包装器
+└── wrappers/               # 环境包装器（SafeRL, ResidualRL, PINN）
 ```
+
+> **障碍物在任务层**：`Obstacle`、`MovingObstacle`、`ObstacleGenerator` 已从 `environment/obstacles/` 迁移至 `envs/components/`，因为障碍物与任务（路径、航点）紧密相关。
 
 ---
 
@@ -250,10 +261,11 @@ env = TerrainFollowingEnv(env_config=config)
 
 ```python
 from gym_ocean.envs import HoverEnv
-from gym_ocean.config import TaskConfig
+from gym_ocean.config import Config, HoverTaskConfig
 
 config = Config(
-    task_config=TaskConfig.for_hover(position=[50, 50, -20])
+    task='hover',
+    task_config=HoverTaskConfig(spawn_center=[50, 50, -20]),
 )
 env = HoverEnv(env_config=config)
 ```
@@ -300,12 +312,13 @@ env = HoverEnv(env_config=config)
 
 ```python
 from gym_ocean.envs import DockingEnv
+from gym_ocean.config import Config, DockingTaskConfig
 
 config = Config(
-    task_config=TaskConfig.for_docking(
+    task='docking',
+    task_config=DockingTaskConfig(
         docking_position=[100, 100, -30],
-        approach_direction=[1, 0, 0],
-    )
+    ),
 )
 env = DockingEnv(env_config=config)
 ```
@@ -383,10 +396,55 @@ env = DataCollectionEnv(env_config=config)
 
 ## Components（共享组件）
 
+### Obstacles（障碍物）
+
+从 `environment/obstacles/` 迁移到 `envs/components/`，在 `BaseAUVEnv._task_reset()` 阶段由各子环境调用 `_generate_obstacles()` 生成。
+
+```python
+from gym_ocean.envs.components import (
+    Obstacle, MovingObstacle, MovementPattern,
+    ObstacleGenerator,
+)
+```
+
+#### 障碍物类型
+
+| 类 | 说明 |
+|----|------|
+| `Obstacle` | 静态球形障碍物 |
+| `MovingObstacle` | 动态障碍物，支持多种运动模式 |
+
+#### 运动模式 (MovementPattern)
+
+| 模式 | 说明 |
+|------|------|
+| `STATIC` | 静态 |
+| `LINEAR` | 直线运动 |
+| `CIRCULAR` | 圆周运动 |
+| `RANDOM_WALK` | 随机游走 |
+| `OSCILLATING` | 振荡运动 |
+| `CURRENT_DRIFT` | 随洋流漂移 |
+| `WAYPOINT_PATH` | 沿航点路径运动 |
+
+#### ObstacleGenerator
+
+```python
+generator = ObstacleGenerator()
+obstacles = generator.generate(
+    config=obstacle_config,
+    path=path,
+    waypoints=waypoints,
+    bounds=bounds,
+    terrain=terrain,
+)
+```
+
+生成约束：不与起点/目标重叠、障碍物间最小间距、不穿透地形。
+
 ### Navigation（导航器）
 
 ```python
-from gym_ocean.envs.components.navigation import (
+from gym_ocean.envs.components import (
     PathFollower,      # LOS 路径跟踪
     WaypointManager,   # 航点管理
     TrajectoryTracker, # 时间轨迹跟踪

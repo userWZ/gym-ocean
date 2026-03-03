@@ -1,48 +1,103 @@
 ---
 title: 环境生成模块
-version: 1.0.0
+version: 2.0.0
 created: 2025-12-17
-updated: 2025-12-17
+updated: 2026-03-04
 status: published
 ---
 
 # 环境生成模块
 
-`environment/` 模块负责生成仿真世界的物理环境元素：地形、洋流和障碍物。
+`environment/` 模块负责生成仿真世界的物理环境元素：地形和洋流。
+
+> **职责边界**：`environment/` 只负责物理世界（地形 + 洋流），障碍物属于任务层，已迁移至 `envs/components/`。
 
 ## 模块结构
 
 ```
 environment/
-├── environs_generator.py  # 环境生成器入口
-├── terrain/               # 地形生成
-│   ├── seafloor.py        # Terrain 类
-│   ├── generator.py       # TerrainGenerator
-│   ├── preset_generator.py
-│   ├── presets.py         # 地形预设
-│   └── gebco_manager.py   # GEBCO 数据
-├── ocean/                 # 洋流生成
-│   ├── ocean_environment.py
-│   ├── generator.py       # OceanGenerator
-│   └── components/        # 洋流组件
-└── obstacles/             # 障碍物生成
-    ├── obstacles.py       # Obstacle 类
-    └── generator.py       # ObstacleGenerator
+├── __init__.py              # 统一导出
+├── environs_generator.py    # EnvironsGenerator, GeneratedWorld
+├── terrain/                 # 地形生成
+│   ├── terrain.py           # Terrain 核心模型
+│   ├── generator.py         # TerrainGenerator (Builder)
+│   ├── preset.py            # TerrainPreset（预设 + 工厂）
+│   ├── gebco_manager.py     # GEBCO 数据加载
+│   └── gebco_regions.py     # GEBCO 区域采样
+└── current/                 # 洋流模拟
+    ├── current.py           # Current, CurrentConfig
+    ├── generator.py         # EddyGenerator（涡旋约束生成）
+    ├── preset.py            # CurrentPreset, CURRENT_PRESETS
+    └── components/          # 洋流组件
+        ├── mean_current.py  # MeanCurrent（大尺度背景流 + 潮汐）
+        ├── eddy_field.py    # EddyField（中尺度涡旋场）
+        └── turbulence.py    # Turbulence（O-U 湍流）
 ```
 
 ---
 
-## TerrainGenerator（地形生成）
+## EnvironsGenerator（统一入口）
 
-使用 Builder 模式生成海底地形特征。
+组合生成完整的物理环境。
+
+```python
+from gym_ocean.environment import EnvironsGenerator, GeneratedWorld
+
+generator = EnvironsGenerator()
+world: GeneratedWorld = generator.generate(environs_config)
+
+terrain = world.terrain   # Terrain 对象
+current = world.current   # Current 对象
+bounds = world.bounds      # BoundsConfig 对象
+```
+
+生成顺序：先地形 → 后洋流（涡旋深度依赖地形）。
+
+---
+
+## Terrain（地形模块）
+
+### Terrain 核心模型
+
+海底地形数据与查询接口。
+
+```python
+from gym_ocean.environment.terrain import Terrain
+
+terrain = Terrain.generate_flat(bounds, base_depth=-50.0)
+terrain = Terrain.generate_slope(bounds, shallow_z=-20.0, deep_z=-80.0)
+terrain = Terrain.from_gebco(lon_bounds, lat_bounds)
+```
+
+#### 查询接口
+
+| 方法 | 说明 |
+|------|------|
+| `get_seafloor_z(x, y)` | 获取海底 z 坐标 |
+| `get_water_depth(x, y)` | 获取水深 |
+| `get_clearance(x, y, z)` | 获取离地高度 |
+| `is_above_seafloor(x, y, z)` | 是否在海底之上 |
+| `get_safe_depth_range(x, y)` | 获取安全深度范围 |
+
+#### 数据加载
+
+| 方法 | 来源 |
+|------|------|
+| `generate_flat()` | 生成平坦地形 |
+| `generate_slope()` | 生成斜坡地形 |
+| `from_file()` | 从文件加载 |
+| `from_csv()` | CSV 格式 |
+| `from_netcdf()` | NetCDF 格式 |
+| `from_geotiff()` | GeoTIFF 格式 |
+| `from_gebco()` | GEBCO 全球海底数据 |
+
+### TerrainGenerator（Builder 模式）
 
 ```python
 from gym_ocean.environment.terrain import Terrain, TerrainGenerator
 
-# 创建基础地形
-terrain = Terrain(bounds, seafloor_z=-50.0)
+terrain = Terrain.generate_flat(bounds, base_depth=-50.0)
 
-# 添加地形特征
 terrain = (
     TerrainGenerator(terrain)
     .add_seamount(center=(100, 50), height=20, radius=30)
@@ -53,7 +108,7 @@ terrain = (
 )
 ```
 
-### 地形特征
+#### 地形特征
 
 | 方法 | 说明 | 参数 |
 |------|------|------|
@@ -65,136 +120,168 @@ terrain = (
 | `add_rock_field()` | 岩石区域 | center, field_radius, n_rocks |
 | `add_noise()` | 随机噪声 | amplitude, smoothness |
 | `add_fractal()` | 分形噪声 | scale, octaves, persistence |
+| `from_features()` | 从特征列表直接生成 | features (list) |
 
-### 地形预设
+### TerrainPreset（地形预设）
 
 ```python
-from gym_ocean.environment.terrain.presets import TERRAIN_PRESETS
+from gym_ocean.environment.terrain.preset import TerrainPreset
 
-# 可用预设
-presets = {
-    'flat':    '平坦海底',
-    'slope':   '斜坡地形',
-    'complex': '复杂地形（包含山丘、峡谷）',
-    'canyon':  '峡谷地形',
-    'reef':    '礁石地形',
-}
+terrain = TerrainPreset.from_config(terrain_config, bounds)
 ```
+
+#### 预设列表
+
+| 预设字符串 | 内部方法 | 说明 |
+|------------|----------|------|
+| `flat` | `_create_flat` | 平坦海底 |
+| `slope` | `_create_slope` | 斜坡地形 |
+| `seamount` | `seamount_chain()` | 海底山脉 |
+| `canyon` | `submarine_canyon()` | 海底峡谷 |
+| `ridge` | `mid_ocean_ridge()` | 大洋中脊 |
+| `coastal` | `coastal_waters()` | 沿岸地形 |
+| `abyssal` | `abyssal_plain()` | 深海平原 |
+| `complex` / `hills` | `complex()` | 复杂地形 |
+| `rocky` | `_create_rocky` | 岩石地形 |
+| `custom` | `from_features()` | 自定义特征组合 |
 
 ---
 
-## OceanGenerator（洋流生成）
+## Current（洋流模块）
 
-生成海洋环境条件，包括洋流和涡流。
+多尺度洋流模型：`V_total = V_mean + V_eddy + V_turbulence`
+
+### Current 核心模型
 
 ```python
-from gym_ocean.environment.ocean import OceanGenerator, OceanEnvironment
+from gym_ocean.environment.current import Current, CurrentConfig
 
-generator = OceanGenerator()
-ocean = generator.generate(
-    config=ocean_config,
-    bounds=bounds,
-    terrain=terrain,
-    obstacles=obstacles,
-    initial_auv_pos=start_pos,
-)
+current = Current(config)
+current = Current.from_preset('moderate', bounds=bounds)
+current = Current.from_difficulty(0.5, bounds=bounds)
 ```
 
-### OceanEnvironment
+#### 仿真接口
+
+| 方法 | 说明 |
+|------|------|
+| `reset()` | 重置洋流状态 |
+| `simulate_step(dt)` | 推进仿真一步 |
+| `get_velocity(position, time)` | 获取指定位置洋流速度 (NED) |
+| `__call__(vehicle_state)` | 获取体坐标帧洋流速度 |
+| `is_safe_from_eddies(position)` | 检查是否远离涡旋 |
+
+### 洋流组件
+
+#### MeanCurrent（大尺度背景流）
+
+包含基础均流、潮汐变化和 O-U 随机波动。
 
 ```python
-class OceanEnvironment:
-    def get_current_at(self, position, time=0.0) -> np.ndarray:
-        """获取指定位置和时间的洋流速度 [u, v, w, p, q, r]"""
-        pass
-    
-    def step(self, dt):
-        """推进时间"""
-        pass
+from gym_ocean.environment.current.components import MeanCurrent, MeanCurrentConfig
+
+config = MeanCurrentConfig(
+    base_velocity=[0.3, 0.1, 0.0],
+    tidal_amplitude=0.1,
+    tidal_period=12.42 * 3600,
+)
+mean = MeanCurrent(config)
+```
+
+#### EddyField（中尺度涡旋场）
+
+支持 Rankine、Lamb-Oseen、Gaussian 涡旋模型。
+
+```python
+from gym_ocean.environment.current.components import EddyField, EddyConfig, EddyFieldConfig
+
+eddy = EddyConfig(center=[50, 50], radius=20.0, strength=0.5, rotation='ccw')
+field = EddyField(EddyFieldConfig(eddies=[eddy]))
+```
+
+#### Turbulence（小尺度湍流）
+
+基于 Ornstein-Uhlenbeck 过程。
+
+```python
+from gym_ocean.environment.current.components import Turbulence, TurbulenceConfig
+
+turb = Turbulence(TurbulenceConfig(sigma=[0.05, 0.05, 0.02]))
+```
+
+### EddyGenerator（涡旋约束生成）
+
+在满足边界、障碍物和涡旋间距约束下生成涡旋。
+
+```python
+from gym_ocean.environment.current.generator import EddyGenerator
+
+eddies = EddyGenerator.generate_constrained(
+    n_eddies=3,
+    bounds=bounds,
+    obstacles=obstacles,
+    min_distance=20.0,
+)
 ```
 
 ### 洋流预设
 
-| 预设 | 基础流速 | 湍流 | 涡流 |
-|------|----------|------|------|
-| `calm` | [0.1, 0, 0] | 低 | 无 |
-| `moderate` | [0.3, 0.1, 0] | 中 | 可选 |
-| `rough` | [0.5, 0.2, 0.1] | 高 | 有 |
+| 预设 | 说明 |
+|------|------|
+| `calm` | 静水 / 微弱洋流 |
+| `moderate` | 中等洋流 + 可选涡旋 |
+| `rough` | 强洋流 + 高湍流 |
+| `rough_dynamic` | 强洋流 + 时变 |
+| `eddy_rich` | 涡旋密集 |
+| `extreme_eddy` | 极端涡旋 |
 
-### 涡流约束
+```python
+from gym_ocean.environment.current.preset import get_preset, CURRENT_PRESETS
 
-生成涡流时自动满足以下约束：
-- 不与障碍物重叠
-- 不在 AUV 初始位置附近
-- 涡流之间保持合理间距
-- 深度范围与地形配合
+config = get_preset('moderate')
+current = CurrentPreset.from_config(environs_config, bounds, terrain)
+```
+
+还支持难度插值创建：
+
+```python
+current = Current.from_difficulty(0.7, bounds=bounds)
+```
 
 ---
 
-## ObstacleGenerator（障碍物生成）
+## 依赖关系
 
-生成动态和静态障碍物。
-
-```python
-from gym_ocean.environment.obstacles import ObstacleGenerator
-
-generator = ObstacleGenerator()
-obstacles = generator.generate(
-    config=obstacle_config,
-    path=path,
-    waypoints=waypoints,
-    bounds=bounds,
-    terrain=terrain,
-)
+```
+EnvironsConfig (config/_core/environs_config.py)
+        │
+        ▼
+EnvironsGenerator.generate()
+     ┌──┴──┐
+     ▼     ▼
+TerrainPreset.from_config()   CurrentPreset.from_config()
+     │                              │
+     ▼                              ▼
+TerrainGenerator / Terrain    EddyGenerator → Current
+     │                              │
+     ▼                              ▼
+  Terrain                        Current
+        \                        /
+         \                      /
+          ▼                    ▼
+          GeneratedWorld {terrain, current, bounds}
 ```
 
-### 障碍物类型
+### 在 BaseAUVEnv 中的使用
 
 ```python
-class MovementPattern(Enum):
-    STATIC = "static"           # 静态（不推荐，用地形代替）
-    RANDOM_WALK = "random_walk" # 随机游走（鱼群）
-    LINEAR = "linear"           # 直线运动（船只）
-    CURRENT_DRIFT = "current_drift"  # 洋流漂移（漂浮物）
-```
+# reset() 中
+self._environs = self._environs_generator.generate(self._environs_config)
+self.terrain = self._environs.terrain
+self.current = self._environs.current
+self.bounds = self._environs.bounds
 
-### 障碍物预设
-
-| 预设 | 数量 | 移动 | 说明 |
-|------|------|------|------|
-| `none` | 0 | - | 无障碍物 |
-| `sparse` | 5-8 | 是 | 稀疏障碍物 |
-| `dense` | 15-20 | 是 | 密集障碍物 |
-| `very_dense` | 30+ | 是 | 非常密集 |
-
-### 障碍物约束
-
-生成时自动满足：
-- 不与路径起终点重叠
-- 不穿透地形
-- 障碍物之间保持间距
-- 移动障碍物在边界内运动
-
----
-
-## EnvironsGenerator（统一入口）
-
-组合生成完整环境。
-
-```python
-from gym_ocean.environment import EnvironsGenerator
-
-generator = EnvironsGenerator()
-environs = generator.generate(
-    environs_config=environs_config,
-    task_config=task_config,
-    initial_auv_pos=start_pos,
-)
-
-# 访问生成结果
-terrain = environs['terrain']
-ocean = environs['ocean']
-obstacles = environs['obstacles']
-path = environs['path']
-bounds = environs['bounds']
+# step() 中
+self.current.simulate_step(dt)
+current_velocity = self.current(self.vehicle.state)
 ```

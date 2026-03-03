@@ -1,8 +1,8 @@
 ---
 title: 用户指南
-version: 1.0.0
+version: 1.1.0
 created: 2025-12-17
-updated: 2025-12-17
+updated: 2026-03-04
 author: Gym-Ocean Team
 status: published
 ---
@@ -98,6 +98,7 @@ Gym-Ocean 目前提供以下核心任务环境：
 | `Ocean-Docking-v0` | `DockingEnv` | AUV 需导航并对接至水下充电站。 |
 | `Ocean-DataCollection-v0` | `DataCollectionEnv` | AUV 需遍历多个目标点进行数据收集。 |
 | `Ocean-TerrainFollowing-v0` | `TerrainFollowingEnv` | AUV 需与海底地形保持恒定高度航行。 |
+| `Ocean-TidalNav-v0` | `TidalNavEnv` | AUV 在潮汐洋流环境中导航至目标点。 |
 
 ## 5. 训练与评估
 

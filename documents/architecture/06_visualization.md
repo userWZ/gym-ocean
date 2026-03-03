@@ -1,8 +1,8 @@
 ---
 title: 可视化模块
-version: 2.0.0
+version: 2.0.1
 created: 2025-12-17
-updated: 2025-12-29
+updated: 2026-03-04
 author: Claude Code
 status: published
 ---

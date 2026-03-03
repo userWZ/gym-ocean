@@ -1,0 +1,54 @@
+# =============================================================================
+# Lagrangian PPO v2 算法配置
+# =============================================================================
+# 
+# 针对 v2 地形跟踪环境优化:
+# - 28维观测空间 → 网络 [128, 128]
+# - ent_coef=0.02 保持探索
+# - gamma=0.995 长视野
+# - 不归一化奖励（Lagrangian 需要原始奖励尺度）
+# =============================================================================
+
+# Lagrangian 参数
+lagrangian:
+  cost_limit: 25.0              # 默认值，CACRL 各阶段会覆盖
+  learning_rate: 0.005          # λ 学习率 (v2: 比 v1 慢, 更稳定)
+  init_value: 0.1               # λ 初始值
+  max_value: 10.0               # λ 上限
+
+# PPO 参数
+ppo:
+  learning_rate: 3.0e-4
+  n_steps: 4096                 # 与 Phase 1 一致
+  batch_size: 256
+  n_epochs: 5
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.02
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  policy_kwargs:
+    net_arch: [128, 128]
+
+# 训练参数
+training:
+  total_timesteps: 1000000
+  n_envs: 8
+  seed: 42
+  normalize_obs: false            # 与 Phase 1 一致，不归一化观测
+  normalize_reward: false
+
+# 日志与保存
+logging:
+  tensorboard: true
+  log_freq: 1000
+  checkpoint_freq: 100000
+  eval_freq: 25000
+  verbose: 1
+
+# 课程学习进阶条件
+curriculum:
+  target_success_rate: 0.80
+  target_csr: 0.85
+  min_episodes: 50

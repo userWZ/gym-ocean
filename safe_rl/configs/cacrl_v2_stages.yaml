@@ -1,0 +1,81 @@
+# =============================================================================
+# CACRL v2 课程阶段配置
+# =============================================================================
+# 
+# 双维度课程学习：地形难度 × 约束严格度 同步递进
+# 使用 v2 地形跟踪环境 (28维观测, 4组件奖励)
+#
+# 与 v1 的区别:
+#   - 3阶段 (v1: 4阶段)
+#   - 使用 curriculum_v2 环境配置
+#   - 更合理的 cost_limit 递进
+#   - 更长的训练步数
+# =============================================================================
+
+curriculum: cacrl_v2
+
+# 课程维度
+dimension: both  # terrain + constraint
+
+# 阶段定义
+stages:
+  - stage_id: 1
+    name: "Stage 1: Flat + Loose Constraints"
+    terrain_config: "terrain_following/curriculum_v2/level1_basic"
+    # 约束参数 (宽松)
+    min_clearance: 8.0          # 离地最小高度 8m (target=10m, 余量大)
+    cost_limit: 25.0            # 宽松约束限制
+    terrain_gradient_gain: 0.3
+    velocity_margin_time: 1.5
+    # 进阶条件
+    target_success_rate: 0.80
+    target_csr: 0.85
+    min_episodes: 50
+    # 训练步数
+    timesteps: 1000000
+    
+  - stage_id: 2
+    name: "Stage 2: Rocky + Medium Constraints"
+    terrain_config: "terrain_following/curriculum_v2/level2_moderate"
+    # 约束参数 (中等)
+    min_clearance: 6.0          # 离地最小高度 6m (target=8m)
+    cost_limit: 10.0            # 中等约束
+    terrain_gradient_gain: 0.5
+    velocity_margin_time: 2.0
+    # 进阶条件
+    target_success_rate: 0.80
+    target_csr: 0.90
+    min_episodes: 50
+    # 训练步数
+    timesteps: 1500000
+    
+  - stage_id: 3
+    name: "Stage 3: Hard + Strict Constraints"
+    terrain_config: "terrain_following/curriculum_v2/level3_hard"
+    # 约束参数 (严格)
+    min_clearance: 5.0          # 离地最小高度 5m (target=7m, 仅2m余量)
+    cost_limit: 5.0             # 严格约束
+    terrain_gradient_gain: 0.6
+    velocity_margin_time: 2.5
+    # 进阶条件
+    target_success_rate: 0.75
+    target_csr: 0.92
+    min_episodes: 100
+    # 训练步数
+    timesteps: 2000000
+
+# 进阶策略
+advancement:
+  auto_advance: true            # 达到条件自动进阶
+  transfer_model: true          # 迁移上一阶段模型
+  reset_lagrangian: false       # 保持拉格朗日乘数
+  warmup_steps: 5000
+
+# 评估配置
+evaluation:
+  eval_freq: 25000
+  n_eval_episodes: 20
+  deterministic: true
+
+# 总训练预算
+total_timesteps: 4500000

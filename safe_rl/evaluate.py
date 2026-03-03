@@ -38,7 +38,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 # 添加项目根目录到路径
-PROJECT_ROOT = Path(__file__).parent.parent.parent
+PROJECT_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 
@@ -144,8 +144,10 @@ def evaluate_model(
         评估结果
     """
     from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
+    from stable_baselines3 import PPO, SAC
     
     from safe_rl.algorithms import LagrangianPPO
+    from safe_rl.algorithms.tp_spo import TPSPO
     from safe_rl.train import make_safe_env
     
     # 设置种子
@@ -174,8 +176,39 @@ def evaluate_model(
         env.training = False
         env.norm_reward = False
     
-    # 加载模型
-    model = LagrangianPPO.load(model_path, env=env)
+    # 加载模型（自动判断类型：TPSPO > LagrangianPPO > PPO）
+    model = None
+    base_path = model_path[:-4] if model_path.endswith('.zip') else model_path
+    
+    # 检查是否有 TP-SPO 额外文件
+    if os.path.exists(base_path + '_tpspo.pkl'):
+        try:
+            model = TPSPO.load(model_path, env=env)
+            if verbose > 0:
+                print(f"Loaded as TPSPO")
+        except Exception:
+            pass
+    
+    if model is None:
+        try:
+            model = LagrangianPPO.load(model_path, env=env)
+            if verbose > 0:
+                print(f"Loaded as LagrangianPPO")
+        except Exception:
+            model = None
+
+    if model is None:
+        try:
+            model = SAC.load(model_path, env=env)
+            if verbose > 0:
+                print(f"Loaded as standard SAC")
+        except Exception:
+            model = None
+
+    if model is None:
+        model = PPO.load(model_path, env=env)
+        if verbose > 0:
+            print(f"Loaded as standard PPO")
     
     # 评估
     episodes = []
@@ -263,18 +296,24 @@ def _evaluate_episode(
             constraint_violations += 1
         
         constraint_info = info.get('constraint', {})
-        if constraint_info.get('hard_violation', False):
+        violations_dict = constraint_info.get('violations', {})
+        if any(violations_dict.values()) if violations_dict else False:
             hard_violations += 1
-        if constraint_info.get('soft_violation', False):
+        if constraint_info.get('any_violation', False):
             soft_violations += 1
         
-        clearances.append(constraint_info.get('clearance', 0.0))
+        # 净空来自环境 task_step_info (直接在 info 顶层)
+        clearances.append(info.get('clearance', 0.0))
         
-        # 跟踪信息
+        # 跟踪信息（现在由环境在 task_step_info 中提供）
         cross_track_errors.append(abs(info.get('cross_track_error', 0.0)))
         heading_errors.append(abs(info.get('heading_error', 0.0)))
         clearance_errors.append(abs(info.get('clearance_error', 0.0)))
-        final_progress = info.get('progress', 0.0)
+        
+        # progress 是路径参数值，需要除以路径长度获取 0-1 比例
+        raw_progress = info.get('progress', 0.0)
+        path_length = info.get('path_length', 1.0)
+        final_progress = raw_progress / path_length if path_length > 0 else 0.0
         
         # 碰撞检测
         collision_info = info.get('collision', {})
@@ -383,7 +422,7 @@ def _print_summary(result: EvaluationResult) -> None:
     print(f"\n--- Path Tracking ---")
     print(f"Avg Cross-Track Error: {result.avg_cross_track_error:.2f}m")
     print(f"Avg Clearance Error: {result.avg_clearance_error:.2f}m")
-    print(f"Avg Progress: {result.avg_progress:.2%}")
+    print(f"Avg Progress: {result.avg_progress*100:.1f}%")
     print(f"{'='*60}\n")
 
 

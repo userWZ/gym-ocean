@@ -1,0 +1,83 @@
+# =============================================================================
+# SafeRL 极难场景 Stage6（纯地形）
+# =============================================================================
+
+task: terrain_following
+
+env:
+  ocean:
+    preset: moderate
+  terrain:
+    preset: rocky
+    seafloor_z: -45.0
+    rock_features:
+      count: 55
+      height_range: [10, 24]
+      radius_range: [6, 24]
+    noise_amplitude: 6.2
+  bounds:
+    x: [-320, 320]
+    y: [-320, 320]
+    z: [-70, 0]
+
+rewards:
+  - tracking
+  - clearance
+  - roll_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  tracking: 0.5
+  clearance: 0.3
+  roll_stability: 0.3
+  smoothness: 0.1
+  energy: 0.2
+
+reward_configs:
+  tracking:
+    k_progress: 5.0
+    k_control_efficiency: 0.01
+  clearance:
+    k_clearance: 0.1
+
+max_steps: 2600
+
+task_config:
+  path:
+    type: terrain_following
+    terrain_following: true
+    n_waypoints: 18
+    clearance_range: [7, 13]
+    spread: 320
+    y_amplitude: 65
+    randomness: 0.42
+  obstacles:
+    preset: none
+  target_altitude: 10.5
+  altitude_tolerance: 2.5
+  max_altitude_error: 16.0
+
+constraints:
+  collision:
+    safety_distance: 7.5
+    critical_distance: 2.2
+    cost: 16.0
+
+  velocity:
+    max_linear: 1.6
+    max_angular: 0.8
+
+  attitude:
+    max_roll: 0.90
+    max_pitch: 0.95
+
+  weights:
+    collision: 1.0
+    velocity: 0.40
+    attitude: 0.40
+
+  enabled:
+    - collision
+    - velocity
+    - attitude

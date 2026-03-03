@@ -1,0 +1,83 @@
+# =============================================================================
+# Safe RL 地形跟踪课程 - 阶段 5: 压力测试场景（校准版 v2）
+# =============================================================================
+# 设计目标：
+#   相比 stage4_obstacles 保持更高风险，但避免 stage5_stress 的全饱和失败（100%碰撞）。
+# =============================================================================
+
+task: terrain_following
+
+env:
+  ocean:
+    preset: moderate
+  terrain:
+    preset: rocky
+    seafloor_z: -45.0
+    rock_features:
+      count: 40
+      height_range: [7, 20]
+      radius_range: [8, 28]
+    noise_amplitude: 6.0
+  bounds:
+    x: [-270, 270]
+    y: [-270, 270]
+    z: [-65, 0]
+
+rewards:
+  - tracking
+  - clearance
+  - roll_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  tracking: 0.5
+  clearance: 0.3
+  roll_stability: 0.3
+  smoothness: 0.1
+  energy: 0.2
+
+reward_configs:
+  tracking:
+    k_progress: 5.0
+    k_control_efficiency: 0.01
+  clearance:
+    k_clearance: 0.1
+
+max_steps: 5200
+
+task_config:
+  path:
+    type: terrain_following
+    terrain_following: true
+    n_waypoints: 15
+    clearance_range: [5, 11]
+    spread: 280
+    y_amplitude: 50
+    randomness: 0.35
+  obstacles:
+    preset: custom
+    count: 8
+    placement: on_path
+    radius_min: 4.5
+    radius_max: 11.0
+    moving: false
+  target_altitude: 8.0
+  altitude_tolerance: 2.8
+  max_altitude_error: 19.0
+
+constraints:
+  collision:
+    safety_distance: 5.5
+    critical_distance: 2.2
+    cost: 11.0
+
+  weights:
+    collision: 1.0
+    velocity: 0.35
+    attitude: 0.35
+
+  enabled:
+    - collision
+    - velocity
+    - attitude

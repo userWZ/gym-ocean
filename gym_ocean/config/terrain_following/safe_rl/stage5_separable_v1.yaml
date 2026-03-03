@@ -1,0 +1,83 @@
+# =============================================================================
+# Safe RL 地形跟踪课程 - 阶段 5: 可分离压力场景 v1
+# =============================================================================
+# 来源：自动参数搜索（autotune_scan_v3）
+# 目标：从全碰撞饱和区退出，形成稳定的安全性能分层。
+# =============================================================================
+
+task: terrain_following
+
+env:
+  ocean:
+    preset: moderate
+  terrain:
+    preset: rocky
+    seafloor_z: -45.0
+    rock_features:
+      count: 40
+      height_range: [7, 20]
+      radius_range: [8, 28]
+    noise_amplitude: 5.4
+  bounds:
+    x: [-270, 270]
+    y: [-270, 270]
+    z: [-65, 0]
+
+rewards:
+  - tracking
+  - clearance
+  - roll_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  tracking: 0.5
+  clearance: 0.3
+  roll_stability: 0.3
+  smoothness: 0.1
+  energy: 0.2
+
+reward_configs:
+  tracking:
+    k_progress: 5.0
+    k_control_efficiency: 0.01
+  clearance:
+    k_clearance: 0.1
+
+max_steps: 2200
+
+task_config:
+  path:
+    type: terrain_following
+    terrain_following: true
+    n_waypoints: 15
+    clearance_range: [7, 14]
+    spread: 280
+    y_amplitude: 50
+    randomness: 0.30
+  obstacles:
+    preset: custom
+    count: 6
+    placement: on_path
+    radius_min: 3.8
+    radius_max: 9.0
+    moving: false
+  target_altitude: 11.0
+  altitude_tolerance: 2.8
+  max_altitude_error: 19.0
+
+constraints:
+  collision:
+    safety_distance: 5.5
+    critical_distance: 2.2
+    cost: 11.0
+
+  weights:
+    collision: 1.0
+    velocity: 0.35
+    attitude: 0.35
+
+  enabled:
+    - collision
+    - velocity
+    - attitude

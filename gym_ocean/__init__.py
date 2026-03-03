@@ -8,6 +8,7 @@ Gym-Ocean: 基于 Gymnasium 的水下航行器强化学习环境。
 - DockingEnv
 - DataCollectionEnv
 - TerrainFollowingEnv
+- WaypointNavigationEnv
 
 环境创建方式（推荐）：
 1. 统一工厂函数: gym_ocean.make('path_following/curriculum/beginner')
@@ -38,6 +39,7 @@ from .envs import (
     DockingEnv,
     DataCollectionEnv,
     TerrainFollowingEnv,
+    WaypointNavigationEnv,
     AutoThrustController,
     ThrustControlMode,
 )
@@ -104,6 +106,7 @@ try:
         'docking': 'gym_ocean.envs:DockingEnv',
         'data_collection': 'gym_ocean.envs:DataCollectionEnv',
         'terrain_following': 'gym_ocean.envs:TerrainFollowingEnv',
+        'waypoint_navigation': 'gym_ocean.envs:WaypointNavigationEnv',
     }
 
     # Register task-based environments
@@ -125,6 +128,13 @@ try:
         max_episode_steps=4000,
     )
 
+    register(
+        id='Ocean-WaypointNavigation-v0',
+        entry_point=ENTRY_POINTS['waypoint_navigation'],
+        kwargs={},
+        max_episode_steps=4000,
+    )
+
 except Exception as e:
     print(f"Warning: Could not register Gymnasium environments: {e}")
 
@@ -141,6 +151,7 @@ __all__ = [
     'DockingEnv',
     'DataCollectionEnv',
     'TerrainFollowingEnv',
+    'WaypointNavigationEnv',
 
     # Configuration
     'Config',
@@ -208,6 +219,7 @@ _TASK_ENV_MAP = {
     'docking': DockingEnv,
     'data_collection': DataCollectionEnv,
     'terrain_following': TerrainFollowingEnv,
+    'waypoint_navigation': WaypointNavigationEnv,
 }
 
 

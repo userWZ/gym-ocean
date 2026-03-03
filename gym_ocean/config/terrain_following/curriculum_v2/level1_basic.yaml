@@ -1,0 +1,79 @@
+# =============================================================================
+# 地形跟踪 v2 课程 - Level 1: 基础
+# =============================================================================
+# 目标: 学习基本的地形跟踪飞行（平坦→缓坡）
+# 训练预算: 1M 步
+# 
+# v2 改进:
+#   - 移除声纳观测（28维替代243维）
+#   - 连续势能场奖励
+#   - 禁用 min_reward 终止
+#   - 航点通过即时奖励
+#   - 碰撞缓冲（3次机会）
+
+task: terrain_following
+
+env:
+  ocean:
+    preset: calm
+  terrain:
+    preset: flat
+    seafloor_z: -50.0
+  bounds:
+    x: [-150, 150]
+    y: [-150, 150]
+    z: [-60, 0]
+
+# v2 奖励组件（RL 使用完整奖励项）
+rewards:
+  - tracking
+  - clearance
+  - waypoint_bonus
+  - roll_stability
+  - collision
+
+reward_weights:
+  tracking: 1.0
+  clearance: 0.8
+  waypoint_bonus: 1.0
+  roll_stability: 0.3
+  collision: 1.0
+
+reward_configs:
+  tracking:
+    k_progress: 15.0
+    k_cross_track: 0.5
+    k_heading: 2.0
+    max_cross_track: 15.0
+    waypoint_bonus: 15.0
+    completion_bonus: 50.0
+  clearance:
+    k_above: 0.05
+    k_below: 0.3
+    k_critical: 3.0
+    critical_threshold: 2.0
+    max_reward: 1.0
+
+# v2: 禁用 min_reward 终止
+min_reward: -999999
+max_steps: 4000
+
+task_config:
+  path:
+    type: terrain_following
+    terrain_following: true
+    n_waypoints: 8
+    clearance_range: [8, 12]
+    spread: 150
+    y_amplitude: 15
+    randomness: 0.2
+  obstacles:
+    preset: none
+  target_altitude: 10.0
+  altitude_tolerance: 3.0
+  max_altitude_error: 15.0
+  extra:
+    max_collisions: 3
+    collision_penalty: -20.0
+    max_roll: 1.31      # ~75°
+    max_pitch: 1.48      # ~85°

@@ -16,12 +16,18 @@ from .safe_vec_env import (
     make_safe_vec_env,
 )
 from .pinn_wrapper import PINNObservationWrapper
-from .omnisafe_wrapper import (
-    OmniSafeWrapper,
-    GymOceanCMDP,
-    wrap_for_omnisafe,
-    register_gym_ocean_envs,
-)
+
+# OmniSafe integration (optional dependency)
+try:
+    from .omnisafe_wrapper import (
+        OmniSafeWrapper,
+        GymOceanCMDP,
+        wrap_for_omnisafe,
+        register_gym_ocean_envs,
+    )
+    _HAS_OMNISAFE = True
+except (ImportError, ModuleNotFoundError):
+    _HAS_OMNISAFE = False
 
 __all__ = [
     # Single environment wrapper
@@ -34,10 +40,13 @@ __all__ = [
     'make_safe_vec_env',
     # PINN wrapper
     'PINNObservationWrapper',
-    # OmniSafe integration
-    'OmniSafeWrapper',
-    'GymOceanCMDP',
-    'wrap_for_omnisafe',
-    'register_gym_ocean_envs',
 ]
+
+if _HAS_OMNISAFE:
+    __all__ += [
+        'OmniSafeWrapper',
+        'GymOceanCMDP',
+        'wrap_for_omnisafe',
+        'register_gym_ocean_envs',
+    ]
 

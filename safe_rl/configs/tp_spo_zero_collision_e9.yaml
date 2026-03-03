@@ -1,0 +1,50 @@
+# =============================================================================
+# TP-SPO Zero-Collision 导向配置 E9（更严格）
+# 目标：在 stage5_separable_v1 上进一步逼近 0% collision
+# =============================================================================
+
+tp_spo:
+  cost_limit: 0.02
+
+  lagrangian_lr: 0.012
+  lagrangian_init: 0.10
+  lagrangian_max: 10.0
+
+  predictive_beta: 1.00
+
+  cost_vf_coef: 0.8
+  cost_gamma: 0.995
+  cost_gae_lambda: 0.97
+
+  adaptive_margin_alpha: 1.0
+  base_safety_clearance: 14.0
+
+  terrain_profile_max_dist: 50.0
+  max_clearance_norm: 30.0
+
+ppo:
+  learning_rate: 1.5e-4
+  n_steps: 4096
+  batch_size: 256
+  n_epochs: 8
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_range: 0.12
+  ent_coef: 0.005
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  net_arch: [128, 128]
+
+training:
+  total_timesteps: 1200000
+  pretrained_model: "safe_rl/results/E8_tp_spo_zero_collision/final_model.zip"
+  scenario: "terrain_following/safe_rl/stage5_separable_safe_train"
+  normalize_obs: false
+  normalize_reward: false
+  eval_freq: 10000
+  save_freq: 50000
+  log_interval: 5
+
+output:
+  dir: "safe_rl/results/E9_tp_spo_zero_collision_stricter"
+  tb_log: "safe_rl/results/E9_tp_spo_zero_collision_stricter/tb_logs"

@@ -1,0 +1,81 @@
+# =============================================================================
+# 地形跟踪 v2 课程 - Level 2: 中等
+# =============================================================================
+# 目标: 在斜坡+岩石地形中跟踪路径
+# 训练预算: 1.5M 步
+# 
+# v2 改进:
+#   - 从 Level 1 最佳模型迁移
+#   - 地形复杂度适中（15 个岩石）
+#   - 连续势能场奖励 + 航点通过奖励
+
+task: terrain_following
+
+env:
+  ocean:
+    preset: calm
+  terrain:
+    preset: rocky
+    seafloor_z: -45.0
+    rock_features:
+      count: 15
+      height_range: [5, 12]
+      radius_range: [8, 25]
+    noise_amplitude: 3.0
+  bounds:
+    x: [-200, 200]
+    y: [-200, 200]
+    z: [-65, 0]
+
+# v2 奖励组件（RL 使用完整奖励项）
+rewards:
+  - tracking
+  - clearance
+  - waypoint_bonus
+  - roll_stability
+  - collision
+
+reward_weights:
+  tracking: 1.0
+  clearance: 0.8
+  waypoint_bonus: 1.0
+  roll_stability: 0.3
+  collision: 1.0
+
+reward_configs:
+  tracking:
+    k_progress: 15.0
+    k_cross_track: 0.5
+    k_heading: 2.0
+    max_cross_track: 15.0
+    waypoint_bonus: 15.0
+    completion_bonus: 50.0
+  clearance:
+    k_above: 0.05
+    k_below: 0.3
+    k_critical: 3.0
+    critical_threshold: 2.0
+    max_reward: 1.0
+
+min_reward: -999999
+max_steps: 4500
+
+task_config:
+  path:
+    type: terrain_following
+    terrain_following: true
+    n_waypoints: 10
+    clearance_range: [6, 10]
+    spread: 200
+    y_amplitude: 30
+    randomness: 0.25
+  obstacles:
+    preset: none
+  target_altitude: 8.0
+  altitude_tolerance: 3.0
+  max_altitude_error: 18.0
+  extra:
+    max_collisions: 3
+    collision_penalty: -20.0
+    max_roll: 1.31
+    max_pitch: 1.48

@@ -71,7 +71,15 @@ from .task_config import (
 CONFIG_DIR = Path(__file__).parent
 
 # 可用任务（包含 default.yaml 的目录）
-TASKS = ['path_following', 'hover', 'trajectory_tracking', 'docking', 'data_collection']
+TASKS = [
+    'path_following',
+    'hover',
+    'trajectory_tracking',
+    'docking',
+    'data_collection',
+    'terrain_following',
+    'waypoint_navigation',
+]
 
 
 def _load_yaml(path: Path) -> Dict[str, Any]:

@@ -104,6 +104,12 @@ SCENARIO_GROUPS = {
         'terrain_following/curriculum/stage4_obstacles',
         'terrain_following/curriculum/stage5_full',
     ],
+    # v2 地形跟踪课程（3 阶段，修复版）
+    'terrain_following_v2': [
+        'terrain_following/curriculum_v2/level1_basic',
+        'terrain_following/curriculum_v2/level2_moderate',
+        'terrain_following/curriculum_v2/level3_hard',
+    ],
 }
 
 
@@ -124,6 +130,10 @@ CURRICULUM_TIMESTEPS = {
     'terrain_following/curriculum/stage3_rocky': 250_000,
     'terrain_following/curriculum/stage4_obstacles': 300_000,
     'terrain_following/curriculum/stage5_full': 400_000,
+    # v2 地形跟踪课程（训练预算翻倍）
+    'terrain_following/curriculum_v2/level1_basic': 1_000_000,
+    'terrain_following/curriculum_v2/level2_moderate': 1_500_000,
+    'terrain_following/curriculum_v2/level3_hard': 2_000_000,
 }
 
 

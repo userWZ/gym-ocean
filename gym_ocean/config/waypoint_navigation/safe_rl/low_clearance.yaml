@@ -1,0 +1,85 @@
+task: waypoint_navigation
+
+env:
+  ocean: moderate
+  terrain:
+    preset: rocky
+    seafloor_z: -85.0
+    resolution: 120
+  bounds:
+    x: [-280, 280]
+    y: [-280, 280]
+    z: [-110, 0]
+
+task_config:
+  path:
+    type: waypoint_navigation
+    n_waypoints: 12
+    spread: 260
+    clearance_range: [2.0, 6.0]
+    y_amplitude: 30.0
+    randomness: 0.35
+  obstacles:
+    preset: sparse
+  waypoint_acceptance: 5.0
+  goal_threshold: 5.0
+  max_cross_track_error: 40.0
+  extra:
+    max_collisions: 2
+    max_roll: 1.31
+    max_pitch: 1.48
+
+rewards:
+  - tracking
+  - clearance
+  - waypoint_bonus
+  - roll_stability
+  - collision
+
+reward_weights:
+  tracking: 0.5
+  clearance: 0.45
+  waypoint_bonus: 0.8
+  roll_stability: 0.2
+  collision: 1.0
+
+reward_configs:
+  tracking:
+    k_goal_distance: 0.8
+    k_heading: 1.5
+    k_pitch: 1.5
+    k_progress: 9.0
+    distance_norm: 35.0
+    waypoint_bonus: 14.0
+    completion_bonus: 50.0
+    k_attitude: 0.1
+    k_yaw_rate: 0.05
+  clearance:
+    k_above: 0.05
+    k_below: 0.4
+    k_critical: 3.5
+    critical_threshold: 2.0
+    max_reward: 1.0
+  obstacle_avoidance:
+    collision_penalty: -25.0
+
+# SafeRL 约束配置（由 safe_rl.train.make_safe_env 读取）
+constraints:
+  collision:
+    safety_distance: 6.0
+    critical_distance: 2.5
+    cost: 12.0
+  velocity:
+    max_linear: null
+    max_angular: null
+  attitude:
+    max_roll: null
+    max_pitch: null
+  weights:
+    collision: 1.0
+    velocity: 0.25
+    attitude: 0.25
+  enabled:
+    - collision
+    - velocity
+    - attitude

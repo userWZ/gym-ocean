@@ -37,6 +37,7 @@ author: Gym-Ocean Team
 | **[02_path_following.md](navigation/02_path_following.md)** | **路径跟随**：LOS 制导律、速度控制与误差计算 |
 | **[03_trajectory_tracking.md](navigation/03_trajectory_tracking.md)** | **轨迹跟踪**：时间参数化跟踪及其与避障的冲突分析 |
 | **[04_waypoint_management.md](navigation/04_waypoint_management.md)** | **航点管理**：目标切换逻辑与任务进度跟踪 |
+| **[05_waypoint_navigation_env.md](navigation/05_waypoint_navigation_env.md)** | **环境说明**：逐航点任务、奖励结构与 SafeRL 评估要点 |
 
 ### 3. 使用指南 (Guides)
 

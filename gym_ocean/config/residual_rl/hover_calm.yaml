@@ -13,7 +13,7 @@
 task: hover
 
 env:
-  ocean:
+  current:
     preset: calm              # 无洋流 → PID 基线应完美
   terrain:
     preset: flat
@@ -28,12 +28,10 @@ min_reward: -3000              # 放宽, 给 RL 足够探索空间
 
 # 任务参数
 task_config:
-  path:
-    type: hover
-    spawn_center: [0, 0, -10]
-    spawn_radius: 0.0          # 固定位置, 先验证最简场景
   obstacles:
     preset: none
+  spawn_center: [0, 0, -10]
+  spawn_radius: 0.0            # 固定位置, 先验证最简场景
   position_tolerance: 1.0      # 1m 容差
   hold_duration: 100           # 连续 100 步即成功
   max_position_error: 25.0     # 放宽到 25m, 给 RL 更多探索空间

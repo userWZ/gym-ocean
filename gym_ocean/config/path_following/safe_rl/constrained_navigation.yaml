@@ -25,7 +25,7 @@ cost_configs:
 
 env:
 
-  ocean:
+  current:
     preset: moderate
 
 task_config:

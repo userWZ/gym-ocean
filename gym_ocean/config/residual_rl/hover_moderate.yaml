@@ -13,7 +13,7 @@
 task: hover
 
 env:
-  ocean:
+  current:
     preset: moderate            # 中等洋流 → PID 有明显稳态误差
   terrain:
     preset: flat
@@ -26,12 +26,10 @@ max_steps: 2500
 min_reward: -3000
 
 task_config:
-  path:
-    type: hover
-    spawn_center: [0, 0, -10]
-    spawn_radius: 0.0
   obstacles:
     preset: none
+  spawn_center: [0, 0, -10]
+  spawn_radius: 0.0
   position_tolerance: 1.0
   hold_duration: 100
   max_position_error: 30.0     # 洋流环境下放宽至 30m

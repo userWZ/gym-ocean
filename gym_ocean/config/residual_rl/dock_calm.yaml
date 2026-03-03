@@ -8,7 +8,7 @@
 task: docking
 
 env:
-  ocean:
+  current:
     preset: calm
   terrain:
     preset: flat
@@ -27,8 +27,6 @@ reward_weights:
   docked: 10.0
 
 task_config:
-  path:
-    type: none
   obstacles:
     preset: none
   docking_distance: 1.0

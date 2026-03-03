@@ -20,5 +20,5 @@ task_config:
 
 env:
 
-  ocean:
+  current:
     preset: calm

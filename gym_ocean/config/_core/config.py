@@ -7,10 +7,13 @@
                     env=EnvironsConfig.create(current='moderate'))
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any, Dict, List, Optional
 from .environs_config import EnvironsConfig
 from .task_config import resolve_task_config, BaseTaskConfig
+
+_SPECIAL_FIELDS = frozenset({'sonar', 'env', 'task_config'})
+
 
 @dataclass
 class SonarConfig:
@@ -29,17 +32,9 @@ class SonarConfig:
     def from_dict(cls, data: Dict[str, Any]) -> 'SonarConfig':
         if not data:
             return cls()
-        return cls(
-            horizontal_beams=data.get('horizontal_beams', 15),
-            vertical_beams=data.get('vertical_beams', 15),
-            horizontal_span=data.get('horizontal_span', 140.0),
-            vertical_span=data.get('vertical_span', 140.0),
-            max_range=data.get('max_range', data.get('range', 25.0)),
-            frequency=data.get('frequency', 1.0),
-            mode=data.get('mode', 'raw'),
-            downsample=data.get('downsample', False),
-            downsampled_size=data.get('downsampled_size', [8, 8]),
-        )
+        valid = {f.name for f in fields(cls)}
+        filtered = {k: v for k, v in data.items() if k in valid}
+        return cls(**filtered)
 
 
 @dataclass
@@ -79,7 +74,6 @@ class Config:
 
         仅在 data 中存在且非 None 的 key 才覆盖默认值。
         """
-       
 
         sonar = SonarConfig.from_dict(data.get('sonar', {}))
 
@@ -88,11 +82,6 @@ class Config:
         if isinstance(env_data, EnvironsConfig):
             env_config = env_data
         elif isinstance(env_data, dict):
-            env_data = dict(env_data)
-            if 'ocean' in env_data and 'current' not in env_data:
-                env_data['current'] = env_data.pop('ocean')
-            elif 'ocean' in env_data:
-                env_data.pop('ocean')
             env_config = EnvironsConfig.create(**env_data)
 
         task = data.get('task', 'path_following')
@@ -110,14 +99,11 @@ class Config:
             'task_config': task_config,
         }
 
-        simple_fields = {
-            'task', 'thrust_mode', 'vehicle_type', 'step_size', 'max_steps',
-            'min_reward', 'observe_current', 'energy_enabled', 'auto_thrust',
-            'rewards', 'reward_weights', 'reward_configs',
-        }
-        for key in simple_fields:
-            if key in data and data[key] is not None:
-                kwargs[key] = data[key]
+        for f in fields(cls):
+            if f.name in _SPECIAL_FIELDS:
+                continue
+            if f.name in data and data[f.name] is not None:
+                kwargs[f.name] = data[f.name]
 
         return cls(**kwargs)
 
@@ -129,25 +115,19 @@ class Config:
 
     def to_dict(self) -> Dict[str, Any]:
         from dataclasses import asdict
-        result = {
-            'task': self.task,
-            'thrust_mode': self.thrust_mode,
-            'vehicle_type': self.vehicle_type,
-            'step_size': self.step_size,
-            'max_steps': self.max_steps,
-            'min_reward': self.min_reward,
-            'observe_current': self.observe_current,
-            'energy_enabled': self.energy_enabled,
-            'auto_thrust': self.auto_thrust,
-            'sonar': asdict(self.sonar),
-            'rewards': self.rewards,
-            'reward_weights': self.reward_weights,
-            'reward_configs': self.reward_configs,
-        }
-        if self.env is not None:
-            result['env'] = self.env.to_dict() if hasattr(self.env, 'to_dict') else self.env
-        if self.task_config is not None:
-            result['task_config'] = self.task_config.to_dict() if hasattr(self.task_config, 'to_dict') else self.task_config
+        result = {}
+        for f in fields(self):
+            val = getattr(self, f.name)
+            if f.name == 'sonar':
+                result[f.name] = asdict(val)
+            elif f.name == 'env':
+                if val is not None:
+                    result[f.name] = val.to_dict() if hasattr(val, 'to_dict') else val
+            elif f.name == 'task_config':
+                if val is not None:
+                    result[f.name] = val.to_dict() if hasattr(val, 'to_dict') else val
+            else:
+                result[f.name] = val
         return result
 
     def merge(self, overrides: Dict[str, Any]) -> 'Config':

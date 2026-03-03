@@ -3,8 +3,13 @@ task: trajectory_tracking
 
 # 世界配置
 env:
-  ocean: calm
-  terrain: flat
+  current: calm
+  terrain:
+    preset: slope
+    base_depth: -70.0
+    shallow_z: -40.0
+    deep_z: -100.0
+    slope_direction: north
   bounds:
     x: [-250, 250]     # 500x500m 区域
     y: [-250, 250]
@@ -22,7 +27,7 @@ rewards:
   - smoothness
   - energy
 
-# 奖励权重（参��� TT_OA 项目）
+# 奖励权重（参考 TT_OA 项目）
 reward_weights:
   position_tracking: 1.0      # 位置跟踪（主任务）
   velocity_tracking: 0.5      # 速度跟踪
@@ -58,14 +63,3 @@ reward_configs:
     sensor_span: [140, 140]   # [horizontal, vertical] degrees
     sensor_suite: [15, 15]    # [horizontal, vertical] sensors
     safe_distance: 3.0        # 安全距离（参考 TT_OA）
-
-# 世界配置
-env:
-
-  ocean: calm
-  terrain:
-    preset: slope             # 轨迹跟踪：斜坡地形
-    base_depth: -70.0
-    shallow_z: -40.0
-    deep_z: -100.0
-    slope_direction: north

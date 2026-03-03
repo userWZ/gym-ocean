@@ -1,3 +1,12 @@
+---
+title: GEBCO 数据集成指南
+version: 1.1.0
+created: 2025-12-17
+updated: 2026-03-04
+author: Gym-Ocean Team
+status: published
+---
+
 # GEBCO 数据集成指南
 
 本指南说明如何在 gym-ocean 中使用真实的海底地形数据（GEBCO）。
@@ -88,16 +97,22 @@ water_depth = terrain.get_water_depth(x=1000, y=1000)  # 返回正值
 ### 方式三：使用配置文件
 
 ```python
-from configs.gebco_taiwan_config import get_taiwan_config
-from gym_ocean import AUVEnv
+from gym_ocean.config import Config, EnvironsConfig, TerrainConfig
+from gym_ocean.envs import TerrainFollowingEnv
 
-# 获取台湾东北角配置
-config = get_taiwan_config()
+# 使用 GEBCO 数据源的地形配置
+config = Config(
+    task='terrain_following',
+    env=EnvironsConfig.create(
+        terrain=TerrainConfig(
+            data_source='data/GEBCO_2024_Taiwan_NE.nc',
+            lon_bounds=(121.9, 122.5),
+            lat_bounds=(24.7, 25.3),
+        ),
+    ),
+)
 
-# 创建环境
-env = AUVEnv(config=config)
-
-# 运行仿真
+env = TerrainFollowingEnv(env_config=config)
 obs, info = env.reset()
 done = False
 while not done:
@@ -158,23 +173,10 @@ if not is_valid:
 ### 3. 预设场景
 
 ```python
-from configs.gebco_taiwan_config import get_scenario_config
+from gym_ocean.environment.terrain.gebco_regions import get_terrain_for_task
 
-# 浅水场景
-config = get_scenario_config("shallow_water")
-env = AUVEnv(config=config)
-
-# 深水场景
-config = get_scenario_config("deep_water")
-env = AUVEnv(config=config)
-
-# 陡坡场景
-config = get_scenario_config("steep_slope")
-env = AUVEnv(config=config)
-
-# 近岸场景（含陆地）
-config = get_scenario_config("coastal_approach")
-env = AUVEnv(config=config)
+# 为特定任务获取 GEBCO 地形
+terrain = get_terrain_for_task('terrain_following', gebco_path='data/GEBCO_2024_Taiwan_NE.nc')
 ```
 
 ## 实用示例
@@ -223,10 +225,15 @@ def auv_step_with_terrain(auv, terrain, action, dt=0.1):
 ### 示例 3：生成地形感知路径
 
 ```python
-from gym_ocean.environment.terrain import TerrainPresets
+from gym_ocean.environment.terrain import Terrain
+from gym_ocean.environment.terrain.generator import TerrainGenerator
 
 # 使用真实地形作为基础
-base_terrain = Terrain.from_gebco('data/GEBCO_2024_Taiwan_NE.nc', ...)
+base_terrain = Terrain.from_gebco(
+    'data/GEBCO_2024_Taiwan_NE.nc',
+    lon_bounds=(121.9, 122.5),
+    lat_bounds=(24.7, 25.3),
+)
 
 # 在真实地形上添加特征
 terrain = (

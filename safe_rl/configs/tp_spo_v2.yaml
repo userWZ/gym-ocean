@@ -1,0 +1,76 @@
+# =============================================================================
+# TP-SPO (Terrain-Predictive Safe Policy Optimization) 配置
+# =============================================================================
+#
+# 核心创新：前瞻性代价 + 双头 Critic + 自适应 Lagrangian
+#
+# 与标准 Lagrangian PPO 的区别：
+#   1. 代价函数利用地形剖面预测未来风险（不仅仅当前违反）
+#   2. 独立的安全 Critic V_c(s) 估计累积代价
+#   3. λ 更新引入 V_c 的前瞻预测，主动响应高风险区域
+#   4. 安全裕度根据地形梯度自适应调整
+# =============================================================================
+
+# --- TP-SPO 核心参数 ---
+tp_spo:
+  # 约束限制: 前瞻代价 + β*V_c 的综合信号需超过此阈值才会激活 λ
+  # 典型值 0.05 ~ 0.5 (前瞻代价在复杂地形中 ~0.1-0.3)
+  cost_limit: 0.1
+  
+  # Lagrangian 乘数
+  lagrangian_lr: 0.005     # λ 学习率 (适中，避免震荡)
+  lagrangian_init: 0.01    # λ 初始值 (带微弱安全意识启动)
+  lagrangian_max: 5.0      # λ 上界
+  
+  # 前瞻权重 β: V_c(s) 对 λ 更新的贡献
+  # β=0 退化为标准 Lagrangian; β>0 引入前瞻
+  predictive_beta: 0.5
+  
+  # 安全 Critic 损失权重
+  cost_vf_coef: 0.5
+  
+  # 代价折扣和 GAE 参数 (独立于奖励侧)
+  cost_gamma: 0.995
+  cost_gae_lambda: 0.97
+  
+  # 自适应安全裕度
+  adaptive_margin_alpha: 0.5     # 梯度对安全阈值的影响系数
+  base_safety_clearance: 8.0     # 基础安全净空 (m)，接近目标净空 10m
+  
+  # 地形参数 (与 v2 观测空间匹配)
+  terrain_profile_max_dist: 50.0  # 前视最大距离 (m)
+  max_clearance_norm: 30.0        # 净空归一化因子 (m)
+
+# --- PPO 基础超参数 (与 Phase 1 一致) ---
+ppo:
+  learning_rate: 3.0e-4
+  n_steps: 4096
+  batch_size: 256
+  n_epochs: 5
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.02
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  net_arch: [128, 128]
+
+# --- 训练配置 ---
+training:
+  total_timesteps: 2000000
+  n_envs: 16
+  device: cuda
+  pretrained_model: "baselines/results/terrain_following/curriculum_v2/level3_hard_ppo_20260227_190255/best_model.zip"
+  scenario: "terrain_following/curriculum_v2/level3_hard"
+  normalize_obs: false
+  normalize_reward: false
+  
+  # 回调
+  eval_freq: 10000
+  save_freq: 50000
+  log_interval: 5
+
+# --- 输出路径 ---
+output:
+  dir: "safe_rl/results/E6_tp_spo"
+  tb_log: "safe_rl/results/E6_tp_spo/tb_logs"

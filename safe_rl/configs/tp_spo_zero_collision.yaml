@@ -1,0 +1,55 @@
+# =============================================================================
+# TP-SPO Zero-Collision 导向配置
+# 目标：尽可能将 Safe RL 碰撞率压到 0%，允许以部分性能换安全
+# =============================================================================
+
+tp_spo:
+  # 更严格的约束阈值（越小越保守）
+  cost_limit: 0.05
+
+  # 更积极的 λ 更新
+  lagrangian_lr: 0.008
+  lagrangian_init: 0.05
+  lagrangian_max: 8.0
+
+  # 强化前瞻风险权重
+  predictive_beta: 0.80
+
+  # 强化安全 critic
+  cost_vf_coef: 0.7
+  cost_gamma: 0.995
+  cost_gae_lambda: 0.97
+
+  # 更大安全净空（关键）
+  adaptive_margin_alpha: 0.8
+  base_safety_clearance: 12.0
+
+  terrain_profile_max_dist: 50.0
+  max_clearance_norm: 30.0
+
+ppo:
+  learning_rate: 2.0e-4
+  n_steps: 4096
+  batch_size: 256
+  n_epochs: 6
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_range: 0.15
+  ent_coef: 0.01
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  net_arch: [128, 128]
+
+training:
+  total_timesteps: 1500000
+  pretrained_model: "safe_rl/results/E6d_tp_spo_best2m/final_model.zip"
+  scenario: "terrain_following/safe_rl/stage5_separable_safe_train"
+  normalize_obs: false
+  normalize_reward: false
+  eval_freq: 10000
+  save_freq: 50000
+  log_interval: 5
+
+output:
+  dir: "safe_rl/results/E8_tp_spo_zero_collision"
+  tb_log: "safe_rl/results/E8_tp_spo_zero_collision/tb_logs"

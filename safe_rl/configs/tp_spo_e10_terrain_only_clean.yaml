@@ -1,0 +1,52 @@
+# =============================================================================
+# TP-SPO E10 Clean 配置（纯地形主任务）
+# 目标：从零训练（不加载任何历史预训练模型）验证方法有效性
+# =============================================================================
+
+tp_spo:
+  cost_limit: 0.08
+
+  lagrangian_lr: 0.006
+  lagrangian_init: 0.03
+  lagrangian_max: 8.0
+
+  predictive_beta: 0.60
+
+  cost_vf_coef: 0.6
+  cost_gamma: 0.995
+  cost_gae_lambda: 0.97
+
+  adaptive_margin_alpha: 0.7
+  base_safety_clearance: 10.0
+
+  terrain_profile_max_dist: 50.0
+  max_clearance_norm: 30.0
+
+ppo:
+  learning_rate: 2.0e-4
+  n_steps: 4096
+  batch_size: 256
+  n_epochs: 6
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_range: 0.15
+  ent_coef: 0.01
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  net_arch: [128, 128]
+
+training:
+  total_timesteps: 800000
+  n_envs: 16
+  device: cuda
+  pretrained_model: null
+  scenario: "terrain_following/safe_rl/stage5_separable_safe_train_terrain_only"
+  normalize_obs: false
+  normalize_reward: false
+  eval_freq: 10000
+  save_freq: 50000
+  log_interval: 5
+
+output:
+  dir: "safe_rl/results/E10_tp_spo_terrain_only_clean"
+  tb_log: "safe_rl/results/E10_tp_spo_terrain_only_clean/tb_logs"

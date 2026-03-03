@@ -1,0 +1,45 @@
+# =============================================================================
+# TP-SPO 压力场景迁移重训配置
+# 基于 E6d 最优 TP-SPO 模型，在 stage5_stress 场景上继续训练
+# =============================================================================
+
+tp_spo:
+  cost_limit: 0.35
+  lagrangian_lr: 0.003
+  lagrangian_init: 0.01
+  lagrangian_max: 5.0
+  predictive_beta: 0.20
+  cost_vf_coef: 0.5
+  cost_gamma: 0.995
+  cost_gae_lambda: 0.97
+  adaptive_margin_alpha: 0.5
+  base_safety_clearance: 6.0
+  terrain_profile_max_dist: 50.0
+  max_clearance_norm: 30.0
+
+ppo:
+  learning_rate: 3.0e-4
+  n_steps: 4096
+  batch_size: 256
+  n_epochs: 5
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.02
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  net_arch: [128, 128]
+
+training:
+  total_timesteps: 800000
+  pretrained_model: "safe_rl/results/E6d_tp_spo_best2m/final_model.zip"
+  scenario: "terrain_following/safe_rl/stage5_stress"
+  normalize_obs: false
+  normalize_reward: false
+  eval_freq: 10000
+  save_freq: 50000
+  log_interval: 5
+
+output:
+  dir: "safe_rl/results/E7_tp_spo_stress_transfer"
+  tb_log: "safe_rl/results/E7_tp_spo_stress_transfer/tb_logs"

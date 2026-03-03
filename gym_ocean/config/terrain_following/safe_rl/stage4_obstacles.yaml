@@ -26,7 +26,7 @@ env:
     preset: calm
   terrain:
     preset: rocky
-    seafloor_z: -45.0
+    base_depth: -45.0
     rock_features:
       count: 35               # 密集岩石
       height_range: [5, 18]   # 更高的岩石

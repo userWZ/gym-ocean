@@ -12,9 +12,7 @@ reward_weights:
   smoothness: 0.3
 
 task_config:
-  path:
-    type: hover
-    hover_position: [0, 0, -10]
+  spawn_center: [0, 0, -10]
   obstacles:
     preset: none
 

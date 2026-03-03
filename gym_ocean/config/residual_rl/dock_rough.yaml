@@ -1,0 +1,56 @@
+# =============================================================================
+# Residual RL — Docking (Rough)
+# =============================================================================
+# Strong ocean current (0.6 m/s) + eddies + turbulence.
+# PID struggles with final alignment; RL needs to compensate
+# for current-induced drift in the terminal approach phase.
+# Training budget: 1.5M steps
+
+task: docking
+
+env:
+  ocean:
+    preset: rough
+  terrain:
+    preset: flat
+    base_depth: -60.0
+  bounds:
+    x: [-200, 200]
+    y: [-200, 200]
+
+max_steps: 4000
+min_reward: -8000
+
+reward_weights:
+  distance: 0.5
+  alignment: 0.05
+  collision: 10.0
+  docked: 10.0
+
+task_config:
+  path:
+    type: none
+  obstacles:
+    preset: none
+  docking_distance: 2.0
+  alignment_threshold: 15
+  max_distance: 60.0
+  docking_station:
+    type: cylinder
+    radius: 3.0
+    height: 2.0
+    dock_opening:
+      radius: 1.5
+      depth: 2.0
+  approach_cone:
+    length: 15.0
+    angle: 30
+    visible: true
+  randomization:
+    enabled: true
+    position:
+      x_range: [30, 100]
+      y_range: [-50, 50]
+      z_range: [-40, -15]
+    direction:
+      mode: random_horizontal

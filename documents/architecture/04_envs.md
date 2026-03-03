@@ -1,8 +1,8 @@
 ---
 title: 任务环境模块
-version: 1.1.0
+version: 1.2.0
 created: 2025-12-17
-updated: 2025-12-30
+updated: 2026-02-27
 status: published
 ---
 
@@ -134,7 +134,15 @@ config = Config.from_yaml('path_following/curriculum/beginner')
 env = PathFollowingEnv(env_config=config)
 ```
 
-**观测**: 载具状态 + 路径跟踪误差 + 声纳数据 + 洋流（可选）
+**观测** (默认 242 维):
+
+| 部分 | 维度 | 说明 |
+|------|------|------|
+| 载具状态 | 9 | 归一化的位姿与速度 |
+| 洋流速度 | 3 | 当前位置的洋流 (若 `observe_current`) |
+| 航向/俯仰误差 | 2 | `heading_error`, `pitch_error` (来自 PathFollower) |
+| 声纳 | 225 | 15×15 波束归一化距离 |
+| 能量状态 | 3 | 若 `energy_enabled` |
 
 **奖励组件**: `tracking`, `obstacle_avoidance`, `roll_stability`, `energy`
 
@@ -172,7 +180,16 @@ env = TrajectoryTrackingEnv(env_config=config)
 
 **特点**: 除了空间位置，还需要满足时间约束
 
-**观测**: 载具状态 + 轨迹跟踪误差 + 时间进度
+**观测** (默认 244 维):
+
+| 部分 | 维度 | 说明 |
+|------|------|------|
+| 载具状态 | 9 | 归一化的位姿与速度 |
+| 轨迹参考相对位置 | 3 | `(ref_pos - vehicle_pos) / max_position_error`，裁剪至 [-1, 1] |
+| 归一化进度 | 1 | trajectory 模式: `t/T`；waypoint 模式: `step/max_steps` |
+| 洋流速度 | 3 | 当前位置的洋流 (若 `observe_current`) |
+| 声纳 | 225 | 15×15 波束归一化距离 |
+| 能量状态 | 3 | 若 `energy_enabled` |
 
 **起始条件**:
 - 初始位置：
@@ -241,9 +258,17 @@ config = Config(
 env = HoverEnv(env_config=config)
 ```
 
-**观测**: 载具状态 + 位置误差 + 姿态误差
+**观测** (默认 243 维):
 
-**奖励组件**: `position_holding`, `attitude_stability`, `energy`
+| 部分 | 维度 | 说明 |
+|------|------|------|
+| 载具状态 | 9 | 归一化的位姿与速度 |
+| 目标相对位置 | 3 | `(target_pos - vehicle_pos) / 50.0`，裁剪至 [-1, 1] |
+| 洋流速度 | 3 | 当前位置的洋流 (若 `observe_current`) |
+| 声纳 | 225 | 15×15 波束归一化距离 |
+| 能量状态 | 3 | 若 `energy_enabled` |
+
+**奖励组件**: `position_tracking`, `attitude_stability`, `smoothness`, `energy`, `obstacle_avoidance`, `collision`, `success`
 
 **起始条件**:
 - 目标中心 `c` 的来源：
@@ -285,7 +310,16 @@ config = Config(
 env = DockingEnv(env_config=config)
 ```
 
-**观测**: 载具状态 + 对接误差 + 接近角度
+**观测** (默认 246 维):
+
+| 部分 | 维度 | 说明 |
+|------|------|------|
+| 载具状态 | 9 | 归一化的位姿与速度 |
+| 对接站相对位置 | 3 | `(dock_pos - vehicle_pos) / max_distance`，裁剪至 [-1, 1] |
+| 接近方向 | 3 | 对接站 approach_direction 单位向量 |
+| 洋流速度 | 3 | 当前位置的洋流 (若 `observe_current`) |
+| 声纳 | 225 | 15×15 波束归一化距离 |
+| 能量状态 | 3 | 若 `energy_enabled` |
 
 **起始条件**:
 - 对接站位置 `p_dock`：
@@ -417,3 +451,31 @@ env = SafeRLWrapper(base_env)
 obs, reward, terminated, truncated, info = env.step(action)
 cost = info['cost']  # 约束违反成本
 ```
+
+### ResidualRLWrapper
+
+用于残差强化学习，将经典控制器与 RL 智能体融合。
+
+```python
+from gym_ocean.envs.wrappers import wrap_residual_rl
+
+# 加法残差模式: action = baseline + scale * rl_residual
+env = wrap_residual_rl(base_env, baseline_name='pid', mode='additive',
+                       residual_scale=0.3)
+
+# 自适应融合模式: action = g(s) * rl + (1-g(s)) * baseline
+env = wrap_residual_rl(base_env, baseline_name='pid', mode='adaptive')
+```
+
+**观测增强**: 包装后的观测空间会增加基线动作维度（3 维），以便 RL 智能体感知基线控制器的输出。
+
+**支持的基线控制器**:
+
+| 名称 | 适用环境 | 控制器类型 |
+|------|---------|-----------|
+| `pid` | PathFollowing | PID (航向+俯仰+速度) |
+| `los_pid` | TerrainFollowing | LOS + PID + 高度保持 |
+| `hover_pid` | Hover | 位置 PID |
+| `hover_lqr` | Hover | LQR 最优控制 |
+| `trajectory_tracking` | TrajectoryTracking | PD 跟踪器 |
+| `docking_pid` | Docking | 两阶段 PID (接近+对准) |

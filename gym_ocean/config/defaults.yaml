@@ -34,11 +34,9 @@ min_reward: -1000           # Minimum reward threshold (for early termination)
 observe_current: true       # Include current velocity in observation
 
 # =============================================================================
-# Energy Configuration (flattened)
+# Energy Configuration
 # =============================================================================
 energy_enabled: true
-energy_penalty_coefficient: 0.1
-energy_efficiency_coefficient: 0.05
 
 # =============================================================================
 # PI Thrust Controller Settings (for auto mode)
@@ -106,8 +104,8 @@ reward_configs:
     sensor_suite: [15, 15]
 
   energy:
-    penalty_coefficient: 0.1
-    efficiency_coefficient: 0.05
+    penalty_coefficient: 0.1      # 能量惩罚系数（EnergyMonitor 读取）
+    efficiency_coefficient: 0.05  # 能量效率系数（EnergyMonitor 读取）
     max_efficiency_reward: 0.05
 
 # =============================================================================

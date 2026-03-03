@@ -1,0 +1,55 @@
+# =============================================================================
+# Residual RL — Docking (Moderate)
+# =============================================================================
+# Light ocean current (0.3 m/s). PID alignment degrades near the
+# docking station due to current drift.
+# Training budget: 1M steps
+
+task: docking
+
+env:
+  ocean:
+    preset: moderate
+  terrain:
+    preset: flat
+    base_depth: -60.0
+  bounds:
+    x: [-150, 150]
+    y: [-150, 150]
+
+max_steps: 3000
+min_reward: -5000
+
+reward_weights:
+  distance: 0.5
+  alignment: 0.05
+  collision: 10.0
+  docked: 10.0
+
+task_config:
+  path:
+    type: none
+  obstacles:
+    preset: none
+  docking_distance: 1.5
+  alignment_threshold: 12
+  max_distance: 55.0
+  docking_station:
+    type: cylinder
+    radius: 3.0
+    height: 2.0
+    dock_opening:
+      radius: 1.5
+      depth: 2.0
+  approach_cone:
+    length: 15.0
+    angle: 30
+    visible: true
+  randomization:
+    enabled: true
+    position:
+      x_range: [30, 90]
+      y_range: [-45, 45]
+      z_range: [-35, -15]
+    direction:
+      mode: random_horizontal

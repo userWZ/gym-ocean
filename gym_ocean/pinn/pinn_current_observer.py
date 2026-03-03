@@ -133,7 +133,7 @@ class PINNCurrentObserver:
         Args:
             x, y: AUV 在 NED 坐标系下的位置（m）
             t_hours: 当前仿真时间（小时）
-            u_true: 真实北向流速（m/s），来自 OceanEnvironment
+            u_true: 真实北向流速（m/s），来自 Current/OceanEnvironment
             v_true: 真实东向流速（m/s）
             add_noise: 是否叠加测量噪声（训练时建议开启）
         """

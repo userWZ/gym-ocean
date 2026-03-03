@@ -31,7 +31,7 @@ from ..components.observation_utils import (
     normalize_energy_state,
     process_sonar,
 )
-from ...environment.obstacles.generator import ObstacleGenerator
+
 
 
 class TidalNavEnv(BaseAUVEnv):
@@ -71,15 +71,10 @@ class TidalNavEnv(BaseAUVEnv):
 
         cfg = self._env_config
 
-        # 任务参数（从 task_config 读取）
-        self._goal_threshold = self._task_config.extra.get('goal_threshold', 5.0)
-        self._max_goal_distance = self._task_config.extra.get('max_goal_distance', 300.0)
-        self._spawn_distance_range = tuple(
-            self._task_config.extra.get('spawn_distance_range', [50.0, 200.0])
-        )
-
-        # 障碍物生成器
-        self.obstacle_generator = ObstacleGenerator()
+        # 任务参数（从 TidalNavTaskConfig 获取）
+        self._goal_threshold = self._task_config.goal_threshold
+        self._max_goal_distance = self._task_config.max_goal_distance
+        self._spawn_distance_range = tuple(self._task_config.spawn_distance_range)
 
         # 奖励模型
         reward_configs = cfg.reward_configs
@@ -152,13 +147,7 @@ class TidalNavEnv(BaseAUVEnv):
 
     def _task_reset(self) -> Dict[str, Any]:
         """随机生成起点和目标点，确保合法（不穿地形、在边界内）。"""
-        # 障碍物（当前默认不启用）
-        obs_cfg = self._task_config.obstacles
-        if obs_cfg.preset != 'none':
-            self.obstacles = self.obstacle_generator.generate(
-                obs_cfg, path=None, waypoints=None,
-                bounds=self.bounds, terrain=self.terrain,
-            )
+        self._generate_obstacles()
 
         # 生成合法的起点 & 目标点
         self._start_position, self._goal_position = self._sample_start_goal()

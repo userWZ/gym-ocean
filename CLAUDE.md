@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Gym-Ocean is a Gymnasium environment for underwater vehicle (AUV) navigation and control. It provides a modular, extensible framework for reinforcement learning research in underwater robotics, featuring 6-DOF AUV dynamics, realistic ocean currents (including JONSWAP wave spectrum), Safe RL support, and multiple task types.
 
+> **Important Notice:** The core development of `gym-ocean` native features is currently paused. The active research focus is on developing PINN (Physics-Informed Neural Networks) and other specialized method-based algorithms, integrating them with the existing environment.
+
 ## Build and Development Commands
 
 ```bash
@@ -353,7 +355,9 @@ Environments are registered as `Ocean-{TaskName}-v0`:
 
 ## Documentation Guidelines
 
-When generating documents, save them to the appropriate category folder under `documents/`:
+When generating documents, save them to the appropriate category folder under `documents/`.
+
+> **Method-Specific Documentation Rule:** Documents related to specific research methods (e.g., PINN, DRL variants) **MUST** be placed in their respective method subdirectories (e.g., `documents/pinn/`). The core `gym-ocean` development is paused, so all new experimental, architectural, and procedural documents should be organized by the method they relate to.
 
 | Category | Path | Purpose | Example |
 |----------|------|---------|---------| 

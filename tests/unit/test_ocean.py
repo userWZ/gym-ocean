@@ -194,14 +194,14 @@ class TestTerrainGenerator:
         assert canyon_z < -50.0  # Deepened by canyon
 
 
-class TestTerrainPresets:
+class TestTerrainPreset:
     """Test terrain presets."""
 
     def test_seamount_chain(self):
         """Test seamount chain preset."""
-        from gym_ocean.environment.terrain import TerrainPresets
+        from gym_ocean.environment.terrain import TerrainPreset
 
-        terrain = TerrainPresets.seamount_chain(
+        terrain = TerrainPreset.seamount_chain(
             x_bounds=(-150, 150),
             y_bounds=(-100, 100),
             base_z=-80.0,
@@ -215,9 +215,9 @@ class TestTerrainPresets:
 
     def test_submarine_canyon(self):
         """Test submarine canyon preset."""
-        from gym_ocean.environment.terrain import TerrainPresets
+        from gym_ocean.environment.terrain import TerrainPreset
 
-        terrain = TerrainPresets.submarine_canyon(
+        terrain = TerrainPreset.submarine_canyon(
             x_bounds=(-100, 100),
             y_bounds=(-100, 100),
             base_z=-60.0,
@@ -230,67 +230,3 @@ class TestTerrainPresets:
         assert z_range > 15  # Canyon creates depth variation
 
 
-class TestPathValidation:
-    """Test terrain-aware path validation."""
-
-    def test_is_path_valid(self):
-        """Test path validation against terrain."""
-        from gym_ocean.environment.terrain import Terrain
-
-        terrain = Terrain.generate_flat(
-            x_bounds=(0, 100),
-            y_bounds=(0, 100),
-            seafloor_z=-50.0,
-            resolution=50
-        )
-
-        # Valid path (well above seafloor)
-        valid_waypoints = np.array([
-            [10, 10, -20],
-            [50, 50, -25],
-            [90, 90, -20]
-        ])
-        is_valid, violations = terrain.is_path_valid(
-            valid_waypoints, seafloor_margin=5.0, surface_margin=3.0
-        )
-        assert is_valid == True
-        assert violations is None
-
-        # Invalid path (too deep)
-        invalid_waypoints = np.array([
-            [10, 10, -20],
-            [50, 50, -55],  # Below seafloor!
-            [90, 90, -20]
-        ])
-        is_valid, violations = terrain.is_path_valid(
-            invalid_waypoints, seafloor_margin=5.0, surface_margin=3.0
-        )
-        assert is_valid == False
-        assert violations is not None
-
-    def test_constrain_waypoints(self):
-        """Test waypoint constraining to safe depths."""
-        from gym_ocean.environment.terrain import Terrain
-
-        terrain = Terrain.generate_flat(
-            x_bounds=(0, 100),
-            y_bounds=(0, 100),
-            seafloor_z=-50.0,
-            resolution=50
-        )
-
-        # Waypoints with some out of bounds
-        waypoints = np.array([
-            [10, 10, -20],  # OK
-            [50, 50, -55],  # Too deep
-            [90, 90, 5]     # Above surface
-        ])
-
-        constrained = terrain.constrain_waypoints(
-            waypoints, seafloor_margin=5.0, surface_margin=3.0
-        )
-
-        # All points should now be in valid range
-        assert constrained[0, 2] == -20  # Unchanged
-        assert constrained[1, 2] >= -45  # Raised from seafloor
-        assert constrained[2, 2] <= -3   # Lowered below surface

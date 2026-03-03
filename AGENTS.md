@@ -1,6 +1,8 @@
 # 仓库贡献指南
 
 ## 项目结构与架构
+> **开发重心变更**：目前核心的原生 `gym_ocean` 环境开发已暂停。团队当前的研究重心转移到了基于 PINN 等特定强化学习或数据驱动方法的算法开发与集成上。
+
 - 核心代码位于 `gym_ocean/`：`environment/`（海洋、地形、障碍物）、`envs/`（Gymnasium 环境封装、奖励、包装器）、`tasks/`（路径跟踪、悬停、对接、轨迹跟踪）、`vehicles/`（NTNU、Remus100 及积分器）、`resources/`（模型、GEBCO 数据）、`utils/visualization/`（可视化工具）。
 - 配置位于 `config/`，采用分层：`defaults.yaml` → 任务预设 → 运行时覆盖；根目录 `configs/` 放额外场景。保持已发布的 Gymnasium ID（如 `Ocean-PathFollowing-v0`）稳定。
 - 示例从项目根目录运行（如 `python examples/basic_usage.py`、`python examples/navigation_tasks_demo.py`），涵盖安全强化学习、可视化与配置加载。
@@ -23,6 +25,8 @@
 - 随机性组件尽量设定确定性种子；为新任务、载具、奖励及配置预设覆盖正常与异常路径。
 
 ## 文档与文件命名
+> **特定方法文档规则**：由于开发重心转移，所有与特定方法（如 PINN）相关的文档，**必须**统一放置在对应的专属方法目录下，例如 `documents/pinn/`，其他方法同理。
+
 - 新文档存放于 `documents/<category>/`。分类：`architecture/`（架构设计）、`guides/`（使用指南）、`navigation/`（导航算法）、`experiments/`（baseline实验记录）、`changelog/`（变更日志、重构记录）。
 - **长期维护文档**：`architecture/`、`guides/`、`navigation/` 下的文档应视为项目的"活文档"（Living Documents）。当代码或架构变更时，直接**原地更新**这些文档，而不是创建新文件。文件名不带时间戳，例如 `config.md`。
 - **历史记录文档**：`experiments/`和 `changelog/` 下的文档用于保存特定时间点的记录。文件名**必须**包含日期前缀 `YYYY-MM-DD_topic.md`。

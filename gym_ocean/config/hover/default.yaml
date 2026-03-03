@@ -1,5 +1,4 @@
 # Hover 默认配置
-# 任务：AUV 在初始位置保持悬停
 task: hover
 
 # 世界配置
@@ -7,23 +6,20 @@ env:
   ocean: calm
   terrain:
     preset: flat
-    seafloor_z: -60.0
+    base_depth: -60.0
   bounds:
     x: [-100, 100]
     y: [-100, 100]
 
 # 任务参数
 task_config:
-  path:
-    type: hover
-    # 生成区域配置
-    spawn_center: [0, 0, -10]    # 生成区域中心
-    spawn_radius: 0.0            # 生成区域半径（0=固定位置）
   obstacles:
     preset: none
-  position_tolerance: 1.0        # 稳定判定阈值 (m)
-  hold_duration: 100             # 成功所需持续步数
-  max_position_error: 20.0       # 最大位置误差参考值 (m)
+  spawn_center: [0, 0, -10]
+  spawn_radius: 0.0
+  position_tolerance: 1.0
+  hold_duration: 100
+  max_position_error: 20.0
 
 # 奖励配置
 rewards:

@@ -29,6 +29,8 @@ from .components import (
     ThrustControlMode,
 )
 from .components.collision_detector import CollisionDetector
+from .components.obstacle_generator import ObstacleGenerator
+from ..environment.environs_generator import EnvironsGenerator
 
 
 class BaseAUVEnv(gym.Env, ABC):
@@ -39,7 +41,6 @@ class BaseAUVEnv(gym.Env, ABC):
         'render_fps': 10,
     }
 
-    # 子类需设置 task_name
     task_name: str = ""
 
     def __init__(
@@ -61,7 +62,6 @@ class BaseAUVEnv(gym.Env, ABC):
         """
         # 如果未提供 env_config，使用默认配置
         if env_config is None:
-
             env_config = Config()
 
         self._env_config = env_config
@@ -88,36 +88,30 @@ class BaseAUVEnv(gym.Env, ABC):
         else:
             self._environs_config = EnvironsConfig()
 
-        # 任务配置 (路径、障碍物、任务特定参数)
-        from ..config import TaskConfig
         if env_config.task_config is not None:
             self._task_config = env_config.task_config
         else:
-            self._task_config = TaskConfig()
+            from ..config import resolve_task_config
+            self._task_config = resolve_task_config(self.task_name, {})
 
         # 通用组件
         self._initialize_vehicle()
         self._initialize_physics()
         self._initialize_observation_system()
         self._initialize_thrust_controller()
-        
-        # 导航组件占位符（由子类初始化）
-        self.path_follower = None
-        self.trajectory_tracker = None
-        self.waypoint_manager = None
-        self.trajectory = None
+        self.obstacle_generator = ObstacleGenerator()
+        self._environs_generator = EnvironsGenerator()
 
-        # 观测/动作空间
         self._setup_spaces()
 
-        # 世界状态占位符
+        # 世界状态（由 reset 填充）
         self._environs = None
         self.path = None
         self.obstacles = []
         self.current = None
         self.terrain = None
         self.current_time = 0.0
-        self.bounds = None  # 计算后的边界
+        self.bounds = None
 
     # ---------- 初始化 ----------
     def _initialize_vehicle(self) -> None:
@@ -151,8 +145,10 @@ class BaseAUVEnv(gym.Env, ABC):
             vehicle_radius=self.vehicle.config.safety_radius
         )
         
-        # 终止原因追踪器
         self.termination_tracker = TerminationTracker(verbose=False)
+
+        self._max_roll = getattr(self._task_config, 'max_roll', 1.05)
+        self._max_pitch = getattr(self._task_config, 'max_pitch', 1.22)
 
 
     def _initialize_observation_system(self) -> None:
@@ -175,8 +171,7 @@ class BaseAUVEnv(gym.Env, ABC):
         """在自动推力模式下创建前馈+PI 推力控制器。"""
         if self.thrust_mode == ThrustControlMode.AUTO:
             cfg = self._env_config
-            tc = cfg.task_config or {}
-            cruise_speed = tc.get('cruise_speed', 1.5) if isinstance(tc, dict) else getattr(tc, 'cruise_speed', 1.5)
+            cruise_speed = self._task_config.cruise_speed
             thrust_config = {
                 'cruise_speed': cruise_speed,
                 'Kp': cfg.auto_thrust.get('Kp', 2.0),
@@ -224,14 +219,11 @@ class BaseAUVEnv(gym.Env, ABC):
         2) 重置载具、导航器、推力控制器
         3) 调用任务特定初始化，返回首帧观测与元信息
         """
+        super().reset(seed=seed)
         if seed is not None:
             np.random.seed(seed)
-            self.action_space.seed(seed)
-            self.observation_space.seed(seed)
-            self._environs_config.seed = seed
 
-        # 生成海洋环境（地形、洋流、边界由 environs_config 配置）
-        self._environs = self._environs_config.generate()
+        self._environs = self._environs_generator.generate(self._environs_config)
         # 动态障碍物由任务层(Task)管理，这里初始化为空
         self.obstacles = []
         self.current = self._environs.current
@@ -246,11 +238,6 @@ class BaseAUVEnv(gym.Env, ABC):
         
         # 重置终止追踪器（重要：必须在每个episode开始时重置）
         self.termination_tracker.reset()
-
-        if self.path_follower is not None:
-            self.path_follower.reset()
-        if self.trajectory_tracker is not None:
-            self.trajectory_tracker.reset()
 
         if self.thrust_controller is not None:
             self.thrust_controller.reset()
@@ -270,7 +257,8 @@ class BaseAUVEnv(gym.Env, ABC):
         self.sensor_system.update_nearby_obstacles(self.vehicle, self.obstacles)
         self.sensor_system.update_sensor_readings(self.vehicle)
 
-        observation = self._get_observation()
+        # 子类钩子：在传感器就绪、观测构建前执行（如更新 path_follower）
+        self._on_reset_complete()
 
         # 延迟初始化渲染器（在 bounds 计算完成后）
         if self._render_mode_pending is not None and self.renderer is None:
@@ -283,7 +271,7 @@ class BaseAUVEnv(gym.Env, ABC):
             'task': task_info,
             'bounds': self.bounds.to_dict() if self.bounds else None,
         }
-        return observation, info
+        return self._get_observation(), info
 
     def _initialize_renderer(self) -> None:
         """初始化渲染器，使用计算后的 bounds。"""
@@ -329,16 +317,16 @@ class BaseAUVEnv(gym.Env, ABC):
             self.terrain
         )
 
-        base_state_for_task = self._build_base_state(collision_info)
-        progress, task_step_info = self._task_step_with_info(base_state_for_task)
+        base_state = self._build_base_state(collision_info)
+        progress, task_step_info = self._task_step(base_state)
 
         if self.energy_monitor is not None:
             path_length = self.path.length if self.path is not None else 0.0
             self.energy_monitor.update(self.vehicle, progress, path_length)
 
-        base_state = self._build_base_state(collision_info)
         task_state = self._build_task_state(base_state, progress, task_step_info)
-        state_dict = {**base_state, **task_state}
+        state_dict = base_state
+        state_dict.update(task_state)
 
         # 计算奖励（子类实现）
         reward, reward_info = self._compute_reward(state_dict, action_for_reward)
@@ -469,18 +457,6 @@ class BaseAUVEnv(gym.Env, ABC):
 
         return state_dict
 
-    def _task_step_with_info(
-        self,
-        state_dict: Dict[str, Any]
-    ) -> Tuple[float, Dict[str, Any]]:
-        """兼容 _task_step 返回值（仅进度或进度+info）。"""
-        result = self._task_step(state_dict)
-        if isinstance(result, tuple):
-            progress, info = result
-        else:
-            progress, info = result, {}
-        return progress, info
-
     def _check_base_truncation(self, state_dict: Dict[str, Any] = None) -> bool:
         """基础截断条件：碰撞、步数超限、累积奖励过低、姿态超限。
         
@@ -505,18 +481,10 @@ class BaseAUVEnv(gym.Env, ABC):
             return True
         
         # 3. 姿态超限检查（防止万向锁奇异性）
-        # 默认限制：roll 60°, pitch 70°（接近垂直时动力学模型奇异）
-        max_roll = 1.05  # ~60°
-        max_pitch = 1.22  # ~70°
-        if hasattr(self, '_task_config') and self._task_config is not None:
-            extra = getattr(self._task_config, 'extra', {}) or {}
-            max_roll = extra.get('max_roll', max_roll)
-            max_pitch = extra.get('max_pitch', max_pitch)
-        
-        roll = abs(self.vehicle.roll) if hasattr(self.vehicle, 'roll') else 0.0
-        pitch = abs(self.vehicle.pitch) if hasattr(self.vehicle, 'pitch') else 0.0
-        if roll > max_roll or pitch > max_pitch:
-            tracker.check_attitude(roll, pitch, max_roll, max_pitch)
+        roll = abs(self.vehicle.roll)
+        pitch = abs(self.vehicle.pitch)
+        if roll > self._max_roll or pitch > self._max_pitch:
+            tracker.check_attitude(roll, pitch, self._max_roll, self._max_pitch)
             return True
         
         return False
@@ -533,13 +501,29 @@ class BaseAUVEnv(gym.Env, ABC):
         - [9:12] 角速度 (p, q, r)
         """
 
+    def _generate_obstacles(self) -> None:
+        """根据 task_config.obstacles 配置生成障碍物。"""
+        obs_cfg = self._task_config.obstacles
+        if (obs_cfg.count is not None and obs_cfg.count > 0) or obs_cfg.preset != 'none':
+            self.obstacles = self.obstacle_generator.generate(
+                obs_cfg,
+                path=self.path,
+                waypoints=getattr(self, 'waypoints', None),
+                bounds=self.bounds,
+                terrain=self.terrain,
+            )
+
+    def _on_reset_complete(self) -> None:
+        """reset 钩子：vehicle/sensors 就绪后、观测构建前调用。子类可覆盖。"""
+        pass
+
     @abstractmethod
     def _task_reset(self) -> Dict[str, Any]:
         """任务特定的 reset 逻辑，返回任务信息。"""
 
     @abstractmethod
-    def _task_step(self, state_dict: Dict[str, Any]) -> Any:
-        """任务特定的 step 逻辑，返回 progress 或 (progress, info)。"""
+    def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
+        """任务特定的 step 逻辑，返回 (progress, info)。"""
 
     @abstractmethod
     def _build_task_state(

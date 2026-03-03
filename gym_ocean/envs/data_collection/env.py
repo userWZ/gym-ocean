@@ -152,26 +152,18 @@ class DataCollectionEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        # 任务参数 (从 TaskConfig 获取)
-        task_cfg = self._task_config.extra
-        
-        # 安全距离
-        self._safe_dist = task_cfg.get('safe_dist', 10.0)
-
-        # 传感器节点配置
-        self._n_nodes = self._task_config.n_nodes
-        self._lambda_options = task_cfg.get('lambda_options', [4, 6, 9, 12])
-        self._buffer_capacity = task_cfg.get('buffer_capacity', 5000.0)
-        self._collection_radius = task_cfg.get('collection_radius', 15.0)
-
-        # 通信参数
-        self._freq_khz = task_cfg.get('frequency_khz', 20.0)
-        self._bandwidth = task_cfg.get('bandwidth', 1.0)
-        self._transmit_power = task_cfg.get('transmit_power', 9e-2)
-
-        # 任务参数
-        self._max_collections = task_cfg.get('max_collections', 5)
-        self._target_selection_lambda = task_cfg.get('target_selection_lambda', 0.05)
+        # 任务参数 (从 DataCollectionTaskConfig 获取)
+        tc = self._task_config
+        self._safe_dist = tc.safe_dist
+        self._n_nodes = tc.n_nodes
+        self._lambda_options = tc.lambda_options
+        self._buffer_capacity = tc.buffer_capacity
+        self._collection_radius = tc.collection_radius
+        self._freq_khz = tc.frequency_khz
+        self._bandwidth = tc.bandwidth
+        self._transmit_power = tc.transmit_power
+        self._max_collections = tc.max_collections
+        self._target_selection_lambda = tc.target_selection_lambda
 
         # 奖励权重
         self._reward_weights = self._load_reward_weights()
@@ -245,18 +237,16 @@ class DataCollectionEnv(BaseAUVEnv):
             z_min, z_max = -50.0, 0.0
         
         safe_dist = getattr(self, '_safe_dist', 10.0)
-        
-        # 随机位置
+
         x = np.random.uniform(x_min + safe_dist, x_max - safe_dist)
         y = np.random.uniform(y_min + safe_dist, y_max - safe_dist)
-        
-        # z 坐标：基于地形
+
         if hasattr(self, 'terrain') and self.terrain is not None:
             terrain_z = self.terrain.get_seafloor_z(x, y)
             z = terrain_z + np.random.uniform(10, 25)
         else:
             z = z_min + np.random.uniform(15, abs(z_min) * 0.5)
-        
+
         state[0:3] = [x, y, z]
         
         # 随机朝向

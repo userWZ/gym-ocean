@@ -614,8 +614,8 @@ def main():
         help='每个场景的总训练步数 (默认: 200000)'
     )
     parser.add_argument(
-        '--n-envs', type=int, default=8,
-        help='并行环境数量 (默认: 8)'
+        '--n-envs', type=int, default=32,
+        help='并行环境数量 (默认: 32, 建议设为 CPU 核数)'
     )
     parser.add_argument(
         '--seed', type=int, default=42,

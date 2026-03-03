@@ -11,7 +11,7 @@
 import numpy as np
 import pytest
 
-from gym_ocean.environment.obstacles import (
+from gym_ocean.envs.components.obstacles import (
     Obstacle,
     MovingObstacle,
     MovementPattern,
@@ -210,7 +210,7 @@ class TestObstacleGeneratorMovingObstacles:
     def test_generate_moving_obstacles(self):
         """测试生成移动障碍物"""
         from gym_ocean.config import EnvironsConfig, ObstacleConfig, BoundsConfig
-        from gym_ocean.environment.obstacles import ObstacleGenerator
+        from gym_ocean.envs.components.obstacle_generator import ObstacleGenerator
         from gym_ocean.environment.terrain import Terrain
         
         obs_config = ObstacleConfig(
@@ -243,7 +243,7 @@ class TestObstacleGeneratorMovingObstacles:
     def test_obstacle_types_distribution(self):
         """测试障碍物类型分布"""
         from gym_ocean.config import ObstacleConfig, BoundsConfig
-        from gym_ocean.environment.obstacles import ObstacleGenerator
+        from gym_ocean.envs.components.obstacle_generator import ObstacleGenerator
         from gym_ocean.environment.terrain import Terrain
         
         obs_config = ObstacleConfig(
@@ -280,7 +280,7 @@ class TestObstacleGeneratorMovingObstacles:
         from gym_ocean.config import EnvironsConfig
         
         config = EnvironsConfig.create(
-            ocean='calm',
+            current='calm',
             terrain={
                 'preset': 'rocky',
                 'rock_features': {

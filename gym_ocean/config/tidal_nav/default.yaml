@@ -7,7 +7,7 @@ env:
   ocean: rough            # 强洋流（有明显方向性，让洋流助力信号显著）
   terrain:
     preset: flat
-    seafloor_z: -80.0
+    base_depth: -80.0
   bounds:
     x: [-300, 300]
     y: [-300, 300]
@@ -16,14 +16,11 @@ observe_current: true   # 观测中包含洋流速度（PINN / 全知）
 
 # 任务参数
 task_config:
-  path:
-    type: none
   obstacles:
     preset: none
-  extra:
-    goal_threshold: 12.0             # 到达容差 (m)，进一步放宽便于早期收敛
-    max_goal_distance: 200.0        # 最大目标距离（用于归一化）
-    spawn_distance_range: [40.0, 100.0]  # 随机生成目标点的距离范围 (m)
+  goal_threshold: 12.0             # 到达容差 (m)，进一步放宽便于早期收敛
+  max_goal_distance: 200.0        # 最大目标距离（用于归一化）
+  spawn_distance_range: [40.0, 100.0]  # 随机生成目标点的距离范围 (m)
 
 # 奖励组件（精简：移除 obstacle_avoidance，强化 progress）
 rewards:

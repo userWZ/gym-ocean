@@ -7,6 +7,7 @@ Provides consistent waypoint generation functions for all path types.
 from dataclasses import dataclass
 from typing import Optional, Tuple, Literal
 import numpy as np
+from ...environment import Current, Terrain
 
 
 @dataclass
@@ -182,6 +183,8 @@ def generate_terrain_following_waypoints(
     start_position: Optional[Tuple[float, float, float]] = None,
     seed: Optional[int] = None,
     safety_radius: float = 3.0,
+    current: 'Current' = None,
+    eddy_safety_distance: float = 30.0,
 ) -> np.ndarray:
     """
     生成沿海底地形的 S 形航点。
@@ -191,6 +194,7 @@ def generate_terrain_following_waypoints(
     2. Y 方向使用正弦曲线产生 S 形轨迹（振幅 = y_amplitude）
     3. Z 方向根据地形自动调整（保持 clearance_range 距离）
     4. 添加随机扰动（系数 = randomness）
+    5. 如果提供 current，确保航点远离涡旋中心
     
     Args:
         terrain: 地形对象，用于获取海底深度
@@ -203,6 +207,8 @@ def generate_terrain_following_waypoints(
         start_position: 起始位置 [x, y, z]
         seed: 随机种子
         safety_radius: 横向安全半径（米）
+        current: 洋流对象 (可选, 用于涡旋规避)
+        eddy_safety_distance: 距涡旋中心的安全距离 (m)
     
     Returns:
         航点数组 (n, 3)
@@ -256,18 +262,30 @@ def generate_terrain_following_waypoints(
         # 确保在边界内
         x = np.clip(x, x_bounds[0] + 5, x_bounds[1] - 5)
         y = np.clip(y, y_bounds[0] + 5, y_bounds[1] - 5)
-        
+
+        # 涡旋规避：如果当前 (x, y) 不安全，在侧向搜索安全位置
+        if current is not None and hasattr(current, 'is_safe_from_eddies'):
+            if not current.is_safe_from_eddies(np.array([x, y, 0.0]), eddy_safety_distance):
+                for attempt in range(1, 11):
+                    offset = eddy_safety_distance * 0.5 * attempt
+                    for sign in (1.0, -1.0):
+                        y_cand = np.clip(y + offset * sign, y_bounds[0] + 5, y_bounds[1] - 5)
+                        if current.is_safe_from_eddies(np.array([x, y_cand, 0.0]), eddy_safety_distance):
+                            y = y_cand
+                            break
+                    else:
+                        continue
+                    break
+
         # === Z 坐标：跟随地形 ===
-        # 获取周围区域最高海床点，确保安全
         seafloor_z = _get_max_seafloor_z_in_radius(terrain, x, y, safety_radius)
         
-        # 计算离地高度（在 clearance_range 内平滑变化）
         clearance = min_clearance + (max_clearance - min_clearance) * (
             0.5 + 0.5 * np.sin(2 * np.pi * t + np.random.uniform(-0.5, 0.5))
         )
         
         z = seafloor_z + clearance
-        z = min(z, -2.0)  # 确保不超过水面
+        z = min(z, -2.0)
         
         waypoints.append(np.array([x, y, z]))
     

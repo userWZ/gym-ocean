@@ -19,7 +19,7 @@ env:
     preset: moderate             # 中等海流干扰，增加挑战
   terrain:
     preset: rocky
-    seafloor_z: -45.0
+    base_depth: -45.0
     rock_features:
       count: 50               # 密集的海底特征
       height_range: [6, 20]   # 更高的山丘/岩石

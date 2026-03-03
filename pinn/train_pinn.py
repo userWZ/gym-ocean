@@ -1,7 +1,7 @@
 """
 PINN训练脚本
 
-使用OceanEnvironment仿真数据训练物理信息神经网络。
+使用Current仿真数据训练物理信息神经网络。
 
 用法:
     python pinn/train_pinn.py [--config CONFIG_PATH]
@@ -27,19 +27,19 @@ sys.path.insert(0, str(project_root))
 from gym_ocean.pinn import FlowFieldPINN, OceanPredictor, PINNTrainer
 from gym_ocean.pinn.data import TrainingSampler, SimulationDataGenerator
 from gym_ocean.pinn.models.losses import CompositeLoss
-from gym_ocean.environment.ocean import OceanEnvironment
+from gym_ocean.environment.current import Current
 
 
-def create_ocean_environment(preset: str = "moderate") -> OceanEnvironment:
+def create_ocean_environment(preset: str = "moderate") -> Current:
     """创建洋流仿真环境"""
     print(f"创建洋流环境: preset={preset}")
-    ocean_env = OceanEnvironment.from_preset(preset)
+    ocean_env = Current.from_preset(preset)
     ocean_env.reset()
     return ocean_env
 
 
 def generate_training_data(
-    ocean_env: OceanEnvironment,
+    ocean_env: Current,
     bounds: dict,
     time_range: tuple,
     n_samples: int = 20000,
@@ -96,7 +96,7 @@ def split_data(data: dict, train_ratio: float = 0.8) -> tuple:
 
 
 def train_pinn(
-    ocean_env: OceanEnvironment,
+    ocean_env: Current,
     bounds: dict,
     time_range: tuple,
     hidden_dim: int = 256,
@@ -199,7 +199,7 @@ def train_pinn(
 
 def evaluate_pinn(
     predictor: OceanPredictor,
-    ocean_env: OceanEnvironment,
+    ocean_env: Current,
     bounds: dict,
     time_range: tuple,
     n_test: int = 1000,

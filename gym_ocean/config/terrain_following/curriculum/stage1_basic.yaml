@@ -16,7 +16,7 @@ env:
     preset: calm
   terrain:
     preset: flat
-    seafloor_z: -50.0
+    base_depth: -50.0
   bounds:
     x: [-150, 150]         # 300x300m 基础区域
     y: [-150, 150]

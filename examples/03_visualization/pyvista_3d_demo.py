@@ -154,7 +154,7 @@ def create_current_field_advanced(ocean_env, bounds, z_level=-20, resolution=15)
     """
     高级洋流场可视化 - 展示完整的多尺度结构
     
-    支持 OceanEnvironment 的三个尺度：
+    支持 Current 的三个尺度：
     - 大尺度：背景流 + 潮汐
     - 中尺度：涡旋场 (Eddy Field)
     - 小尺度：湍流扰动
@@ -420,8 +420,8 @@ def visualize_environment():
     print("\n创建环境...")
     
     # 自定义洋流配置，使涡旋在可视范围内
-    from gym_ocean.environment.ocean.configs import (
-        OceanConfig, EddyFieldConfig, EddyConfig, 
+    from gym_ocean.environment.current import (
+        CurrentConfig, EddyFieldConfig, EddyConfig, 
         MeanCurrentConfig, TurbulenceConfig
     )
     
@@ -450,7 +450,7 @@ def visualize_environment():
         ),
     ]
     
-    ocean_config = OceanConfig(
+    ocean_config = CurrentConfig(
         mean_current=MeanCurrentConfig(
             enabled=True,
             strength=0.4,
@@ -478,7 +478,7 @@ def visualize_environment():
     
     obs, info = env.reset(seed=42)
     
-    # 手动设置涡旋到 OceanEnvironment
+    # 手动设置涡旋到 Current
     if hasattr(env, 'current') and hasattr(env.current, 'eddy_field'):
         print("  手动添加涡旋...")
         env.current.eddy_field._eddies = eddy_configs
@@ -548,7 +548,7 @@ def visualize_environment():
     print("  添加洋流场...")
     print(f"    洋流类型: {type(current).__name__}")
     
-    # 获取真正的 OceanEnvironment 对象
+    # 获取真正的 Current 对象
     ocean_env = current
     
     # 检查是否有 eddy_field
@@ -674,8 +674,8 @@ def record_auv_motion(n_steps=200, fps=20):
     
     from gym_ocean.envs import PathFollowingEnv
     from gym_ocean.config import EnvironsConfig
-    from gym_ocean.environment.ocean.configs import (
-        OceanConfig, EddyFieldConfig, EddyConfig, 
+    from gym_ocean.environment.current import (
+        CurrentConfig, EddyFieldConfig, EddyConfig, 
         MeanCurrentConfig, TurbulenceConfig
     )
     
@@ -883,7 +883,7 @@ def render_final_result(seed=42, max_steps=500):
     
     from gym_ocean.envs import PathFollowingEnv
     from gym_ocean.config import EnvironsConfig
-    from gym_ocean.environment.ocean.configs import EddyConfig
+    from gym_ocean.environment.current import EddyConfig
     
     # 创建涡旋
     eddy_configs = [
@@ -1064,7 +1064,7 @@ def render_single_step(target_step=100, seed=42):
     
     from gym_ocean.envs import PathFollowingEnv
     from gym_ocean.config import EnvironsConfig
-    from gym_ocean.environment.ocean.configs import EddyConfig
+    from gym_ocean.environment.current import EddyConfig
     
     # 创建涡旋
     eddy_configs = [
@@ -1204,12 +1204,12 @@ def render_multiscale_ocean_demo(save_path=None):
     print("多尺度海洋扰动仿真平台 Demo")
     print("="*60)
     
-    from gym_ocean.environment.ocean import OceanEnvironment
-    from gym_ocean.environment.ocean.configs import (
-        OceanConfig, EddyFieldConfig, EddyConfig, 
+    from gym_ocean.environment.current import Current
+    from gym_ocean.environment.current import (
+        CurrentConfig, EddyFieldConfig, EddyConfig, 
         MeanCurrentConfig, TurbulenceConfig
     )
-    from gym_ocean.environment.terrain import Terrain
+    from gym_ocean.environment.terrain import Terrain, TerrainGenerator
     
     # ==================== 配置参数 ====================
     # 大尺度：背景流配置
@@ -1265,7 +1265,7 @@ def render_multiscale_ocean_demo(save_path=None):
     )
     
     # 组合配置
-    ocean_config = OceanConfig(
+    ocean_config = CurrentConfig(
         mean_current=mean_current_config,
         eddy_field=eddy_field_config,
         turbulence=turbulence_config,
@@ -1273,7 +1273,7 @@ def render_multiscale_ocean_demo(save_path=None):
     )
     
     print("\n创建海洋环境...")
-    ocean = OceanEnvironment(config=ocean_config)
+    ocean = Current(config=ocean_config)
     ocean.reset(seed=42)
     
     # 模拟一段时间让湍流发展
@@ -1282,7 +1282,7 @@ def render_multiscale_ocean_demo(save_path=None):
     
     # 创建复杂地形
     print("创建海底地形...")
-    terrain = Terrain.generate_with_features(
+    terrain = TerrainGenerator.from_features(
         x_bounds=(-20, 180),
         y_bounds=(-80, 80),
         base_z=-60.0,

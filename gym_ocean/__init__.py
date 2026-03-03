@@ -48,11 +48,11 @@ try:
     from .config import (
         EnvironsConfig,
         PathConfig,
-        OceanConfig,
+        CurrentConfig,
         ObstacleConfig,
         TerrainConfig,
     )
-    from .config.environs_config import get_environs_preset, ENVIRONS_PRESETS
+    from .config import get_environs_preset, ENVIRONS_PRESETS
     _CORE_AVAILABLE = True
 except ImportError as e:
     print(f"Warning: Core components not fully available: {e}")
@@ -165,7 +165,7 @@ if _CORE_AVAILABLE:
         # Environs config
         'EnvironsConfig',
         'PathConfig',
-        'OceanConfig',
+        'CurrentConfig',
         'ObstacleConfig',
         'TerrainConfig',
         'get_environs_preset',

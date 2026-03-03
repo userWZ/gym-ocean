@@ -30,6 +30,14 @@ from .observation_utils import (
     process_sonar,
 )
 from .path_generator import PathGenerator
+from .obstacles import (
+    Obstacle,
+    MovingObstacle,
+    MovementPattern,
+    create_obstacles_on_path,
+    create_random_obstacles,
+)
+from .obstacle_generator import ObstacleGenerator
 
 __all__ = [
     'SensorSystem',
@@ -50,4 +58,11 @@ __all__ = [
     'Trajectory',
     'create_constant_velocity_trajectory',
     'PathGenerator',
+    # Obstacles
+    'Obstacle',
+    'MovingObstacle',
+    'MovementPattern',
+    'create_obstacles_on_path',
+    'create_random_obstacles',
+    'ObstacleGenerator',
 ]

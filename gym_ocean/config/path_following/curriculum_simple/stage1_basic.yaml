@@ -34,7 +34,7 @@ env:
 
   terrain:
     preset: flat
-    seafloor_z: -50.0
+    base_depth: -50.0
 
 max_steps: 1200
 task_config:

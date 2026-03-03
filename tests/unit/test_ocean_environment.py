@@ -4,24 +4,24 @@ Tests for the new multi-scale ocean environment system.
 Tests cover:
 - Configuration dataclasses
 - Individual components (MeanCurrent, EddyField, Turbulence)
-- Composite OceanEnvironment
+- Composite Current
 - Presets and difficulty interpolation
 """
 
 import numpy as np
 import pytest
 
-from gym_ocean.environment.ocean import (
-    OceanEnvironment,
-    OceanConfig,
+from gym_ocean.environment.current import (
+    Current,
+    CurrentConfig,
     MeanCurrentConfig,
     EddyConfig,
     EddyFieldConfig,
     TurbulenceConfig,
-    OCEAN_PRESETS,
-    get_ocean_preset,
+    CURRENT_PRESETS,
+    get_preset,
 )
-from gym_ocean.environment.ocean.components import (
+from gym_ocean.environment.current.components import (
     MeanCurrent,
     EddyField,
     Turbulence,
@@ -300,25 +300,25 @@ class TestEddyField:
         assert vel[1] > 0  # East component positive (counterclockwise)
 
 
-class TestOceanEnvironment:
-    """Tests for composite OceanEnvironment."""
+class TestCurrent:
+    """Tests for composite Current."""
 
     def test_default_initialization(self):
-        ocean = OceanEnvironment()
+        ocean = Current()
         assert ocean.config is not None
         assert ocean.mean_current is not None
         assert ocean.eddy_field is not None
         assert ocean.turbulence is not None
 
     def test_from_preset_calm(self):
-        ocean = OceanEnvironment.from_preset("calm")
+        ocean = Current.from_preset("calm")
         ocean.reset()
         pos = np.array([100.0, 200.0, -25.0])
         vel = ocean.get_velocity(pos)
         np.testing.assert_array_equal(vel, np.zeros(3))
 
     def test_from_preset_moderate(self):
-        ocean = OceanEnvironment.from_preset("moderate")
+        ocean = Current.from_preset("moderate")
         ocean.reset(seed=42)
         pos = np.array([100.0, 200.0, -25.0])
         vel = ocean.get_velocity(pos)
@@ -326,7 +326,7 @@ class TestOceanEnvironment:
         assert np.linalg.norm(vel) > 0
 
     def test_from_preset_rough(self):
-        ocean = OceanEnvironment.from_preset("rough")
+        ocean = Current.from_preset("rough")
         ocean.reset(seed=42)
         assert len(ocean.eddy_field.eddies) == 3
         pos = np.array([100.0, 200.0, -25.0])
@@ -335,21 +335,21 @@ class TestOceanEnvironment:
 
     def test_from_difficulty(self):
         # Calm
-        ocean_calm = OceanEnvironment.from_difficulty(0.0)
+        ocean_calm = Current.from_difficulty(0.0)
         assert not ocean_calm.config.mean_current.enabled
 
         # Moderate
-        ocean_mod = OceanEnvironment.from_difficulty(0.5)
+        ocean_mod = Current.from_difficulty(0.5)
         assert ocean_mod.config.mean_current.enabled
         assert ocean_mod.config.turbulence.enabled
 
         # Rough
-        ocean_rough = OceanEnvironment.from_difficulty(1.0)
+        ocean_rough = Current.from_difficulty(1.0)
         assert ocean_rough.config.mean_current.enabled
         assert ocean_rough.config.eddy_field.enabled
 
     def test_reset_reproducibility(self):
-        ocean = OceanEnvironment.from_preset("moderate")
+        ocean = Current.from_preset("moderate")
 
         # First run
         ocean.reset(seed=123)
@@ -365,7 +365,7 @@ class TestOceanEnvironment:
         np.testing.assert_array_almost_equal(vel1, vel2)
 
     def test_simulate_step_advances_time(self):
-        ocean = OceanEnvironment.from_preset("moderate")
+        ocean = Current.from_preset("moderate")
         ocean.reset()
         assert ocean.current_time == 0.0
         ocean.simulate_step(0.1)
@@ -375,7 +375,7 @@ class TestOceanEnvironment:
 
     def test_get_velocity_body(self):
         """Test body frame velocity transformation."""
-        ocean = OceanEnvironment.from_preset("moderate")
+        ocean = Current.from_preset("moderate")
         ocean.reset(seed=42)
 
         # Vehicle state: [x, y, z, roll, pitch, yaw, u, v, w, p, q, r]
@@ -394,7 +394,7 @@ class TestOceanEnvironment:
 
     def test_callable_interface(self):
         """Test that ocean can be called like a function."""
-        ocean = OceanEnvironment.from_preset("moderate")
+        ocean = Current.from_preset("moderate")
         ocean.reset(seed=42)
 
         vehicle_state = np.zeros(12)
@@ -404,7 +404,7 @@ class TestOceanEnvironment:
         assert len(vel) == 6
 
     def test_get_info(self):
-        ocean = OceanEnvironment.from_preset("rough")
+        ocean = Current.from_preset("rough")
         ocean.reset(seed=42)
         info = ocean.get_info()
 
@@ -418,21 +418,21 @@ class TestPresets:
     """Tests for preset configurations."""
 
     def test_all_presets_exist(self):
-        assert "calm" in OCEAN_PRESETS
-        assert "moderate" in OCEAN_PRESETS
-        assert "rough" in OCEAN_PRESETS
+        assert "calm" in CURRENT_PRESETS
+        assert "moderate" in CURRENT_PRESETS
+        assert "rough" in CURRENT_PRESETS
 
-    def test_get_ocean_preset_valid(self):
-        config = get_ocean_preset("moderate")
-        assert isinstance(config, OceanConfig)
+    def test_get_preset_valid(self):
+        config = get_preset("moderate")
+        assert isinstance(config, CurrentConfig)
         assert config.mean_current.enabled is True
 
-    def test_get_ocean_preset_invalid(self):
+    def test_get_preset_invalid(self):
         with pytest.raises(ValueError):
-            get_ocean_preset("invalid_preset")
+            get_preset("invalid_preset")
 
-    def test_get_ocean_preset_with_overrides(self):
-        config = get_ocean_preset("moderate", overrides={
+    def test_get_preset_with_overrides(self):
+        config = get_preset("moderate", overrides={
             "mean_current": {"strength": 0.8},
             "turbulence": {"intensity": 0.2},
         })
@@ -440,13 +440,13 @@ class TestPresets:
         assert config.turbulence.intensity == 0.2
 
     def test_calm_preset_has_no_currents(self):
-        config = OCEAN_PRESETS["calm"]
+        config = CURRENT_PRESETS["calm"]
         assert config.mean_current.enabled is False
         assert config.eddy_field.enabled is False
         assert config.turbulence.enabled is False
 
     def test_rough_preset_has_all_components(self):
-        config = OCEAN_PRESETS["rough"]
+        config = CURRENT_PRESETS["rough"]
         assert config.mean_current.enabled is True
         assert config.mean_current.tidal_enabled is True
         assert config.eddy_field.enabled is True

@@ -15,7 +15,6 @@ import numpy as np
 from ..base_env import BaseAUVEnv
 from .rewards import HoverReward
 from ..components.path_generator import PathGenerator
-from ...environment.obstacles.generator import ObstacleGenerator
 
 
 class HoverEnv(BaseAUVEnv):
@@ -42,11 +41,10 @@ class HoverEnv(BaseAUVEnv):
         # 任务参数 (从 TaskConfig 获取)
         cfg = self._env_config
         self._position_tolerance = self._task_config.position_tolerance
-        self._hold_duration = self._task_config.extra.get('hold_duration', 100)
-        self._max_position_error = self._task_config.extra.get('max_position_error', 20.0)
+        self._hold_duration = self._task_config.hold_duration
+        self._max_position_error = self._task_config.max_position_error
 
         self.path_generator = PathGenerator()
-        self.obstacle_generator = ObstacleGenerator()
 
         # 奖励模型
         reward_configs = cfg.reward_configs
@@ -109,33 +107,20 @@ class HoverEnv(BaseAUVEnv):
         return state
 
     def _task_reset(self) -> Dict[str, Any]:
-        path_cfg = self._task_config.path
-        
         # Hover 任务不需要路径
         self.path, self.waypoints = None, None
 
-        # 生成障碍物
-        obs_cfg = self._task_config.obstacles
-        if obs_cfg.count is not None and obs_cfg.count > 0 or obs_cfg.preset != 'none':
-            self.obstacles = self.obstacle_generator.generate(
-                obs_cfg,
-                path=self.path,
-                waypoints=self.waypoints,
-                bounds=self.bounds,
-                terrain=self.terrain
-            )
+        self._generate_obstacles()
 
         # 预计算目标位置（与 _initialize_vehicle_state 使用相同逻辑）
         # 注意：此时 vehicle 还未初始化，所以需要独立计算
-        spawn_center = getattr(path_cfg, 'spawn_center', None)
+        spawn_center = self._task_config.spawn_center
         if spawn_center is not None:
             center = np.array(spawn_center, dtype=float)
-        elif getattr(path_cfg, 'hover_position', None) is not None:
-            center = np.array(path_cfg.hover_position, dtype=float)
         else:
             center = np.array([0.0, 0.0, -10.0])
-        
-        spawn_radius = getattr(path_cfg, 'spawn_radius', 0.0)
+
+        spawn_radius = self._task_config.spawn_radius
         if spawn_radius is not None and spawn_radius > 0:
             direction = np.random.randn(3)
             direction = direction / np.linalg.norm(direction)
@@ -143,19 +128,19 @@ class HoverEnv(BaseAUVEnv):
             target_pos = center + direction * radius
         else:
             target_pos = center.copy()
-        
+
         # 地形约束
         min_clearance = 3.0
         if self.terrain is not None:
             seafloor_z = self.terrain.get_seafloor_z(target_pos[0], target_pos[1])
             if target_pos[2] < seafloor_z + min_clearance:
                 target_pos[2] = seafloor_z + min_clearance
-        
+
         # 边界约束
         if self.bounds is not None:
             z_min, z_max = self.bounds.operational_z_range
             target_pos[2] = np.clip(target_pos[2], z_min, z_max)
-        
+
         # 保存目标位置（同时用于 _initialize_vehicle_state）
         self._target_position = target_pos
         self._consecutive_stable_steps = 0

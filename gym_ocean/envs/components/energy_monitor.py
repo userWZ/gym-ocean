@@ -31,8 +31,13 @@ class EnergyMonitor:
             config: Config 实例
         """
         self.enable_energy_constraint = config.energy_enabled
-        self.energy_penalty_coeff = config.energy_penalty_coefficient
-        self.efficiency_reward_coeff = config.energy_efficiency_coefficient
+        energy_cfg = config.reward_configs.get('energy', {})
+        self.energy_penalty_coeff = energy_cfg.get(
+            'penalty_coefficient', 0.1
+        )
+        self.efficiency_reward_coeff = energy_cfg.get(
+            'efficiency_coefficient', 0.05
+        )
 
         # 能量状态
         self.energy_consumption = 0.0       # 当前功率消耗

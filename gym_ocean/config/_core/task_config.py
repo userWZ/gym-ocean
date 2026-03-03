@@ -1,0 +1,258 @@
+"""
+任务配置层级体系。
+
+每个任务类型有独立的 TaskConfig 子类，字段全部为显式 typed 字段。
+
+层级结构:
+    BaseTaskConfig                  ← 所有任务共享（obstacles, 姿态/速度限制）
+    ├── PathFollowingTaskConfig     ← 需要路径
+    ├── TerrainFollowingTaskConfig  ← 需要路径
+    ├── TrajectoryTrackingTaskConfig← 需要路径
+    ├── HoverTaskConfig             ← 无路径
+    ├── DockingTaskConfig           ← 无路径
+    ├── DataCollectionTaskConfig    ← 无路径
+    └── TidalNavTaskConfig          ← 无路径
+"""
+
+from dataclasses import dataclass, field, fields
+from typing import Any, Dict, List, Optional
+
+
+# ---------------------------------------------------------------------------
+# PathConfig（仅路径生成相关字段）
+# ---------------------------------------------------------------------------
+
+@dataclass
+class PathConfig:
+    """路径/轨迹生成配置。"""
+    type: str = 'random_3d'
+    n_waypoints: int = 10
+    waypoints: Optional[List[List[float]]] = None
+    complexity: str = 'medium'
+    depth_range: tuple = (-5, -30)
+    spread: float = 200.0
+
+
+# ---------------------------------------------------------------------------
+# ObstacleConfig
+# ---------------------------------------------------------------------------
+
+@dataclass
+class ObstacleConfig:
+    """障碍物配置（动态实体：船只、鱼群、漂浮物等）。"""
+    preset: str = 'none'
+    count: Optional[int] = None
+    placement: str = 'random'
+    radius_min: float = 3.0
+    radius_max: float = 8.0
+    moving: bool = True
+    moving_ratio: float = 1.0
+    max_speed: float = 1.0
+    min_speed: float = 0.3
+    current_coupling: float = 0.8
+    custom_obstacles: Optional[List[Dict]] = None
+
+
+# ---------------------------------------------------------------------------
+# 解析辅助函数
+# ---------------------------------------------------------------------------
+
+def _parse_path_config(raw: Any) -> PathConfig:
+    if isinstance(raw, PathConfig):
+        return raw
+    if isinstance(raw, dict):
+        valid = {f.name for f in fields(PathConfig)}
+        return PathConfig(**{k: v for k, v in raw.items() if k in valid})
+    return PathConfig()
+
+
+def _parse_obstacle_config(raw: Any) -> ObstacleConfig:
+    if isinstance(raw, ObstacleConfig):
+        return raw
+    if isinstance(raw, str):
+        return ObstacleConfig(preset=raw)
+    if isinstance(raw, dict):
+        valid = {f.name for f in fields(ObstacleConfig)}
+        return ObstacleConfig(**{k: v for k, v in raw.items() if k in valid})
+    return ObstacleConfig()
+
+
+# ---------------------------------------------------------------------------
+# BaseTaskConfig — 所有任务共享
+# ---------------------------------------------------------------------------
+
+@dataclass
+class BaseTaskConfig:
+    """
+    所有任务配置的基类。
+
+    共享字段:
+        obstacles              : 障碍物配置
+        seed                   : 随机种子
+        cruise_speed           : 自动推力控制器巡航速度
+        max_roll / max_pitch   : 姿态截断阈值
+    """
+    obstacles: ObstacleConfig = field(default_factory=ObstacleConfig)
+    seed: Optional[int] = None
+    cruise_speed: float = 1.5
+    max_roll: float = 1.05
+    max_pitch: float = 1.22
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'BaseTaskConfig':
+        """从字典构建。自动根据 dataclass fields 提取值。"""
+        if not data:
+            return cls()
+        data = dict(data)
+
+        parsed: Dict[str, Any] = {}
+
+        # 解析 obstacles（所有任务都有）
+        if 'obstacles' in data:
+            parsed['obstacles'] = _parse_obstacle_config(data.pop('obstacles'))
+
+        # 解析 path（仅当子类声明了 path 字段时才传入）
+        has_path = 'path' in {f.name for f in fields(cls)}
+        if 'path' in data:
+            raw_path = data.pop('path')
+            if has_path:
+                parsed['path'] = _parse_path_config(raw_path)
+
+        # 自动收集简单字段
+        known = {f.name for f in fields(cls)} - {'obstacles', 'path'}
+        for name in known:
+            if name in data:
+                parsed[name] = data[name]
+
+        return cls(**parsed)
+
+    def to_dict(self) -> Dict[str, Any]:
+        from dataclasses import asdict
+        return asdict(self)
+
+
+# ---------------------------------------------------------------------------
+# 需要路径的任务
+# ---------------------------------------------------------------------------
+
+@dataclass
+class PathFollowingTaskConfig(BaseTaskConfig):
+    """路径跟踪任务配置。"""
+    path: PathConfig = field(default_factory=PathConfig)
+    lookahead_distance: float = 3.0
+    waypoint_acceptance: float = 1.0
+    max_cross_track_error: float = 15.0
+    goal_threshold: float = 5.0
+    vortex_min_distance_ratio: float = 0.3
+
+
+@dataclass
+class TerrainFollowingTaskConfig(BaseTaskConfig):
+    """地形跟踪任务配置。"""
+    path: PathConfig = field(default_factory=PathConfig)
+    lookahead_distance: float = 3.0
+    waypoint_acceptance: float = 1.0
+    max_cross_track_error: float = 15.0
+    goal_threshold: float = 5.0
+    clearance_range: tuple = (5.0, 12.0)
+    y_amplitude: float = 30.0
+    randomness: float = 0.3
+
+
+@dataclass
+class TrajectoryTrackingTaskConfig(BaseTaskConfig):
+    """轨迹跟踪任务配置。"""
+    path: PathConfig = field(default_factory=PathConfig)
+    trajectory_duration: float = 60.0
+    max_position_error: float = 10.0
+    trajectory_K_p: float = 1.0
+    trajectory_K_d: float = 2.0
+
+
+# ---------------------------------------------------------------------------
+# 不需要路径的任务
+# ---------------------------------------------------------------------------
+
+@dataclass
+class HoverTaskConfig(BaseTaskConfig):
+    """悬停任务配置。"""
+    spawn_center: Optional[List[float]] = None
+    spawn_radius: float = 0.0
+    position_tolerance: float = 2.0
+    hold_duration: int = 100
+    max_position_error: float = 20.0
+
+
+@dataclass
+class DockingTaskConfig(BaseTaskConfig):
+    """对接任务配置。"""
+    docking_position: Optional[List[float]] = None
+    docking_station: Optional[Dict] = None
+    docking_distance: float = 1.0
+    alignment_threshold: float = 10.0
+    max_distance: float = 50.0
+    approach_cone: Optional[Dict] = None
+    beacons: Optional[Dict] = None
+    randomization: Optional[Dict] = None
+
+
+@dataclass
+class DataCollectionTaskConfig(BaseTaskConfig):
+    """数据采集任务配置。"""
+    n_nodes: int = 10
+    max_collections: int = 5
+    safe_dist: float = 10.0
+    lambda_options: List[int] = field(default_factory=lambda: [4, 6, 9, 12])
+    buffer_capacity: float = 5000.0
+    collection_radius: float = 15.0
+    frequency_khz: float = 20.0
+    bandwidth: float = 1.0
+    transmit_power: float = 9e-2
+    target_selection_lambda: float = 0.05
+
+
+@dataclass
+class TidalNavTaskConfig(BaseTaskConfig):
+    """潮流导航任务配置。"""
+    goal_threshold: float = 5.0
+    max_goal_distance: float = 300.0
+    spawn_distance_range: List[float] = field(
+        default_factory=lambda: [50.0, 200.0]
+    )
+
+
+# ---------------------------------------------------------------------------
+# 注册表 & 工厂
+# ---------------------------------------------------------------------------
+
+TASK_CONFIG_REGISTRY: Dict[str, type] = {
+    'path_following': PathFollowingTaskConfig,
+    'hover': HoverTaskConfig,
+    'docking': DockingTaskConfig,
+    'trajectory_tracking': TrajectoryTrackingTaskConfig,
+    'data_collection': DataCollectionTaskConfig,
+    'terrain_following': TerrainFollowingTaskConfig,
+    'tidal_nav': TidalNavTaskConfig,
+}
+
+
+def resolve_task_config(task: str, data: Dict[str, Any]) -> BaseTaskConfig:
+    """根据 task 名称分发到正确的 TaskConfig 子类。"""
+    cls = TASK_CONFIG_REGISTRY.get(task, BaseTaskConfig)
+    return cls.from_dict(data)
+
+
+__all__ = [
+    'PathConfig',
+    'ObstacleConfig',
+    'BaseTaskConfig',
+    'PathFollowingTaskConfig',
+    'HoverTaskConfig',
+    'DockingTaskConfig',
+    'TrajectoryTrackingTaskConfig',
+    'DataCollectionTaskConfig',
+    'TerrainFollowingTaskConfig',
+    'TidalNavTaskConfig',
+    'TASK_CONFIG_REGISTRY',
+    'resolve_task_config',
+]

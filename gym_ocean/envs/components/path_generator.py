@@ -11,14 +11,15 @@ class PathGenerator:
     生成环境的路径和航点。
     
     处理不同的路径生成策略 (random, straight, terrain-following)
-    并执行地形约束。
+    并执行地形和涡旋约束。
     """
     
     def generate(
         self,
         config: PathConfig,
         terrain: Any,
-        bounds: BoundsConfig
+        bounds: BoundsConfig,
+        current: Any = None,
     ) -> Tuple[Any, Optional[np.ndarray]]:
         """
         生成带有强制地形约束的路径。
@@ -30,11 +31,11 @@ class PathGenerator:
             config: 路径配置
             terrain: 地形对象 (可以为 None 但建议提供)
             bounds: 边界配置
+            current: 洋流对象 (可选, 用于规避涡旋)
             
         Returns:
             Tuple: (QPMI 路径对象, 航点数组)
         """
-        # 计算合理的起始位置（从边界的一侧开始，而不是中心）
         margin = 10.0
         spread = config.spread
         start_x = bounds.x_min + margin + spread * 0.1
@@ -44,38 +45,21 @@ class PathGenerator:
         mid_depth = (config.depth_range[0] + config.depth_range[1]) / 2
         start_position = (start_x, start_y, mid_depth)
         
-        # 情况 1: 地形跟随模式
-        if config.type == 'terrain_following' or config.terrain_following:
-            if terrain is None:
-                # 如果生成顺序正确，这不应该发生
-                # 如果没有地形（例如 flat 预设失败），回退到 straight 路径
-                 waypoints = generate_waypoints(
-                    n_waypoints=config.n_waypoints,
-                    mode='straight',
-                    depth_range=config.depth_range,
-                    spread=config.spread,
-                    start_position=start_position,
-                )
-            else:
-                waypoints = generate_terrain_following_waypoints(
-                    terrain=terrain,
-                    n_waypoints=config.n_waypoints,
-                    spread=config.spread,
-                    clearance_range=config.clearance_range,
-                    y_amplitude=config.y_amplitude,
-                    randomness=config.randomness,
-                    start_position=start_position,
-                )
-            return QPMI(waypoints), waypoints
+        if config.type == 'terrain_following':
+            raise ValueError(
+                "terrain_following path type should be handled by "
+                "TerrainFollowingEnv directly, not via PathGenerator."
+            )
 
-        # 情况 2: 标准模式 (Random, Straight, etc.)
-        # 重用现有的内部生成器，传递起始位置
         path, waypoints = self._generate_path_simple(config, start_position)
         
-        # 如果存在地形和航点，应用地形约束
         if terrain is not None and waypoints is not None:
             waypoints = self._constrain_waypoints_to_terrain(waypoints, terrain, bounds)
-            # 使用调整后的航点重新创建 QPMI 路径
+
+        if current is not None and waypoints is not None:
+            waypoints = self._constrain_waypoints_to_eddies(waypoints, current, bounds)
+
+        if waypoints is not None:
             path = QPMI(waypoints)
             
         return path, waypoints
@@ -95,26 +79,10 @@ class PathGenerator:
         """
         path_type = config.type
 
-        # terrain_following 模式: 推迟生成
-        if path_type == 'terrain_following' or config.terrain_following:
+        if path_type == 'hover' or path_type == 'none':
             return None, None
 
-        if path_type == 'hover':
-            # Hover 任务 - 从悬停位置创建最小路径
-            hover_pos = config.hover_position
-            if hover_pos is None:
-                hover_pos = [0.0, 0.0, -10.0]
-            hover_pos = np.array(hover_pos)
-
-            # 创建最小有效路径
-            waypoints = np.array([
-                hover_pos,
-                hover_pos + [10, 0, 0],
-                hover_pos + [20, 10, 0],
-            ])
-            return QPMI(waypoints), waypoints
-
-        elif path_type == 'waypoints' or path_type == 'custom':
+        if path_type == 'waypoints' or path_type == 'custom':
             # 使用提供的航点
             if config.waypoints is None:
                 raise ValueError("waypoints must be provided for type='waypoints'")
@@ -241,5 +209,60 @@ class PathGenerator:
                 waypoints[i, 2] = z_min
             elif z > z_max:
                 waypoints[i, 2] = z_max
+
+        return waypoints
+
+    def _constrain_waypoints_to_eddies(
+        self,
+        waypoints: np.ndarray,
+        current: Any,
+        bounds: BoundsConfig,
+        safety_distance: float = 30.0,
+        max_attempts: int = 10,
+    ) -> np.ndarray:
+        """
+        确保航点远离涡旋中心。
+
+        对于每个不安全的航点，在垂直于路径方向的侧向上
+        逐步偏移寻找安全位置。
+        """
+        if not hasattr(current, 'is_safe_from_eddies'):
+            return waypoints
+
+        waypoints = waypoints.copy()
+        n = len(waypoints)
+
+        for i in range(n):
+            if current.is_safe_from_eddies(waypoints[i], safety_distance):
+                continue
+
+            # 计算航路段的切线方向，用于求垂直偏移
+            if i < n - 1:
+                tangent = waypoints[i + 1] - waypoints[i]
+            else:
+                tangent = waypoints[i] - waypoints[i - 1]
+            tangent_2d = tangent[:2]
+            norm = np.linalg.norm(tangent_2d)
+            if norm < 1e-8:
+                tangent_2d = np.array([1.0, 0.0])
+            else:
+                tangent_2d = tangent_2d / norm
+            perp = np.array([-tangent_2d[1], tangent_2d[0]])
+
+            shifted = False
+            for attempt in range(1, max_attempts + 1):
+                offset = safety_distance * 0.5 * attempt
+                for sign in (1.0, -1.0):
+                    candidate = waypoints[i].copy()
+                    candidate[0] += perp[0] * offset * sign
+                    candidate[1] += perp[1] * offset * sign
+                    candidate[0] = np.clip(candidate[0], bounds.x_min + 5, bounds.x_max - 5)
+                    candidate[1] = np.clip(candidate[1], bounds.y_min + 5, bounds.y_max - 5)
+                    if current.is_safe_from_eddies(candidate, safety_distance):
+                        waypoints[i] = candidate
+                        shifted = True
+                        break
+                if shifted:
+                    break
 
         return waypoints

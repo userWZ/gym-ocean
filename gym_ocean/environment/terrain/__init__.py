@@ -4,16 +4,15 @@ Terrain models for seafloor simulation.
 This module provides:
 - Terrain: Core terrain class with NED coordinate convention
 - TerrainGenerator: Builder-pattern feature generator
-- TerrainPresets: Ready-to-use terrain configurations
+- TerrainPreset: Ready-to-use presets + config-based factory
 - GEBCOManager: GEBCO data loading and management
 - GEBCOTerrainSampler: Task-specific terrain sampling from GEBCO data
 - TASK_TERRAIN_CONFIGS: Pre-defined terrain regions for different tasks
 """
 
-from .seafloor import Terrain
+from .terrain import Terrain
 from .generator import TerrainGenerator
-from .preset_generator import TerrainPresetGenerator
-from .presets import TerrainPresets
+from .preset import TerrainPreset
 from .gebco_manager import GEBCOManager
 from .gebco_regions import (
     GEBCOTerrainSampler,
@@ -25,8 +24,7 @@ from .gebco_regions import (
 __all__ = [
     'Terrain',
     'TerrainGenerator',
-    'TerrainPresetGenerator',
-    'TerrainPresets',
+    'TerrainPreset',
     'GEBCOManager',
     'GEBCOTerrainSampler',
     'TerrainRegion',

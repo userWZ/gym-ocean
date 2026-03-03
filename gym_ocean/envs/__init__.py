@@ -23,6 +23,7 @@ from .hover import HoverEnv
 from .path_following import PathFollowingEnv
 from .trajectory_tracking import TrajectoryTrackingEnv
 from .terrain_following import TerrainFollowingEnv
+from .tidal_nav.env import TidalNavEnv
 
 # 导航组件从 components.navigation 导出
 from .components.navigation import (
@@ -45,6 +46,7 @@ __all__ = [
     'DockingEnv',
     'DataCollectionEnv',
     'TerrainFollowingEnv',
+    'TidalNavEnv',
     # 推力控制
     'AutoThrustController',
     'ThrustControlMode',

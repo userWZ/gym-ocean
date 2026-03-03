@@ -37,7 +37,16 @@ from typing import Any, ClassVar, Dict, List, Optional, Tuple, Union
 import gymnasium as gym
 import numpy as np
 import torch
-from omnisafe.envs.core import CMDP, env_register
+
+try:
+    from omnisafe.envs.core import CMDP, env_register
+    HAS_OMNISAFE = True
+except ImportError:
+    class CMDP:
+        pass
+    def env_register(cls):
+        return cls
+    HAS_OMNISAFE = False
 
 
 __all__ = [
@@ -45,6 +54,7 @@ __all__ = [
     'GymOceanCMDP',
     'register_gym_ocean_envs',
     'wrap_for_omnisafe',
+    'HAS_OMNISAFE',
 ]
 
 

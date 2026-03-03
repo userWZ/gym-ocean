@@ -38,6 +38,7 @@ from .envs import (
     DockingEnv,
     DataCollectionEnv,
     TerrainFollowingEnv,
+    TidalNavEnv,
     AutoThrustController,
     ThrustControlMode,
 )
@@ -95,6 +96,7 @@ try:
         'trajectory_tracking',
         'docking',
         'data_collection',
+        'tidal_nav',
     ]
 
     ENTRY_POINTS = {
@@ -104,6 +106,7 @@ try:
         'docking': 'gym_ocean.envs:DockingEnv',
         'data_collection': 'gym_ocean.envs:DataCollectionEnv',
         'terrain_following': 'gym_ocean.envs:TerrainFollowingEnv',
+        'tidal_nav': 'gym_ocean.envs:TidalNavEnv',
     }
 
     # Register task-based environments
@@ -141,6 +144,7 @@ __all__ = [
     'DockingEnv',
     'DataCollectionEnv',
     'TerrainFollowingEnv',
+    'TidalNavEnv',
 
     # Configuration
     'Config',
@@ -208,6 +212,7 @@ _TASK_ENV_MAP = {
     'docking': DockingEnv,
     'data_collection': DataCollectionEnv,
     'terrain_following': TerrainFollowingEnv,
+    'tidal_nav': TidalNavEnv,
 }
 
 

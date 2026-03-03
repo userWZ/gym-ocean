@@ -23,6 +23,7 @@ from .omnisafe_wrapper import (
     GymOceanCMDP,
     wrap_for_omnisafe,
     register_gym_ocean_envs,
+    HAS_OMNISAFE,
 )
 from .residual import (
     ResidualRLWrapper,
@@ -56,6 +57,7 @@ __all__ = [
     'GymOceanCMDP',
     'wrap_for_omnisafe',
     'register_gym_ocean_envs',
+    'HAS_OMNISAFE',
     # Residual RL
     'ResidualRLWrapper',
     'AdaptiveResidualRLWrapper',

@@ -51,7 +51,7 @@ env:
 
   terrain:
     preset: complex         # 专家：复杂地形 + 更大深度变化
-    seafloor_z: -100.0
+    base_depth: -100.0
     resolution: 120
     noise_amplitude: 3.0    # 添加更多随机起伏
 

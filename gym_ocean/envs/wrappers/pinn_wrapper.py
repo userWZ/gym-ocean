@@ -204,13 +204,12 @@ class PINNObservationWrapper(gym.ObservationWrapper):
     
     def _get_oracle_flow(self, position: np.ndarray, time: float) -> np.ndarray:
         """获取真实流速（Oracle模式）"""
-        # 从底层环境的ocean获取
-        if hasattr(self.env, 'ocean') and self.env.ocean is not None:
-            return self.env.ocean.get_velocity(position, time)
+        if hasattr(self.env, 'current') and self.env.current is not None:
+            return self.env.current.get_velocity(position, time)
         elif hasattr(self.env, 'unwrapped'):
             unwrapped = self.env.unwrapped
-            if hasattr(unwrapped, 'ocean') and unwrapped.ocean is not None:
-                return unwrapped.ocean.get_velocity(position, time)
+            if hasattr(unwrapped, 'current') and unwrapped.current is not None:
+                return unwrapped.current.get_velocity(position, time)
         
         # 无法获取时返回零
         return np.zeros(3)

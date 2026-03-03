@@ -17,7 +17,7 @@ env:
     preset: calm              # 无洋流 → PID 基线应完美
   terrain:
     preset: flat
-    seafloor_z: -60.0
+    base_depth: -60.0
   bounds:
     x: [-100, 100]
     y: [-100, 100]

@@ -15,10 +15,9 @@ import numpy as np
 from ..base_env import BaseAUVEnv
 from ..components.navigation import WaypointManager
 from .rewards import PathFollowingReward
-from ..components import TerminationTracker, TerminationReason
+from ..components import TerminationReason
 from ..components.navigation import PathFollower
 from ..components.path_generator import PathGenerator
-from ...environment.obstacles.generator import ObstacleGenerator
 
 class PathFollowingEnv(BaseAUVEnv):
     """
@@ -44,15 +43,11 @@ class PathFollowingEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         
-        # 任务参数 (从 TaskConfig 获取)
         cfg = self._env_config
         tc = self._task_config
         self._max_cross_track_error = tc.max_cross_track_error
         self._goal_threshold = tc.goal_threshold
         self._acceptance_radius = tc.waypoint_acceptance
-        
-        # 终止原因追踪器
-        self.termination_tracker = TerminationTracker(verbose=False)
         
         # 导航组件
         self.path_follower = PathFollower(
@@ -61,9 +56,7 @@ class PathFollowingEnv(BaseAUVEnv):
             enable_speed_control=True
         )
 
-        # 生成器组件
         self.path_generator = PathGenerator()
-        self.obstacle_generator = ObstacleGenerator()
         
         # 奖励模型
         reward_configs = cfg.reward_configs
@@ -115,12 +108,10 @@ class PathFollowingEnv(BaseAUVEnv):
             state[6] = 0.5
             return state
         
-        # 基础位置：第一个航点 + 随机偏移
         base_pos = self.waypoints[0].copy()
         base_pos[0] += np.random.uniform(-5.0, 5.0)
         base_pos[1] += np.random.uniform(-5.0, 5.0)
         base_pos[2] += np.random.uniform(-2.0, 2.0)
-        
         state[0:3] = base_pos
         
         # 初始朝向：路径方向 ± π/4 随机化
@@ -146,21 +137,13 @@ class PathFollowingEnv(BaseAUVEnv):
             self.path, self.waypoints = self.path_generator.generate(
                 path_cfg,
                 self.terrain,
-                self.bounds
+                self.bounds,
+                current=self.current,
             )
         else:
             self.path, self.waypoints = None, None
 
-        # 2. 生成障碍物 (使用任务配置)
-        obs_cfg = self._task_config.obstacles
-        if obs_cfg.count is not None and obs_cfg.count > 0 or obs_cfg.preset != 'none':
-             self.obstacles = self.obstacle_generator.generate(
-                obs_cfg,
-                path=self.path,
-                waypoints=self.waypoints,
-                bounds=self.bounds,
-                terrain=self.terrain
-             )
+        self._generate_obstacles()
 
         self._validate_task_setup()
         self.path_follower.reset()
@@ -175,9 +158,6 @@ class PathFollowingEnv(BaseAUVEnv):
         self._last_progress = 0.0
         if hasattr(self, 'reward_model'):
             self.reward_model.reset()
-        
-        # 重置终止追踪器
-        self.termination_tracker.reset()
 
         return {
             'task_name': self.task_name,
@@ -186,10 +166,9 @@ class PathFollowingEnv(BaseAUVEnv):
             'goal_threshold': self._goal_threshold,
         }
 
-    def reset(self, seed: Optional[int] = None, options: Optional[Dict[str, Any]] = None):
-        _, info = super().reset(seed=seed, options=options)
+    def _on_reset_complete(self) -> None:
+        """BaseAUVEnv 钩子：vehicle/sensors 就绪后更新导航状态。"""
         self._update_internal_state()
-        return self._get_observation(), info
 
     def _update_internal_state(self) -> None:
         """根据当前 Vehicle 位置更新 PathFollower 和航点状态。"""
@@ -362,7 +341,7 @@ class PathFollowingEnv(BaseAUVEnv):
         # 2. 涡流危险区域检查
         if self.current is not None:
             # 从配置中获取涡流安全距离比例，默认 0.3（不能进入 30% 半径内）
-            vortex_min_ratio = self._task_config.extra.get('vortex_min_distance_ratio', 0.3)
+            vortex_min_ratio = self._task_config.vortex_min_distance_ratio
             if self.termination_tracker.check_vortex_proximity(
                 self.vehicle.position,
                 self.current,

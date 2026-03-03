@@ -16,7 +16,7 @@ env:
     preset: strong
   terrain:
     preset: flat
-    seafloor_z: -60.0
+    base_depth: -60.0
   bounds:
     x: [-100, 100]
     y: [-100, 100]

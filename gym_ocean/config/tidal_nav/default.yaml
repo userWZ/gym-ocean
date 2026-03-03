@@ -1,31 +1,27 @@
 # TidalNavEnv 默认配置
-# 任务：AUV 在潮流场中从起点导航至随机目标点
 task: tidal_nav
 
 # 世界配置
 env:
-  ocean: rough            # 强洋流（有明显方向性，让洋流助力信号显著）
+  ocean: rough
   terrain:
     preset: flat
-    seafloor_z: -80.0
+    base_depth: -80.0
   bounds:
     x: [-300, 300]
     y: [-300, 300]
 
-observe_current: true   # 观测中包含洋流速度（PINN / 全知）
+observe_current: true
 
 # 任务参数
 task_config:
-  path:
-    type: none
   obstacles:
     preset: none
-  extra:
-    goal_threshold: 12.0             # 到达容差 (m)，进一步放宽便于早期收敛
-    max_goal_distance: 200.0        # 最大目标距离（用于归一化）
-    spawn_distance_range: [40.0, 100.0]  # 随机生成目标点的距离范围 (m)
+  goal_threshold: 12.0
+  max_goal_distance: 200.0
+  spawn_distance_range: [40.0, 100.0]
 
-# 奖励组件（精简：移除 obstacle_avoidance，强化 progress）
+# 奖励组件
 rewards:
   - progress
   - energy_efficiency
@@ -35,17 +31,17 @@ reward_weights:
   progress: 8.0
   energy_efficiency: 1.5
   smoothness: 0.02
-  collision: 3.0           # 固定启用
-  success: 1.0             # 固定启用
+  collision: 3.0
+  success: 1.0
 
 reward_configs:
   progress:
-    progress_scale: 8.0        # 每米靠近的奖励缩放（增大信号）
-    success_bonus: 50.0        # 到达目标大额奖励
+    progress_scale: 8.0
+    success_bonus: 50.0
     smoothness_weight: 0.02
 
   energy_efficiency:
-    current_scale: 2.0         # 洋流助力奖励缩放
+    current_scale: 2.0
 
   obstacle_avoidance:
     sonar_range: 25.0

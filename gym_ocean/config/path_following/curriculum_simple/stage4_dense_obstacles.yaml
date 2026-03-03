@@ -44,7 +44,7 @@ env:
 
   terrain:
     preset: rocky           # 岩石地形
-    seafloor_z: -80.0
+    base_depth: -80.0
     rock_features:
       count: 10
       height_range: [3, 10]

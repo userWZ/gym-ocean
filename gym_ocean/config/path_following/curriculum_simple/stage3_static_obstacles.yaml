@@ -42,7 +42,7 @@ env:
 
   terrain:
     preset: slope
-    seafloor_z: -60.0
+    base_depth: -60.0
     shallow_z: -30.0
     deep_z: -80.0
 

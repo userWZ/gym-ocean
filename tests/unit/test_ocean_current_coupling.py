@@ -9,7 +9,7 @@ import pytest
 import numpy as np
 
 from gym_ocean.vehicles import Remus100, Remus100Config
-from gym_ocean.environment.ocean import OceanEnvironment
+from gym_ocean.environment.current import Current
 
 
 class TestOceanCurrentCoupling:
@@ -26,12 +26,12 @@ class TestOceanCurrentCoupling:
     @pytest.fixture
     def ocean_moderate(self):
         """Create moderate ocean environment."""
-        return OceanEnvironment.from_preset('moderate')
+        return Current.from_preset('moderate')
 
     @pytest.fixture
     def ocean_rough(self):
         """Create rough ocean environment."""
-        return OceanEnvironment.from_preset('rough')
+        return Current.from_preset('rough')
 
     def test_no_current_baseline(self, auv):
         """Test AUV motion without current (baseline)."""
@@ -201,12 +201,12 @@ class TestOceanCurrentCoupling:
         # but should still drift somewhat
 
 
-class TestOceanEnvironmentIntegration:
-    """Test OceanEnvironment integration."""
+class TestCurrentIntegration:
+    """Test Current integration."""
 
     def test_ocean_preset_calm(self):
         """Test calm preset produces minimal current."""
-        ocean = OceanEnvironment.from_preset('calm')
+        ocean = Current.from_preset('calm')
         ocean.reset()
 
         pos = np.array([1000.0, 1000.0, -25.0])
@@ -218,7 +218,7 @@ class TestOceanEnvironmentIntegration:
 
     def test_ocean_preset_moderate(self):
         """Test moderate preset produces noticeable current."""
-        ocean = OceanEnvironment.from_preset('moderate')
+        ocean = Current.from_preset('moderate')
         ocean.reset()
 
         pos = np.array([1000.0, 1000.0, -25.0])
@@ -230,7 +230,7 @@ class TestOceanEnvironmentIntegration:
 
     def test_ocean_preset_rough(self):
         """Test rough preset produces significant current."""
-        ocean = OceanEnvironment.from_preset('rough')
+        ocean = Current.from_preset('rough')
         ocean.reset()
 
         pos = np.array([1000.0, 1000.0, -25.0])
@@ -242,7 +242,7 @@ class TestOceanEnvironmentIntegration:
 
     def test_ocean_time_evolution(self):
         """Test that ocean current evolves over time."""
-        ocean = OceanEnvironment.from_preset('moderate')
+        ocean = Current.from_preset('moderate')
         ocean.reset(seed=42)
 
         pos = np.array([1000.0, 1000.0, -25.0])

@@ -3,8 +3,8 @@
 
 测试 gym_ocean/environment/ 下的生成器：
 - EnvironsGenerator
-- TerrainPresetGenerator
-- OceanGenerator
+- TerrainPreset
+- CurrentPreset
 - ObstacleGenerator
 """
 
@@ -44,7 +44,7 @@ class TestEnvironsGenerator:
         """测试平静海洋生成。"""
         from gym_ocean.config import EnvironsConfig
         
-        config = EnvironsConfig.create(ocean='calm')
+        config = EnvironsConfig.create(current='calm')
         world = generator.generate(config)
         
         assert world.current is not None
@@ -54,7 +54,7 @@ class TestEnvironsGenerator:
         """测试中等海洋生成。"""
         from gym_ocean.config import EnvironsConfig
         
-        config = EnvironsConfig.create(ocean='moderate')
+        config = EnvironsConfig.create(current='moderate')
         world = generator.generate(config)
         
         assert world.current is not None
@@ -84,8 +84,8 @@ class TestEnvironsGenerator:
         """测试带种子的生成（可重复性）。"""
         from gym_ocean.config import EnvironsConfig
         
-        config1 = EnvironsConfig.create(ocean='moderate', seed=42)
-        config2 = EnvironsConfig.create(ocean='moderate', seed=42)
+        config1 = EnvironsConfig.create(current='moderate', seed=42)
+        config2 = EnvironsConfig.create(current='moderate', seed=42)
         
         world1 = generator.generate(config1)
         world2 = generator.generate(config2)
@@ -95,14 +95,8 @@ class TestEnvironsGenerator:
         assert world2 is not None
 
 
-class TestTerrainPresetGenerator:
-    """TerrainPresetGenerator 地形预设生成器测试。"""
-
-    @pytest.fixture
-    def generator(self):
-        """创建 TerrainPresetGenerator 实例。"""
-        from gym_ocean.environment.terrain import TerrainPresetGenerator
-        return TerrainPresetGenerator()
+class TestTerrainPreset:
+    """TerrainPreset 地形预设生成器测试。"""
 
     @pytest.fixture
     def bounds(self):
@@ -115,50 +109,48 @@ class TestTerrainPresetGenerator:
         )
 
     @pytest.mark.unit
-    def test_creation(self, generator):
-        """测试生成器创建。"""
-        assert generator is not None
-
-    @pytest.mark.unit
-    def test_generate_flat(self, generator, bounds):
+    def test_from_config_flat(self, bounds):
         """测试平坦地形生成。"""
         from gym_ocean.config import TerrainConfig
-        
+        from gym_ocean.environment.terrain import TerrainPreset
+
         config = TerrainConfig(preset='flat')
-        terrain = generator.generate(config, bounds)
-        
+        terrain = TerrainPreset.from_config(config, bounds)
+
         assert terrain is not None
         assert hasattr(terrain, 'get_seafloor_z')
 
     @pytest.mark.unit
-    def test_generate_slope(self, generator, bounds):
+    def test_from_config_slope(self, bounds):
         """测试斜坡地形生成。"""
         from gym_ocean.config import TerrainConfig
-        
+        from gym_ocean.environment.terrain import TerrainPreset
+
         config = TerrainConfig(preset='slope')
-        terrain = generator.generate(config, bounds)
-        
+        terrain = TerrainPreset.from_config(config, bounds)
+
         assert terrain is not None
 
     @pytest.mark.unit
-    def test_generate_seamount(self, generator, bounds):
+    def test_from_config_seamount(self, bounds):
         """测试海山地形生成。"""
         from gym_ocean.config import TerrainConfig
-        
+        from gym_ocean.environment.terrain import TerrainPreset
+
         config = TerrainConfig(preset='seamount')
-        terrain = generator.generate(config, bounds)
-        
+        terrain = TerrainPreset.from_config(config, bounds)
+
         assert terrain is not None
 
 
-class TestOceanGenerator:
-    """OceanGenerator 洋流生成器测试。"""
+class TestCurrentPreset:
+    """CurrentPreset 洋流预设生成器测试。"""
 
     @pytest.fixture
-    def generator(self):
-        """创建 OceanGenerator 实例。"""
-        from gym_ocean.environment.ocean import OceanGenerator
-        return OceanGenerator()
+    def preset(self):
+        """创建 CurrentPreset 实例。"""
+        from gym_ocean.environment.current import CurrentPreset
+        return CurrentPreset()
 
     @pytest.fixture
     def bounds(self):
@@ -181,31 +173,29 @@ class TestOceanGenerator:
         )
 
     @pytest.mark.unit
-    def test_creation(self, generator):
+    def test_creation(self, preset):
         """测试生成器创建。"""
-        assert generator is not None
+        assert preset is not None
 
     @pytest.mark.unit
-    def test_generate_calm(self, generator, bounds, terrain):
+    def test_generate_calm(self, preset, bounds, terrain):
         """测试平静洋流生成。"""
-        from gym_ocean.config import OceanConfig
-        
-        config = OceanConfig(preset='calm')
-        initial_pos = np.array([0, 0, -10])
-        ocean = generator.generate(config, bounds, terrain, [], initial_pos)
-        
-        assert ocean is not None
+        from gym_ocean.config import CurrentConfig
+
+        config = CurrentConfig(preset='calm')
+        current = preset.from_config(config, bounds, terrain)
+
+        assert current is not None
 
     @pytest.mark.unit
-    def test_generate_moderate(self, generator, bounds, terrain):
+    def test_generate_moderate(self, preset, bounds, terrain):
         """测试中等洋流生成。"""
-        from gym_ocean.config import OceanConfig
-        
-        config = OceanConfig(preset='moderate')
-        initial_pos = np.array([0, 0, -10])
-        ocean = generator.generate(config, bounds, terrain, [], initial_pos)
-        
-        assert ocean is not None
+        from gym_ocean.config import CurrentConfig
+
+        config = CurrentConfig(preset='moderate')
+        current = preset.from_config(config, bounds, terrain)
+
+        assert current is not None
 
 
 class TestObstacleGenerator:
@@ -214,7 +204,7 @@ class TestObstacleGenerator:
     @pytest.fixture
     def generator(self):
         """创建 ObstacleGenerator 实例。"""
-        from gym_ocean.environment.obstacles import ObstacleGenerator
+        from gym_ocean.envs.components.obstacle_generator import ObstacleGenerator
         return ObstacleGenerator()
 
     @pytest.fixture
@@ -340,7 +330,7 @@ class TestGeneratedWorld:
         from gym_ocean.config import EnvironsConfig
         
         generator = EnvironsGenerator()
-        config = EnvironsConfig.create(ocean='moderate')
+        config = EnvironsConfig.create(current='moderate')
         world = generator.generate(config)
         
         current = world.current

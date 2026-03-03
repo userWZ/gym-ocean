@@ -17,7 +17,6 @@ from ...utils import geomutils
 from .rewards import TrajectoryTrackingReward
 from ..components.navigation import TrajectoryTracker
 from ..components.path_generator import PathGenerator
-from ...environment.obstacles.generator import ObstacleGenerator
 import gymnasium as gym
 
 class TrajectoryTrackingEnv(BaseAUVEnv):
@@ -45,18 +44,17 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
 
         # 任务参数 (从 TaskConfig 获取)
         cfg = self._env_config
-        self._max_position_error = self._task_config.extra.get('max_position_error', 10.0)
+        self._max_position_error = self._task_config.max_position_error
         self._trajectory_duration = self._task_config.trajectory_duration
         self.trajectory = self._external_trajectory
 
         # 导航组件
         self.trajectory_tracker = TrajectoryTracker(
-            K_p=self._task_config.extra.get('trajectory_K_p', 1.0),
-            K_d=self._task_config.extra.get('trajectory_K_d', 2.0),
+            K_p=self._task_config.trajectory_K_p,
+            K_d=self._task_config.trajectory_K_d,
         )
 
         self.path_generator = PathGenerator()
-        self.obstacle_generator = ObstacleGenerator()
 
         # 奖励模型
         reward_configs = cfg.reward_configs
@@ -99,25 +97,24 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         state = np.zeros(12)
         
         if self.trajectory is not None and hasattr(self.trajectory, '__call__'):
-            # 轨迹起点
             pos = np.array(self.trajectory(0.0), dtype=float)
         elif self.waypoints is not None and len(self.waypoints) > 0:
             pos = self.waypoints[0].copy()
         else:
             pos = np.array([0.0, 0.0, -10.0])
-        
+
         # 如果有地形，确保不与海底碰撞
         min_clearance = 3.0
         if self.terrain is not None:
             seafloor_z = self.terrain.get_seafloor_z(pos[0], pos[1])
             if pos[2] < seafloor_z + min_clearance:
                 pos[2] = seafloor_z + min_clearance
-        
+
         # 约束在边界内
         if self.bounds is not None:
             z_min, z_max = self.bounds.operational_z_range
             pos[2] = np.clip(pos[2], z_min, z_max)
-        
+
         state[0:3] = pos
         
         # Align initial heading with trajectory direction when available
@@ -156,16 +153,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         else:
              self.path, self.waypoints = None, None
 
-        # 生成障碍物
-        obs_cfg = self._task_config.obstacles
-        if obs_cfg.count is not None and obs_cfg.count > 0 or obs_cfg.preset != 'none':
-             self.obstacles = self.obstacle_generator.generate(
-                obs_cfg,
-                path=self.path,
-                waypoints=self.waypoints,
-                bounds=self.bounds,
-                terrain=self.terrain
-             )
+        self._generate_obstacles()
 
         # If no external trajectory but we have waypoints, create one
         # using constant-velocity timing so trajectory_complete can trigger
@@ -173,7 +161,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             self.trajectory = self._external_trajectory
         elif self.waypoints is not None and len(self.waypoints) >= 2:
             from ..components.navigation import create_constant_velocity_trajectory
-            cruise_speed = self._task_config.extra.get('cruise_speed', 1.5)
+            cruise_speed = self._task_config.cruise_speed
             self.trajectory = create_constant_velocity_trajectory(
                 np.array(self.waypoints), velocity=cruise_speed,
             )

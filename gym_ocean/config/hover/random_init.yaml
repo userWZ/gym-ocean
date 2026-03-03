@@ -6,18 +6,15 @@ env:
   ocean: calm
   terrain:
     preset: flat
-    seafloor_z: -60.0
+    base_depth: -60.0
   bounds:
     x: [-100, 100]
     y: [-100, 100]
 
 # 任务参数
 task_config:
-  path:
-    type: hover
-    # 生成区域配置（在此区域内随机初始化）
-    spawn_center: [0, 0, -15]    # 生成区域中心
-    spawn_radius: 20.0           # 生成区域半径 (m)
+  spawn_center: [0, 0, -15]
+  spawn_radius: 20.0
   obstacles:
     preset: none
   position_tolerance: 1.0        # 稳定判定阈值 (m)

@@ -11,7 +11,7 @@ env:
     preset: calm
   terrain:
     preset: flat
-    seafloor_z: -50.0
+    base_depth: -50.0
   bounds:
     x: [-250, 250]
     y: [-250, 250]

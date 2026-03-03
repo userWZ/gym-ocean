@@ -47,9 +47,9 @@ class DockingEnv(BaseAUVEnv):
         super().__init__(*args, **kwargs)
         
         # 任务参数 (从 TaskConfig 获取)
-        self._docking_distance_threshold = self._task_config.extra.get('docking_distance', 1.0)
-        self._alignment_threshold = np.deg2rad(self._task_config.extra.get('alignment_threshold', 10))
-        self._max_distance = self._task_config.extra.get('max_distance', 50.0)
+        self._docking_distance_threshold = self._task_config.docking_distance
+        self._alignment_threshold = np.deg2rad(self._task_config.alignment_threshold)
+        self._max_distance = self._task_config.max_distance
         self._reward_weights = self._load_reward_weights()
         self.reward_model = DockingReward(
             weights=self._reward_weights,
@@ -102,25 +102,23 @@ class DockingEnv(BaseAUVEnv):
             # 在对接站前方随机距离 (20-40m)
             distance = self.np_random.uniform(20, 40)
             approach_dir = self.docking_station['approach_direction']
-            
-            # 计算初始位置
+
             base_pos = self._docking_position - approach_dir * distance
-            
+
             # 添加横向偏移 (±10m)
             lateral_offset = self.np_random.uniform(-10, 10)
-            # 计算一个与 approach_dir 垂直的向量，用于横向偏移
             if np.isclose(approach_dir[0], 0) and np.isclose(approach_dir[1], 0):
                 perpendicular = np.array([1, 0, 0])
             else:
                 perpendicular = np.array([-approach_dir[1], approach_dir[0], 0])
             perpendicular = perpendicular / (np.linalg.norm(perpendicular) + 1e-8)
             base_pos += perpendicular * lateral_offset
-            
+
             state[0:3] = base_pos
-            
+
             # 随机朝向
             state[5] = self.np_random.uniform(-np.pi, np.pi)  # yaw
-            
+
             # 初始前向速度
             state[6] = 0.5
         else:
@@ -132,7 +130,6 @@ class DockingEnv(BaseAUVEnv):
     def _load_docking_station_config(self) -> None:
         """加载对接站可视化配置。"""
         station_config = self._task_config.docking_station or {}
-        extra = self._task_config.extra or {}
         
         self.docking_station = {
             'type': station_config.get('type', 'cylinder'),
@@ -142,22 +139,22 @@ class DockingEnv(BaseAUVEnv):
                 'radius': 1.5,
                 'depth': 2.0,
             }),
-            'approach_cone': extra.get('approach_cone', station_config.get('approach_cone', {
+            'approach_cone': self._task_config.approach_cone or station_config.get('approach_cone', {
                 'length': 15.0,
                 'angle': 30,
                 'visible': True,
-            })),
-            'beacons': extra.get('beacons', station_config.get('beacons', {
+            }),
+            'beacons': self._task_config.beacons or station_config.get('beacons', {
                 'count': 4,
                 'radius': 0.4,
                 'color': 'yellow',
-            })),
+            }),
             'approach_direction': np.array([1, 0, 0]),
-            'randomization': extra.get('randomization', station_config.get('randomization', {
+            'randomization': self._task_config.randomization or station_config.get('randomization', {
                 'enabled': False,
                 'position': {'x_range': [30, 100], 'y_range': [-50, 50], 'z_range': [-40, -15]},
                 'direction': {'mode': 'fixed', 'fixed_direction': [1, 0, 0]},
-            })),
+            }),
         }
 
     def _load_reward_weights(self) -> Dict[str, float]:

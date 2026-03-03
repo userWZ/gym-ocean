@@ -36,7 +36,7 @@ class SensorSystem:
         
         self.sensor_suite = (sonar.horizontal_beams, sonar.vertical_beams)
         self.sensor_span = [sonar.horizontal_span, sonar.vertical_span]
-        self.sonar_range = sonar.range
+        self.sonar_range = sonar.max_range
         self.sensor_frequency = sonar.frequency
         self.step_size = config.step_size
 

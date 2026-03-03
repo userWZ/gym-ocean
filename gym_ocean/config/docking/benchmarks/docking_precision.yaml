@@ -12,9 +12,7 @@ reward_weights:
   smoothness: 0.3
 
 task_config:
-  path:
-    type: docking
-    docking_position: [30, 30, -12]
+  docking_position: [30, 30, -12]
   obstacles:
     preset: none
 

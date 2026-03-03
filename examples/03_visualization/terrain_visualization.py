@@ -9,21 +9,21 @@ import numpy as np
 from pathlib import Path
 from mpl_toolkits.mplot3d import Axes3D
 
-from gym_ocean.environment.terrain import Terrain, TerrainPresets, TerrainGenerator
+from gym_ocean.environment.terrain import Terrain, TerrainPreset, TerrainGenerator
 
 
 def visualize_all_presets():
     """可视化所有地形预设"""
     
     presets = {
-        'flat': TerrainPresets.flat,
-        'abyssal_plain': TerrainPresets.abyssal_plain,
-        'continental_slope': TerrainPresets.continental_slope,
-        'seamount_chain': TerrainPresets.seamount_chain,
-        'submarine_canyon': TerrainPresets.submarine_canyon,
-        'mid_ocean_ridge': TerrainPresets.mid_ocean_ridge,
-        'coastal_waters': TerrainPresets.coastal_waters,
-        'complex': TerrainPresets.complex,
+        'flat': TerrainPreset.flat,
+        'abyssal_plain': TerrainPreset.abyssal_plain,
+        'continental_slope': TerrainPreset.continental_slope,
+        'seamount_chain': TerrainPreset.seamount_chain,
+        'submarine_canyon': TerrainPreset.submarine_canyon,
+        'mid_ocean_ridge': TerrainPreset.mid_ocean_ridge,
+        'coastal_waters': TerrainPreset.coastal_waters,
+        'complex': TerrainPreset.complex,
     }
     
     fig = plt.figure(figsize=(16, 12))

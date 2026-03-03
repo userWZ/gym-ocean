@@ -14,9 +14,7 @@ reward_weights:
   obstacle_avoidance: 0.8
 
 task_config:
-  path:
-    type: docking
-    docking_position: [35, 35, -12]
+  docking_position: [35, 35, -12]
   obstacles:
     preset: sparse  # Some obstacles around
 

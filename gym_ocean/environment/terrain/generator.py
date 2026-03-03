@@ -12,22 +12,30 @@ Usage:
 
     # Add features using builder pattern
     terrain = (
-        TerrainGenerator(terrain)
+        TerrainGenerator.from_terrain(terrain)
         .add_seamount(center=(50, 0), height=20, radius=30)
         .add_canyon(start=(0, -50), end=(100, -50), depth=15, width=20)
         .add_noise(amplitude=2)
         .build()
     )
+
+    # Or from feature list (replaces Terrain.generate_with_features)
+    terrain = TerrainGenerator.from_features(
+        x_bounds=(-100, 100), y_bounds=(-100, 100), base_z=-50.0,
+        features=[
+            {'type': 'seamount', 'center': (50, 0), 'height': 20, 'radius': 30},
+        ]
+    )
 """
 
-from typing import Tuple, Optional
+from typing import Tuple, Optional, List, Dict, Any
 try:
     from typing import Literal
 except ImportError:
     from typing_extensions import Literal
 import numpy as np
+from .terrain import Terrain
 
-# Type alias for position tuple
 Position2D = Tuple[float, float]
 
 
@@ -47,30 +55,128 @@ class TerrainGenerator:
     - Depth is SUBTRACTED from seafloor z (making it more negative/deeper)
 
     Example:
-        terrain = TerrainGenerator(base_terrain)
+        terrain = (
+            TerrainGenerator.from_terrain(base_terrain)
             .add_seamount(center=(50, 50), height=20, radius=30)
             .add_canyon(start=(0, 50), end=(100, 50), depth=15, width=20)
             .add_noise(amplitude=2, smoothness=1)
             .build()
+        )
     """
 
-    def __init__(self, terrain: 'Terrain'):
+    def __init__(
+        self,
+        terrain_data: np.ndarray,
+        x_bounds: Tuple[float, float],
+        y_bounds: Tuple[float, float],
+    ):
         """
-        Initialize generator with base terrain.
+        Initialize generator with raw terrain data.
 
         Args:
-            terrain: Base Terrain object to modify
+            terrain_data: 2D numpy array of z-values
+            x_bounds: (x_min, x_max) spatial bounds
+            y_bounds: (y_min, y_max) spatial bounds
         """
-        # Import here to avoid circular import
-        from .seafloor import Terrain
+        self._modified_data = terrain_data.copy()
+        self.x_bounds = x_bounds
+        self.y_bounds = y_bounds
 
-        self.terrain = terrain
-        self._modified_data = terrain.terrain_data.copy()
-
-        # Create coordinate grids
-        self._x = np.linspace(terrain.x_min, terrain.x_max, terrain.terrain_data.shape[0])
-        self._y = np.linspace(terrain.y_min, terrain.y_max, terrain.terrain_data.shape[1])
+        self._x = np.linspace(x_bounds[0], x_bounds[1], terrain_data.shape[0])
+        self._y = np.linspace(y_bounds[0], y_bounds[1], terrain_data.shape[1])
         self._X, self._Y = np.meshgrid(self._x, self._y, indexing='ij')
+
+    @classmethod
+    def from_terrain(cls, terrain: 'Terrain') -> 'TerrainGenerator':
+        """
+        Create generator from a Terrain object.
+
+        Args:
+            terrain: Terrain object to modify
+
+        Returns:
+            TerrainGenerator initialized with the terrain's data
+        """
+        return cls(
+            terrain.terrain_data,
+            (terrain.x_min, terrain.x_max),
+            (terrain.y_min, terrain.y_max),
+        )
+
+    @classmethod
+    def from_features(
+        cls,
+        x_bounds: Tuple[float, float] = (-100, 100),
+        y_bounds: Tuple[float, float] = (-100, 100),
+        base_z: float = -50.0,
+        features: Optional[List[Dict[str, Any]]] = None,
+        resolution: int = 100,
+        noise_amplitude: float = 0.0,
+    ) -> 'Terrain':
+        """
+        Generate terrain with geological features.
+
+        Convenience classmethod that replaces Terrain.generate_with_features().
+
+        Args:
+            x_bounds: X spatial bounds
+            y_bounds: Y spatial bounds
+            base_z: Base seafloor z-coordinate (negative)
+            features: List of feature definitions. Each dict can have:
+                - type: 'seamount', 'canyon', 'ridge', 'shelf'
+                - center/start/end: Position parameters
+                - height/depth: Feature height or depth
+                - radius/width: Feature extent
+                - shape: 'gaussian', 'cone', 'plateau' (for seamounts)
+            resolution: Grid resolution
+            noise_amplitude: Random noise to add (meters)
+
+        Returns:
+            Terrain with specified features
+        """
+        terrain = Terrain.generate_flat(x_bounds, y_bounds, base_z, resolution)
+
+        if features:
+            generator = cls.from_terrain(terrain)
+
+            for feature in features:
+                ftype = feature.get('type', '').lower()
+
+                if ftype == 'seamount':
+                    generator.add_seamount(
+                        center=feature.get('center', (0, 0)),
+                        height=feature.get('height', 20),
+                        radius=feature.get('radius', 30),
+                        shape=feature.get('shape', 'gaussian')
+                    )
+                elif ftype == 'canyon':
+                    generator.add_canyon(
+                        start=feature.get('start', (0, 0)),
+                        end=feature.get('end', (100, 0)),
+                        depth=feature.get('depth', 20),
+                        width=feature.get('width', 20)
+                    )
+                elif ftype == 'ridge':
+                    generator.add_ridge(
+                        start=feature.get('start', (0, 0)),
+                        end=feature.get('end', (100, 0)),
+                        height=feature.get('height', 15),
+                        width=feature.get('width', 30)
+                    )
+                elif ftype == 'shelf':
+                    generator.add_continental_shelf(
+                        position=feature.get('position', 0),
+                        transition_width=feature.get('width', 30),
+                        shallow_z=feature.get('shallow_z', -20),
+                        deep_z=feature.get('deep_z', -80)
+                    )
+
+            if noise_amplitude > 0:
+                generator.add_noise(amplitude=noise_amplitude)
+
+            terrain = generator.build()
+
+        return terrain
 
     def add_seamount(
         self,
@@ -99,12 +205,10 @@ class TerrainGenerator:
         dist = np.sqrt((self._X - cx)**2 + (self._Y - cy)**2)
 
         if shape == 'gaussian':
-            # Gaussian profile: h * exp(-d^2 / (2*sigma^2))
             sigma = radius / 3.0
             feature = height * np.exp(-(dist**2) / (2 * sigma**2))
 
         elif shape == 'cone':
-            # Linear cone: h * (1 - d/r) for d < r
             feature = np.where(
                 dist < radius,
                 height * (1 - dist / radius),
@@ -112,7 +216,6 @@ class TerrainGenerator:
             )
 
         elif shape == 'plateau':
-            # Flat top with sloped edges
             flat_radius = radius * 0.6
             feature = np.where(
                 dist < flat_radius,
@@ -126,7 +229,6 @@ class TerrainGenerator:
         else:
             feature = np.zeros_like(self._X)
 
-        # Add height to seafloor (making z less negative = shallower)
         self._modified_data += feature
 
         return self
@@ -154,27 +256,20 @@ class TerrainGenerator:
         x0, y0 = start
         x1, y1 = end
 
-        # Vector along canyon
         dx = x1 - x0
         dy = y1 - y0
         length = np.sqrt(dx**2 + dy**2) + 1e-10
 
-        # Unit vectors
         ux, uy = dx / length, dy / length
 
-        # Project each point onto canyon line
-        # t = ((X - x0)*dx + (Y - y0)*dy) / length^2
         t = ((self._X - x0) * dx + (self._Y - y0) * dy) / (length**2)
         t = np.clip(t, 0, 1)
 
-        # Closest point on line segment
         closest_x = x0 + t * dx
         closest_y = y0 + t * dy
 
-        # Distance to canyon centerline
         dist_to_line = np.sqrt((self._X - closest_x)**2 + (self._Y - closest_y)**2)
 
-        # V-shaped canyon profile
         half_width = width / 2
         canyon_depth = np.where(
             dist_to_line < half_width,
@@ -182,11 +277,9 @@ class TerrainGenerator:
             0
         )
 
-        # Taper at endpoints
-        taper = np.sin(t * np.pi)  # 0 at ends, 1 in middle
+        taper = np.sin(t * np.pi)
         canyon_depth *= taper
 
-        # Subtract depth from seafloor (making z more negative = deeper)
         self._modified_data -= canyon_depth
 
         return self
@@ -226,15 +319,12 @@ class TerrainGenerator:
 
         dist_to_line = np.sqrt((self._X - closest_x)**2 + (self._Y - closest_y)**2)
 
-        # Gaussian ridge profile
         sigma = width / 4
         ridge_height = height * np.exp(-(dist_to_line**2) / (2 * sigma**2))
 
-        # Taper at endpoints
         taper = np.sin(t * np.pi)
         ridge_height *= taper
 
-        # Add height to seafloor
         self._modified_data += ridge_height
 
         return self
@@ -258,15 +348,10 @@ class TerrainGenerator:
             shallow_z: Seafloor z on shallow side (negative, closer to 0)
             deep_z: Seafloor z on deep side (negative, more negative)
             direction: Direction of depth increase
-                - 'north': Deeper towards +x
-                - 'south': Deeper towards -x
-                - 'east': Deeper towards +y
-                - 'west': Deeper towards -y
 
         Returns:
             Self for method chaining
         """
-        # Choose coordinate axis based on direction
         if direction in ['north', 'south']:
             coord = self._X
         else:
@@ -276,14 +361,11 @@ class TerrainGenerator:
             coord = -coord
             position = -position
 
-        # Sigmoid transition
         steepness = 4 / transition_width
         t = 1 / (1 + np.exp(-steepness * (coord - position)))
 
-        # Interpolate from shallow to deep
         shelf_z = shallow_z + (deep_z - shallow_z) * t
 
-        # Replace terrain data (not additive)
         self._modified_data = shelf_z
 
         return self
@@ -310,7 +392,7 @@ class TerrainGenerator:
                 from scipy.ndimage import gaussian_filter
                 noise = gaussian_filter(noise, sigma=smoothness)
             except ImportError:
-                pass  # Use unsmoothed noise
+                pass
 
         self._modified_data += noise
 
@@ -326,59 +408,41 @@ class TerrainGenerator:
     ) -> 'TerrainGenerator':
         """
         添加海底岩石群（作为静态障碍物的替代方案）。
-        
-        岩石是地形的一部分，更符合海洋实际情况。
-        悬浮的静态障碍物在海洋中不太现实。
-        
+
         Args:
             n_rocks: 岩石数量
             height_range: 岩石高度范围 (min, max) 米
             radius_range: 岩石半径范围 (min, max) 米
-            positions: 可选的指定位置数组 (n, 2)，如果为 None 则随机生成
+            positions: 可选的指定位置数组 (n, 2)
             seed: 随机种子
-            
+
         Returns:
             Self for method chaining
-            
-        Example:
-            terrain = TerrainGenerator(base_terrain)
-                .add_rocks(n_rocks=15, height_range=(5, 12))
-                .build()
         """
         if seed is not None:
             np.random.seed(seed)
-        
-        # 生成或使用指定位置
+
+        x_min, x_max = self.x_bounds
+        y_min, y_max = self.y_bounds
+
         if positions is not None:
             positions = np.asarray(positions)
             n_rocks = len(positions)
         else:
-            # 随机位置，避开边缘
             margin = max(radius_range) * 2
-            x_positions = np.random.uniform(
-                self.terrain.x_min + margin, 
-                self.terrain.x_max - margin, 
-                n_rocks
-            )
-            y_positions = np.random.uniform(
-                self.terrain.y_min + margin, 
-                self.terrain.y_max - margin, 
-                n_rocks
-            )
+            x_positions = np.random.uniform(x_min + margin, x_max - margin, n_rocks)
+            y_positions = np.random.uniform(y_min + margin, y_max - margin, n_rocks)
             positions = np.column_stack([x_positions, y_positions])
-        
-        # 为每块岩石生成参数并添加
+
         for i in range(n_rocks):
             cx, cy = positions[i]
             height = np.random.uniform(*height_range)
             radius = np.random.uniform(*radius_range)
-            
-            # 随机选择岩石形状
+
             shape = np.random.choice(['gaussian', 'cone', 'plateau'], p=[0.5, 0.3, 0.2])
-            
-            # 使用 seamount 方法添加岩石（岩石本质上是小型海山）
+
             self.add_seamount(center=(cx, cy), height=height, radius=radius, shape=shape)
-        
+
         return self
 
     def add_rock_field(
@@ -393,7 +457,7 @@ class TerrainGenerator:
     ) -> 'TerrainGenerator':
         """
         在指定区域添加岩石群（岩石密度从中心向外递减）。
-        
+
         Args:
             center: 岩石群中心位置 (x, y)
             field_radius: 岩石群分布半径
@@ -402,35 +466,34 @@ class TerrainGenerator:
             radius_range: 岩石半径范围
             density_falloff: 如果为 True，岩石密度从中心向外递减
             seed: 随机种子
-            
+
         Returns:
             Self for method chaining
         """
         if seed is not None:
             np.random.seed(seed)
-        
+
         cx, cy = center
         positions = []
-        
+
         for _ in range(n_rocks):
             if density_falloff:
-                # 使用高斯分布使岩石集中在中心
                 r = np.abs(np.random.normal(0, field_radius / 2))
-                r = min(r, field_radius)  # 限制在半径内
+                r = min(r, field_radius)
             else:
                 r = np.random.uniform(0, field_radius)
-            
+
             theta = np.random.uniform(0, 2 * np.pi)
             x = cx + r * np.cos(theta)
             y = cy + r * np.sin(theta)
             positions.append([x, y])
-        
+
         return self.add_rocks(
             n_rocks=n_rocks,
             height_range=height_range,
             radius_range=radius_range,
             positions=np.array(positions),
-            seed=None  # 已经设置过种子
+            seed=None
         )
 
     def add_fractal(
@@ -442,8 +505,6 @@ class TerrainGenerator:
         """
         Add fractal noise for realistic terrain variation.
 
-        Uses multiple octaves of noise to create natural-looking variations.
-
         Args:
             scale: Overall amplitude in meters
             octaves: Number of noise layers
@@ -454,18 +515,16 @@ class TerrainGenerator:
         """
         fractal = np.zeros_like(self._modified_data)
 
-        x_range = self.terrain.x_max - self.terrain.x_min
-        y_range = self.terrain.y_max - self.terrain.y_min
+        x_range = self.x_bounds[1] - self.x_bounds[0]
+        y_range = self.y_bounds[1] - self.y_bounds[0]
 
         for i in range(octaves):
             frequency = 2**i
             amplitude = persistence**i
 
-            # Normalized coordinates for this octave
             nx = self._X * frequency / x_range
             ny = self._Y * frequency / y_range
 
-            # Simplified noise using sine waves
             noise = (
                 np.sin(nx * np.pi) * np.cos(ny * np.pi) +
                 np.sin(nx * np.pi * 1.5) * np.cos(ny * np.pi * 1.5) +
@@ -485,12 +544,12 @@ class TerrainGenerator:
         Returns:
             New Terrain object with all applied modifications
         """
-        from .seafloor import Terrain
+       
 
         return Terrain(
             terrain_data=self._modified_data,
-            x_bounds=(self.terrain.x_min, self.terrain.x_max),
-            y_bounds=(self.terrain.y_min, self.terrain.y_max),
+            x_bounds=self.x_bounds,
+            y_bounds=self.y_bounds,
             resolution=self._modified_data.shape[0],
             use_ned=True
         )

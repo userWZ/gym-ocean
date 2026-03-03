@@ -10,7 +10,7 @@ GEBCO 地形区域配置
 from dataclasses import dataclass
 from typing import Tuple, Optional, Dict, Any, List
 import numpy as np
-
+from .terrain import Terrain
 
 @dataclass
 class TerrainRegion:

@@ -12,7 +12,7 @@ env:
     preset: rough
   terrain:
     preset: slope
-    seafloor_z: -60.0
+    base_depth: -60.0
   bounds:
     x: [-300, 300]
     y: [-300, 300]

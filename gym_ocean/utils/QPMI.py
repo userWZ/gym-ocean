@@ -1,17 +1,17 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-from scipy.optimize import fminbound
 from mpl_toolkits.mplot3d import Axes3D
 
 
 class QPMI():
-    def __init__(self, waypoints):
+    def __init__(self, waypoints, lut_resolution=2000):
         self.waypoints = waypoints
         self.wp_idx = 0
         self.us = self._calculate_us()
         self.length = self.us[-1]
         self.calculate_quadratic_params()
+        self._build_lookup_table(lut_resolution)
     
     def _calculate_us(self):
         diff = np.diff(self.waypoints, axis=0)
@@ -189,26 +189,52 @@ class QPMI():
         elevation = np.arctan2(-dz, np.sqrt(dx**2 + dy**2))
         return azimuth, elevation
     
+    def _build_lookup_table(self, resolution):
+        """Pre-compute evenly spaced path points for fast closest-point queries."""
+        self._lut_u = np.linspace(0, self.length, resolution)
+        self._lut_pos = np.array([self(u) for u in self._lut_u])
+        self._lut_du = self._lut_u[1] - self._lut_u[0]
+
     def get_closest_u(self, position, wp_idx):
-        # Ensure search range is within valid bounds [0, length]
-        # Expand search range to include previous waypoint to handle edge cases
-        # where waypoint manager switches too early
         if wp_idx > 0:
-            # Search from previous waypoint to next waypoint
             x1 = max(0.0, self.us[wp_idx - 1])
         else:
-            # First waypoint - search from start
             x1 = 0.0
-        
-        # Search to next waypoint (or path end)
         if wp_idx < len(self.us) - 1:
             x2 = min(self.length, self.us[wp_idx + 1] + 10)
         else:
             x2 = self.length
-        
-        output = fminbound(lambda u: np.linalg.norm(self(u) - position), 
-                        full_output=0, x1=x1, x2=x2, xtol=1e-6, maxfun=500)
-        return output
+
+        mask = (self._lut_u >= x1) & (self._lut_u <= x2)
+        lut_u_masked = self._lut_u[mask]
+        lut_pos_masked = self._lut_pos[mask]
+
+        if len(lut_u_masked) == 0:
+            lut_u_masked = self._lut_u
+            lut_pos_masked = self._lut_pos
+
+        diff = lut_pos_masked - np.asarray(position)
+        dists_sq = np.sum(diff * diff, axis=1)
+        best_idx = np.argmin(dists_sq)
+        u_coarse = lut_u_masked[best_idx]
+
+        # Local golden-section refinement within ±1 LUT cell
+        a = max(x1, u_coarse - self._lut_du)
+        b = min(x2, u_coarse + self._lut_du)
+        gr = 0.6180339887
+        c = b - gr * (b - a)
+        d = a + gr * (b - a)
+        pos = np.asarray(position)
+        for _ in range(12):
+            fc = np.sum((self(c) - pos) ** 2)
+            fd = np.sum((self(d) - pos) ** 2)
+            if fc < fd:
+                b = d
+            else:
+                a = c
+            c = b - gr * (b - a)
+            d = a + gr * (b - a)
+        return (a + b) / 2
 
     def get_closest_position(self, position, wp_idx):
         return self(self.get_closest_u(position, wp_idx))

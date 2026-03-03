@@ -35,7 +35,7 @@ env:
 
   terrain:
     preset: flat          # 初学者使用平坦地形
-    seafloor_z: -50.0
+    base_depth: -50.0
 
 # 仿真参数
 max_steps: 1500  

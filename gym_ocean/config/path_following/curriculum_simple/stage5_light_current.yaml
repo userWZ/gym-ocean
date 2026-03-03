@@ -49,7 +49,7 @@ env:
 
   terrain:
     preset: rocky
-    seafloor_z: -70.0
+    base_depth: -70.0
     rock_features:
       count: 8
       height_range: [3, 8]

@@ -8,8 +8,14 @@ EnvironsConfig 提供海洋环境配置（地形、洋流、边界）。
 - BaseTaskConfig: 任务相关元素（obstacles 等）— 见 task_config.py
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any, Dict, List, Optional, Tuple, Union
+
+
+def _filter_fields(cls, data: Dict[str, Any]) -> Dict[str, Any]:
+    """只保留 dataclass 中声明的字段。"""
+    valid = {f.name for f in fields(cls)}
+    return {k: v for k, v in data.items() if k in valid}
 
 @dataclass
 class BoundsConfig:
@@ -244,25 +250,16 @@ class EnvironsConfig:
         if isinstance(current, str):
             current_config = CurrentConfig(preset=current)
         elif isinstance(current, dict):
-            current_config = CurrentConfig(**current)
-        elif isinstance(current, CurrentConfig):
-            current_config = current
+            current_config = CurrentConfig(**_filter_fields(CurrentConfig, current))
         else:
-            current_config = CurrentConfig()
+            current_config = current
 
         if isinstance(terrain, str):
             terrain_config = TerrainConfig(preset=terrain)
         elif isinstance(terrain, dict):
-            t = dict(terrain)
-            if 'seafloor_z' in t and 'base_depth' not in t:
-                t['base_depth'] = t.pop('seafloor_z')
-            elif 'seafloor_z' in t:
-                t.pop('seafloor_z')
-            terrain_config = TerrainConfig(**t)
-        elif isinstance(terrain, TerrainConfig):
-            terrain_config = terrain
+            terrain_config = TerrainConfig(**_filter_fields(TerrainConfig, terrain))
         else:
-            terrain_config = TerrainConfig()
+            terrain_config = terrain
 
         if isinstance(bounds, BoundsConfig):
             bounds_config = bounds
@@ -287,7 +284,7 @@ class EnvironsConfig:
         if not data:
             return cls()
         return cls.create(
-            current=data.get('current', data.get('ocean', 'calm')),
+            current=data.get('current', 'calm'),
             terrain=data.get('terrain', 'flat'),
             bounds=data.get('bounds'),
             seed=data.get('seed'),

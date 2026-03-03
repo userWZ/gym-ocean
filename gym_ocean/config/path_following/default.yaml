@@ -28,7 +28,7 @@ reward_configs:
 
 # 世界配置 (物理世界)
 env:
-  ocean: calm
+  current: calm
   terrain: flat
   bounds:
     x: [-250, 250]     # 500x500m 区域
@@ -44,5 +44,7 @@ task_config:
   obstacles:
     preset: sparse
   # 任务特定参数
+  lookahead_distance: 3.0
+  waypoint_acceptance: 5.0
   max_cross_track_error: 15.0
   goal_threshold: 5.0

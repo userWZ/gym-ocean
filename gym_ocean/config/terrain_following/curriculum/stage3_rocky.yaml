@@ -13,7 +13,7 @@
 task: terrain_following
 
 env:
-  ocean:
+  current:
     preset: calm
   terrain:
     preset: rocky
@@ -50,14 +50,10 @@ max_steps: 4000
 task_config:
   path:
     type: terrain_following
-    terrain_following: true
     n_waypoints: 12
-    clearance_range: [5, 12]       # 动态高度变化 5-12m
     spread: 220                    # 路径总长约220m
-    y_amplitude: 40                # Y 方向最大偏移 40m（明显 S 形）
-    randomness: 0.3                # 30% 随机扰动
   obstacles:
     preset: none
-  target_altitude: 8.0
-  altitude_tolerance: 3.0
-  max_altitude_error: 15.0
+  clearance_range: [5, 12]         # 动态高度变化 5-12m
+  y_amplitude: 40                  # Y 方向最大偏移 40m（明显 S 形）
+  randomness: 0.3                  # 30% 随机扰动

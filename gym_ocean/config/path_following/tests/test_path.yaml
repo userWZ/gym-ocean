@@ -24,7 +24,7 @@ reward_weights:
 
 env:
 
-  ocean:
+  current:
     preset: calm
 
   terrain:

@@ -3,7 +3,7 @@ task: terrain_following
 
 # 世界配置
 env:
-  ocean: moderate
+  current: moderate
   terrain:
     preset: slope
     base_depth: -80.0

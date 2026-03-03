@@ -12,7 +12,7 @@
 task: terrain_following
 
 env:
-  ocean:
+  current:
     preset: calm
   terrain:
     preset: flat
@@ -42,20 +42,15 @@ reward_configs:
     k_cross_track: 0.005     # 降低横向误差惩罚（原 0.01）
     k_control_efficiency: 0.01
 
-# 修复方案1: 放宽终止条件，给模型更多探索机会
 min_reward: -3000            # 放宽最小奖励阈值（原 -1000）
 max_steps: 4000              # 增加最大步数（原 3000）
 task_config:
   path:
     type: terrain_following
-    terrain_following: true
     n_waypoints: 8
-    clearance_range: [8, 12]      # 距海底 8-12m
     spread: 150                   # 路径总长约150m
-    y_amplitude: 15               # Y 方向偏移 15m（轻微 S 形）
-    randomness: 0.2               # 20% 随机扰动
   obstacles:
     preset: none
-  target_altitude: 10.0
-  altitude_tolerance: 3.0
-  max_altitude_error: 15.0
+  clearance_range: [8, 12]        # 距海底 8-12m
+  y_amplitude: 15                 # Y 方向偏移 15m（轻微 S 形）
+  randomness: 0.2                 # 20% 随机扰动

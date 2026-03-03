@@ -53,7 +53,7 @@ sonar:
   vertical_beams: 15          # gym_auv: sensor_suite[1]
   horizontal_span: 140        # degrees (gym_auv: sensor_span[0])
   vertical_span: 140          # degrees (gym_auv: sensor_span[1])
-  range: 25.0                 # meters (gym_auv: sonar_range)
+  max_range: 25.0              # meters (gym_auv: sonar_range)
   frequency: 1.0              # Hz (gym_auv: sensor_frequency)
   mode: raw                   # 'raw' (225dim) or 'features' (20dim)
   downsampled_size: [15, 15]  # Downsampled for NN input (gym_auv: sensor_input_size)
@@ -112,7 +112,7 @@ reward_configs:
 # World Configuration (物理世界: 地形、洋流、边界)
 # =============================================================================
 env:
-  ocean: calm              # Ocean current preset: 'calm', 'moderate', 'strong'
+  current: calm              # Ocean current preset: 'calm', 'moderate', 'strong'
   terrain: flat            # Terrain preset: 'flat', 'slope', 'rocky', 'gebco'
   # 边界配置 - 直接指定世界范围
   # 考虑: max_steps=2500, step_size=0.1s, cruise_speed=1.5m/s
@@ -136,10 +136,8 @@ task_config:
   # 障碍物配置
   obstacles:
     preset: moderate       # Obstacle preset: 'none', 'sparse', 'moderate', 'dense'
-  # 导航参数 (gym_auv compatible)
-  lookahead_distance: 3.0    # Look-ahead distance for path following (gym_auv: la_dist)
+  # 共享导航参数
   cruise_speed: 1.5          # Target cruise speed (m/s)
-  waypoint_acceptance: 5.0   # Waypoint acceptance radius (m) (gym_auv: accept_rad)
 
 # =============================================================================
 # NOTE: This configuration is designed to match gym_auv behavior by default.

@@ -3,7 +3,7 @@ task: docking
 
 # 世界配置
 env:
-  ocean: calm
+  current: calm
   terrain: flat
   bounds:
     x: [-150, 150]     # Docking 任务：300x300m
@@ -61,8 +61,3 @@ reward_weights:
   alignment: 0.05
   collision: 10.0
   docked: 10.0
-
-# 世界配置 (物理世界)
-env:
-  ocean: calm
-  terrain: flat

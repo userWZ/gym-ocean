@@ -8,7 +8,7 @@
 task: trajectory_tracking
 
 env:
-  ocean:
+  current:
     preset: rough
   terrain:
     preset: slope

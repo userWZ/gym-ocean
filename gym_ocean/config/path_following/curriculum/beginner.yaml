@@ -30,7 +30,7 @@ reward_configs:
 # 简单随机路径
 env:
 
-  ocean:
+  current:
     preset: calm          # gym_auv: Vmin=0, Vmax=0
 
   terrain:

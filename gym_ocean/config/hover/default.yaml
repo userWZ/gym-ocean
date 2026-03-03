@@ -3,7 +3,7 @@ task: hover
 
 # 世界配置
 env:
-  ocean: calm
+  current: calm
   terrain:
     preset: flat
     base_depth: -60.0

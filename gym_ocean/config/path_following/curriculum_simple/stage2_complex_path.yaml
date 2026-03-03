@@ -32,7 +32,7 @@ reward_configs:
 
 env:
 
-  ocean:
+  current:
     preset: calm
 
   terrain:

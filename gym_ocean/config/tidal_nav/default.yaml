@@ -3,7 +3,7 @@ task: tidal_nav
 
 # 世界配置
 env:
-  ocean: rough
+  current: rough
   terrain:
     preset: flat
     base_depth: -80.0

@@ -314,7 +314,7 @@ class GEBCOManager:
 
     def export_to_terrain(self):
         """Export to gym-ocean Terrain object."""
-        from .seafloor import Terrain
+        from .terrain import Terrain
 
         return Terrain(
             terrain_data=self.terrain_data,
@@ -344,7 +344,7 @@ class GEBCOManager:
         Returns:
             Terrain object for the subregion
         """
-        from .seafloor import Terrain
+        from .terrain import Terrain
         from scipy.interpolate import RegularGridInterpolator
 
         # Calculate bounds

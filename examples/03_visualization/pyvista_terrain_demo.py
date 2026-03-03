@@ -8,7 +8,7 @@ import numpy as np
 import pyvista as pv
 from pathlib import Path
 
-from gym_ocean.environment.terrain import Terrain, TerrainPresets, TerrainGenerator
+from gym_ocean.environment.terrain import Terrain, TerrainPreset, TerrainGenerator
 
 
 def create_terrain_mesh(terrain, subsample=1):
@@ -89,14 +89,14 @@ def main():
     
     # 获取所有地形预设
     presets = {
-        'flat': TerrainPresets.flat,
-        'abyssal_plain': TerrainPresets.abyssal_plain,
-        'continental_slope': TerrainPresets.continental_slope,
-        'seamount_chain': TerrainPresets.seamount_chain,
-        'submarine_canyon': TerrainPresets.submarine_canyon,
-        'mid_ocean_ridge': TerrainPresets.mid_ocean_ridge,
-        'coastal_waters': TerrainPresets.coastal_waters,
-        'complex': TerrainPresets.complex,
+        'flat': TerrainPreset.flat,
+        'abyssal_plain': TerrainPreset.abyssal_plain,
+        'continental_slope': TerrainPreset.continental_slope,
+        'seamount_chain': TerrainPreset.seamount_chain,
+        'submarine_canyon': TerrainPreset.submarine_canyon,
+        'mid_ocean_ridge': TerrainPreset.mid_ocean_ridge,
+        'coastal_waters': TerrainPreset.coastal_waters,
+        'complex': TerrainPreset.complex,
     }
     
     print(f"\n可用地形预设: {len(presets)} 个")
@@ -202,7 +202,7 @@ def main():
     print("=" * 60)
     
     # 使用最复杂的地形打开交互式窗口
-    terrain = TerrainPresets.complex()
+    terrain = TerrainPreset.complex()
     plotter = pv.Plotter(window_size=(1400, 900))
     plotter.set_background('#87CEEB', top='#E0F4FF')
     

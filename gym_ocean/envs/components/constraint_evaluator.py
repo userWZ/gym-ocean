@@ -23,30 +23,24 @@ class ConstraintEvaluator:
     - 姿态约束
     """
 
-    def __init__(self, config: 'Config', task_config: 'TaskConfig' = None):
+    def __init__(self, config: 'Config', task_config=None):
         """
-        初始化约束评估器
+        初始化约束评估器。
 
         Args:
             config: Config 实例
-            task_config: TaskConfig 实例（可选，优先使用）
+            task_config: BaseTaskConfig 实例（可选）
         """
-        # 从 task_config.extra 读取约束参数，提供默认值
-        if task_config is not None:
-            extra = task_config.extra
-        else:
-            extra = getattr(config, 'task_config', {}) or {}
-            if hasattr(extra, 'extra'):
-                extra = extra.extra
-        
-        self.safety_distance = extra.get('safety_distance', 3.0)
-        self.critical_distance = extra.get('critical_distance', 1.5)
-        self.max_power = extra.get('max_power', 200.0)
-        self.energy_budget = extra.get('energy_budget', 50000.0)
-        self.max_speed = extra.get('max_speed', 3.0)
-        self.max_angular_velocity = extra.get('max_angular_velocity', 0.5)
-        self.max_roll = extra.get('max_roll', np.pi / 3)
-        self.max_pitch = extra.get('max_pitch', np.pi / 4)
+        tc = task_config or getattr(config, 'task_config', None)
+
+        self.safety_distance = getattr(tc, 'safety_distance', 3.0)
+        self.critical_distance = getattr(tc, 'critical_distance', 1.5)
+        self.max_power = getattr(tc, 'max_power', 200.0)
+        self.energy_budget = getattr(tc, 'energy_budget', 50000.0)
+        self.max_speed = getattr(tc, 'max_speed', 3.0)
+        self.max_angular_velocity = getattr(tc, 'max_angular_velocity', 0.5)
+        self.max_roll = getattr(tc, 'max_roll', np.pi / 3)
+        self.max_pitch = getattr(tc, 'max_pitch', np.pi / 4)
         self.enable_energy_constraint = config.energy_enabled
 
     def evaluate_all_constraints(self, vessel, nearby_obstacles, action, energy_monitor=None):

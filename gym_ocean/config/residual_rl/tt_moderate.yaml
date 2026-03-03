@@ -1,0 +1,62 @@
+# =============================================================================
+# Residual RL — Trajectory Tracking (Moderate)
+# =============================================================================
+# Light ocean current (0.3 m/s). PD baseline starts drifting from
+# the time-parameterized trajectory, especially in timing accuracy.
+# Training budget: 1M steps
+
+task: trajectory_tracking
+
+env:
+  ocean:
+    preset: moderate
+  terrain:
+    preset: slope
+    base_depth: -60.0
+  bounds:
+    x: [-250, 250]
+    y: [-250, 250]
+
+max_steps: 4000
+min_reward: -5000
+
+rewards:
+  - position_tracking
+  - velocity_tracking
+  - attitude_tracking
+  - smoothness
+  - energy
+
+reward_weights:
+  position_tracking: 1.0
+  velocity_tracking: 0.5
+  attitude_tracking: 1.0
+  smoothness: 0.1
+  energy: 0.3
+  collision: 1.0
+  completion: 1.0
+
+reward_configs:
+  position_tracking:
+    k_position: 1.0
+    k_progress: 0.5
+    position_scale: 10.0
+    completion_bonus: 100.0
+  velocity_tracking:
+    k_velocity: 0.5
+    velocity_scale: 2.0
+  attitude_tracking:
+    k_pitch: 0.5
+    k_yaw: 0.5
+    k_attitude_stability: 0.1
+    k_yaw_rate: 0.05
+
+task_config:
+  obstacles: none
+  max_position_error: 25.0
+  cruise_speed: 1.5
+  path:
+    type: curved
+    n_waypoints: 10
+    depth_range: [-20, -8]
+    spread: 200

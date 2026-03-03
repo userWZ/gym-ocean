@@ -40,7 +40,7 @@ env:
 
   terrain:
     preset: complex         # 高级：复杂地形（海山+峡谷+海脊）
-    seafloor_z: -80.0
+    base_depth: -80.0
     resolution: 100
 
 max_steps: 3000

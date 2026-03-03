@@ -11,8 +11,6 @@ env:
 
 # 任务配置
 task_config:
-  path:
-    type: none
   obstacles:
     preset: none
   docking_distance: 1.0

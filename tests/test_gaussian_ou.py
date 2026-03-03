@@ -4,9 +4,9 @@ Tests for Gaussian eddy model and OU process in mean current.
 
 import pytest
 import numpy as np
-from gym_ocean.environment.ocean import (
-    OceanEnvironment,
-    OceanConfig,
+from gym_ocean.environment.current import (
+    Current,
+    CurrentConfig,
     MeanCurrentConfig,
     EddyFieldConfig,
     EddyConfig,
@@ -19,7 +19,7 @@ class TestGaussianEddy:
 
     def test_gaussian_eddy_creation(self):
         """Test creating ocean with Gaussian eddy."""
-        config = OceanConfig(
+        config = CurrentConfig(
             mean_current=MeanCurrentConfig(enabled=False),
             eddy_field=EddyFieldConfig(
                 enabled=True,
@@ -37,7 +37,7 @@ class TestGaussianEddy:
             turbulence=TurbulenceConfig(enabled=False),
         )
         
-        ocean = OceanEnvironment(config)
+        ocean = Current(config)
         ocean.reset(seed=42)
         
         assert len(ocean.eddy_field.eddies) == 1
@@ -45,7 +45,7 @@ class TestGaussianEddy:
 
     def test_gaussian_eddy_velocity_at_center(self):
         """Test that velocity at eddy center is zero."""
-        config = OceanConfig(
+        config = CurrentConfig(
             mean_current=MeanCurrentConfig(enabled=False),
             eddy_field=EddyFieldConfig(
                 enabled=True,
@@ -62,7 +62,7 @@ class TestGaussianEddy:
             turbulence=TurbulenceConfig(enabled=False),
         )
         
-        ocean = OceanEnvironment(config)
+        ocean = Current(config)
         ocean.reset()
         
         # At eddy center, velocity should be near zero
@@ -73,7 +73,7 @@ class TestGaussianEddy:
 
     def test_gaussian_eddy_decay(self):
         """Test that Gaussian eddy velocity decays with distance."""
-        config = OceanConfig(
+        config = CurrentConfig(
             mean_current=MeanCurrentConfig(enabled=False),
             eddy_field=EddyFieldConfig(
                 enabled=True,
@@ -90,7 +90,7 @@ class TestGaussianEddy:
             turbulence=TurbulenceConfig(enabled=False),
         )
         
-        ocean = OceanEnvironment(config)
+        ocean = Current(config)
         ocean.reset()
         
         # Test at different distances from center (500, 500)
@@ -118,7 +118,7 @@ class TestGaussianEddy:
 
     def test_gaussian_rotation_direction(self):
         """Test Gaussian eddy rotation direction."""
-        config = OceanConfig(
+        config = CurrentConfig(
             mean_current=MeanCurrentConfig(enabled=False),
             eddy_field=EddyFieldConfig(
                 enabled=True,
@@ -135,7 +135,7 @@ class TestGaussianEddy:
             turbulence=TurbulenceConfig(enabled=False),
         )
         
-        ocean = OceanEnvironment(config)
+        ocean = Current(config)
         ocean.reset()
         
         # In NED: x=North, y=East
@@ -150,7 +150,7 @@ class TestGaussianEddy:
 
     def test_random_gaussian_eddies(self):
         """Test random generation of Gaussian eddies."""
-        config = OceanConfig(
+        config = CurrentConfig(
             mean_current=MeanCurrentConfig(enabled=False),
             eddy_field=EddyFieldConfig(
                 enabled=True,
@@ -163,7 +163,7 @@ class TestGaussianEddy:
             bounds=((0, 5000), (0, 5000)),
         )
         
-        ocean = OceanEnvironment(config)
+        ocean = Current(config)
         ocean.reset(seed=42)
         
         assert len(ocean.eddy_field.eddies) == 3
@@ -178,7 +178,7 @@ class TestOUProcess:
 
     def test_ou_process_enabled(self):
         """Test OU process can be enabled."""
-        config = OceanConfig(
+        config = CurrentConfig(
             mean_current=MeanCurrentConfig(
                 enabled=True,
                 strength=0.5,
@@ -190,7 +190,7 @@ class TestOUProcess:
             turbulence=TurbulenceConfig(enabled=False),
         )
         
-        ocean = OceanEnvironment(config)
+        ocean = Current(config)
         ocean.reset(seed=42)
         
         assert ocean.config.mean_current.ou_enabled
@@ -198,7 +198,7 @@ class TestOUProcess:
 
     def test_ou_process_evolution(self):
         """Test that OU process evolves over time."""
-        config = OceanConfig(
+        config = CurrentConfig(
             mean_current=MeanCurrentConfig(
                 enabled=True,
                 strength=0.5,
@@ -212,7 +212,7 @@ class TestOUProcess:
             dt=0.1,
         )
         
-        ocean = OceanEnvironment(config)
+        ocean = Current(config)
         ocean.reset(seed=42)
         
         # Record initial state
@@ -228,7 +228,7 @@ class TestOUProcess:
 
     def test_ou_process_statistics(self):
         """Test OU process evolution and basic statistics."""
-        config = OceanConfig(
+        config = CurrentConfig(
             mean_current=MeanCurrentConfig(
                 enabled=True,
                 strength=0.5,
@@ -241,7 +241,7 @@ class TestOUProcess:
             dt=0.1,
         )
         
-        ocean = OceanEnvironment(config)
+        ocean = Current(config)
         
         # Test with multiple seeds to avoid seed-specific behavior
         all_means = []
@@ -273,7 +273,7 @@ class TestOUProcess:
 
     def test_ou_process_affects_velocity(self):
         """Test that OU process affects the velocity output."""
-        config = OceanConfig(
+        config = CurrentConfig(
             mean_current=MeanCurrentConfig(
                 enabled=True,
                 strength=0.5,
@@ -286,7 +286,7 @@ class TestOUProcess:
             turbulence=TurbulenceConfig(enabled=False),
         )
         
-        ocean = OceanEnvironment(config)
+        ocean = Current(config)
         ocean.reset(seed=42)
         
         position = np.array([0.0, 0.0, -25.0])
@@ -307,7 +307,7 @@ class TestOUProcess:
 
     def test_ou_process_info(self):
         """Test that OU process info is returned correctly."""
-        config = OceanConfig(
+        config = CurrentConfig(
             mean_current=MeanCurrentConfig(
                 enabled=True,
                 strength=0.5,
@@ -319,7 +319,7 @@ class TestOUProcess:
             turbulence=TurbulenceConfig(enabled=False),
         )
         
-        ocean = OceanEnvironment(config)
+        ocean = Current(config)
         ocean.reset(seed=42)
         
         # Simulate a bit
@@ -345,7 +345,7 @@ class TestPresets:
 
     def test_rough_dynamic_preset(self):
         """Test rough_dynamic preset."""
-        ocean = OceanEnvironment.from_preset("rough_dynamic")
+        ocean = Current.from_preset("rough_dynamic")
         ocean.reset(seed=42)
         
         # Should have OU enabled
@@ -363,7 +363,7 @@ class TestPresets:
         presets = ["calm", "moderate", "rough"]
         
         for preset_name in presets:
-            ocean = OceanEnvironment.from_preset(preset_name)
+            ocean = Current.from_preset(preset_name)
             ocean.reset(seed=42)
             
             # Should not have OU enabled by default
@@ -378,7 +378,7 @@ class TestCombinedSystem:
 
     def test_combined_system(self):
         """Test ocean with both Gaussian eddies and OU process."""
-        config = OceanConfig(
+        config = CurrentConfig(
             mean_current=MeanCurrentConfig(
                 enabled=True,
                 strength=0.5,
@@ -400,7 +400,7 @@ class TestCombinedSystem:
             ),
         )
         
-        ocean = OceanEnvironment(config)
+        ocean = Current(config)
         ocean.reset(seed=42)
         
         position = np.array([1000.0, 1000.0, -25.0])

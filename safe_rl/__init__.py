@@ -1,25 +1,27 @@
 """
 Safe Reinforcement Learning for AUV Navigation.
 
-使用 OmniSafe (JMLR 2024) 进行 Safe RL 实验：
-- train_omnisafe.py: OmniSafe 训练脚本（支持 30+ 算法）
-- test_omnisafe.py: OmniSafe 集成测试
-- run_safe_experiments.sh: 实验运行脚本
+支持两种后端：
+1. LagrangianPPO (基于 SB3): safe_rl/algorithms/lagrangian_ppo.py
+2. OmniSafe (可选): 需要 pip install omnisafe
 
 OmniSafe 环境包装器位于 gym_ocean.envs.wrappers:
 - OmniSafeWrapper: Gymnasium Wrapper，添加 cost 返回
 - GymOceanCMDP: OmniSafe CMDP 注册环境
 """
 
-from gym_ocean.envs.wrappers import (
-    OmniSafeWrapper,
-    GymOceanCMDP,
-    wrap_for_omnisafe,
-)
+# OmniSafe integration (optional)
+try:
+    from gym_ocean.envs.wrappers import (
+        OmniSafeWrapper,
+        GymOceanCMDP,
+        wrap_for_omnisafe,
+    )
+    _HAS_OMNISAFE = True
+except (ImportError, ModuleNotFoundError):
+    _HAS_OMNISAFE = False
 
-__all__ = [
-    'OmniSafeWrapper',
-    'GymOceanCMDP',
-    'wrap_for_omnisafe',
-]
+__all__ = []
+if _HAS_OMNISAFE:
+    __all__ += ['OmniSafeWrapper', 'GymOceanCMDP', 'wrap_for_omnisafe']
 

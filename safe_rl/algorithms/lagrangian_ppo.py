@@ -496,7 +496,8 @@ class LagrangianPPO(PPO):
         
         # 单独保存 Lagrangian 参数
         import pickle
-        lagrangian_path = path.replace('.zip', '_lagrangian.pkl')
+        base_path = path[:-4] if path.endswith('.zip') else path
+        lagrangian_path = base_path + '_lagrangian.pkl'
         with open(lagrangian_path, 'wb') as f:
             pickle.dump(extra_data, f)
     
@@ -522,18 +523,22 @@ class LagrangianPPO(PPO):
         else:
             extra_data = {}
         
-        # 更新 kwargs
-        kwargs.update({
-            'cost_limit': extra_data.get('cost_limit', 0.05),
-            'lagrangian_lr': extra_data.get('lagrangian_lr', 0.01),
-            'lagrangian_init': extra_data.get('lagrangian_multiplier', 0.0),
-            'lagrangian_max': extra_data.get('lagrangian_max', 10.0),
-        })
+        # 仅在 kwargs 中未提供时使用 extra_data/默认值（避免覆盖用户传入值）
+        lag_cost_limit = kwargs.pop('cost_limit', extra_data.get('cost_limit', 25.0))
+        lag_lr = kwargs.pop('lagrangian_lr', extra_data.get('lagrangian_lr', 0.005))
+        lag_init = kwargs.pop('lagrangian_init', extra_data.get('lagrangian_multiplier', 0.1))
+        lag_max = kwargs.pop('lagrangian_max', extra_data.get('lagrangian_max', 10.0))
         
-        # 调用父类加载
+        # 调用父类加载（不传 lagrangian 相关参数，避免 PPO 不认识这些参数）
         model = super().load(path, env=env, device=device, **kwargs)
         
-        # 恢复拉格朗日乘数
+        # 手动设置 Lagrangian 参数（因为 SB3 load 不会传自定义参数到构造函数）
+        model.cost_limit = lag_cost_limit
+        model.lagrangian_lr = lag_lr
+        model.lagrangian_max = lag_max
+        model._lagrangian_multiplier = lag_init
+        
+        # 从 extra_data 恢复运行时状态
         if 'lagrangian_multiplier' in extra_data:
             model._lagrangian_multiplier = extra_data['lagrangian_multiplier']
         if 'avg_cost' in extra_data:

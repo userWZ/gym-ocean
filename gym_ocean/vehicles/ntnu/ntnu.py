@@ -13,7 +13,7 @@ from typing import Optional, Tuple, Dict, Any
 from .ntnu_config import NTNUConfig
 from .ntnu_dynamics import NTNUDynamics, J, ssa
 from .ntnu_actuators import NTNUActuators, NTNUEnergyModel
-from ..integrators import RK4Integrator
+from ..integrators import RK45Integrator
 
 
 class NTNU:
@@ -143,8 +143,7 @@ class NTNU:
             dt
         )
 
-        # RK4 fixed-step integration (37% faster than RK45, sufficient accuracy for RL)
-        self._state = RK4Integrator().step(
+        self._state = RK45Integrator().step(
             f=lambda state, nc: self.dynamics.state_dot(state, nc),
             y=self._state,
             h=dt,

@@ -14,7 +14,7 @@ import numpy as np
 
 from ..base_env import BaseAUVEnv
 from .rewards import HoverReward
-from ..components.path_generator import PathGenerator
+from ..components.generation import PathGenerator
 
 
 class HoverEnv(BaseAUVEnv):
@@ -190,7 +190,7 @@ class HoverEnv(BaseAUVEnv):
 
     def _get_observation(self) -> np.ndarray:
         """构建观测向量（悬停任务包含目标相对位置）。"""
-        from ..components.observation_utils import (
+        from ..components.observation import (
             normalize_vehicle_state,
             normalize_current_velocity,
             normalize_energy_state,

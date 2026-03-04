@@ -24,16 +24,13 @@ from .path_following import PathFollowingEnv
 from .trajectory_tracking import TrajectoryTrackingEnv
 from .terrain_following import TerrainFollowingEnv
 
-# 导航组件从 components.navigation 导出
+# 导航组件
 from .components.navigation import (
     PathFollower,
-    WaypointManager,
     TrajectoryTracker,
-    Trajectory,
-    create_constant_velocity_trajectory,
 )
-from .components.waypoint_generator import generate_waypoints
-from .components.waypoint_generator import WaypointConfig
+# 生成组件
+from .components.generation import Trajectory, generate_waypoints, WaypointConfig
 
 __all__ = [
     # 基类
@@ -50,12 +47,11 @@ __all__ = [
     'ThrustControlMode',
     # 导航组件
     'PathFollower',
-    'WaypointManager',
+    'TrajectoryTracker',
+    # 生成组件
+    'Trajectory',
     'generate_waypoints',
     'WaypointConfig',
-    'TrajectoryTracker',
-    'Trajectory',
-    'create_constant_velocity_trajectory',
     # 数据采集
     'SensorNode',
     'SensorNodeConfig',

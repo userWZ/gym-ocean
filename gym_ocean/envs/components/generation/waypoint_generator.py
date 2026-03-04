@@ -7,7 +7,7 @@ Provides consistent waypoint generation functions for all path types.
 from dataclasses import dataclass
 from typing import Optional, Tuple, Literal
 import numpy as np
-from ...environment import Current, Terrain
+from ....environment import Current, Terrain
 
 
 @dataclass

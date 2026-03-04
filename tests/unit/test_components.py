@@ -66,7 +66,7 @@ class TestTerminationTracker:
     @pytest.fixture
     def tracker(self):
         """创建 TerminationTracker 实例。"""
-        from gym_ocean.envs.components.termination_tracker import TerminationTracker
+        from gym_ocean.envs.components.safety import TerminationTracker
         return TerminationTracker(verbose=False)
 
     @pytest.mark.unit
@@ -136,7 +136,7 @@ class TestTerminationReason:
     @pytest.mark.unit
     def test_reason_properties(self):
         """测试终止原因属性。"""
-        from gym_ocean.envs.components.termination_tracker import TerminationReason
+        from gym_ocean.envs.components.safety import TerminationReason
         
         # 成功
         assert TerminationReason.SUCCESS.is_success == True
@@ -158,7 +158,7 @@ class TestSensorSystem:
     @pytest.fixture
     def sensor_system(self):
         """创建 SensorSystem 实例。"""
-        from gym_ocean.envs.components.sensor_system import SensorSystem
+        from gym_ocean.envs.components.observation import SensorSystem
         from gym_ocean.config import Config, SonarConfig
         
         sonar = SonarConfig(
@@ -197,7 +197,7 @@ class TestConstraintEvaluator:
     @pytest.fixture
     def evaluator(self):
         """创建 ConstraintEvaluator 实例。"""
-        from gym_ocean.envs.components.constraint_evaluator import ConstraintEvaluator
+        from gym_ocean.envs.components.safety import ConstraintEvaluator
         from gym_ocean.config import Config
         
         config = Config(energy_enabled=True)
@@ -233,7 +233,7 @@ class TestPathGenerator:
     @pytest.fixture
     def generator(self):
         """创建 PathGenerator 实例。"""
-        from gym_ocean.envs.components.path_generator import PathGenerator
+        from gym_ocean.envs.components.generation import PathGenerator
         return PathGenerator()
 
     @pytest.mark.unit
@@ -293,7 +293,7 @@ class TestCollisionDetectorExtended:
     @pytest.fixture
     def detector(self):
         """创建 CollisionDetector 实例。"""
-        from gym_ocean.envs.components.collision_detector import CollisionDetector
+        from gym_ocean.envs.components.safety import CollisionDetector
         return CollisionDetector(vehicle_radius=1.5)
 
     @pytest.mark.unit

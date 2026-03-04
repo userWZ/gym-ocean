@@ -19,9 +19,9 @@ import gymnasium as gym
 import numpy as np
 
 from ..base_env import BaseAUVEnv
-from ..components.navigation import PathFollower, WaypointManager
-from ..components.waypoint_generator import generate_terrain_following_waypoints
-from ..components.observation_utils import (
+from ..components.navigation import PathProgressTracker
+from ..components.generation import generate_terrain_following_waypoints
+from ..components.observation import (
     normalize_vehicle_state,
     normalize_current_velocity,
     normalize_heading_errors,
@@ -90,12 +90,7 @@ class TerrainFollowingEnv(BaseAUVEnv):
             self._collision_penalty = getattr(extra, 'collision_penalty', -20.0)
         self._collision_count = 0
 
-        self.path_follower = PathFollower(
-            lookahead_distance=tc.lookahead_distance,
-            cruise_speed=tc.cruise_speed,
-            enable_speed_control=True
-        )
-        self.waypoint_manager = None
+        self.tracker: Optional[PathProgressTracker] = None
 
         reward_configs = cfg.reward_configs
         self.reward_model = TerrainFollowingReward(
@@ -105,6 +100,9 @@ class TerrainFollowingEnv(BaseAUVEnv):
             target_clearance=self._target_clearance,
             accept_rad=self._acceptance_radius,
         )
+
+        self._lookahead_distance = tc.lookahead_distance
+        self._cruise_speed = tc.cruise_speed
 
         # v2: 观测空间（移除声纳，新增地形剖面）
         base_obs = 9  # 载具状态
@@ -119,9 +117,6 @@ class TerrainFollowingEnv(BaseAUVEnv):
         self.observation_space = gym.spaces.Box(
             low=-1.0, high=1.0, shape=(base_obs,), dtype=np.float32,
         )
-
-        self._prev_waypoint_index = 0
-        self._last_progress = 0.0
 
     def _initialize_vehicle_state(self) -> np.ndarray:
         """在第一个航点附近随机化位置和朝向。"""
@@ -160,16 +155,15 @@ class TerrainFollowingEnv(BaseAUVEnv):
         self.waypoints = waypoints
         self._generate_obstacles()
 
-        self.waypoint_manager = WaypointManager(
-            waypoints, acceptance_radius=self._acceptance_radius
+        self.tracker = PathProgressTracker(
+            path=self.path,
+            lookahead_distance=self._lookahead_distance,
+            cruise_speed=self._cruise_speed,
+            enable_speed_control=True,
         )
-        self.waypoint_manager.set_path_us(self.path.us)
 
-        self.path_follower.reset()
         self.reward_model.reset()
-        self._prev_waypoint_index = 0
         self._collision_count = 0
-        self._last_progress = 0.0
 
         return {
             'task_name': self.task_name,
@@ -179,44 +173,36 @@ class TerrainFollowingEnv(BaseAUVEnv):
         }
 
     def _on_reset_complete(self) -> None:
-        """Vehicle/sensors 就绪后更新 PathFollower。"""
-        progress = self.path.get_closest_u(
-            self.vehicle.position, self.waypoint_manager.current_waypoint_index
-        )
-        self.path_follower.update(
+        """Vehicle/sensors 就绪后做一次初始 tracker update。"""
+        self.tracker.update(
             self.vehicle.position,
             self.vehicle.relative_velocity,
             self.vehicle.attitude,
-            self.path,
-            progress,
         )
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
         """执行地形跟踪任务步骤。"""
-        progress = self.path.get_closest_u(
-            self.vehicle.position, self.waypoint_manager.current_waypoint_index
-        )
-
-        self.path_follower.update(
+        tracker_result = self.tracker.update(
             self.vehicle.position,
             self.vehicle.relative_velocity,
             self.vehicle.attitude,
-            self.path,
-            progress,
         )
-
-        waypoint_info = self.waypoint_manager.update(self.vehicle.position, progress)
-        waypoint_info['goal_distance'] = self.waypoint_manager.get_distance_to_goal(
-            self.vehicle.position
-        )
-
+        progress = self.tracker.progress
         clearance = self._compute_clearance()
+
+        waypoint_info = {
+            'current_waypoint_index': self.tracker.waypoint_index,
+            'n_waypoints': self.tracker.n_waypoints,
+            'all_reached': self.tracker.all_waypoints_reached,
+            'goal_distance': self.tracker.get_distance_to_goal(self.vehicle.position),
+        }
 
         return progress, {
             'waypoints': waypoint_info,
+            'tracker': tracker_result,
             'clearance': clearance,
             'target_clearance': self._target_clearance,
-            'cross_track_error': self.path_follower.cross_track_error,
+            'cross_track_error': self.tracker.cross_track_error,
             'clearance_error': abs(clearance - self._target_clearance),
             'path_length': self.path.length,
         }
@@ -235,18 +221,18 @@ class TerrainFollowingEnv(BaseAUVEnv):
         task_step_info: Dict[str, Any],
     ) -> Dict[str, Any]:
         """构建任务状态字典。"""
-        tracking = self.path_follower.get_normalized_errors()
+        norm = self.tracker.get_normalized_errors()
         waypoint_info = task_step_info['waypoints']
         clearance = task_step_info['clearance']
 
         return {
             'progress': progress,
             'path_length': self.path.length,
-            'cross_track_error': self.path_follower.cross_track_error,
-            'heading_error': tracking['heading_error_norm'] * np.pi,
-            'pitch_error': tracking['pitch_error_norm'] * np.pi,
-            'chi_error': tracking['heading_error_norm'],
-            'upsilon_error': tracking['pitch_error_norm'],
+            'cross_track_error': self.tracker.cross_track_error,
+            'heading_error': self.tracker.heading_error,
+            'pitch_error': self.tracker.pitch_error,
+            'chi_error': norm['heading_error_norm'],
+            'upsilon_error': norm['pitch_error_norm'],
             'reached_goal': waypoint_info.get('all_reached', False),
             'goal_distance': waypoint_info.get('goal_distance', 0.0),
             'clearance': clearance,
@@ -273,8 +259,8 @@ class TerrainFollowingEnv(BaseAUVEnv):
             obs_parts.append(normalize_current_velocity(current_velocity))
 
         # 3. 航向误差 (2维) — 原始 ssa 值 [-π, π]，不做 /π 缩放
-        chi_error = getattr(self.path_follower, 'heading_error', 0.0)
-        upsilon_error = getattr(self.path_follower, 'pitch_error', 0.0)
+        chi_error = self.tracker.heading_error if self.tracker else 0.0
+        upsilon_error = self.tracker.pitch_error if self.tracker else 0.0
         obs_parts.append(normalize_heading_errors(chi_error, upsilon_error))
 
         # 4. 前视地形剖面 (10维) — 替代声纳
@@ -366,18 +352,12 @@ class TerrainFollowingEnv(BaseAUVEnv):
         action: np.ndarray,
     ) -> Tuple[float, Dict[str, float]]:
         """计算地形跟踪奖励 v2（含航点通过奖励）。"""
-        current_wp_idx = 0
-        if self.waypoint_manager is not None:
-            current_wp_idx = self.waypoint_manager.current_waypoint_index
-
-        waypoint_just_passed = current_wp_idx > self._prev_waypoint_index
-        if waypoint_just_passed:
+        if self.tracker.waypoint_just_passed:
             state_dict['waypoint_just_passed'] = True
-            state_dict['waypoint_index'] = self._prev_waypoint_index
-            state_dict['total_waypoints'] = self._n_waypoints
+            state_dict['waypoint_index'] = self.tracker._prev_waypoint_index
+            state_dict['total_waypoints'] = self.tracker.n_waypoints
         else:
             state_dict['waypoint_just_passed'] = False
-        self._prev_waypoint_index = current_wp_idx
 
         components = self.reward_model.compute(
             state_dict, action, energy_monitor=self.energy_monitor

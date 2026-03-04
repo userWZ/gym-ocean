@@ -2,8 +2,8 @@
 from typing import Any, Optional, Tuple
 import numpy as np
 
-from ...config import PathConfig, BoundsConfig
-from ...utils.QPMI import QPMI
+from ....config import PathConfig, BoundsConfig
+from ....utils.QPMI import QPMI
 from .waypoint_generator import generate_waypoints, generate_terrain_following_waypoints
 
 class PathGenerator:

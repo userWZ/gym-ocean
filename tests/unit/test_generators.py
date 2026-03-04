@@ -204,7 +204,7 @@ class TestObstacleGenerator:
     @pytest.fixture
     def generator(self):
         """创建 ObstacleGenerator 实例。"""
-        from gym_ocean.envs.components.obstacle_generator import ObstacleGenerator
+        from gym_ocean.envs.components.obstacles import ObstacleGenerator
         return ObstacleGenerator()
 
     @pytest.fixture

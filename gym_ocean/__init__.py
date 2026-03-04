@@ -61,7 +61,8 @@ except ImportError as e:
 # Import vehicles and navigation
 try:
     from .vehicles import Remus100, Remus100Config, TTAUV, TTAUVConfig
-    from .envs.components.navigation import PathFollower, WaypointManager, TrajectoryTracker, Trajectory
+    from .envs.components.navigation import PathFollower, TrajectoryTracker
+    from .envs.components.generation import Trajectory
     Path3D = None  # Deprecated
     from .vehicles import RK45Integrator
     _VEHICLES_AVAILABLE = True
@@ -180,9 +181,8 @@ if _VEHICLES_AVAILABLE:
         'TTAUV',
         'TTAUVConfig',
         'PathFollower',
-        'WaypointManager',
-        'Path3D',
         'TrajectoryTracker',
+        'Path3D',
         'Trajectory',
         'RK45Integrator',
     ])

@@ -1,205 +1,190 @@
 """
-轨迹跟踪环境。
+轨迹跟踪环境 v2。
 
-目标：跟踪时间参数化轨迹。
-成功：在时间内完成轨迹跟踪。
-失败：跟踪误差过大或碰撞。
+目标：跟踪时间参数化的 3D 轨迹 p_d(t)。
+成功：在规定时间内到达轨迹终点。
+失败：位置误差过大或碰撞。
+
+核心特性：
+- 使用 TrajectoryTracker（LOS 制导）计算误差
+  heading_error / pitch_error 是相对 LOS 修正方向，
+  不是相对轨迹切线——给 agent 提供"应该往哪转"的直接信号
+- 独立的 trajectory_generator（解析参数方程）
+- 精简观测空间（~24 维）
 """
 
 from __future__ import annotations
 
 from typing import Any, Dict, Optional, Tuple
 
+import gymnasium as gym
 import numpy as np
 
 from ..base_env import BaseAUVEnv
-from ...utils import geomutils
+from ..components.generation.trajectory_generator import Trajectory
+from ..components.navigation.trajectory_tracker import TrajectoryTracker
+from ..components.generation.trajectory_generator import generate_trajectory, TrajectoryConfig
+from ..components.observation import (
+    normalize_vehicle_state,
+    normalize_current_velocity,
+    normalize_heading_errors,
+)
+from ..components import TerminationReason
 from .rewards import TrajectoryTrackingReward
-from ..components.navigation import TrajectoryTracker
-from ..components.path_generator import PathGenerator
-import gymnasium as gym
+from ...utils import ssa, Rzyx
+
 
 class TrajectoryTrackingEnv(BaseAUVEnv):
     """
-    时间参数化轨迹跟踪环境。
+    时间参数化轨迹跟踪环境 v2。
 
-    奖励组件（TrajectoryTrackingReward.compute 返回）:
-        - position_tracking: 位置跟踪奖励（position_error + progress）
-        - velocity_tracking: 速度跟踪奖励（velocity_error）
-        - attitude_tracking: 姿态跟踪奖励（pitch + yaw + stability）
-        - smoothness: 动作平滑度
-        - energy: 能量效率
-        - obstacle_avoidance: 避障（如有传感器或距离信息）
-        - collision: 碰撞惩罚
-        - completion: 轨迹完成奖励
-
-    配置示例见 config/trajectory_tracking/default.yaml
+    观测空间 (~24 维):
+        - 载具状态 (9维): 线速度 + 姿态 + 角速度
+        - 海流速度 (3维, 可选)
+        - 位置误差 (3维): 归一化的 3D 误差向量
+        - 速度误差 (3维): 归一化的 3D 速度误差
+        - 航向/俯仰误差 (2维): 相对于 LOS 制导方向（不是轨迹切线）
+        - 时间进度 (1维): t / T
+        - 前方轨迹曲率 (2维): 当前和前方航向变化
+        - 到终点距离 (1维): 归一化
     """
 
     task_name = 'trajectory_tracking'
 
-    def __init__(self, trajectory: Optional[Any] = None, *args, **kwargs):
+    MAX_POS_ERROR_NORM = 20.0
+    MAX_VEL_ERROR_NORM = 5.0
+    LOOKAHEAD_DT = 5.0
+
+    def __init__(self, trajectory: Optional[Trajectory] = None, *args, **kwargs):
         self._external_trajectory = trajectory
         super().__init__(*args, **kwargs)
 
-        # 任务参数 (从 TaskConfig 获取)
         cfg = self._env_config
-        self._max_position_error = self._task_config.max_position_error
-        self._trajectory_duration = self._task_config.trajectory_duration
-        self.trajectory = self._external_trajectory
+        tc = self._task_config
+        self._max_position_error = tc.max_position_error
+        self._trajectory_duration = tc.trajectory_duration
+        self._cruise_speed = tc.cruise_speed
 
-        # 导航组件
-        self.trajectory_tracker = TrajectoryTracker(
-            K_p=self._task_config.trajectory_K_p,
-            K_d=self._task_config.trajectory_K_d,
+        self.trajectory: Optional[Trajectory] = None
+        self.tracker = TrajectoryTracker(
+            lookahead_distance=tc.lookahead_distance,
+            cruise_speed=tc.cruise_speed,
+            enable_speed_control=True,
         )
 
-        self.path_generator = PathGenerator()
-
-        # 奖励模型
         reward_configs = cfg.reward_configs
         self.reward_model = TrajectoryTrackingReward(
-            position_tracking_cfg=reward_configs.get('position_tracking', {}),
-            velocity_tracking_cfg=reward_configs.get('velocity_tracking', {}),
-            attitude_tracking_cfg=reward_configs.get('attitude_tracking', {}),
-            obstacle_cfg=reward_configs.get('obstacle_avoidance', {}),
+            tracking_cfg=reward_configs.get('tracking', {}),
+            attitude_cfg=reward_configs.get('attitude', {}),
             max_position_error=self._max_position_error,
         )
-        
-        # 观测空间：轨迹跟踪任务不包含航向误差观测
-        sonar_cfg = cfg.sonar
-        if getattr(sonar_cfg, "downsample", False):
-            sonar_size = sonar_cfg.downsampled_size[0] * sonar_cfg.downsampled_size[1]
-        else:
-            sonar_size = sonar_cfg.horizontal_beams * sonar_cfg.vertical_beams
 
-        base_obs = 9  # 载具状态
-        base_obs += 3  # 轨迹参考点相对位置（RL必需）
-        base_obs += 1  # 时间进度 t/T（RL必需）
+        base_obs = 9
         if cfg.observe_current:
-            base_obs += 3  # 海流
-        base_obs += sonar_size  # 声纳
-        if cfg.energy_enabled:
-            base_obs += 3  # 能量
+            base_obs += 3
+        base_obs += 3  # position error
+        base_obs += 3  # velocity error
+        base_obs += 2  # heading/pitch error (LOS-corrected)
+        base_obs += 1  # time progress
+        base_obs += 2  # curvature
+        base_obs += 1  # goal distance
 
         self.observation_space = gym.spaces.Box(
-            low=-1.0,
-            high=1.0,
-            shape=(base_obs,),
-            dtype=np.float32,
+            low=-1.0, high=1.0, shape=(base_obs,), dtype=np.float32,
         )
 
     def _initialize_vehicle_state(self) -> np.ndarray:
-        """
-        初始化 AUV 到轨迹起点（或航点起点），朝向随机。
-        确保位置不与地形碰撞。
-        """
+        """在轨迹起点附近初始化，朝向对齐轨迹方向。"""
         state = np.zeros(12)
-        
-        if self.trajectory is not None and hasattr(self.trajectory, '__call__'):
-            pos = np.array(self.trajectory(0.0), dtype=float)
-        elif self.waypoints is not None and len(self.waypoints) > 0:
-            pos = self.waypoints[0].copy()
+
+        if self.trajectory is not None:
+            pos = self.trajectory.position(0.0).copy()
+            pos[0] += np.random.uniform(-2.0, 2.0)
+            pos[1] += np.random.uniform(-2.0, 2.0)
+            pos[2] += np.random.uniform(-1.0, 1.0)
         else:
             pos = np.array([0.0, 0.0, -10.0])
 
-        # 如果有地形，确保不与海底碰撞
-        min_clearance = 3.0
         if self.terrain is not None:
             seafloor_z = self.terrain.get_seafloor_z(pos[0], pos[1])
-            if pos[2] < seafloor_z + min_clearance:
-                pos[2] = seafloor_z + min_clearance
-
-        # 约束在边界内
-        if self.bounds is not None:
-            z_min, z_max = self.bounds.operational_z_range
-            pos[2] = np.clip(pos[2], z_min, z_max)
+            pos[2] = max(pos[2], seafloor_z + 3.0)
 
         state[0:3] = pos
-        
-        # Align initial heading with trajectory direction when available
-        if self.trajectory is not None and hasattr(self.trajectory, 'velocity'):
+
+        if self.trajectory is not None:
             v0 = self.trajectory.velocity(0.0)
             if np.linalg.norm(v0[:2]) > 1e-6:
-                desired_yaw = np.arctan2(v0[1], v0[0])
-                state[5] = desired_yaw + np.random.uniform(-0.3, 0.3)
-            else:
-                state[5] = np.random.uniform(-np.pi, np.pi)
-        elif self.waypoints is not None and len(self.waypoints) >= 2:
-            delta = self.waypoints[1] - self.waypoints[0]
-            if np.linalg.norm(delta[:2]) > 1e-6:
-                desired_yaw = np.arctan2(delta[1], delta[0])
-                state[5] = desired_yaw + np.random.uniform(-0.3, 0.3)
+                state[5] = np.arctan2(v0[1], v0[0]) + np.random.uniform(-0.3, 0.3)
             else:
                 state[5] = np.random.uniform(-np.pi, np.pi)
         else:
             state[5] = np.random.uniform(-np.pi, np.pi)
-        
-        # Initial forward velocity
+
         state[6] = 0.5
-        
         return state
 
     def _task_reset(self) -> Dict[str, Any]:
-        path_cfg = self._task_config.path
-        
-        # 如果需要，生成路径信息（主要用于获取初始位置 waypoints）
-        if path_cfg.type != 'none':
-             self.path, self.waypoints = self.path_generator.generate(
-                path_cfg,
-                self.terrain,
-                self.bounds
-             )
-        else:
-             self.path, self.waypoints = None, None
-
-        self._generate_obstacles()
-
-        # If no external trajectory but we have waypoints, create one
-        # using constant-velocity timing so trajectory_complete can trigger
+        """生成轨迹。"""
         if self._external_trajectory is not None:
             self.trajectory = self._external_trajectory
-        elif self.waypoints is not None and len(self.waypoints) >= 2:
-            from ..components.navigation import create_constant_velocity_trajectory
-            cruise_speed = self._task_config.cruise_speed
-            self.trajectory = create_constant_velocity_trajectory(
-                np.array(self.waypoints), velocity=cruise_speed,
-            )
+        else:
+            traj_cfg = self._get_trajectory_config()
+            self.trajectory = generate_trajectory(traj_cfg, terrain=self.terrain)
 
-        self.trajectory_tracker.reset()
-        duration = 0.0
-        if self.trajectory is not None and hasattr(self.trajectory, 'duration'):
-            duration = self.trajectory.duration
-        elif getattr(path_cfg, 'trajectory_duration', None) is not None:
-            duration = path_cfg.trajectory_duration or 0.0
-        
-        self._trajectory_duration = duration
+        self.path = self.trajectory
+
+        self._generate_obstacles()
+        self.tracker.reset()
         self.reward_model.reset()
+
         return {
             'task_name': self.task_name,
-            'trajectory_duration': duration,
+            'trajectory_duration': self.trajectory.duration,
+            'trajectory_length': self.trajectory.length,
             'max_position_error': self._max_position_error,
         }
 
+    def _get_trajectory_config(self) -> TrajectoryConfig:
+        """从 task_config 构建 TrajectoryConfig。"""
+        tc = self._task_config
+        extra = getattr(tc, 'extra', {}) or {}
+        if not isinstance(extra, dict):
+            extra = {}
+
+        return TrajectoryConfig(
+            type=extra.get('trajectory_type', 'sinusoidal'),
+            cruise_speed=tc.cruise_speed,
+            duration=tc.trajectory_duration,
+            depth_range=getattr(tc, 'depth_range', (-15.0, -5.0)),
+            spread=getattr(tc, 'spread', 100.0),
+            n_laps=extra.get('n_laps', 1),
+            amplitude=extra.get('amplitude', 30.0),
+            randomness=extra.get('randomness', 0.2),
+        )
+
+    def _on_reset_complete(self) -> None:
+        """Vehicle 就绪后做一次初始 tracker update。"""
+        R = Rzyx(*self.vehicle.attitude)
+        vel_world = R @ self.vehicle.relative_velocity[:3]
+        self.tracker.update(
+            t=0.0,
+            vehicle_position=self.vehicle.position,
+            vehicle_velocity_world=vel_world,
+            vehicle_attitude=self.vehicle.attitude,
+            trajectory=self.trajectory,
+        )
+
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
-        """
-        驱动轨迹跟踪器：
-        - 使用世界坐标速度（将机体速度旋转到世界系）
-        - 计算位置/速度误差并缓存在 tracker 中
-        progress 使用当前时间，便于和轨迹时长对齐。
-        """
-        if self.trajectory is None:
-            return self.current_time, {}
+        """驱动 TrajectoryTracker（LOS 制导误差计算）。"""
+        R = Rzyx(*self.vehicle.attitude)
+        vel_world = R @ self.vehicle.relative_velocity[:3]
 
-        R = geomutils.Rzyx(*self.vehicle.attitude)
-        velocity_world = R @ self.vehicle.relative_velocity[:3]
-
-        self.trajectory_tracker.update(
+        self.tracker.update(
             t=self.current_time,
             vehicle_position=self.vehicle.position,
-            vehicle_velocity=velocity_world,
+            vehicle_velocity_world=vel_world,
             vehicle_attitude=self.vehicle.attitude,
-            trajectory=self.trajectory
+            trajectory=self.trajectory,
         )
         return self.current_time, {}
 
@@ -209,137 +194,156 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         progress: float,
         task_step_info: Dict[str, Any],
     ) -> Dict[str, Any]:
-        if self.trajectory is None:
-            return {'position_error': np.zeros(3), 'velocity_error': np.zeros(3), 'trajectory_complete': False, 'time_progress': progress}
-        
+        """构建完整的 state_dict。"""
+        f = self.tracker
+        pos_err_norm = float(np.linalg.norm(f.position_error))
+        vel_err_norm = float(np.linalg.norm(f.velocity_error))
+
+        duration = self.trajectory.duration
+        time_progress = min(self.current_time / duration, 1.0) if duration > 0 else 0.0
+
         return {
-            'position_error': self.trajectory_tracker.position_error,
-            'velocity_error': self.trajectory_tracker.velocity_error,
-            'trajectory_complete': self.trajectory.is_complete(self.current_time) if hasattr(self.trajectory, 'is_complete') else False,
-            'time_progress': progress,
+            'progress': progress,
+            'time_progress': time_progress,
+            'cross_track_error': f.cross_track_error,
+            'position_error': f.position_error,
+            'velocity_error': f.velocity_error,
+            'position_error_norm': pos_err_norm,
+            'velocity_error_norm': vel_err_norm,
+            'heading_error': f.heading_error,
+            'pitch_error': f.pitch_error,
+            'roll': self.vehicle.roll,
+            'pitch': self.vehicle.pitch,
+            'trajectory_complete': self.trajectory.is_complete(self.current_time),
+            'goal_distance': float(np.linalg.norm(
+                self.vehicle.position - self.trajectory.position(self.trajectory.end_time)
+            )),
         }
 
     def _get_observation(self) -> np.ndarray:
-        """构建观测向量（包含轨迹参考点相对位置和时间进度）。"""
-        from ..components.observation_utils import (
-            normalize_vehicle_state,
-            normalize_current_velocity,
-            normalize_energy_state,
-            process_sonar,
-        )
-        
+        """构建观测向量（~24 维）。"""
         obs_parts = []
-        
-        # 1. 载具状态 (9维)
+        f = self.tracker
+
         obs_parts.append(normalize_vehicle_state(self.vehicle))
-        
-        # 2. 轨迹参考点相对位置 (3维) - 归一化到 max_position_error
-        ref_relative = np.zeros(3, dtype=np.float32)
-        if self.trajectory is not None and callable(self.trajectory):
-            duration = getattr(self.trajectory, 'duration', self._trajectory_duration)
-            if duration > 0:
-                t_norm = min(self.current_time / duration, 1.0)
-                ref_pos = np.asarray(self.trajectory(t_norm), dtype=np.float64)
-            else:
-                ref_pos = np.asarray(self.trajectory(0.0), dtype=np.float64)
-            ref_relative = (ref_pos - self.vehicle.position) / max(self._max_position_error, 1.0)
-            ref_relative = np.clip(ref_relative, -1, 1).astype(np.float32)
-        elif self.waypoints is not None and len(self.waypoints) > 0:
-            wp_idx = min(
-                getattr(self, '_current_waypoint_idx', 0),
-                len(self.waypoints) - 1,
-            )
-            ref_pos = np.asarray(self.waypoints[wp_idx], dtype=np.float64)
-            ref_relative = (ref_pos - self.vehicle.position) / max(self._max_position_error, 1.0)
-            ref_relative = np.clip(ref_relative, -1, 1).astype(np.float32)
-        obs_parts.append(ref_relative)
-        
-        # 3. 归一化进度 (1维): t/T if trajectory mode, else step/max_steps
-        duration = self._trajectory_duration
-        if duration > 0:
-            progress = min(self.current_time / duration, 1.0)
-        else:
-            progress = min(self._step_count / max(self._max_steps, 1), 1.0)
-        obs_parts.append(np.array([progress], dtype=np.float32))
-        
-        # 4. 海流速度 (3维，如果启用)
+
         if self._env_config.observe_current:
             current_velocity = np.zeros(3)
             if self.current is not None:
                 current_velocity = self.current(self.vehicle.state)
             obs_parts.append(normalize_current_velocity(current_velocity))
-        
-        # 5. 声纳观测
-        sensor_readings = self.sensor_system.get_sensor_readings()
-        sonar_cfg = self._env_config.sonar
-        obs_parts.append(process_sonar(
-            sensor_readings,
-            downsample=sonar_cfg.downsample,
-            target_size=tuple(sonar_cfg.downsampled_size)
-        ))
-        
-        # 6. 能量状态 (3维，如果启用)
-        if self._env_config.energy_enabled:
-            obs_parts.append(normalize_energy_state(self.energy_monitor))
-        
+
+        pos_err_obs = np.clip(
+            f.position_error / self.MAX_POS_ERROR_NORM, -1, 1,
+        ).astype(np.float32)
+        obs_parts.append(pos_err_obs)
+
+        vel_err_obs = np.clip(
+            f.velocity_error / self.MAX_VEL_ERROR_NORM, -1, 1,
+        ).astype(np.float32)
+        obs_parts.append(vel_err_obs)
+
+        obs_parts.append(normalize_heading_errors(f.heading_error, f.pitch_error))
+
+        duration = self.trajectory.duration
+        time_prog = min(self.current_time / duration, 1.0) if duration > 0 else 0.0
+        obs_parts.append(np.array([time_prog * 2 - 1], dtype=np.float32))
+
+        obs_parts.append(self._get_trajectory_curvature())
+
+        goal_dist = np.linalg.norm(
+            self.vehicle.position - self.trajectory.position(self.trajectory.end_time)
+        )
+        goal_norm = np.clip(goal_dist / max(self.trajectory.length, 1.0), 0, 1)
+        obs_parts.append(np.array([goal_norm * 2 - 1], dtype=np.float32))
+
         return np.concatenate(obs_parts).astype(np.float32)
+
+    def _get_trajectory_curvature(self) -> np.ndarray:
+        """前方轨迹航向变化（2 维）。"""
+        t = self.current_time
+        t_end = self.trajectory.end_time
+
+        az_now, _ = self.trajectory.get_direction_angles(t)
+
+        t_near = min(t + self.LOOKAHEAD_DT, t_end)
+        az_near, _ = self.trajectory.get_direction_angles(t_near)
+        delta_near = ssa(az_near - az_now)
+
+        t_far = min(t + 2 * self.LOOKAHEAD_DT, t_end)
+        az_far, _ = self.trajectory.get_direction_angles(t_far)
+        delta_far = ssa(az_far - az_now)
+
+        return np.array([
+            np.clip(delta_near / np.pi, -1, 1),
+            np.clip(delta_far / np.pi, -1, 1),
+        ], dtype=np.float32)
 
     def _compute_reward(
         self,
         state_dict: Dict[str, Any],
-        action: np.ndarray
+        action: np.ndarray,
     ) -> Tuple[float, Dict[str, float]]:
-        """
-        计算奖励（使用二级架构）。
-
-        Returns:
-            total_reward: 加权后的总奖励
-            reward_info: 包含所有组件的详细信息
-        """
-        # 获取奖励组件和详细信息
-        reward_components, detail_info = self.reward_model.compute(
-            state_dict,
-            action,
-            energy_monitor=self.energy_monitor,
+        """计算奖励。"""
+        components = self.reward_model.compute(
+            state_dict, action, energy_monitor=self.energy_monitor,
         )
 
-        # 应用权重
-        reward_weights = self._env_config.reward_weights or {}
-        enabled_rewards = set(self._env_config.rewards or [])
+        cfg = self._env_config
+        enabled = cfg.rewards if cfg.rewards is not None else list(components.keys())
+        weights = cfg.reward_weights or {}
 
-        total_reward = 0.0
-        reward_info = {}
+        reward = 0.0
+        info: Dict[str, float] = {}
 
-        for component_name, component_value in reward_components.items():
-            # 检查是否启用该组件
-            if component_name in ('collision', 'completion'):
-                # collision 和 completion 始终计算
-                weight = reward_weights.get(component_name, 1.0)
-            elif component_name not in enabled_rewards:
-                weight = 0.0
-            else:
-                weight = reward_weights.get(component_name, 1.0)
+        for name, raw_val in components.items():
+            info[f'raw_{name}'] = raw_val
+            if name in enabled:
+                w = weights.get(name, 1.0)
+                weighted = w * raw_val
+                reward += weighted
+                info[f'weighted_{name}'] = weighted
 
-            weighted_value = component_value * weight
-            total_reward += weighted_value
-            reward_info[f'r_{component_name}'] = weighted_value
-            reward_info[f'r_{component_name}_raw'] = component_value
-
-        # 添加详细信息
-        reward_info.update(detail_info)
-        reward_info['total'] = total_reward
-
-        return total_reward, reward_info
+        info['total'] = reward
+        return reward, info
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
-        return state_dict.get('trajectory_complete', False)
+        """成功：轨迹完成。"""
+        self.termination_tracker.set_step_count(self._step_count)
+
+        if state_dict.get('trajectory_complete', False):
+            self.termination_tracker.set_success(
+                progress=state_dict.get('progress', 0),
+                path_length=self.trajectory.length if self.trajectory else 0,
+                goal_distance=state_dict.get('goal_distance', 0),
+            )
+            return True
+        return False
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
-        # 位置误差过大
-        error = state_dict.get('position_error', 0.0)
-        if isinstance(error, np.ndarray):
-            error = np.linalg.norm(error)
-        if error > self._max_position_error:
+        """失败：位置误差过大 / 碰撞 / 步数用尽 / 姿态异常。"""
+        self.termination_tracker.set_step_count(self._step_count)
+
+        pos_err = state_dict.get('position_error_norm', 0.0)
+        if pos_err > self._max_position_error:
+            self.termination_tracker._set_truncated(
+                TerminationReason.CROSS_TRACK_EXCEEDED,
+                position_error=pos_err,
+            )
             return True
-        # 基础截断（碰撞、步数、奖励、姿态）
+
+        heading_err = abs(state_dict.get('heading_error', 0.0))
+        if self._step_count > 200 and heading_err > np.pi * 0.75:
+            self.termination_tracker._set_truncated(
+                TerminationReason.HEADING_DEVIATION,
+                heading_error=np.degrees(heading_err),
+            )
+            return True
+
         return self._check_base_truncation(state_dict)
+
+    def get_termination_reason(self) -> 'TerminationReason':
+        return self.termination_tracker.reason
+
+    def get_termination_info(self) -> Dict[str, Any]:
+        return self.termination_tracker.get_termination_info().to_dict()

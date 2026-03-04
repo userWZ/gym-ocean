@@ -107,8 +107,12 @@ class LOSPIDBaselineController(BaselineController):
         vehicle = env.vehicle
         clearance = env._compute_clearance()
 
-        wp_idx = getattr(env, '_current_waypoint_idx', 0)
-        progress = env.path.get_closest_u(vehicle.position, wp_idx)
+        tracker = getattr(env, 'tracker', None)
+        if tracker is not None:
+            progress = tracker.progress
+        else:
+            wp_idx = getattr(env, '_current_waypoint_idx', 0)
+            progress = env.path.get_closest_u(vehicle.position, wp_idx)
 
         # QPMI path uses __call__ / calculate_gradient, but LOSPIDController
         # expects path.evaluate / path.get_tangent.  Bridge the gap with a

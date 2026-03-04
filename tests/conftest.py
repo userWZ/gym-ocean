@@ -83,7 +83,7 @@ def waypoint_manager():
 @pytest.fixture
 def collision_detector():
     """Create CollisionDetector for testing."""
-    from gym_ocean.envs.components.collision_detector import CollisionDetector
+    from gym_ocean.envs.components.safety import CollisionDetector
     detector = CollisionDetector(vehicle_radius=1.0)
     return detector
 

@@ -1,4 +1,4 @@
-# Trajectory Tracking 默认配置
+# Trajectory Tracking v2 默认配置
 task: trajectory_tracking
 
 # 世界配置
@@ -11,55 +11,51 @@ env:
     deep_z: -100.0
     slope_direction: north
   bounds:
-    x: [-250, 250]     # 500x500m 区域
+    x: [-250, 250]
     y: [-250, 250]
 
 # 任务参数
 task_config:
   obstacles: none
+  trajectory_duration: 120.0
+  cruise_speed: 1.5
   max_position_error: 10.0
+  depth_range: [-15.0, -5.0]
+  spread: 100.0
+  extra:
+    trajectory_type: sinusoidal
+    n_laps: 1
+    amplitude: 30.0
+    randomness: 0.2
 
 # 奖励组件（启用列表）
 rewards:
-  - position_tracking
-  - velocity_tracking
-  - attitude_tracking
-  - smoothness
-  - energy
+  - tracking
+  - time_progress
+  - attitude
+  - completion
+  - collision
 
-# 奖励权重（参考 TT_OA 项目）
+# 奖励权重
 reward_weights:
-  position_tracking: 1.0      # 位置跟踪（主任务）
-  velocity_tracking: 0.5      # 速度跟踪
-  attitude_tracking: 1.0      # 姿态跟踪（pitch + yaw）
-  smoothness: 0.1             # 动作平滑度
-  energy: 0.5                 # 能量效率
-  obstacle_avoidance: 2.0     # 避障（如启用）
-  collision: 1.0              # 碰撞惩罚
-  completion: 1.0             # 完成奖励
+  tracking: 1.0
+  time_progress: 1.0
+  attitude: 0.5
+  completion: 1.0
+  collision: 1.0
 
 # 奖励组件配置
 reward_configs:
-  position_tracking:
-    k_position: 1.0           # 位置误差权重
-    k_progress: 0.5           # 进步奖励权重
-    position_scale: 10.0      # tanh 归一化尺度
-    k_smoothness: 0.1         # 动作平滑度
-    k_control_efficiency: 0.05 # 控制效率
-    completion_bonus: 100.0   # 完成奖励
+  tracking:
+    k_position: 2.0
+    k_velocity: 0.5
+    k_heading: 1.0
+    position_scale: 5.0
+    velocity_scale: 2.0
+    k_time_progress: 5.0
+    completion_bonus: 50.0
+    collision_penalty: -20.0
 
-  velocity_tracking:
-    k_velocity: 0.5           # 速度误差权重
-    velocity_scale: 2.0       # tanh 归一化尺度
-
-  attitude_tracking:
-    k_pitch: 0.5              # Pitch 跟踪权重（cos 函数）
-    k_yaw: 0.5                # Yaw 跟踪权重（cos 函数）
-    k_attitude_stability: 0.1 # 姿态稳定权重 (roll, pitch)
-    k_yaw_rate: 0.05          # 偏航率权重
-
-  obstacle_avoidance:
-    sonar_range: 25.0
-    sensor_span: [140, 140]   # [horizontal, vertical] degrees
-    sensor_suite: [15, 15]    # [horizontal, vertical] sensors
-    safe_distance: 3.0        # 安全距离（参考 TT_OA）
+  attitude:
+    k_roll: 0.5
+    k_stability: 0.3

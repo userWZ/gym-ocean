@@ -2,8 +2,8 @@
 from typing import Any, Dict, List, Optional
 import numpy as np
 
-from ...config import ObstacleConfig, BoundsConfig
-from .obstacles import Obstacle, MovingObstacle, MovementPattern
+from ....config import ObstacleConfig, BoundsConfig
+from .models import Obstacle, MovingObstacle, MovementPattern
 
 __all__ = ['ObstacleGenerator']
 

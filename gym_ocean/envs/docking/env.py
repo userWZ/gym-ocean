@@ -272,7 +272,7 @@ class DockingEnv(BaseAUVEnv):
 
     def _get_observation(self) -> np.ndarray:
         """构建观测向量（包含对接站相对位置和接近方向）。"""
-        from ..components.observation_utils import (
+        from ..components.observation import (
             normalize_vehicle_state,
             normalize_current_velocity,
             normalize_energy_state,

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 if TYPE_CHECKING:
-    from ...config import Config
+    from ....config import Config
 
 
 class ConstraintEvaluator:

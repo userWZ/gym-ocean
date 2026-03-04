@@ -25,7 +25,7 @@ import gymnasium as gym
 
 from ..base_env import BaseAUVEnv
 from .rewards import TidalNavReward
-from ..components.observation_utils import (
+from ..components.observation import (
     normalize_vehicle_state,
     normalize_current_velocity,
     normalize_energy_state,

@@ -7,7 +7,7 @@ from gym_ocean.config import (
 )
 from gym_ocean.envs.hover.env import HoverEnv
 from gym_ocean.envs.path_following.env import PathFollowingEnv
-from gym_ocean.envs.components.path_generator import PathGenerator
+from gym_ocean.envs.components.generation import PathGenerator
 
 def test_imports():
     print("Testing imports...")

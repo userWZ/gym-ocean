@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from ...utils import geomutils as geom
+from ....utils import geomutils as geom
 
 if TYPE_CHECKING:
     from ...config import Config

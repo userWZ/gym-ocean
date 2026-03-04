@@ -56,16 +56,12 @@ class TrajectoryTrackingVisualizer(TaskVisualizer):
         ax.scatter(*pts[-1], c='#FF0000', s=100, marker='x', zorder=15, label='End')
     
     def _get_trajectory_points(self, traj, n_samples: int = 100) -> Optional[np.ndarray]:
-        """从轨迹对象获取采样点。"""
-        if hasattr(traj, 'positions') and len(traj.positions) > 1:
-            return np.array(traj.positions)
-        elif hasattr(traj, 'waypoints') and len(traj.waypoints) > 1:
-            return np.array(traj.waypoints)
-        elif hasattr(traj, 'get_position'):
-            duration = getattr(traj, 'duration', 100.0)
-            t_samples = np.linspace(0, duration, n_samples)
+        """从轨迹对象采样点序列。"""
+        if hasattr(traj, 'position') and hasattr(traj, 'duration'):
+            duration = traj.duration
+            ts = np.linspace(0, duration, n_samples)
             try:
-                return np.array([traj.get_position(t) for t in t_samples])
+                return np.array([traj.position(t) for t in ts])
             except Exception:
                 return None
         return None
@@ -182,17 +178,10 @@ class TrajectoryTrackingVisualizer(TaskVisualizer):
         if trajectory is None:
             return
 
-        # 获取轨迹点
         positions = None
-        if hasattr(trajectory, 'positions') and len(trajectory.positions) > 1:
-            positions = np.array(trajectory.positions)
-        elif hasattr(trajectory, 'waypoints') and len(trajectory.waypoints) > 1:
-            positions = np.array(trajectory.waypoints)
-        elif hasattr(trajectory, 'get_position'):
-            # 时间参数化轨迹：采样生成点
-            duration = getattr(trajectory, 'duration', 100.0)
-            t_samples = np.linspace(0, duration, 100)
-            positions = np.array([trajectory.get_position(t) for t in t_samples])
+        if hasattr(trajectory, 'position') and hasattr(trajectory, 'duration'):
+            ts = np.linspace(0, trajectory.duration, 100)
+            positions = np.array([trajectory.position(t) for t in ts])
 
         if positions is not None and len(positions) > 1:
             # 绘制参考轨迹线

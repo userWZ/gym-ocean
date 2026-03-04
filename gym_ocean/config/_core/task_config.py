@@ -162,11 +162,12 @@ class TerrainFollowingTaskConfig(BaseTaskConfig):
 @dataclass
 class TrajectoryTrackingTaskConfig(BaseTaskConfig):
     """轨迹跟踪任务配置。"""
-    path: PathConfig = field(default_factory=PathConfig)
-    trajectory_duration: float = 60.0
+    trajectory_duration: float = 120.0
+    cruise_speed: float = 1.5
+    lookahead_distance: float = 10.0
     max_position_error: float = 10.0
-    trajectory_K_p: float = 1.0
-    trajectory_K_d: float = 2.0
+    depth_range: tuple = (-15.0, -5.0)
+    spread: float = 100.0
 
 
 # ---------------------------------------------------------------------------

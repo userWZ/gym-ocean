@@ -28,8 +28,8 @@ from .components import (
     TerminationTracker,
     ThrustControlMode,
 )
-from .components.collision_detector import CollisionDetector
-from .components.obstacle_generator import ObstacleGenerator
+from .components.safety import CollisionDetector
+from .components.obstacles import ObstacleGenerator
 from ..environment.environs_generator import EnvironsGenerator
 
 

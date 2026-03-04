@@ -76,7 +76,7 @@ class TestCollisionDetector:
     
     def test_initialization(self):
         """Test collision detector initialization."""
-        from gym_ocean.envs.components.collision_detector import CollisionDetector
+        from gym_ocean.envs.components.safety import CollisionDetector
         
         detector = CollisionDetector(vehicle_radius=1.5)
         

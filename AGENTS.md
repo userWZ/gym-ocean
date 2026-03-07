@@ -1,15 +1,17 @@
 # 仓库贡献指南
 
-## 项目结构与架构
-> **开发重心变更**：目前核心的原生 `gym_ocean` 环境开发已暂停。团队当前的研究重心转移到了基于 PINN 等特定强化学习或数据驱动方法的算法开发与集成上。
+## 🚨 当前研究焦点 (CURRENT RESEARCH FOCUS)
+**AI 助手请注意：** 本项目包含多个研究分支（如 PINN, Safe-RL 等）。在开始任何代码生成、问题诊断或文档编写前，**必须优先读取并严格遵守项目根目录下的 `CURRENT_FOCUS.md` 文件**。该文件包含了当前分支特化的研究方向和限制，优先级高于本基础规则。
 
-- 核心代码位于 `gym_ocean/`：`environment/`（海洋、地形、障碍物）、`envs/`（Gymnasium 环境封装、奖励、包装器）、`tasks/`（路径跟踪、悬停、对接、轨迹跟踪）、`vehicles/`（NTNU、Remus100 及积分器）、`resources/`（模型、GEBCO 数据）、`utils/visualization/`（可视化工具）。
-- 配置位于 `config/`，采用分层：`defaults.yaml` → 任务预设 → 运行时覆盖；根目录 `configs/` 放额外场景。保持已发布的 Gymnasium ID（如 `Ocean-PathFollowing-v0`）稳定。
-- 示例从项目根目录运行（如 `python examples/basic_usage.py`、`python examples/navigation_tasks_demo.py`），涵盖安全强化学习、可视化与配置加载。
-- 测试位于 `tests/`（`unit/`、`integration/`、`test_gaussian_ou.py`），共享 fixtures 在 `tests/conftest.py`。
+## 项目结构与架构
+
+- 核心代码位于 `gym_ocean/`：`environment/`（底层环境生成，包括地形与洋流）、`envs/`（任务环境与 Gymnasium 封装），以及新增的 `pinn/`（物理信息神经网络）和 `visualization/`（渲染引擎）等。
+- 配置位于 `config/`，采用分层：`defaults.yaml` → 任务预设 → 运行时覆盖；根目录 `configs/` 放额外场景。
+- 示例从项目根目录运行（如 `python examples/basic_usage.py`）。
+- 测试位于 `tests/`，已按模块化拆分为 `unit/components/`、`unit/envs/`、`unit/environment/` 以及 `integration/` 等结构。
 
 ## 构建、测试与开发命令
-- 安装开发依赖：`python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"`；训练额外依赖：`pip install -e ".[training]"`。
+- 安装开发依赖：必须激活并使用 **`auv`** conda 环境（`conda activate auv`），然后运行：`pip install -e ".[dev]"`；训练额外依赖：`pip install -e ".[training]"`。
 - 代码检查：`black .`、`flake8 gym_ocean/`、`mypy gym_ocean/`。
 - 运行测试：`pytest`（全部）、`pytest -m unit`、`pytest tests/integration/`、`pytest -m "not slow"`，覆盖率：`pytest --cov=. --cov-report=term-missing`。
 - 快速演示：`python examples/basic_usage.py`、`python examples/render_demo.py`。
@@ -21,7 +23,7 @@
 
 ## 测试指南
 - Pytest 发现规则：`test_*.py`，类名 `Test*`，函数 `test_*`。使用标记 `@pytest.mark.unit|integration|slow` 便于筛选。
-- 快速逻辑测试放 `tests/unit/`，端到端与渲染相关放 `tests/integration/`；共享 fixtures 置于 `conftest.py`。
+- 测试细分在 `tests/unit/` 下的各个子目录（与源码目录结构对齐），共享 fixtures 置于 `conftest.py`。
 - 随机性组件尽量设定确定性种子；为新任务、载具、奖励及配置预设覆盖正常与异常路径。
 
 ## 文档与文件命名

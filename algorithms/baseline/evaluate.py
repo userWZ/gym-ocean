@@ -33,8 +33,10 @@ import numpy as np
 import yaml
 import time
 
-project_root = Path(__file__).parent.parent
+project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
+
+RESULT_ROOT = Path(__file__).parent / 'result'
 
 from stable_baselines3 import PPO, SAC
 import gym_ocean
@@ -431,8 +433,11 @@ def main():
 
     # 确定输出目录：如果未指定，则在模型目录下创建 evaluation_plots
     if args.output_dir is None:
-        model_dir = model_path.parent
-        output_dir = str(model_dir / 'evaluation_plots')
+        if args.scenario:
+            scenario_path = Path(args.scenario)
+            output_dir = str(RESULT_ROOT / scenario_path.parent / model_path.parent.name)
+        else:
+            output_dir = str(RESULT_ROOT / (args.scenario_group or 'custom') / model_path.parent.name)
     else:
         output_dir = args.output_dir
 
@@ -506,8 +511,8 @@ def main():
         print(f"  {i}. {status} {scenario:50s} {results['mean_reward']:8.2f} ({results['success_rate']*100:.0f}%)")
 
     # 保存结果
-    if args.save_results:
-        save_path = Path(args.save_results)
+    save_path = Path(args.save_results) if args.save_results else Path(output_dir) / 'evaluation.yaml'
+    if save_path:
         save_path.parent.mkdir(parents=True, exist_ok=True)
 
         # 准备保存数据（移除不可序列化的内容）

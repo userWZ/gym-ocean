@@ -16,18 +16,18 @@ Safe RL 训练脚本 (Wrapper 模式)。
 
 使用示例:
     # Safe RL 在有障碍物场景训练 (推荐)
-    python baselines/safe_rl/train.py \
+    python safe_rl/train.py \
         --scenario terrain_following/safe_rl/stage4_obstacles \
         --timesteps 500000
     
     # 从预训练模型开始
-    python baselines/safe_rl/train.py \
+    python safe_rl/train.py \
         --scenario terrain_following/safe_rl/stage4_obstacles \
         --pretrained baselines/results/terrain_following/curriculum/stage4_ppo.zip \
         --timesteps 300000
     
     # CACRL 课程训练
-    python baselines/safe_rl/train.py \
+    python safe_rl/train.py \
         --curriculum cacrl \
         --timesteps 2000000
 
@@ -48,18 +48,19 @@ import yaml
 # 添加项目根目录到路径
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
+OUTPUT_ROOT = Path(__file__).parent / 'output'
 
 from stable_baselines3.common.callbacks import CallbackList, CheckpointCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 from stable_baselines3.common.monitor import Monitor
 
-from baselines.safe_rl.algorithms import LagrangianPPO
-from baselines.safe_rl.algorithms.callbacks import (
+from algorithms.safe_rl.algorithms import LagrangianPPO
+from algorithms.safe_rl.algorithms.callbacks import (
     LagrangianCallback,
     SafeRLLogger,
     ConstraintViolationCallback,
 )
-from baselines.safe_rl.curriculum import CACRLManager, CACRLStage, DEFAULT_CACRL_STAGES
+from algorithms.safe_rl.curriculum import CACRLManager, CACRLStage, DEFAULT_CACRL_STAGES
 
 
 def parse_args():
@@ -122,7 +123,7 @@ def parse_args():
     parser.add_argument(
         '--output-dir', '-o',
         type=str,
-        default='baselines/results/safe_rl',
+        default=str(OUTPUT_ROOT),
         help='输出目录',
     )
     parser.add_argument(
@@ -287,7 +288,7 @@ def train_single_scenario(
     total_timesteps: int = 500_000,
     n_envs: int = 8,
     seed: int = 42,
-    output_dir: str = 'baselines/results/safe_rl',
+    output_dir: str = str(OUTPUT_ROOT),
     exp_name: Optional[str] = None,
     pretrained_path: Optional[str] = None,
     verbose: int = 1,
@@ -441,7 +442,7 @@ def train_cacrl(
     total_timesteps: int = 2_500_000,
     n_envs: int = 8,
     seed: int = 42,
-    output_dir: str = 'baselines/results/safe_rl',
+    output_dir: str = 'safe_rl/results',
     exp_name: Optional[str] = None,
     verbose: int = 1,
     tensorboard: bool = True,
@@ -533,7 +534,7 @@ def train_cacrl(
     return last_model_path
 
 
-def load_algorithm_config(config_path: str = 'baselines/safe_rl/configs/lagrangian_ppo.yaml') -> Dict[str, Any]:
+def load_algorithm_config(config_path: str = 'safe_rl/configs/lagrangian_ppo.yaml') -> Dict[str, Any]:
     """加载算法配置文件。"""
     import os
     if os.path.exists(config_path):

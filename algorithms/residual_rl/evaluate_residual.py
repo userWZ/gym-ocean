@@ -29,8 +29,10 @@ from typing import Dict, List, Optional
 
 import numpy as np
 
-project_root = Path(__file__).parent.parent
+project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
+
+RESULT_ROOT = Path(__file__).parent / 'result'
 
 from stable_baselines3 import PPO, SAC
 
@@ -245,8 +247,14 @@ def main():
         col = np.sum([r['collisions'] for r in results])
         print(f"{name:<25} {ret:>10.1f} {comp:>11.1f}% {col:>12d}")
 
-    if args.output:
-        out = Path(args.output)
+    output_path = args.output
+    if output_path is None:
+        result_name = args.residual_model or args.pure_rl_model or args.demo_aug_model or args.config
+        result_stem = Path(result_name).stem if result_name else 'evaluation'
+        output_path = str(RESULT_ROOT / f'{result_stem}.npz')
+
+    if output_path:
+        out = Path(output_path)
         out.parent.mkdir(parents=True, exist_ok=True)
         np.savez(str(out), **{k: v for k, v in all_results.items()})
         print(f"\nResults saved to {out}")

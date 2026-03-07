@@ -24,6 +24,10 @@ This file provides baseline global guidance across the Gym-Ocean project.
 - `gym_ocean/visualization/`：基于 PyVista 的 3D 渲染与可视化引擎。
 - `gym_ocean/vehicles/`：AUV 各类型载具纯动力学与运动学模型。
 - `gym_ocean/config/`：分层 YAML 配置（`defaults.yaml` + 任务预设 + 运行时覆盖）。
+- `algorithms/`：算法实现主目录，按 `baseline/`、`safe_rl/`、`residual_rl/`、`pinn/` 组织训练与评估入口。
+- `algorithms/<algo>/output/`：该算法训练产物目录，如模型、检查点、日志与配置快照。
+- `algorithms/<algo>/result/`：该算法评估与分析结果目录，如评估汇总、图表、轨迹与视频。
+- `scripts/`：bash 编排层，用于批量训练、参数搜索与实验调度。
 - `tests/`：`unit/` 与 `integration/` 按模块高度解耦拆分。
 - `documents/`：架构设计、集成指南、实验记录与改动日志。
 
@@ -45,6 +49,12 @@ mypy gym_ocean/
 pip install -e "."            # 基础环境
 pip install -e ".[dev]"       # 附带测试与开发工具
 pip install -e ".[training]"  # RL 训练包（含 sb3, torch 等）
+
+# 算法训练/评估入口（示例）
+python algorithms/baseline/train.py
+python algorithms/baseline/evaluate.py
+python algorithms/safe_rl/train.py
+python algorithms/safe_rl/evaluate.py
 ```
 
 ## 5. 代码与风格约束 (Code Rules)

@@ -37,8 +37,10 @@ from typing import Optional
 
 import numpy as np
 
-project_root = Path(__file__).parent.parent
+project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
+
+OUTPUT_ROOT = Path(__file__).parent / 'output'
 
 from stable_baselines3 import PPO, SAC
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
@@ -281,7 +283,7 @@ def main():
     parser.add_argument('--no-augment-obs', dest='augment_obs',
                         action='store_false')
     parser.add_argument('--residual-penalty', type=float, default=0.0)
-    parser.add_argument('--output-dir', default='results/residual_rl')
+    parser.add_argument('--output-dir', default=str(OUTPUT_ROOT))
     args = parser.parse_args()
 
     train(args)

@@ -42,8 +42,11 @@ import yaml
 import numpy as np
 
 # Add project root to path
-project_root = Path(__file__).parent.parent
+project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
+
+OUTPUT_ROOT = Path(__file__).parent / 'output'
+RESULT_ROOT = Path(__file__).parent / 'result'
 
 from stable_baselines3 import PPO, SAC
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
@@ -268,7 +271,7 @@ def train_single_scenario(
     scenario_path = Path(scenario)
     scenario_base = scenario_path.name  # 最后一级作为基础名称
     scenario_parent = scenario_path.parent  # 父目录路径保持层级结构
-    results_dir = Path(__file__).parent / 'results' / scenario_parent / f'{scenario_base}_{algo}_{timestamp}'
+    results_dir = OUTPUT_ROOT / scenario_parent / f'{scenario_base}_{algo}_{timestamp}'
     results_dir.mkdir(parents=True, exist_ok=True)
     
     checkpoint_dir = results_dir / 'checkpoints'
@@ -397,9 +400,9 @@ def train_single_scenario(
         print(f"tensorboard --logdir {log_dir}")
         
         # 评估命令
-        eval_output_dir = f"evaluation_plots/{scenario_path.parent}_{scenario_base}"
+        eval_output_dir = RESULT_ROOT / scenario_parent / results_dir.name
         print(f"\n# 评估模型（5个episode，保存图片）")
-        print(f"python baselines/evaluate.py \\")
+        print(f"python algorithms/baseline/evaluate.py \\")
         print(f"    --model {results_dir}/best_model.zip \\")
         print(f"    --scenario {scenario} \\")
         print(f"    --n-episodes 5 \\")
@@ -408,7 +411,7 @@ def train_single_scenario(
         
         # 实时渲染评估命令
         print(f"\n# 评估模型（实时渲染）")
-        print(f"python baselines/evaluate.py \\")
+        print(f"python algorithms/baseline/evaluate.py \\")
         print(f"    --model {results_dir}/best_model.zip \\")
         print(f"    --scenario {scenario} \\")
         print(f"    --n-episodes 3 \\")

@@ -21,8 +21,10 @@ import numpy as np
 import torch
 
 # 添加项目路径
-project_root = Path(__file__).parent.parent
+project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
+
+OUTPUT_ROOT = Path(__file__).parent / 'output'
 
 from gym_ocean.pinn import FlowFieldPINN, OceanPredictor, PINNTrainer
 from gym_ocean.pinn.data import TrainingSampler, SimulationDataGenerator
@@ -106,7 +108,7 @@ def train_pinn(
     n_pde: int = 2000,
     n_bc: int = 400,
     n_data: int = 1000,
-    save_path: str = "pinn/checkpoints/pinn_model.pt",
+    save_path: str = str(OUTPUT_ROOT / 'checkpoints' / 'pinn_model.pt'),
     device: str = None,
 ) -> OceanPredictor:
     """
@@ -284,7 +286,7 @@ def main():
     parser.add_argument("--n_epochs_lbfgs", type=int, default=50,
                         help="L-BFGS优化轮数")
     parser.add_argument("--save_path", type=str, 
-                        default="pinn/checkpoints/pinn_model.pt",
+                        default=str(OUTPUT_ROOT / 'checkpoints' / 'pinn_model.pt'),
                         help="模型保存路径")
     parser.add_argument("--device", type=str, default=None,
                         help="计算设备 (cuda/cpu)")

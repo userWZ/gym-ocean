@@ -39,6 +39,7 @@ import numpy as np
 
 # 添加项目根目录到路径
 PROJECT_ROOT = Path(__file__).parent.parent.parent
+RESULT_ROOT = Path(__file__).parent / 'result'
 sys.path.insert(0, str(PROJECT_ROOT))
 
 
@@ -145,8 +146,8 @@ def evaluate_model(
     """
     from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
     
-    from safe_rl.algorithms import LagrangianPPO
-    from safe_rl.train import make_safe_env
+    from algorithms.safe_rl.algorithms import LagrangianPPO
+    from algorithms.safe_rl.train import make_safe_env
     
     # 设置种子
     if seeds is None:
@@ -453,6 +454,11 @@ def main():
     # 解析种子
     seeds = [int(s) for s in args.seeds.split(',')]
     
+    output_path = args.output
+    if output_path is None:
+        model_name = Path(args.model).resolve().parent.name
+        output_path = str(RESULT_ROOT / model_name / 'evaluation.json')
+    
     # 评估
     result = evaluate_model(
         model_path=args.model,
@@ -465,8 +471,8 @@ def main():
     )
     
     # 保存结果
-    if args.output is not None:
-        os.makedirs(os.path.dirname(args.output) or '.', exist_ok=True)
+    if output_path is not None:
+        os.makedirs(os.path.dirname(output_path) or '.', exist_ok=True)
         
         # 转换 numpy 类型为 Python 原生类型
         def convert_to_serializable(obj):
@@ -480,11 +486,11 @@ def main():
                 return obj.tolist()
             return obj
         
-        with open(args.output, 'w') as f:
+        with open(output_path, 'w') as f:
             json.dump(convert_to_serializable(result.to_dict()), f, indent=2)
         
         if args.verbose > 0:
-            print(f"Results saved to: {args.output}")
+            print(f"Results saved to: {output_path}")
 
 
 if __name__ == '__main__':

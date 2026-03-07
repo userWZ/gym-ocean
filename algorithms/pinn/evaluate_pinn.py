@@ -22,6 +22,7 @@ import argparse
 import os
 import sys
 from typing import Dict, List, Optional, Tuple
+from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
@@ -30,7 +31,10 @@ import matplotlib.gridspec as gridspec
 import numpy as np
 from scipy.interpolate import LinearNDInterpolator
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+PROJECT_ROOT = Path(__file__).parent.parent.parent
+OUTPUT_ROOT = Path(__file__).parent / 'output'
+RESULT_ROOT = Path(__file__).parent / 'result'
+sys.path.insert(0, str(PROJECT_ROOT))
 
 from gym_ocean.pinn import (
     TidalPredictor,
@@ -320,14 +324,14 @@ def plot_snapshot_comparison(
 
 def parse_args():
     parser = argparse.ArgumentParser(description="PINN 潮流场公平评估（时序分割）")
-    parser.add_argument("--model", type=str, default="pinn/checkpoints/tidal_pinn_final.pt")
+    parser.add_argument("--model", type=str, default=str(OUTPUT_ROOT / 'checkpoints' / 'tidal_pinn_final.pt'))
     parser.add_argument("--n_buoys", type=int, default=5)
     parser.add_argument("--max_velocity", type=float, default=1.2)
     parser.add_argument("--train_hours", type=float, default=40.0,
                         help="训练数据截止时间（h），需与训练时一致")
     parser.add_argument("--total_hours", type=float, default=50.0,
                         help="总仿真时长（h），需与训练时一致")
-    parser.add_argument("--output_dir", type=str, default="pinn/results")
+    parser.add_argument("--output_dir", type=str, default=str(RESULT_ROOT))
     parser.add_argument("--device", type=str, default="cpu")
     parser.add_argument("--nx", type=int, default=40)
     parser.add_argument("--ny", type=int, default=20)

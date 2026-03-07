@@ -111,37 +111,8 @@ class PyVistaRenderer:
         )
         self.plotter.set_background('#87CEEB', top='#E0F4FF')
 
-        # 获取 bounds - 优先使用传入的 BoundsConfig，然后是环境的 bounds，最后从地形获取
-        if self._initial_bounds is not None:
-            # 使用传入的 BoundsConfig
-            self._bounds = {
-                'x': self._initial_bounds.x_bounds,
-                'y': self._initial_bounds.y_bounds,
-                'z': self._initial_bounds.z_bounds,
-            }
-        elif hasattr(env, 'bounds') and env.bounds is not None:
-            # 使用环境的 bounds
-            self._bounds = {
-                'x': env.bounds.x_bounds,
-                'y': env.bounds.y_bounds,
-                'z': env.bounds.z_bounds,
-            }
-        else:
-            # 从地形获取（后备方案）
-            terrain = env.terrain
-            if terrain is not None:
-                self._bounds = {
-                    'x': (terrain.x_min, terrain.x_max),
-                    'y': (terrain.y_min, terrain.y_max),
-                    'z': (terrain.terrain_data.min(), 10)
-                }
-            else:
-                # 使用默认值
-                self._bounds = {
-                    'x': (-100, 100),
-                    'y': (-100, 100),
-                    'z': (-50, 10)
-                }
+        from ..utils import resolve_bounds
+        self._bounds = resolve_bounds(env)
 
         # Add terrain
         terrain = env.terrain
@@ -179,22 +150,8 @@ class PyVistaRenderer:
         task_viz = get_visualizer(task_name) if task_name else None
 
         if task_viz is not None:
-            colors = {
-                'path': '#16a34a',
-                'trajectory': '#dc2626',
-                'obstacle': '#7c3aed',
-                'terrain': '#6b7280',
-                'current': '#0891b2',
-                'vehicle': '#f59e0b',
-                'start': '#22c55e',
-                'goal': '#ef4444',
-                'water_surface': '#60a5fa',
-                'target': '#FF6600',
-                'dock': '#8B0000',
-                'sensor_target': '#FFD700',
-                'sensor_normal': '#00CED1',
-            }
-            task_viz.add_pyvista_actors(self.plotter, env, colors)
+            from ..utils import DEFAULT_COLORS
+            task_viz.add_pyvista_actors(self.plotter, env, DEFAULT_COLORS)
 
     def _create_terrain_mesh(self, terrain, subsample: int = 2) -> pv.PolyData:
         """Create terrain mesh from Terrain object."""
@@ -229,21 +186,11 @@ class PyVistaRenderer:
         if not obstacles:
             return
         
-        # Color scheme for different patterns
-        pattern_colors = {
-            'random_walk': '#22c55e',      # Green - fish school
-            'current_drift': '#0ea5e9',    # Blue - floating debris
-            'linear': '#f97316',           # Orange - vessel
-            'waypoint_path': '#f97316',    # Orange - vessel
-            'oscillating': '#eab308',      # Yellow - buoy
-            'circular': '#a855f7',         # Purple - circular
-            'static': '#6b7280',           # Gray - static
-        }
-        
+        from ..utils import OBSTACLE_PATTERN_COLORS
         for obs in obstacles:
             pattern = getattr(obs, 'movement_pattern', None)
             pattern_name = pattern.value if pattern else 'static'
-            color = pattern_colors.get(pattern_name, '#6b7280')
+            color = OBSTACLE_PATTERN_COLORS.get(pattern_name, '#6b7280')
             
             # Create shape based on pattern
             shape_mesh = self._create_obstacle_shape(obs, pattern_name)

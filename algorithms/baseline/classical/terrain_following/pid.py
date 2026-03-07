@@ -240,8 +240,10 @@ class PIDController:
             slow_factor = dist_to_goal / self.goal_slowdown_distance
             thrust = np.clip(self.base_thrust * slow_factor, 0.1, self.base_thrust)
         else:
-            pf = getattr(env, 'tracker', None) or getattr(env, 'path_follower', None)
-            speed_error = pf.speed_error if pf else 0.0
+            # Speed -> thrust adjustment
+            target_speed = getattr(env, '_target_speed', 1.5)
+            current_speed = np.linalg.norm(env.vehicle.velocity)
+            speed_error = np.clip((target_speed - current_speed) / 2.0, -1.0, 1.0)
             thrust_adj = self.speed_pid.compute(speed_error, output_limit=0.5)
             thrust = np.clip(self.base_thrust + thrust_adj, 0.0, 1.0)
 
@@ -284,8 +286,21 @@ class PIDController:
     def _compute_normal_elevator(self, env, clearance: float, target_clearance: float) -> float:
         """正常模式下的 elevator 控制。"""
         if self.use_path_pitch:
-            pf = getattr(env, 'tracker', None) or getattr(env, 'path_follower', None)
-            pitch_error = pf.pitch_error if pf else 0.0
+            # Fallback path pitch computation
+            target = getattr(env, '_target_position', None)
+            pos = env.vehicle.position
+            pitch = getattr(env.vehicle, 'pitch', 0.0)
+            if target is not None:
+                dx = target[0] - pos[0]
+                dy = target[1] - pos[1]
+                dz = target[2] - pos[2]
+                dist_xy = np.sqrt(dx**2 + dy**2) + 1e-8
+                target_pitch = -np.arctan2(dz, dist_xy)
+                pitch_error = target_pitch - pitch
+                pitch_error = ((pitch_error + np.pi) % (2 * np.pi)) - np.pi
+            else:
+                pitch_error = 0.0
+            
             # 注意符号：pitch_error > 0 表示需要抬头，elevator > 0 抬头
             return self.pitch_pid.compute(pitch_error, output_limit=1.0)
         else:

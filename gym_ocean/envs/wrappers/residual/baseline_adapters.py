@@ -59,7 +59,7 @@ class PIDBaselineController(BaselineController):
     """
 
     def __init__(self, pid_gains: Optional[Dict[str, float]] = None):
-        from baselines.classical.path_following.pid import (
+        from algorithms.baseline.classical.path_following.pid import (
             PIDController as _PIDController,
         )
 
@@ -94,7 +94,7 @@ class LOSPIDBaselineController(BaselineController):
     """
 
     def __init__(self, controller_config: Optional[Dict[str, Any]] = None):
-        from baselines.classical.terrain_following.pid import (
+        from algorithms.baseline.classical.terrain_following.pid import (
             PIDController as _PIDController,
         )
 
@@ -144,7 +144,7 @@ class HoverPIDBaselineController(BaselineController):
     """
 
     def __init__(self, pid_gains: Optional[Dict[str, Any]] = None):
-        from baselines.classical.hover.pid import (
+        from algorithms.baseline.classical.hover.pid import (
             PIDController as _HoverPID,
         )
 
@@ -188,7 +188,7 @@ class HoverLQRBaselineController(BaselineController):
     """
 
     def __init__(self, lqr_config: Optional[Dict[str, Any]] = None):
-        from baselines.classical.hover.lqr import (
+        from algorithms.baseline.classical.hover.lqr import (
             LQRController as _LQR,
         )
 

@@ -14,6 +14,7 @@ from .matplotlib_renderer import (
     plot_environment,
     create_visualizer,
 )
+from .frame_recorder import FrameRecorder
 
 # PyVista-based 3D renderer (optional)
 try:
@@ -27,6 +28,7 @@ except ImportError:
 __all__ = [
     # Matplotlib renderer
     'AUVVisualizer',
+    'FrameRecorder',
     'VisualizationConfig',
     'DataHistory',
     'plot_environment',

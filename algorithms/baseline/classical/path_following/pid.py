@@ -112,18 +112,46 @@ class PIDController:
         Returns:
             action: [thrust, rudder, elevator] in valid ranges
         """
-        pf = getattr(env, 'tracker', None) or getattr(env, 'path_follower', None)
-        if pf is None:
-            raise AttributeError("env has neither 'tracker' nor 'path_follower'")
-
-        # Speed error: positive means we're too slow
-        speed_error = pf.speed_error  # Already normalized
-
-        # Heading error: positive means we need to turn right
-        heading_error = pf.heading_error  # In radians
-
-        # Pitch error: positive means we need to pitch up
-        pitch_error = pf.pitch_error  # In radians
+        # For the new PathFollowingEnv architecture, the errors are computed internally
+        # and returned in info, but the PID controller here works directly on the state.
+        # Since we don't have pf directly, we calculate the basic errors ourselves or fetch from env state.
+        
+        pos = env.vehicle.position
+        heading = env.vehicle.heading
+        pitch = getattr(env.vehicle, 'pitch', 0.0)
+        velocity = env.vehicle.velocity
+        
+        # We need the target point or errors
+        target = getattr(env, '_target_position', None)
+        if target is None:
+            # If target is unavailable, fallback to 0
+            if hasattr(env, 'get_info'):
+                info = env.get_info()
+                speed_error = info.get('speed_error', 0.0)
+                heading_error = info.get('heading_error', 0.0)
+                pitch_error = info.get('pitch_error', 0.0)
+            else:
+                return np.zeros(3, dtype=np.float32)
+        else:
+            dx = target[0] - pos[0]
+            dy = target[1] - pos[1]
+            dz = target[2] - pos[2]
+            dist_xy = np.sqrt(dx**2 + dy**2) + 1e-8
+            
+            target_heading = np.arctan2(dy, dx)
+            # Shortest signed angle
+            heading_error = ((target_heading - heading + np.pi) % (2 * np.pi)) - np.pi
+            
+            target_pitch = -np.arctan2(dz, dist_xy)
+            pitch_error = target_pitch - pitch
+            pitch_error = ((pitch_error + np.pi) % (2 * np.pi)) - np.pi
+            
+            target_speed = getattr(env, '_target_speed', 1.5)
+            current_speed = np.linalg.norm(velocity)
+            speed_error = target_speed - current_speed
+            
+            # Normalize speed error
+            speed_error = np.clip(speed_error / 2.0, -1.0, 1.0)
 
         # Compute PID outputs
         # Speed -> thrust adjustment
@@ -131,13 +159,9 @@ class PIDController:
         thrust = np.clip(self.base_thrust + thrust_adj, 0.0, 1.0)
 
         # Heading -> rudder
-        # NTNU convention: positive rudder → yaw decreases (turn left)
-        # pitch_error = actual - desired; positive error → need to turn left → positive rudder
         rudder = self.heading_pid.compute(heading_error, output_limit=1.0)
 
         # Pitch -> elevator
-        # NTNU convention: positive elevator → pitch decreases (nose down)
-        # pitch_error = actual - desired; positive error → need to pitch down → positive elevator
         elevator = self.pitch_pid.compute(pitch_error, output_limit=1.0)
 
         return np.array([thrust, rudder, elevator], dtype=np.float32)

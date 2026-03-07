@@ -37,7 +37,7 @@ class TestGaussianEddy:
             turbulence=TurbulenceConfig(enabled=False),
         )
         
-        ocean = Current(config)
+        ocean = Current(config, x_bounds=(0, 5000), y_bounds=(0, 5000))
         ocean.reset(seed=42)
         
         assert len(ocean.eddy_field.eddies) == 1
@@ -62,7 +62,7 @@ class TestGaussianEddy:
             turbulence=TurbulenceConfig(enabled=False),
         )
         
-        ocean = Current(config)
+        ocean = Current(config, x_bounds=(0, 5000), y_bounds=(0, 5000))
         ocean.reset()
         
         # At eddy center, velocity should be near zero
@@ -90,7 +90,7 @@ class TestGaussianEddy:
             turbulence=TurbulenceConfig(enabled=False),
         )
         
-        ocean = Current(config)
+        ocean = Current(config, x_bounds=(0, 5000), y_bounds=(0, 5000))
         ocean.reset()
         
         # Test at different distances from center (500, 500)
@@ -135,7 +135,7 @@ class TestGaussianEddy:
             turbulence=TurbulenceConfig(enabled=False),
         )
         
-        ocean = Current(config)
+        ocean = Current(config, x_bounds=(0, 5000), y_bounds=(0, 5000))
         ocean.reset()
         
         # In NED: x=North, y=East
@@ -160,10 +160,9 @@ class TestGaussianEddy:
                 radius_range=(150.0, 400.0),
             ),
             turbulence=TurbulenceConfig(enabled=False),
-            bounds=((0, 5000), (0, 5000)),
         )
         
-        ocean = Current(config)
+        ocean = Current(config, x_bounds=(0, 5000), y_bounds=(0, 5000))
         ocean.reset(seed=42)
         
         assert len(ocean.eddy_field.eddies) == 3
@@ -190,7 +189,7 @@ class TestOUProcess:
             turbulence=TurbulenceConfig(enabled=False),
         )
         
-        ocean = Current(config)
+        ocean = Current(config, x_bounds=(0, 5000), y_bounds=(0, 5000))
         ocean.reset(seed=42)
         
         assert ocean.config.mean_current.ou_enabled
@@ -209,10 +208,9 @@ class TestOUProcess:
             ),
             eddy_field=EddyFieldConfig(enabled=False),
             turbulence=TurbulenceConfig(enabled=False),
-            dt=0.1,
         )
         
-        ocean = Current(config)
+        ocean = Current(config, x_bounds=(0, 5000), y_bounds=(0, 5000))
         ocean.reset(seed=42)
         
         # Record initial state
@@ -238,10 +236,9 @@ class TestOUProcess:
             ),
             eddy_field=EddyFieldConfig(enabled=False),
             turbulence=TurbulenceConfig(enabled=False),
-            dt=0.1,
         )
         
-        ocean = Current(config)
+        ocean = Current(config, x_bounds=(0, 5000), y_bounds=(0, 5000))
         
         # Test with multiple seeds to avoid seed-specific behavior
         all_means = []
@@ -286,7 +283,7 @@ class TestOUProcess:
             turbulence=TurbulenceConfig(enabled=False),
         )
         
-        ocean = Current(config)
+        ocean = Current(config, x_bounds=(0, 5000), y_bounds=(0, 5000))
         ocean.reset(seed=42)
         
         position = np.array([0.0, 0.0, -25.0])
@@ -319,7 +316,7 @@ class TestOUProcess:
             turbulence=TurbulenceConfig(enabled=False),
         )
         
-        ocean = Current(config)
+        ocean = Current(config, x_bounds=(0, 5000), y_bounds=(0, 5000))
         ocean.reset(seed=42)
         
         # Simulate a bit
@@ -400,7 +397,7 @@ class TestCombinedSystem:
             ),
         )
         
-        ocean = Current(config)
+        ocean = Current(config, x_bounds=(0, 5000), y_bounds=(0, 5000))
         ocean.reset(seed=42)
         
         position = np.array([1000.0, 1000.0, -25.0])

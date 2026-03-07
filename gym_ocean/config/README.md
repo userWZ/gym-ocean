@@ -5,7 +5,7 @@
 ```
 config/
 ├── _core/                      # 配置核心实现
-│   ├── config.py               # Config, SonarConfig
+│   ├── config.py               # Config, FLSConfig
 │   ├── task_config.py          # BaseTaskConfig + 7 个任务子类
 │   ├── environs_config.py      # EnvironsConfig, CurrentConfig, TerrainConfig, BoundsConfig
 │   └── loader.py               # YAML 加载与组合
@@ -54,7 +54,7 @@ Config (顶层)
 ├── step_size, max_steps, min_reward
 ├── observe_current, energy_enabled
 ├── auto_thrust: {Kp, Ki}
-├── sonar: SonarConfig
+├── fls: FLSConfig
 ├── env: EnvironsConfig
 │   ├── current: CurrentConfig
 │   ├── terrain: TerrainConfig

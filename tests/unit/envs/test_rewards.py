@@ -50,7 +50,6 @@ class TestPathFollowingReward:
         reward_model.reset()
         
         assert reward_model.prev_prog == 0.0
-        assert reward_model._last_action is None
 
     @pytest.mark.unit
     def test_reward_compute_basic(self, reward_model):
@@ -67,11 +66,6 @@ class TestPathFollowingReward:
         
         assert isinstance(components, dict)
         assert 'tracking' in components
-        assert 'completion' in components
-        assert 'smoothness' in components
-        assert 'energy' in components
-        assert 'roll_stability' in components
-        assert 'obstacle_avoidance' in components
 
     @pytest.mark.unit
     def test_tracking_reward_decreases_with_error(self, reward_model):

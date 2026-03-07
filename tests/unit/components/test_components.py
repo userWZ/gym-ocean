@@ -23,11 +23,9 @@ class TestEnergyMonitor:
         from gym_ocean.envs.components.energy_monitor import EnergyMonitor
         from gym_ocean.config import Config
         
-        config = Config(
-            energy_enabled=True,
-            energy_penalty_coefficient=0.1,
-            energy_efficiency_coefficient=0.05
-        )
+        config = Config()
+        config.energy_penalty_coefficient = 0.1
+        config.energy_efficiency_coefficient = 0.05
         return EnergyMonitor(config)
 
     @pytest.mark.unit
@@ -152,44 +150,6 @@ class TestTerminationReason:
         assert TerminationReason.OUT_OF_BOUNDS.is_deviation == True
 
 
-class TestSensorSystem:
-    """SensorSystem 传感器系统测试。"""
-
-    @pytest.fixture
-    def sensor_system(self):
-        """创建 SensorSystem 实例。"""
-        from gym_ocean.envs.components.observation import SensorSystem
-        from gym_ocean.config import Config, SonarConfig
-        
-        sonar = SonarConfig(
-            horizontal_beams=15,
-            vertical_beams=15,
-            horizontal_span=140.0,
-            vertical_span=140.0,
-            range=25.0,
-            frequency=1.0,
-        )
-        config = Config(sonar=sonar, step_size=0.1)
-        return SensorSystem(config)
-
-    @pytest.mark.unit
-    def test_creation(self, sensor_system):
-        """测试传感器系统创建。"""
-        assert sensor_system is not None
-        assert sensor_system.sensor_suite == (15, 15)
-        assert sensor_system.sonar_range == 25.0
-
-    @pytest.mark.unit
-    def test_reset(self, sensor_system):
-        """测试传感器系统重置。"""
-        sensor_system.sensor_readings = np.ones((15, 15))
-        sensor_system.nearby_obstacles = ['dummy']
-        
-        sensor_system.reset()
-        
-        assert np.all(sensor_system.sensor_readings == 0)
-        assert sensor_system.nearby_obstacles == []
-
 
 class TestConstraintEvaluator:
     """ConstraintEvaluator 约束评估器测试。"""
@@ -200,7 +160,7 @@ class TestConstraintEvaluator:
         from gym_ocean.envs.components.safety import ConstraintEvaluator
         from gym_ocean.config import Config
         
-        config = Config(energy_enabled=True)
+        config = Config()
         return ConstraintEvaluator(config)
 
     @pytest.mark.unit

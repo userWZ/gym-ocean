@@ -25,7 +25,7 @@ Gym-Ocean: 基于 Gymnasium 的水下航行器强化学习环境。
     env = gym_ocean.make('path_following/default', max_steps=1000)
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 # Import configuration
 from .config import get_default_config
@@ -63,7 +63,6 @@ try:
     from .vehicles import Remus100, Remus100Config, TTAUV, TTAUVConfig
     from .envs.components.navigation import PathFollower, TrajectoryTracker
     from .envs.components.generation import Trajectory
-    Path3D = None  # Deprecated
     from .vehicles import RK45Integrator
     _VEHICLES_AVAILABLE = True
 except ImportError:
@@ -182,7 +181,6 @@ if _VEHICLES_AVAILABLE:
         'TTAUVConfig',
         'PathFollower',
         'TrajectoryTracker',
-        'Path3D',
         'Trajectory',
         'RK45Integrator',
     ])

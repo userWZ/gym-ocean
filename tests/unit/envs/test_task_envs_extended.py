@@ -34,8 +34,8 @@ class TestPathFollowingEnvExtended:
         """测试路径跟踪器状态。"""
         env.reset(seed=42)
         
-        assert env.path_follower is not None
-        assert env.path_follower.progress >= 0
+        assert env.tracker is not None
+        assert env.tracker.progress >= 0
 
     @pytest.mark.unit
     def test_reward_info(self, env):

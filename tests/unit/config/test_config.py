@@ -134,13 +134,12 @@ class TestTaskConfig:
         assert config.path is not None
 
     @pytest.mark.unit
-    def test_hover_task_config_no_path(self):
-        from gym_ocean.config import HoverTaskConfig
-        config = HoverTaskConfig(
-            hold_duration=200,
-            position_tolerance=3.0,
+    def test_docking_task_config_no_path(self):
+        from gym_ocean.config import DockingTaskConfig
+        config = DockingTaskConfig(
+            docking_distance=5.0,
         )
-        assert config.hold_duration == 200
+        assert config.docking_distance == 5.0
         assert not hasattr(config, 'path')
 
     @pytest.mark.unit
@@ -152,10 +151,10 @@ class TestTaskConfig:
 
     @pytest.mark.unit
     def test_from_dict_resolves_correct_subclass(self):
-        from gym_ocean.config import resolve_task_config
-        cfg = resolve_task_config('hover', {'hold_duration': 300})
-        assert isinstance(cfg, HoverTaskConfig)
-        assert cfg.hold_duration == 300
+        from gym_ocean.config import resolve_task_config, DockingTaskConfig
+        cfg = resolve_task_config('docking', {'docking_distance': 10.0})
+        assert isinstance(cfg, DockingTaskConfig)
+        assert cfg.docking_distance == 10.0
         assert not hasattr(cfg, 'path')
 
     @pytest.mark.unit
@@ -172,12 +171,12 @@ class TestTaskConfig:
     @pytest.mark.unit
     def test_from_dict_ignores_path_for_non_path_task(self):
         from gym_ocean.config import resolve_task_config
-        cfg = resolve_task_config('hover', {
+        cfg = resolve_task_config('docking', {
             'path': {'type': 'random_3d'},
-            'hold_duration': 150,
+            'docking_distance': 8.0,
         })
         assert not hasattr(cfg, 'path')
-        assert cfg.hold_duration == 150
+        assert cfg.docking_distance == 8.0
 
 
 class TestPathConfig:
@@ -218,52 +217,6 @@ class TestObstacleConfig:
         assert config.max_speed == 2.0
 
 
-class TestSonarConfig:
-    """SonarConfig 声纳配置类测试。"""
-
-    @pytest.mark.unit
-    def test_default_sonar_config(self):
-        from gym_ocean.config import SonarConfig
-        config = SonarConfig()
-        assert config.horizontal_beams == 15
-        assert config.vertical_beams == 15
-        assert config.max_range == 25.0
-
-    @pytest.mark.unit
-    def test_custom_sonar_config(self):
-        from gym_ocean.config import SonarConfig
-        config = SonarConfig(
-            horizontal_beams=20,
-            vertical_beams=20,
-            max_range=50.0,
-            mode='processed',
-        )
-        assert config.horizontal_beams == 20
-        assert config.max_range == 50.0
-        assert config.mode == 'processed'
-
-    @pytest.mark.unit
-    def test_sonar_config_from_dict(self):
-        from gym_ocean.config import SonarConfig
-        data = {
-            'horizontal_beams': 25,
-            'vertical_beams': 25,
-            'max_range': 30.0,
-            'downsample': True,
-            'downsampled_size': [10, 10],
-        }
-        config = SonarConfig.from_dict(data)
-        assert config.horizontal_beams == 25
-        assert config.max_range == 30.0
-        assert config.downsample is True
-        assert config.downsampled_size == [10, 10]
-
-    @pytest.mark.unit
-    def test_sonar_from_dict_legacy_range_key(self):
-        """from_dict 仍支持 YAML 中的 range 键（自动映射到 max_range）。"""
-        from gym_ocean.config import SonarConfig
-        config = SonarConfig.from_dict({'range': 40.0})
-        assert config.max_range == 40.0
 
 
 class TestConfigIntegration:

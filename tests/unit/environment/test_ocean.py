@@ -157,7 +157,7 @@ class TestTerrainGenerator:
         )
 
         terrain = (
-            TerrainGenerator(base)
+            TerrainGenerator.from_terrain(base)
             .add_seamount(center=(0, 0), height=30, radius=40, shape='gaussian')
             .build()
         )
@@ -181,7 +181,7 @@ class TestTerrainGenerator:
         )
 
         terrain = (
-            TerrainGenerator(base)
+            TerrainGenerator.from_terrain(base)
             .add_canyon(start=(-80, 0), end=(80, 0), depth=20, width=30)
             .build()
         )

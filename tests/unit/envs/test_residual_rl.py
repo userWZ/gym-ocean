@@ -181,7 +181,7 @@ class TestResidualRLWrapper:
 
         env_no_pen = wrap_residual_rl(terrain_env, residual_penalty=0.0)
         env_no_pen.reset(seed=42)
-        action = np.array([0.5, 0.5], dtype=np.float32)
+        action = env_no_pen.action_space.sample()
         _, r_no, _, _, _ = env_no_pen.step(action)
 
         # Re-create from scratch for fair comparison

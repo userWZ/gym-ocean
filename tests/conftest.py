@@ -66,19 +66,6 @@ def path_follower():
     return tracker
 
 
-@pytest.fixture
-def waypoint_manager():
-    """Create WaypointManager with default waypoints."""
-    from gym_ocean.envs.components.navigation import WaypointManager
-    waypoints = np.array([
-        [0, 0, -10],
-        [50, 0, -10],
-        [100, 0, -10],
-        [150, 50, -15],
-        [200, 50, -20],
-    ])
-    return WaypointManager(waypoints, acceptance_radius=5.0)
-
 
 @pytest.fixture
 def collision_detector():

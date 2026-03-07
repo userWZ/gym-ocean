@@ -303,20 +303,7 @@ class PyVistaRenderer:
             # Static/default - simple sphere
             return pv.Sphere(radius=r*0.8, center=pos)
     
-    def _create_obstacles_mesh(self, obstacles) -> Optional[pv.PolyData]:
-        """Create obstacles mesh (legacy, kept for compatibility)."""
-        if not obstacles:
-            return None
-        
-        meshes = []
-        for obs in obstacles:
-            sphere = pv.Sphere(radius=obs.radius, center=obs.position)
-            meshes.append(sphere)
-        
-        if meshes:
-            return meshes[0].merge(meshes[1:]) if len(meshes) > 1 else meshes[0]
-        return None
-    
+
     def _create_auv_mesh(self, position: np.ndarray, attitude: np.ndarray, length: float = 4.0) -> pv.PolyData:
         """Create AUV model mesh."""
         # Simplified torpedo shape

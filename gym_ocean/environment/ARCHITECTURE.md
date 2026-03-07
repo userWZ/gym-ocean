@@ -215,7 +215,7 @@ class GeneratedWorld:
 | `from_gebco(filepath)` | GEBCO 专用 | `from_netcdf` 的便捷封装 |
 
 **特殊处理**：
-- 旧格式兼容：`use_ned=False` 时自动将正值深度转为负值 z 坐标
+
 - 加载 `.npy` 文件时根据均值正负自动判断坐标系
 - CSV 加载使用 cubic 插值，NaN 用均值填充
 - NetCDF 的经纬度通过余弦修正转换为局部米制坐标

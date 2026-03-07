@@ -550,6 +550,5 @@ class TerrainGenerator:
             terrain_data=self._modified_data,
             x_bounds=self.x_bounds,
             y_bounds=self.y_bounds,
-            resolution=self._modified_data.shape[0],
-            use_ned=True
+            resolution=self._modified_data.shape[0]
         )

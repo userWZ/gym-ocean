@@ -317,10 +317,9 @@ class GEBCOManager:
         from .terrain import Terrain
 
         return Terrain(
-            terrain_data=self.terrain_data,
+             terrain_data=self.terrain_data,
             x_bounds=(self.x_coords.min(), self.x_coords.max()),
-            y_bounds=(self.y_coords.min(), self.y_coords.max()),
-            use_ned=True
+            y_bounds=(self.y_coords.min(), self.y_coords.max())
         )
 
     def extract_subregion(
@@ -376,8 +375,7 @@ class GEBCOManager:
         return Terrain(
             terrain_data=terrain_values,
             x_bounds=(x_min, x_max),
-            y_bounds=(y_min, y_max),
-            use_ned=True
+            y_bounds=(y_min, y_max)
         )
 
     def extract_subregion_latlon(

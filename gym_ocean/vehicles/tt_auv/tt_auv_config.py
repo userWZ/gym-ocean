@@ -104,6 +104,5 @@ class TTAUVConfig:
                     'initial_velocity', 'initial_angular_velocity']:
             if key in params:
                 params[key] = np.array(params[key], dtype=float)
-        if 'max_rudder_angle' in params:  # Backward compatibility
-            params['max_rudder'] = params.pop('max_rudder_angle')
+
         return cls(**params)

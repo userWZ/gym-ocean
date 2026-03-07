@@ -81,7 +81,7 @@ class TestCompleteSimulation:
 class TestComponentInteraction:
     """Test interactions between different components."""
 
-    def test_all_components_together(self, auv_instance, path_follower, waypoint_manager):
+    def test_all_components_together(self, auv_instance, path_follower):
         """Test all major components working together."""
         from gym_ocean.envs import PathFollowingEnv
         
@@ -89,9 +89,8 @@ class TestComponentInteraction:
         env = PathFollowingEnv()
         obs, info = env.reset(seed=42)
         
-        # Reset path follower and waypoint manager separately
+        # Reset path follower separately
         path_follower.reset()
-        waypoint_manager.reset()
         
         step_count = 0
         

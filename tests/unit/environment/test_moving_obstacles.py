@@ -166,7 +166,7 @@ class TestTerrainRocks:
         original_min = terrain.terrain_data.min()
         
         terrain = (
-            TerrainGenerator(terrain)
+            TerrainGenerator.from_terrain(terrain)
             .add_rocks(n_rocks=5, height_range=(5, 10), radius_range=(5, 10), seed=42)
             .build()
         )
@@ -184,7 +184,7 @@ class TestTerrainRocks:
         )
         
         terrain = (
-            TerrainGenerator(terrain)
+            TerrainGenerator.from_terrain(terrain)
             .add_rock_field(
                 center=(0, 0),
                 field_radius=40,
@@ -291,7 +291,10 @@ class TestObstacleGeneratorMovingObstacles:
             }
         )
         
-        world = config.generate()
+        from gym_ocean.environment.environs_generator import EnvironsGenerator
+        config.bounds.x_min, config.bounds.x_max = -100, 100
+        config.bounds.y_min, config.bounds.y_max = -100, 100
+        world = EnvironsGenerator().generate(config)
         
         # 地形应该存在且有变化
         assert world.terrain is not None

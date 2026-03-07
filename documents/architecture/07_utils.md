@@ -1,6 +1,6 @@
 ---
 title: 工具函数模块
-version: 1.1.0
+version: 1.2.0
 created: 2025-12-17
 updated: 2026-03-04
 status: published
@@ -50,7 +50,7 @@ curvature = qpmi.get_curvature(s)
 | `get_closest_u(position, wp_idx)` | 最近弧长参数查询 |
 | `get_closest_position(position, wp_idx)` | 最近点查询 |
 
-> 最近点查询已从 `scipy.fminbound` 优化为预计算查找表 + 黄金分割局部搜索，大幅提升查询性能。
+> 最近点查询使用 `scipy.optimize.fminbound` 在分段区间内精确搜索。注意：在 PathFollowingEnv / TerrainFollowingEnv 中，`PathProgressTracker` 直接使用 QPMI 的 `eval(u)` 和 `derivative(u)` 进行窗口内最近点搜索，不再依赖 `get_closest_u`。
 
 ---
 

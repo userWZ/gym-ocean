@@ -93,7 +93,7 @@ def run_demo(args):
 
             # 显示详细信息
             if args.verbose and step % 50 == 0:
-                pf = env.path_follower
+                pf = getattr(env, 'tracker', None) or getattr(env, 'path_follower', None)
                 clearance = env._compute_clearance()
                 print(f"  Step {step:4d}: "
                       f"reward={reward:+.2f}, "

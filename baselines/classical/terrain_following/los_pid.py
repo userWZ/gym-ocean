@@ -67,7 +67,7 @@ class PIDController:
     
     def compute(self, error: float) -> float:
         """
-        计算 PID 控制输出。
+        计算 PID 控制输出（含 anti-windup）。
         
         Args:
             error: 当前误差
@@ -75,19 +75,8 @@ class PIDController:
         Returns:
             控制输出
         """
-        # 比例项
         p_term = self.gains.Kp * error
         
-        # 积分项
-        self._integral += error * self.dt
-        self._integral = np.clip(
-            self._integral,
-            -self.gains.integral_limit,
-            self.gains.integral_limit
-        )
-        i_term = self.gains.Ki * self._integral
-        
-        # 微分项
         if self._initialized:
             derivative = (error - self._last_error) / self.dt
         else:
@@ -97,7 +86,21 @@ class PIDController:
         
         self._last_error = error
         
-        # 总输出
+        # Anti-windup: only integrate when output is not saturated,
+        # or when the error would reduce the integral (back-calculation).
+        candidate = p_term + self.gains.Ki * self._integral + d_term
+        saturated_high = candidate >= self.gains.output_max
+        saturated_low = candidate <= self.gains.output_min
+        
+        if not (saturated_high and error > 0) and not (saturated_low and error < 0):
+            self._integral += error * self.dt
+            self._integral = np.clip(
+                self._integral,
+                -self.gains.integral_limit,
+                self.gains.integral_limit,
+            )
+        
+        i_term = self.gains.Ki * self._integral
         output = p_term + i_term + d_term
         return np.clip(output, self.gains.output_min, self.gains.output_max)
 
@@ -324,14 +327,12 @@ class LOSPIDController:
             gains=altitude_gains or PIDGains(Kp=0.1, Ki=0.01, Kd=0.05),
         )
         
-        # 航向 PID
         if heading_gains is None:
-            heading_gains = PIDGains(Kp=1.5, Ki=0.1, Kd=0.3)
+            heading_gains = PIDGains(Kp=1.0, Ki=0.02, Kd=0.2, integral_limit=1.0)
         self.heading_pid = PIDController(heading_gains, dt)
         
-        # 俯仰 PID
         if pitch_gains is None:
-            pitch_gains = PIDGains(Kp=2.0, Ki=0.1, Kd=0.5)
+            pitch_gains = PIDGains(Kp=0.6, Ki=0.01, Kd=0.3, integral_limit=0.5)
         self.pitch_pid = PIDController(pitch_gains, dt)
         
         # 状态

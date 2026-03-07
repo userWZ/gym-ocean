@@ -240,9 +240,8 @@ class PIDController:
             slow_factor = dist_to_goal / self.goal_slowdown_distance
             thrust = np.clip(self.base_thrust * slow_factor, 0.1, self.base_thrust)
         else:
-            # 正常巡航
-            pf = env.path_follower
-            speed_error = pf.speed_error
+            pf = getattr(env, 'tracker', None) or getattr(env, 'path_follower', None)
+            speed_error = pf.speed_error if pf else 0.0
             thrust_adj = self.speed_pid.compute(speed_error, output_limit=0.5)
             thrust = np.clip(self.base_thrust + thrust_adj, 0.0, 1.0)
 
@@ -285,9 +284,8 @@ class PIDController:
     def _compute_normal_elevator(self, env, clearance: float, target_clearance: float) -> float:
         """正常模式下的 elevator 控制。"""
         if self.use_path_pitch:
-            # 路径俯仰跟踪模式
-            pf = env.path_follower
-            pitch_error = pf.pitch_error
+            pf = getattr(env, 'tracker', None) or getattr(env, 'path_follower', None)
+            pitch_error = pf.pitch_error if pf else 0.0
             # 注意符号：pitch_error > 0 表示需要抬头，elevator > 0 抬头
             return self.pitch_pid.compute(pitch_error, output_limit=1.0)
         else:

@@ -7,29 +7,34 @@
                     env=EnvironsConfig.create(current='moderate'))
 """
 
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, asdict
 from typing import Any, Dict, List, Optional
 from .environs_config import EnvironsConfig
 from .task_config import resolve_task_config, BaseTaskConfig
 
-_SPECIAL_FIELDS = frozenset({'sonar', 'env', 'task_config'})
+_SPECIAL_FIELDS = frozenset({'fls', 'env', 'task_config'})
 
 
 @dataclass
-class SonarConfig:
-    """声纳传感器配置。"""
-    horizontal_beams: int = 15
-    vertical_beams: int = 15
-    horizontal_span: float = 140.0
-    vertical_span: float = 140.0
-    max_range: float = 25.0
-    frequency: float = 1.0
-    mode: str = 'raw'
-    downsample: bool = False
-    downsampled_size: List[int] = field(default_factory=lambda: [8, 8])
+class FLSConfig:
+    """Forward-Looking Sonar 配置。"""
+    n_beams_h: int = 5
+    n_beams_v: int = 5
+    h_fov: float = 120.0
+    v_fov_min: float = -45.0
+    v_fov_max: float = 10.0
+    max_range: float = 50.0
+    min_range: float = 0.5
+    noise_std: float = 0.0
+    n_ray_samples: int = 50
+    preset: Optional[str] = None
+
+    @property
+    def n_beams(self) -> int:
+        return self.n_beams_h * self.n_beams_v
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> 'SonarConfig':
+    def from_dict(cls, data: Dict[str, Any]) -> 'FLSConfig':
         if not data:
             return cls()
         valid = {f.name for f in fields(cls)}
@@ -56,7 +61,7 @@ class Config:
         'Kp': 2.0, 'Ki': 1.5,
     })
 
-    sonar: SonarConfig = field(default_factory=SonarConfig)
+    fls: FLSConfig = field(default_factory=FLSConfig)
     env: Optional['EnvironsConfig'] = None
     task_config: Optional['BaseTaskConfig'] = None
 
@@ -74,8 +79,8 @@ class Config:
 
         仅在 data 中存在且非 None 的 key 才覆盖默认值。
         """
-
-        sonar = SonarConfig.from_dict(data.get('sonar', {}))
+        fls_data = data.pop('fls', {})
+        fls = FLSConfig.from_dict(fls_data if fls_data else {})
 
         env_data = data.get('env')
         env_config = None
@@ -94,7 +99,7 @@ class Config:
             task_config = resolve_task_config(task, {})
 
         kwargs: Dict[str, Any] = {
-            'sonar': sonar,
+            'fls': fls,
             'env': env_config,
             'task_config': task_config,
         }
@@ -114,11 +119,10 @@ class Config:
         return cls.from_dict(raw)
 
     def to_dict(self) -> Dict[str, Any]:
-        from dataclasses import asdict
         result = {}
         for f in fields(self):
             val = getattr(self, f.name)
-            if f.name == 'sonar':
+            if f.name == 'fls':
                 result[f.name] = asdict(val)
             elif f.name == 'env':
                 if val is not None:
@@ -137,4 +141,4 @@ class Config:
         return Config.from_dict(merged)
 
 
-__all__ = ['Config', 'SonarConfig']
+__all__ = ['Config', 'FLSConfig']

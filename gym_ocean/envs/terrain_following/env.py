@@ -25,6 +25,8 @@ from ..components.observation import (
     normalize_vehicle_state,
     normalize_current_velocity,
     normalize_heading_errors,
+    ForwardLookingSonar,
+    FLSConfig,
 )
 from ..components import TerminationReason
 from .rewards import TerrainFollowingReward
@@ -59,11 +61,6 @@ class TerrainFollowingEnv(BaseAUVEnv):
 
     task_name = 'terrain_following'
 
-    TERRAIN_PROFILE_N_POINTS = 10
-    TERRAIN_PROFILE_MIN_DIST = 5.0
-    TERRAIN_PROFILE_MAX_DIST = 50.0
-    TERRAIN_PROFILE_NORM = 50.0
-    TERRAIN_GRADIENT_NORM = 1.0
     MAX_CLEARANCE_NORM = 30.0
 
     def __init__(self, *args, **kwargs):
@@ -80,7 +77,6 @@ class TerrainFollowingEnv(BaseAUVEnv):
         self._target_clearance = np.mean(self._clearance_range)
         self._n_waypoints = tc.path.n_waypoints
 
-        # v2: 碰撞缓冲机制
         extra = getattr(tc, 'extra', {}) or {}
         if isinstance(extra, dict):
             self._max_collisions = extra.get('max_collisions', 3)
@@ -104,19 +100,27 @@ class TerrainFollowingEnv(BaseAUVEnv):
         self._lookahead_distance = tc.lookahead_distance
         self._cruise_speed = tc.cruise_speed
 
-        # v2: 观测空间（移除声纳，新增地形剖面）
-        base_obs = 9  # 载具状态
+        # Forward-Looking Sonar (replaces direct terrain profile lookup)
+        fls_cfg_data = getattr(tc, 'fls', None) or {}
+        if isinstance(fls_cfg_data, dict) and fls_cfg_data:
+            self.fls = ForwardLookingSonar(FLSConfig.from_dict(fls_cfg_data))
+        else:
+            self.fls = ForwardLookingSonar(FLSConfig.terrain_profile())
+
+        # Observation space: vehicle(9) + current(3?) + heading_err(2) + sonar(n_beams) + clearance_err(1) + abs_clearance(1)
+        base_obs = 9
         if cfg.observe_current:
             base_obs += 3
-        base_obs += 2  # 航向/俯仰误差
-        base_obs += self.TERRAIN_PROFILE_N_POINTS  # 前视地形剖面 (10维)
-        base_obs += 2  # 地形梯度
-        base_obs += 1  # 净空误差
-        base_obs += 1  # 绝对净空高度
+        base_obs += 2
+        base_obs += self.fls.n_beams
+        base_obs += 1  # clearance error
+        base_obs += 1  # absolute clearance
 
         self.observation_space = gym.spaces.Box(
             low=-1.0, high=1.0, shape=(base_obs,), dtype=np.float32,
         )
+
+        self._sonar_ranges: Optional[np.ndarray] = None
 
     def _initialize_vehicle_state(self) -> np.ndarray:
         """在第一个航点附近随机化位置和朝向。"""
@@ -164,6 +168,8 @@ class TerrainFollowingEnv(BaseAUVEnv):
 
         self.reward_model.reset()
         self._collision_count = 0
+        self.fls.reset()
+        self._sonar_ranges = None
 
         return {
             'task_name': self.task_name,
@@ -173,11 +179,15 @@ class TerrainFollowingEnv(BaseAUVEnv):
         }
 
     def _on_reset_complete(self) -> None:
-        """Vehicle/sensors 就绪后做一次初始 tracker update。"""
+        """Vehicle/sensors 就绪后做一次初始 tracker update + sonar scan。"""
         self.tracker.update(
             self.vehicle.position,
             self.vehicle.relative_velocity,
             self.vehicle.attitude,
+        )
+        self._sonar_ranges = self.fls.scan(
+            self.vehicle.position, self.vehicle.attitude,
+            self.terrain, self.obstacles, self.np_random,
         )
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
@@ -186,6 +196,10 @@ class TerrainFollowingEnv(BaseAUVEnv):
             self.vehicle.position,
             self.vehicle.relative_velocity,
             self.vehicle.attitude,
+        )
+        self._sonar_ranges = self.fls.scan(
+            self.vehicle.position, self.vehicle.attitude,
+            self.terrain, self.obstacles, self.np_random,
         )
         progress = self.tracker.progress
         clearance = self._compute_clearance()
@@ -242,109 +256,43 @@ class TerrainFollowingEnv(BaseAUVEnv):
 
     def _get_observation(self) -> np.ndarray:
         """
-        构建 v2 观测向量（28 维），包含前视地形信息。
+        构建观测向量，使用 ForwardLookingSonar 替代直接地形查询。
 
-        v2 变更：移除 225 维声纳 + 3 维能量，新增 10 维地形剖面 + 2 维梯度 + 1 维绝对净空。
+        组成：
+            - 载具状态 (9 dim)
+            - 海流速度 (3 dim, optional)
+            - 航向/俯仰误差 (2 dim)
+            - 声纳距离 (n_beams dim) — 统一检测地形 + 障碍物
+            - 净空误差 (1 dim)
+            - 绝对净空高度 (1 dim)
         """
         obs_parts = []
 
-        # 1. 载具状态 (9维)
         obs_parts.append(normalize_vehicle_state(self.vehicle))
 
-        # 2. 海流速度 (3维，如果启用)
         if self._env_config.observe_current:
             current_velocity = np.zeros(3)
             if self.current is not None:
                 current_velocity = self.current(self.vehicle.state)
             obs_parts.append(normalize_current_velocity(current_velocity))
 
-        # 3. 航向误差 (2维) — 原始 ssa 值 [-π, π]，不做 /π 缩放
         chi_error = self.tracker.heading_error if self.tracker else 0.0
         upsilon_error = self.tracker.pitch_error if self.tracker else 0.0
         obs_parts.append(normalize_heading_errors(chi_error, upsilon_error))
 
-        # 4. 前视地形剖面 (10维) — 替代声纳
-        obs_parts.append(self._get_terrain_profile())
+        if self._sonar_ranges is not None:
+            obs_parts.append(self.fls.ranges_to_distances_normalized(self._sonar_ranges))
+        else:
+            obs_parts.append(np.ones(self.fls.n_beams, dtype=np.float32))
 
-        # 5. 地形梯度 (2维)
-        obs_parts.append(self._get_terrain_gradient())
-
-        # 6. 净空误差 (1维)
         clearance = self._compute_clearance()
         clearance_error = (clearance - self._target_clearance) / self._target_clearance
         obs_parts.append(np.array([np.clip(clearance_error, -1.0, 1.0)], dtype=np.float32))
 
-        # 7. 绝对净空高度 (1维)
         clearance_norm = clearance / self.MAX_CLEARANCE_NORM
         obs_parts.append(np.array([np.clip(clearance_norm, -1.0, 1.0)], dtype=np.float32))
 
         return np.concatenate(obs_parts).astype(np.float32)
-
-    def _get_terrain_profile(self) -> np.ndarray:
-        """
-        计算前视地形剖面（10 维）。
-
-        沿 AUV 当前航向前方等距采样 10 个点的地形高度差：
-            terrain_relative = (terrain_z_at_point - auv_z) / norm_factor
-
-        正值表示地形高于 AUV（危险），负值表示在下方（安全）。
-        """
-        if self.terrain is None:
-            return np.zeros(self.TERRAIN_PROFILE_N_POINTS, dtype=np.float32)
-
-        x, y, z = self.vehicle.position
-        heading = self.vehicle.heading
-
-        distances = np.linspace(
-            self.TERRAIN_PROFILE_MIN_DIST,
-            self.TERRAIN_PROFILE_MAX_DIST,
-            self.TERRAIN_PROFILE_N_POINTS
-        )
-
-        profile = np.zeros(self.TERRAIN_PROFILE_N_POINTS, dtype=np.float32)
-        cos_h, sin_h = np.cos(heading), np.sin(heading)
-
-        for i, d in enumerate(distances):
-            sample_x = x + d * cos_h
-            sample_y = y + d * sin_h
-            terrain_z = self.terrain.get_seafloor_z(sample_x, sample_y)
-            relative_height = (terrain_z - z) / self.TERRAIN_PROFILE_NORM
-            profile[i] = np.clip(relative_height, -1.0, 1.0)
-
-        return profile
-
-    def _get_terrain_gradient(self) -> np.ndarray:
-        """
-        计算地形梯度观测（2 维）。
-
-        - local_gradient: AUV 当前位置处的地形 z 轴梯度（前后差分）
-        - forward_gradient: 前方 10m 处的地形梯度
-
-        正值表示上坡，负值表示下坡。
-        """
-        if self.terrain is None:
-            return np.zeros(2, dtype=np.float32)
-
-        x, y, z = self.vehicle.position
-        heading = self.vehicle.heading
-        cos_h, sin_h = np.cos(heading), np.sin(heading)
-
-        dx = 2.0
-
-        z_front = self.terrain.get_seafloor_z(x + dx * cos_h, y + dx * sin_h)
-        z_back = self.terrain.get_seafloor_z(x - dx * cos_h, y - dx * sin_h)
-        local_grad = (z_front - z_back) / (2 * dx)
-
-        fwd_x = x + 10.0 * cos_h
-        fwd_y = y + 10.0 * sin_h
-        z_fwd_front = self.terrain.get_seafloor_z(fwd_x + dx * cos_h, fwd_y + dx * sin_h)
-        z_fwd_back = self.terrain.get_seafloor_z(fwd_x - dx * cos_h, fwd_y - dx * sin_h)
-        forward_grad = (z_fwd_front - z_fwd_back) / (2 * dx)
-
-        return np.array([
-            np.clip(local_grad / self.TERRAIN_GRADIENT_NORM, -1.0, 1.0),
-            np.clip(forward_grad / self.TERRAIN_GRADIENT_NORM, -1.0, 1.0),
-        ], dtype=np.float32)
 
     def _compute_reward(
         self,

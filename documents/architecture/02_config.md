@@ -1,6 +1,6 @@
 ---
 title: 配置系统
-version: 2.0.0
+version: 2.1.0
 created: 2025-12-17
 updated: 2026-03-04
 status: published
@@ -17,7 +17,7 @@ config/
 ├── __init__.py              # 统一导出所有配置类和工具函数
 ├── _core/                   # 配置实现
 │   ├── __init__.py
-│   ├── config.py            # Config, SonarConfig
+│   ├── config.py            # Config, FLSConfig
 │   ├── environs_config.py   # EnvironsConfig, CurrentConfig, TerrainConfig, BoundsConfig
 │   ├── task_config.py       # BaseTaskConfig 及各任务子类, TASK_CONFIG_REGISTRY
 │   └── loader.py            # YAML 加载与组合 (compose_config, load_config, ...)
@@ -53,7 +53,7 @@ config/
 │                    Config                        │
 │  ├── 仿真: step_size, max_steps                 │
 │  ├── 载具: vehicle_type, thrust_mode            │
-│  ├── 传感器: sonar (SonarConfig)                │
+│  ├── 传感器: fls (FLSConfig)                    │
 │  ├── env: EnvironsConfig                         │
 │  │   ├── current: CurrentConfig                  │
 │  │   ├── terrain: TerrainConfig                  │
@@ -70,7 +70,7 @@ config/
 顶层配置类，包含环境运行参数。
 
 ```python
-from gym_ocean.config import Config, SonarConfig
+from gym_ocean.config import Config, FLSConfig
 
 config = Config()
 
@@ -82,7 +82,7 @@ config = Config(
     max_steps=4000,
     energy_enabled=True,
     observe_current=True,
-    sonar=SonarConfig(horizontal_beams=15, max_range=25.0),
+    fls=FLSConfig(n_beams_h=5, n_beams_v=5, max_range=50.0),
 )
 
 config = Config.from_yaml('path_following/curriculum/beginner')
@@ -109,23 +109,34 @@ config = Config.from_yaml('path_following/curriculum/beginner')
  'rudder_usage', 'elevator_usage', 'energy']
 ```
 
-### SonarConfig
+### FLSConfig（Forward-Looking Sonar）
 
 ```python
 @dataclass
-class SonarConfig:
-    horizontal_beams: int = 15
-    vertical_beams: int = 15
-    horizontal_span: float = 140.0  # 度
-    vertical_span: float = 140.0
-    max_range: float = 25.0          # 米
-    frequency: float = 1.0           # Hz
-    mode: str = 'raw'
-    downsample: bool = False
-    downsampled_size: List[int] = [8, 8]
+class FLSConfig:
+    n_beams_h: int = 5            # 水平波束数
+    n_beams_v: int = 5            # 垂直波束数
+    h_fov: float = 120.0          # 水平视场角 (度)
+    v_fov_min: float = -45.0      # 垂直视场下界 (度，负值为向下)
+    v_fov_max: float = 10.0       # 垂直视场上界 (度)
+    max_range: float = 50.0       # 最大探测距离 (米)
+    min_range: float = 0.5        # 最小探测距离 (米)
+    noise_std: float = 0.0        # 高斯距离噪声标准差
+    n_ray_samples: int = 50       # 射线步进采样数（地形检测）
+    preset: Optional[str] = None  # 预设名称
+
+    @property
+    def n_beams(self) -> int:
+        return self.n_beams_h * self.n_beams_v
 ```
 
-> 兼容处理：YAML 中的 `range` 字段会自动映射为 `max_range`。
+FLS 提供三种预设配置（通过 `ForwardLookingSonar` 类的工厂方法）：
+
+| 预设 | 波束 | 用途 |
+|------|------|------|
+| `terrain_profile` | 18 (6×3) | 地形跟随，向下偏斜 |
+| `obstacle_avoidance` | 24 (6×4) | 避障，宽水平视场 |
+| `combined` | 30 (6×5) | 同时覆盖地形和障碍物 |
 
 ---
 
@@ -211,7 +222,7 @@ from gym_ocean.config import (
 | `path_following` | `PathFollowingTaskConfig` | `path`, `lookahead_distance`, `waypoint_acceptance`, `max_cross_track_error` |
 | `hover` | `HoverTaskConfig` | `spawn_center`, `spawn_radius`, `position_tolerance`, `hold_duration` |
 | `docking` | `DockingTaskConfig` | `docking_position`, `alignment_threshold`, `max_distance` |
-| `trajectory_tracking` | `TrajectoryTrackingTaskConfig` | `path`, `trajectory_duration`, `max_position_error` |
+| `trajectory_tracking` | `TrajectoryTrackingTaskConfig` | `trajectory`, `lookahead_distance`, `max_position_error` |
 | `terrain_following` | `TerrainFollowingTaskConfig` | `path`, `clearance_range`, `y_amplitude`, `randomness` |
 | `data_collection` | `DataCollectionTaskConfig` | `n_nodes`, `max_collections`, `collection_radius` |
 | `tidal_nav` | `TidalNavTaskConfig` | `goal_threshold`, `max_goal_distance`, `spawn_distance_range` |
@@ -279,10 +290,11 @@ max_steps: 4000
 observe_current: true
 energy_enabled: true
 
-# 声纳配置
-sonar:
-  horizontal_beams: 15
-  max_range: 25.0
+# FLS（前视声纳）配置
+fls:
+  n_beams_h: 5
+  n_beams_v: 5
+  max_range: 50.0
 
 # 物理环境
 env:
@@ -376,5 +388,4 @@ tasks = list_tasks()
 |--------|--------|------|
 | `env.ocean` | `env.current` | EnvironsConfig |
 | `terrain.seafloor_z` | `terrain.base_depth` | TerrainConfig |
-| `sonar.range` | `sonar.max_range` | SonarConfig |
 | `world` | `env` | Config |

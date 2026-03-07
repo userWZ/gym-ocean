@@ -29,7 +29,6 @@ from ..components.observation import (
     normalize_vehicle_state,
     normalize_current_velocity,
     normalize_energy_state,
-    process_sonar,
 )
 
 

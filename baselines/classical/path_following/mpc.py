@@ -179,9 +179,8 @@ class MPCController:
         Returns:
             action: [thrust, rudder, elevator]
         """
-        # Get current state
         vehicle = env.vehicle
-        pf = env.path_follower
+        pf = getattr(env, 'tracker', None) or getattr(env, 'path_follower', None)
 
         x0 = np.array([
             vehicle.position[0],
@@ -219,7 +218,7 @@ class MPCController:
             result = minimize(
                 self._compute_cost,
                 u0,
-                args=(x0, env.path_follower, env.path, progress),
+                args=(x0, pf, env.path, progress),
                 method='SLSQP',
                 bounds=bounds,
                 options={'maxiter': 50, 'ftol': 1e-4}
@@ -238,7 +237,7 @@ class MPCController:
 
     def _fallback_control(self, env) -> np.ndarray:
         """Simple fallback control when optimization fails."""
-        pf = env.path_follower
+        pf = getattr(env, 'tracker', None) or getattr(env, 'path_follower', None)
 
         thrust = 0.5 + 0.3 * pf.speed_error
         thrust = np.clip(thrust, 0, 1)

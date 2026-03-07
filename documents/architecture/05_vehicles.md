@@ -1,6 +1,6 @@
 ---
 title: 载具模块
-version: 1.1.0
+version: 1.2.0
 created: 2025-12-17
 updated: 2026-03-04
 status: published
@@ -141,10 +141,10 @@ new_state = integrator.integrate(dynamics_fn, state, dt)
 | 积分器 | 精度 | 速度 | 说明 |
 |--------|------|------|------|
 | `EulerIntegrator` | 一阶 | 最快 | 简单场景 |
-| `RK4Integrator` | 四阶 | 中等 | **默认**，NTNU 使用此积分器 |
-| `RK45Integrator` | 自适应 | 较慢 | 高精度场景 |
+| `RK4Integrator` | 四阶 | 中等 | 固定步长，适合性能敏感场景 |
+| `RK45Integrator` | 自适应 | 较慢 | **默认**，NTNU 使用此积分器 |
 
-> NTNU AUV 从 RK45 切换为 RK4 固定步长积分，性能提升约 37%，对 RL 训练精度足够。
+> NTNU AUV 使用 RK45 自适应积分器以确保仿真精度。
 
 ---
 

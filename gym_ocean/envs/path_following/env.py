@@ -25,6 +25,8 @@ from ..components.observation import (
     normalize_vehicle_state,
     normalize_current_velocity,
     normalize_heading_errors,
+    ForwardLookingSonar,
+    FLSConfig,
 )
 from ..components import TerminationReason
 from .rewards import PathFollowingReward
@@ -70,14 +72,23 @@ class PathFollowingEnv(BaseAUVEnv):
             accept_rad=self._acceptance_radius,
         )
 
+        fls_cfg_data = getattr(tc, 'fls', None) or {}
+        if isinstance(fls_cfg_data, dict) and fls_cfg_data:
+            self.fls = ForwardLookingSonar(FLSConfig.from_dict(fls_cfg_data))
+        else:
+            self.fls = ForwardLookingSonar(FLSConfig.obstacle_avoidance())
+
         base_obs = 9
         if cfg.observe_current:
             base_obs += 3
         base_obs += 2  # heading/pitch error
+        base_obs += self.fls.n_beams
 
         self.observation_space = gym.spaces.Box(
             low=-1.0, high=1.0, shape=(base_obs,), dtype=np.float32,
         )
+
+        self._sonar_ranges: Optional[np.ndarray] = None
 
     def _initialize_vehicle_state(self) -> np.ndarray:
         """在路径起点附近随机化位置和朝向。"""
@@ -125,6 +136,8 @@ class PathFollowingEnv(BaseAUVEnv):
         )
 
         self.reward_model.reset()
+        self.fls.reset()
+        self._sonar_ranges = None
 
         return {
             'task_name': self.task_name,
@@ -134,19 +147,27 @@ class PathFollowingEnv(BaseAUVEnv):
         }
 
     def _on_reset_complete(self) -> None:
-        """Vehicle/sensors 就绪后做一次初始 tracker update。"""
+        """Vehicle/sensors 就绪后做一次初始 tracker update + sonar scan。"""
         self.tracker.update(
             self.vehicle.position,
             self.vehicle.relative_velocity,
             self.vehicle.attitude,
         )
+        self._sonar_ranges = self.fls.scan(
+            self.vehicle.position, self.vehicle.attitude,
+            self.terrain, self.obstacles, self.np_random,
+        )
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
-        """驱动 PathProgressTracker。"""
+        """驱动 PathProgressTracker + sonar scan。"""
         self.tracker.update(
             self.vehicle.position,
             self.vehicle.relative_velocity,
             self.vehicle.attitude,
+        )
+        self._sonar_ranges = self.fls.scan(
+            self.vehicle.position, self.vehicle.attitude,
+            self.terrain, self.obstacles, self.np_random,
         )
         progress = self.tracker.progress
 
@@ -182,7 +203,7 @@ class PathFollowingEnv(BaseAUVEnv):
         }
 
     def _get_observation(self) -> np.ndarray:
-        """构建 v2 观测向量（~14 维）。"""
+        """构建观测向量：载具状态 + 航向误差 + 声纳距离。"""
         obs_parts = []
 
         obs_parts.append(normalize_vehicle_state(self.vehicle))
@@ -196,6 +217,11 @@ class PathFollowingEnv(BaseAUVEnv):
         chi_error = self.tracker.heading_error if self.tracker else 0.0
         upsilon_error = self.tracker.pitch_error if self.tracker else 0.0
         obs_parts.append(normalize_heading_errors(chi_error, upsilon_error))
+
+        if self._sonar_ranges is not None:
+            obs_parts.append(self.fls.ranges_to_distances_normalized(self._sonar_ranges))
+        else:
+            obs_parts.append(np.ones(self.fls.n_beams, dtype=np.float32))
 
         return np.concatenate(obs_parts).astype(np.float32)
 

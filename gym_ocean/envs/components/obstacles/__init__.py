@@ -4,6 +4,8 @@ from .models import (
     Obstacle,
     MovingObstacle,
     MovementPattern,
+    CapsuleObstacle,
+    CylinderObstacle,
     create_obstacles_on_path,
     create_random_obstacles,
 )
@@ -13,6 +15,8 @@ __all__ = [
     'Obstacle',
     'MovingObstacle',
     'MovementPattern',
+    'CapsuleObstacle',
+    'CylinderObstacle',
     'create_obstacles_on_path',
     'create_random_obstacles',
     'ObstacleGenerator',

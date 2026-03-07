@@ -46,17 +46,18 @@ auto_thrust:
   Ki: 1.5                   # Integral gain
 
 # =============================================================================
-# Sensor Configuration (flattened sonar)
+# Forward-Looking Sonar (FLS) Configuration
 # =============================================================================
-sonar:
-  horizontal_beams: 15        # gym_auv: sensor_suite[0]
-  vertical_beams: 15          # gym_auv: sensor_suite[1]
-  horizontal_span: 140        # degrees (gym_auv: sensor_span[0])
-  vertical_span: 140          # degrees (gym_auv: sensor_span[1])
-  max_range: 25.0              # meters (gym_auv: sonar_range)
-  frequency: 1.0              # Hz (gym_auv: sensor_frequency)
-  mode: raw                   # 'raw' (225dim) or 'features' (20dim)
-  downsampled_size: [15, 15]  # Downsampled for NN input (gym_auv: sensor_input_size)
+fls:
+  n_beams_h: 5                # horizontal beam count
+  n_beams_v: 5                # vertical beam count
+  h_fov: 120.0                # horizontal field of view (degrees)
+  v_fov_min: -45.0            # vertical FOV lower bound (degrees, negative = downward)
+  v_fov_max: 10.0             # vertical FOV upper bound (degrees)
+  max_range: 50.0             # maximum detection range (meters)
+  min_range: 0.5              # minimum detection range (meters)
+  noise_std: 0.0              # Gaussian range noise std (0 = no noise)
+  n_ray_samples: 50           # ray marching samples per beam (terrain detection)
 
 # =============================================================================
 # Default Reward Configuration

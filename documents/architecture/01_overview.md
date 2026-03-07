@@ -1,6 +1,6 @@
 ---
 title: gym-ocean 项目总览
-version: 2.0.0
+version: 3.1.0
 created: 2025-12-17
 updated: 2026-03-04
 status: published
@@ -53,7 +53,6 @@ graph TB
         T5["DockingEnv"]
         T6["DataCollectionEnv"]
         COMP["Components"]
-        OBS["ObstacleGenerator"]
     end
 
     subgraph vehicles 载具
@@ -87,7 +86,6 @@ graph TB
     B --> T5
     B --> T6
     B --> COMP
-    B --> OBS
     B --> V
     B --> R1
     B --> R2
@@ -99,7 +97,12 @@ graph TB
 
 **关键职责划分**：
 - `environment/` 负责生成物理世界（地形 + 洋流）
-- `envs/components/` 负责任务层元素（障碍物、路径、传感器、导航等）
+- `envs/components/` 负责任务层元素，按功能分子包：
+  - `navigation/` — 运行时导航（LOS 制导、进度追踪）
+  - `generation/` — 路径 / 航点 / 轨迹生成
+  - `obstacles/` — 障碍物模型与生成
+  - `observation/` — ForwardLookingSonar (FLS) 与观测归一化
+  - `safety/` — 碰撞检测、终止判定、约束评估
 
 ---
 
@@ -178,7 +181,7 @@ env = PathFollowingEnv(env_config=config)
 gym_ocean/
 ├── config/              # 配置系统（YAML + dataclass）
 │   ├── _core/           # 配置实现
-│   │   ├── config.py    # Config, SonarConfig
+│   │   ├── config.py    # Config, FLSConfig
 │   │   ├── environs_config.py  # EnvironsConfig, CurrentConfig, TerrainConfig, BoundsConfig
 │   │   ├── task_config.py      # BaseTaskConfig 及各任务子类
 │   │   └── loader.py    # YAML 加载与组合
@@ -197,14 +200,35 @@ gym_ocean/
 │       └── preset.py    # 地形预设与工厂
 ├── envs/                # 任务环境
 │   ├── base_env.py      # BaseAUVEnv 基类
-│   ├── path_following/
-│   ├── terrain_following/
-│   ├── components/      # 共享组件（含障碍物）
-│   │   ├── obstacles.py          # Obstacle, MovingObstacle
-│   │   ├── obstacle_generator.py # ObstacleGenerator
-│   │   ├── sensor_system.py
-│   │   ├── path_generator.py
-│   │   └── ...
+│   ├── path_following/  # PathFollowingEnv (v2: ~14 维观测)
+│   ├── trajectory_tracking/  # TrajectoryTrackingEnv (v2: ~24 维观测)
+│   ├── terrain_following/    # TerrainFollowingEnv (v2: ~28 维观测)
+│   ├── hover/
+│   ├── docking/
+│   ├── data_collection/
+│   ├── tidal_nav/
+│   ├── components/      # 共享组件（按功能分子包）
+│   │   ├── navigation/          # 运行时导航
+│   │   │   ├── path_follower.py          # PathFollower (路径跟踪 LOS)
+│   │   │   ├── path_progress_tracker.py  # PathProgressTracker (统一路径进度)
+│   │   │   └── trajectory_tracker.py     # TrajectoryTracker (轨迹跟踪 LOS)
+│   │   ├── generation/          # 路径/航点/轨迹生成
+│   │   │   ├── path_generator.py         # PathGenerator
+│   │   │   ├── waypoint_generator.py     # generate_waypoints 等
+│   │   │   └── trajectory_generator.py   # Trajectory + generate_trajectory
+│   │   ├── obstacles/           # 障碍物
+│   │   │   ├── models.py        # Obstacle, MovingObstacle, CapsuleObstacle, CylinderObstacle
+│   │   │   └── generator.py     # ObstacleGenerator
+│   │   ├── observation/         # 观测构建与传感器
+│   │   │   ├── observation_utils.py       # 归一化工具
+│   │   │   └── forward_looking_sonar.py   # ForwardLookingSonar, FLSConfig
+│   │   ├── safety/              # 安全与终止
+│   │   │   ├── collision_detector.py   # CollisionDetector
+│   │   │   ├── termination_tracker.py  # TerminationTracker
+│   │   │   └── constraint_evaluator.py # ConstraintEvaluator
+│   │   ├── auto_thrust_controller.py
+│   │   ├── energy_monitor.py
+│   │   └── reward_calculator.py
 │   └── wrappers/        # 环境包装器（SafeRL, ResidualRL, PINN）
 ├── vehicles/            # 载具模型
 │   ├── ntnu/

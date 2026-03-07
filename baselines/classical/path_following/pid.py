@@ -112,8 +112,9 @@ class PIDController:
         Returns:
             action: [thrust, rudder, elevator] in valid ranges
         """
-        # Get errors from path follower (already computed by env)
-        pf = env.path_follower
+        pf = getattr(env, 'tracker', None) or getattr(env, 'path_follower', None)
+        if pf is None:
+            raise AttributeError("env has neither 'tracker' nor 'path_follower'")
 
         # Speed error: positive means we're too slow
         speed_error = pf.speed_error  # Already normalized

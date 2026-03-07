@@ -85,62 +85,38 @@ class PIDBaselineController(BaselineController):
 
 
 class LOSPIDBaselineController(BaselineController):
-    """Adapter for ``baselines/classical/terrain_following/los_pid.py::LOSPIDController``.
+    """Adapter wrapping ``baselines/classical/terrain_following/pid.py::PIDController``.
 
-    Works with TerrainFollowingEnv. Extracts vehicle state, clearance,
-    and path information from the environment and delegates to the
-    LOS + PID controller. Output order is normalised to match the
-    environment's ``[rudder, elevator]`` convention (auto mode).
+    Works with TerrainFollowingEnv.  The underlying waypoint-navigation PID
+    directly reads env state (vehicle, tracker, clearance) and outputs
+    ``[thrust, rudder, elevator]``.  In *auto* thrust mode the thrust
+    channel is stripped.
     """
 
     def __init__(self, controller_config: Optional[Dict[str, Any]] = None):
-        from baselines.classical.terrain_following.los_pid import (
-            LOSPIDController as _LOSPIDController,
-            create_los_pid_controller,
+        from baselines.classical.terrain_following.pid import (
+            PIDController as _PIDController,
         )
 
-        self._ctrl: _LOSPIDController = create_los_pid_controller(
-            controller_config
-        )
+        if controller_config:
+            self._ctrl = _PIDController.from_config(controller_config)
+        else:
+            self._ctrl = _PIDController()
 
     def compute_action(self, env) -> np.ndarray:
-        vehicle = env.vehicle
-        clearance = env._compute_clearance()
-
-        tracker = getattr(env, 'tracker', None)
-        if tracker is not None:
-            progress = tracker.progress
-        else:
-            wp_idx = getattr(env, '_current_waypoint_idx', 0)
-            progress = env.path.get_closest_u(vehicle.position, wp_idx)
-
-        # QPMI path uses __call__ / calculate_gradient, but LOSPIDController
-        # expects path.evaluate / path.get_tangent.  Bridge the gap with a
-        # thin adapter object.
-        path_adapter = _QPMIPathAdapter(env.path)
-
-        action_ep_rd = self._ctrl.compute_action(
-            position=vehicle.position,
-            velocity=vehicle.relative_velocity,
-            attitude=vehicle.attitude,
-            clearance=clearance,
-            path=path_adapter,
-            progress=progress,
-        )
-        # LOSPIDController returns [elevator, rudder]
-        rudder = float(action_ep_rd[1])
-        elevator = float(action_ep_rd[0])
-
+        action_3d = self._ctrl.compute_action(env)  # [thrust, rudder, elevator]
         if env.thrust_mode == 'auto':
-            return np.array([rudder, elevator], dtype=np.float32)
-        # Manual mode: prepend a default cruise thrust
-        return np.array([0.5, rudder, elevator], dtype=np.float32)
+            return action_3d[1:]  # [rudder, elevator]
+        return action_3d
 
     def reset(self) -> None:
         self._ctrl.reset()
 
     def get_info(self) -> Dict[str, Any]:
-        return self._ctrl.get_info()
+        return {
+            'heading_integral': self._ctrl.heading_pid.integral,
+            'clearance_integral': self._ctrl.clearance_pid.integral,
+        }
 
 
 class _QPMIPathAdapter:

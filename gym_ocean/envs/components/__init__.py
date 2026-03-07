@@ -5,7 +5,7 @@ Subpackages:
     navigation/   — runtime path tracking (PathFollower, PathProgressTracker, …)
     generation/   — path & waypoint generation (PathGenerator, …)
     obstacles/    — obstacle models & generation (Obstacle, ObstacleGenerator, …)
-    observation/  — observation building & sensors (SensorSystem, observation_utils, …)
+    observation/  — ForwardLookingSonar, observation normalization utilities
     safety/       — collision, termination, constraints (CollisionDetector, …)
 
 Standalone modules:
@@ -42,6 +42,8 @@ from .obstacles import (
     Obstacle,
     MovingObstacle,
     MovementPattern,
+    CapsuleObstacle,
+    CylinderObstacle,
     create_obstacles_on_path,
     create_random_obstacles,
     ObstacleGenerator,
@@ -49,17 +51,14 @@ from .obstacles import (
 
 # --- observation/ ---
 from .observation import (
-    SensorSystem,
-    SonarFeatureExtractor,
-    SonarFeatureConfig,
+    ForwardLookingSonar,
+    FLSConfig,
     NormalizationConfig,
     DEFAULT_NORM,
     normalize_vehicle_state,
     normalize_current_velocity,
     normalize_heading_errors,
     normalize_energy_state,
-    downsample_sonar,
-    process_sonar,
 )
 
 # --- safety/ ---
@@ -91,21 +90,20 @@ __all__ = [
     'Obstacle',
     'MovingObstacle',
     'MovementPattern',
+    'CapsuleObstacle',
+    'CylinderObstacle',
     'create_obstacles_on_path',
     'create_random_obstacles',
     'ObstacleGenerator',
     # Observation
-    'SensorSystem',
-    'SonarFeatureExtractor',
-    'SonarFeatureConfig',
+    'ForwardLookingSonar',
+    'FLSConfig',
     'NormalizationConfig',
     'DEFAULT_NORM',
     'normalize_vehicle_state',
     'normalize_current_velocity',
     'normalize_heading_errors',
     'normalize_energy_state',
-    'downsample_sonar',
-    'process_sonar',
     # Safety
     'CollisionDetector',
     'TerminationTracker',

@@ -92,18 +92,33 @@ class Terrain:
     # Core Query Methods (NED-consistent)
     # =========================================================================
 
-    def get_seafloor_z(self, x: float, y: float) -> float:
+    def get_seafloor_z(self, x, y):
         """
         Get seafloor z-coordinate at position (NED convention).
 
+        Supports both scalar and vectorized (batch) queries:
+            scalar:  get_seafloor_z(10.0, 20.0)  → float
+            batch:   get_seafloor_z(xs, ys)       → np.ndarray
+
         Args:
-            x, y: Horizontal position in meters
+            x, y: Horizontal position(s) in meters (scalar or array-like)
 
         Returns:
-            Seafloor z-coordinate (negative value, e.g., -50.0 for 50m deep seafloor)
+            Seafloor z-coordinate(s) (negative values)
         """
-        row_idx, col_idx = self._get_grid_indices(x, y)
-        return float(self.terrain_data[row_idx, col_idx])
+        x_arr = np.asarray(x, dtype=np.float64)
+        y_arr = np.asarray(y, dtype=np.float64)
+        scalar = x_arr.ndim == 0
+
+        ny, nx = self.terrain_data.shape
+        x_norm = np.clip((x_arr - self.x_min) / (self.x_max - self.x_min + 1e-10), 0, 1)
+        y_norm = np.clip((y_arr - self.y_min) / (self.y_max - self.y_min + 1e-10), 0, 1)
+
+        col = np.clip((x_norm * (nx - 1)).astype(int), 0, nx - 1)
+        row = np.clip((y_norm * (ny - 1)).astype(int), 0, ny - 1)
+
+        result = self.terrain_data[row, col]
+        return float(result) if scalar else result
 
     def get_water_depth(self, x: float, y: float) -> float:
         """

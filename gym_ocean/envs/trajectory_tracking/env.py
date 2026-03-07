@@ -28,6 +28,8 @@ from ..components.observation import (
     normalize_vehicle_state,
     normalize_current_velocity,
     normalize_heading_errors,
+    ForwardLookingSonar,
+    FLSConfig,
 )
 from ..components import TerminationReason
 from .rewards import TrajectoryTrackingReward
@@ -79,6 +81,12 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             max_position_error=self._max_position_error,
         )
 
+        fls_cfg_data = getattr(tc, 'fls', None) or {}
+        if isinstance(fls_cfg_data, dict) and fls_cfg_data:
+            self.fls = ForwardLookingSonar(FLSConfig.from_dict(fls_cfg_data))
+        else:
+            self.fls = ForwardLookingSonar(FLSConfig.obstacle_avoidance())
+
         base_obs = 9
         if cfg.observe_current:
             base_obs += 3
@@ -88,10 +96,13 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         base_obs += 1  # time progress
         base_obs += 2  # curvature
         base_obs += 1  # goal distance
+        base_obs += self.fls.n_beams
 
         self.observation_space = gym.spaces.Box(
             low=-1.0, high=1.0, shape=(base_obs,), dtype=np.float32,
         )
+
+        self._sonar_ranges: Optional[np.ndarray] = None
 
     def _initialize_vehicle_state(self) -> np.ndarray:
         """在轨迹起点附近初始化，朝向对齐轨迹方向。"""
@@ -136,6 +147,8 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         self._generate_obstacles()
         self.tracker.reset()
         self.reward_model.reset()
+        self.fls.reset()
+        self._sonar_ranges = None
 
         return {
             'task_name': self.task_name,
@@ -163,7 +176,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         )
 
     def _on_reset_complete(self) -> None:
-        """Vehicle 就绪后做一次初始 tracker update。"""
+        """Vehicle 就绪后做一次初始 tracker update + sonar scan。"""
         R = Rzyx(*self.vehicle.attitude)
         vel_world = R @ self.vehicle.relative_velocity[:3]
         self.tracker.update(
@@ -172,6 +185,10 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             vehicle_velocity_world=vel_world,
             vehicle_attitude=self.vehicle.attitude,
             trajectory=self.trajectory,
+        )
+        self._sonar_ranges = self.fls.scan(
+            self.vehicle.position, self.vehicle.attitude,
+            self.terrain, self.obstacles, self.np_random,
         )
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
@@ -185,6 +202,10 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             vehicle_velocity_world=vel_world,
             vehicle_attitude=self.vehicle.attitude,
             trajectory=self.trajectory,
+        )
+        self._sonar_ranges = self.fls.scan(
+            self.vehicle.position, self.vehicle.attitude,
+            self.terrain, self.obstacles, self.np_random,
         )
         return self.current_time, {}
 
@@ -256,6 +277,11 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         )
         goal_norm = np.clip(goal_dist / max(self.trajectory.length, 1.0), 0, 1)
         obs_parts.append(np.array([goal_norm * 2 - 1], dtype=np.float32))
+
+        if self._sonar_ranges is not None:
+            obs_parts.append(self.fls.ranges_to_distances_normalized(self._sonar_ranges))
+        else:
+            obs_parts.append(np.ones(self.fls.n_beams, dtype=np.float32))
 
         return np.concatenate(obs_parts).astype(np.float32)
 

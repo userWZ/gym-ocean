@@ -1,4 +1,4 @@
-# Docking 默认配置
+# Docking 默认配置 v2
 task: docking
 
 # 世界配置
@@ -16,48 +16,55 @@ task_config:
   docking_distance: 1.0
   alignment_threshold: 10    # 度
   max_distance: 50.0
+  cruise_speed: 1.5
+
+  # 训练难度: easy / medium / hard
+  difficulty: medium
+
+  # 声学信标噪声: no_noise / low_noise / moderate_noise / high_noise
+  beacon_noise: no_noise
+
+  # 是否启用 FLS 声纳（无障碍物时可关闭以减少观测维度）
+  enable_fls: true
+
   # 对接站配置
   docking_station:
-    # 对接站类型: 'cylinder', 'box', 'platform'
     type: cylinder
-    # 主体尺寸
-    radius: 3.0        # 对于 cylinder 类型
-    height: 2.0        # 高度
-    # 对接口
+    radius: 3.0
+    height: 2.0
     dock_opening:
-      radius: 1.5      # 对接口半径
-      depth: 2.0       # 深度
+      radius: 1.5
+      depth: 2.0
+
   # 进近通道
   approach_cone:
-    length: 15.0     # 锥形长度
-    angle: 30        # 张角（度）
-    visible: true    # 是否显示
+    length: 15.0
+    angle: 30
+    visible: true
+
   # 信标灯
   beacons:
-    count: 4         # 信标数量
-    radius: 0.4      # 信标半径
-    color: yellow    # 颜色
+    count: 4
+    radius: 0.4
+    color: yellow
   
-  # ===== 随机初始化配置 =====
+  # 随机初始化配置
   randomization:
     enabled: true
-    # 位置随机化
     position:
-      x_range: [30, 100]    # x 坐标范围
-      y_range: [-50, 50]    # y 坐标范围
-      z_range: [-40, -15]   # 深度范围（负值）
-    # 方向随机化
+      x_range: [30, 100]
+      y_range: [-50, 50]
+      z_range: [-40, -15]
     direction:
-      # 'fixed': 使用固定方向, 'random_horizontal': 水平面随机, 'random_3d': 3D随机
       mode: random_horizontal
-      # 固定方向（当 mode='fixed' 时使用）
       fixed_direction: [1, 0, 0]
-      # 俯仰角范围（度），用于 random_3d 模式
       pitch_range: [-15, 15]
 
 # 奖励权重
 reward_weights:
-  distance: 0.5
-  alignment: 0.05
-  collision: 10.0
-  docked: 10.0
+  distance: 1.0
+  alignment: 0.3
+  speed: 0.1
+  corridor: 0.1
+  collision: 20.0
+  docked: 50.0

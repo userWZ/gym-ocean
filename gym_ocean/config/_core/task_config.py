@@ -195,6 +195,9 @@ class DockingTaskConfig(BaseTaskConfig):
     approach_cone: Optional[Dict] = None
     beacons: Optional[Dict] = None
     randomization: Optional[Dict] = None
+    difficulty: str = 'medium'
+    beacon_noise: str = 'no_noise'
+    enable_fls: bool = True
 
 
 @dataclass

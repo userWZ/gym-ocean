@@ -13,7 +13,7 @@ evaluate_pinn.py - PINN 潮流场重建精度评估脚本（带公平时序分�
   - Linear Interp（外推版）：用最后已知时刻的浮标测量插值到未来（公平！）
 
 用法:
-    conda run -n auv-sb3 python pinn/evaluate_pinn.py \\
+    conda run -n auv python pinn/evaluate_pinn.py \\
         --model pinn/checkpoints/tidal_pinn_final.pt \\
         --train_hours 40 --total_hours 50
 """

@@ -3,20 +3,20 @@ TidalNavEnv 对比实验：全知 / PINN / 盲飞 三种模式
 
 用法：
     # 快速验证（随机 agent，检查奖励分布）
-    conda run -n auv-sb3 python pinn/run_tidal_nav_comparison.py --mode smoke
+    conda run -n auv python pinn/run_tidal_nav_comparison.py --mode smoke
 
     # 全知模式训练（理论上界）
-    conda run -n auv-sb3 python pinn/run_tidal_nav_comparison.py --mode train --agent omniscient
+    conda run -n auv python pinn/run_tidal_nav_comparison.py --mode train --agent omniscient
 
     # PINN 感知模式训练
-    conda run -n auv-sb3 python pinn/run_tidal_nav_comparison.py --mode train --agent pinn \
+    conda run -n auv python pinn/run_tidal_nav_comparison.py --mode train --agent pinn \
         --checkpoint pinn/checkpoints/exp_A_final.pt
 
     # 盲飞模式训练（不观测洋流）
-    conda run -n auv-sb3 python pinn/run_tidal_nav_comparison.py --mode train --agent blind
+    conda run -n auv python pinn/run_tidal_nav_comparison.py --mode train --agent blind
 
     # 三模式评估对比
-    conda run -n auv-sb3 python pinn/run_tidal_nav_comparison.py --mode eval
+    conda run -n auv python pinn/run_tidal_nav_comparison.py --mode eval
 """
 
 from __future__ import annotations

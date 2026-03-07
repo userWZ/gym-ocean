@@ -3,13 +3,13 @@
 
 运行示例:
     # 完整训练
-    conda run -n auv-sb3 python pinn/train_tidal_pinn.py
+    conda run -n auv python pinn/train_tidal_pinn.py
 
     # 快速测试（100 轮 Adam）
-    conda run -n auv-sb3 python pinn/train_tidal_pinn.py --quick_test
+    conda run -n auv python pinn/train_tidal_pinn.py --quick_test
 
     # 自定义参数
-    conda run -n auv-sb3 python pinn/train_tidal_pinn.py \
+    conda run -n auv python pinn/train_tidal_pinn.py \
         --n_epochs_adam 3000 --n_epochs_lbfgs 300 \
         --max_velocity 1.5 --n_buoys 5 \
         --save_path pinn/checkpoints/tidal_pinn

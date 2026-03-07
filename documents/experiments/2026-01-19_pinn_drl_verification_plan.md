@@ -38,7 +38,7 @@ status: draft
 
 * **验证命令**：
 ```bash
-conda run -n auv-sb3 python -c "
+conda run -n auv python -c "
 from gym_ocean.pinn import FlowFieldPINN, OceanPredictor
 import torch
 import numpy as np
@@ -106,7 +106,7 @@ python pinn/train_pinn.py --preset eddy_rich \
 
 * **验证命令**：
 ```bash
-conda run -n auv-sb3 python -c "
+conda run -n auv python -c "
 from gym_ocean.envs import TrajectoryTrackingEnv
 from gym_ocean.envs.wrappers import PINNObservationWrapper
 from gym_ocean.config import Config, EnvironsConfig

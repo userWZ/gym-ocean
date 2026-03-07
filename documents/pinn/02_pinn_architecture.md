@@ -239,11 +239,11 @@ H_scaled   = H × t_unit / x_scale # 连续方程水深项（无量纲）
 
 ```bash
 # 标准实验（2000 Adam + 300 L-BFGS，CPU 测试约 2 分钟）
-conda run -n auv-sb3 python pinn/train_tidal_pinn.py \
+conda run -n auv python pinn/train_tidal_pinn.py \
     --n_epochs_adam 2000 --n_epochs_lbfgs 300 \
     --save_path pinn/checkpoints/tidal_pinn
 
 # 精度评估（含三个基线对比）
-conda run -n auv-sb3 python pinn/evaluate_pinn.py \
+conda run -n auv python pinn/evaluate_pinn.py \
     --model pinn/checkpoints/tidal_pinn_lbfgs.pt
 ```

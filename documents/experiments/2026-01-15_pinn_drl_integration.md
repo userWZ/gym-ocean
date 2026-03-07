@@ -58,7 +58,7 @@ status: 框架完成
 
 ```bash
 cd /Users/wangzihao/Projects/gym_ocean
-conda activate auv-sb3
+conda activate auv
 python pinn/train_pinn.py --preset moderate --n_epochs_adam 3000
 ```
 

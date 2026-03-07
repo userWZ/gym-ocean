@@ -2,83 +2,87 @@
 
 This file provides baseline global guidance across the Gym-Ocean project.
 
-## 🚨 当前研究焦点 (CURRENT RESEARCH FOCUS)
+> 适用范围：本仓库内所有 AI 助手及人类开发者。
 
-**AI 助手请注意：** 本项目包含多个研究分支。在开始编写代码前，**必须优先读取并严格遵守根目录下的 `CURRENT_FOCUS.md` 文件**中的特定研究方向准则。`CURRENT_FOCUS.md` 的优先级高于本文件。
+## 1. 优先级规则与焦点锚点 (Priority & Anchor)
 
-## 1. Project Overview
+1. **`CURRENT_FOCUS.md`（最高优先级）**：在开始任何代码生成、问题诊断或文档编写前，**必须优先读取并严格遵守项目根目录下的 `CURRENT_FOCUS.md` 文件**。它定义了当前分支的任务范围与技术栈限制。
+2. `AGENTS.md` / `CLAUDE.md`（本文件）
 
-Gym-Ocean is a Gymnasium environment for underwater vehicle (AUV) navigation and control. It provides a modular framework for RL research, featuring 6-DOF dynamics, realistic ocean currents, seafloor terrain, and various tasks.
+若规则冲突，按上述顺序执行。
 
-## 2. Architecture Overview
+## 2. 当前项目定位 (Project Overview)
 
-The codebase is structured dynamically. Note that `tasks` have been merged into `envs`.
+- 项目为 AUV 强化学习环境与算法研究仓库，核心包为 `gym_ocean/`。
+- 模块化框架包含 6 自由度动力学、多尺度洋流（`current/`）、海底地形（`terrain/`），以及多种任务和基于物理的深度强化学习（PINN-DRL）。
+- 任何重大的环境架构变更，需满足 Gymnasium 标准。
 
-```
-gym_ocean/
-├── config/                      # YAML-based configuration (Hydra-like)
-├── environment/                 # Physical environment generation
-│   ├── current/                 # Multiscale ocean currents & eddies
-│   ├── terrain/                 # Seafloor topography
-│   └── ARCHITECTURE.md          # Environment architecture details
-├── envs/                        # Gym environments and tasks
-│   ├── components/              # Rewards, CostComponents, Controllers
-│   ├── path_following/          # Tasks: Path following
-│   ├── hover/                   # Tasks: Station-keeping
-│   ├── docking/                 # Tasks: Docking
-│   ├── trajectory_tracking/     # Tasks: Trajectory tracking
-│   ├── tidal_nav/               # Tasks: Tidal navigation
-│   └── wrappers/                # SafeRL wrappers etc.
-├── pinn/                        # Physics-Informed Neural Networks module
-├── vehicles/                    # AUV models (NTNU, Remus100, etc.)
-├── visualization/               # PyVista-based 3D rendering
-└── utils/                       # Shared utilities
-```
+## 3. 关键目录结构 (Architecture)
 
-## 3. Build and Test Commands
+- `gym_ocean/environment/`：底层环境生成（洋流、地形等）。
+- `gym_ocean/envs/`：Gymnasium 任务环境（如 path_following, hover, docking）及组件/包装器。
+- `gym_ocean/visualization/`：基于 PyVista 的 3D 渲染与可视化引擎。
+- `gym_ocean/vehicles/`：AUV 各类型载具纯动力学与运动学模型。
+- `gym_ocean/config/`：分层 YAML 配置（`defaults.yaml` + 任务预设 + 运行时覆盖）。
+- `tests/`：`unit/` 与 `integration/` 按模块高度解耦拆分。
+- `documents/`：架构设计、集成指南、实验记录与改动日志。
+
+## 4. 开发与验证命令 (Build & Test)
 
 ```bash
-# Installation
-pip install -e "."            # Basic
-pip install -e ".[dev]"       # Development
-pip install -e ".[training]"  # RL Training (sb3, torch)
-
-# Testing
+# 测试
 pytest tests/
 pytest tests/unit/
 pytest tests/integration/
 pytest -m "not slow"
 
-# Formatting & Linting
+# 代码检查与格式化
 black .
 flake8 gym_ocean/
 mypy gym_ocean/
+
+# 环境与依赖配置
+pip install -e "."            # 基础环境
+pip install -e ".[dev]"       # 附带测试与开发工具
+pip install -e ".[training]"  # RL 训练包（含 sb3, torch 等）
 ```
 
-## 4. Documentation Guidelines (文档准则)
+## 5. 代码与风格约束 (Code Rules)
 
-When generating documents, save them to the appropriate category folder under `documents/`.
+- Python 3.8+，4 空格缩进，行宽 100（以 `pyproject.toml` 为准）。
+- 语言：所有开发协同交流、代码注释、以及说明文档务必使用**中文（Chinese）**。
+- 命名：函数/变量 `snake_case`，类 `PascalCase`。
+- 优先采用组合式设计（组件装配、工厂模式、Wrapper 封装），避免新增深度继承树（Deep Inheritance）。
+- Conda 环境要求：必须激活使用 **`auv`** 环境开发。
 
-> **Method-Specific Rule:** Documents related to specific research methods (e.g., PINN, Safe-RL) **MUST** be placed in their respective method subdirectories (e.g., `documents/pinn/`).
+## 6. 测试要求 (Testing)
 
-| Category | Path | Purpose | Template |
-|----------|------|---------|----------| 
-| **architecture** | `documents/architecture/` | 系统设计、模块架构 | `overview.md` (原位更新) |
-| **guides** | `documents/guides/` | 使用教程、集成指南 | `testing_guide.md` (原位更新) |
-| **experiments** | `documents/experiments/` | baseline实验记录 | `YYYY-MM-DD_ppo.md` (新增) |
-| **changelog** | `documents/changelog/` | 会话总结、重构记录 | `YYYY-MM-DD_log.md` (新增) |
+- 任何功能的新增或修改都**必须**在 `tests/unit/` 对应的子模块分类（例如 `tests/unit/vehicles/` 或 `tests/unit/envs/`）下附带对应的单元测试。
+- 在调整基础环境参数、网络结构、任务奖励逻辑之后，必须运行测试套件（尤其是 `tests/integration/` 端到端集成）。
+- 强随机性的执行逻辑，应当添加可控种子保证实验与测试的可复现性。
 
-### Document Metadata Rules（文档元数据规则）
+## 7. 文档规则 (Documentation)
 
-Every document **MUST** include a YAML front matter block at the top:
+- **目录限制**：所有的技术或流程说明文件统一放在 `documents/<category>/` 下。
+- **独享目录**：专属研究方法（如 PINN / Safe-RL）相关文档，**必须**统一放置在各自对应的目录记录（如 `documents/pinn/`）。
+- **Living Documents**：对于架构（`architecture/`）、教程指南（`guides/`）、控制算法理论（`navigation/`）应理解为长期维护文档。有任何改动**原位更新（In-place update）**即可，无需建立新的时间戳文件。
+- **Historical Records**：仅有基线实验跑批记录（`experiments/`）、总结日志（`changelog/`）、故障诊断记录等带有极强时间节点属性的事项，允许建立新文件，并且必须带有 `YYYY-MM-DD_` 前缀。
 
+#### 7.1 文档元数据（Metadata Front Matter）
+文档开头必须设置 YAML 块：
 ```yaml
 ---
-title: Document Title
+title: 文档标题
 version: 1.0.0
 created: 2026-03-07
 updated: 2026-03-07
-author: Author Name
+author: 作者名
 status: draft | review | published | deprecated
 ---
 ```
+
+## 8. 提交与 PR 规范 (Commit & PR)
+
+- 使用 Conventional Commits 格式：`feat:`, `fix:`, `docs:`, `test:`, `refactor:` 等。
+- 首行应使用现在时并且扼要概括（尽量 <= 72 字符）。
+- 如果提交牵涉到渲染图形、数据表图表的生成，需要附带对应的产物路径指引或是截图。

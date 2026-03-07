@@ -1,66 +1,102 @@
-# 仓库贡献指南
+# AGENTS.md（Gym-Ocean AI 协作规范）
 
-## 🚨 当前研究焦点 (CURRENT RESEARCH FOCUS)
-**AI 助手请注意：** 本项目包含多个研究分支（如 PINN, Safe-RL 等）。在开始任何代码生成、问题诊断或文档编写前，**必须优先读取并严格遵守项目根目录下的 `CURRENT_FOCUS.md` 文件**。该文件包含了当前分支特化的研究方向和限制，优先级高于本基础规则。
+> 适用范围：本仓库内所有 AI 助手（Codex / Claude / Cursor / Copilot 等）。
 
-## 项目结构与架构
+## 1. 优先级规则
 
-- 核心代码位于 `gym_ocean/`：`environment/`（底层环境生成，包括地形与洋流）、`envs/`（任务环境与 Gymnasium 封装），以及新增的 `pinn/`（物理信息神经网络）和 `visualization/`（渲染引擎）等。
-- 配置位于 `config/`，采用分层：`defaults.yaml` → 任务预设 → 运行时覆盖；根目录 `configs/` 放额外场景。
-- 示例从项目根目录运行（如 `python examples/basic_usage.py`）。
-- 测试位于 `tests/`，已按模块化拆分为 `unit/components/`、`unit/envs/`、`unit/environment/` 以及 `integration/` 等结构。
+1. `CURRENT_FOCUS.md`（最高优先级）
+2. `AGENTS.md`（本文件）
+3. `CLAUDE.md` / 其他通用规范
 
-## 构建、测试与开发命令
-- 安装开发依赖：必须激活并使用 **`auv`** conda 环境（`conda activate auv`），然后运行：`pip install -e ".[dev]"`；训练额外依赖：`pip install -e ".[training]"`。
-- 代码检查：`black .`、`flake8 gym_ocean/`、`mypy gym_ocean/`。
-- 运行测试：`pytest`（全部）、`pytest -m unit`、`pytest tests/integration/`、`pytest -m "not slow"`，覆盖率：`pytest --cov=. --cov-report=term-missing`。
-- 快速演示：`python examples/basic_usage.py`、`python examples/render_demo.py`。
+若规则冲突，按上述顺序执行。
 
-## 代码风格与命名约定
-- Python 3.8+，4 空格缩进，行宽 100（见 `pyproject.toml`）。公共 API 推荐类型标注与文档字符串。
-- 命名：模块/函数/变量用 `snake_case`，类用 `PascalCase`；配置与任务 ID 保持描述性且稳定。
-- 优先使用已有的组合式模式（任务/载具工厂、奖励组合器），避免引入额外的深层继承。
+## 2. 当前项目定位
 
-## 测试指南
-- Pytest 发现规则：`test_*.py`，类名 `Test*`，函数 `test_*`。使用标记 `@pytest.mark.unit|integration|slow` 便于筛选。
-- 测试细分在 `tests/unit/` 下的各个子目录（与源码目录结构对齐），共享 fixtures 置于 `conftest.py`。
-- 随机性组件尽量设定确定性种子；为新任务、载具、奖励及配置预设覆盖正常与异常路径。
+- 项目为 AUV 强化学习环境与算法研究仓库，核心包为 `gym_ocean/`。
+- 研究内容包含环境任务、Safe-RL、Residual-RL、PINN、可视化等多个方向。
+- 开始任何修改前，必须先读取 `CURRENT_FOCUS.md`，确认当前分支的研究目标与改动边界。
 
-## 文档与文件命名
-> **特定方法文档规则**：由于开发重心转移，所有与特定方法（如 PINN）相关的文档，**必须**统一放置在对应的专属方法目录下，例如 `documents/pinn/`，其他方法同理。
+## 3. 关键目录
 
-- 新文档存放于 `documents/<category>/`。分类：`architecture/`（架构设计）、`guides/`（使用指南）、`navigation/`（导航算法）、`experiments/`（baseline实验记录）、`changelog/`（变更日志、重构记录）。
-- **长期维护文档**：`architecture/`、`guides/`、`navigation/` 下的文档应视为项目的"活文档"（Living Documents）。当代码或架构变更时，直接**原地更新**这些文档，而不是创建新文件。文件名不带时间戳，例如 `config.md`。
-- **历史记录文档**：`experiments/`和 `changelog/` 下的文档用于保存特定时间点的记录。文件名**必须**包含日期前缀 `YYYY-MM-DD_topic.md`。
-- 标记为 `DEPRECATED` 的旧文档仅供历史参考，实际行为以当前代码、配置与 `CLAUDE.md` 为准。
+- `gym_ocean/environment/`：底层环境生成（洋流、地形等）。
+- `gym_ocean/envs/`：Gymnasium 任务环境及组件/包装器。
+- `gym_ocean/visualization/`：渲染与可视化。
+- `gym_ocean/vehicles/`：AUV 动力学模型。
+- `gym_ocean/config/`：分层 YAML 配置（`defaults.yaml` + 任务配置 + 运行时覆盖）。
+- `tests/`：`unit/` 与 `integration/` 测试。
+- `documents/`：架构、指南、实验与变更文档。
 
-### 文档元数据规则
-每个文档顶部**必须**包含以下元数据块（YAML front matter 格式）：
+## 4. 开发与验证命令
+
+```bash
+# 安装
+pip install -e .
+pip install -e ".[dev]"
+pip install -e ".[training]"
+
+# 代码质量
+black .
+flake8 gym_ocean/
+mypy gym_ocean/
+
+# 测试
+pytest
+pytest tests/unit/
+pytest tests/integration/
+pytest -m "not slow"
+pytest --cov=. --cov-report=term-missing
+```
+
+## 5. 代码约束
+
+- Python 3.8+，4 空格缩进，行宽 100（以 `pyproject.toml` 为准）。
+- 命名：函数/变量 `snake_case`，类 `PascalCase`。
+- 优先使用组合式设计（组件、工厂、wrapper），避免新增深层继承。
+- 保持已发布环境 ID 与公开接口稳定（如 `Ocean-PathFollowing-v0`）。
+- 对配置与奖励逻辑改动，优先保证向后兼容与可测试性。
+
+## 6. 测试要求
+
+- 新增/修改功能应附带对应测试，至少覆盖正常路径与关键异常路径。
+- 变更 `environment/` 或 `envs/` 后，至少运行：
+  - `pytest tests/unit/`
+  - `pytest tests/integration/`
+- 涉及随机过程需设置确定性种子或可复现实验条件。
+
+## 7. 文档规则
+
+- 文档统一放在 `documents/<category>/`。
+- 方法专属文档必须放在对应目录（如 PINN 放 `documents/pinn/`）。
+- 长期维护文档（`architecture/`、`guides/`、`navigation/`）应原位更新，不新增时间戳文件。
+- 历史记录文档（`experiments/`、`changelog/`）文件名必须使用 `YYYY-MM-DD_topic.md`。
+- 每篇文档顶部必须包含 YAML front matter：
 
 ```yaml
 ---
 title: 文档标题
 version: 1.0.0
-created: 2025-12-17
-updated: 2025-12-17
+created: 2026-03-07
+updated: 2026-03-07
 author: 作者名
 status: draft | review | published | deprecated
 ---
 ```
 
-字段说明：
-| 字段 | 必填 | 说明 |
-|------|------|------|
-| `title` | 是 | 文档标题 |
-| `version` | 是 | 语义版本号 (major.minor.patch) |
-| `created` | 是 | 创建日期 (YYYY-MM-DD) |
-| `updated` | 是 | 最后修改日期 (YYYY-MM-DD) |
-| `author` | 否 | 作者名 |
-| `status` | 否 | 文档状态：draft(草稿)/review(评审)/published(发布)/deprecated(废弃) |
+## 8. 提交与 PR 规范
 
-## 提交与合并请求指南
-- 遵循已存在的 Conventional Commit 风格：`feat:`、`refactor:`、`docs:`、`fix:` 等；主题行不超过 72 字符，使用现在时；尽量将代码、测试、文档一并提交。
-- PR 描述需包含行为变更、关联 issue、测试结果/命令及新增配置或资源；若涉及可视化或日志改动，附关键截图或产物路径（如 `evaluation_plots/`）。
+- 使用 Conventional Commits：`feat:`、`fix:`、`refactor:`、`docs:`、`test:` 等。
+- 标题使用现在时，建议不超过 72 字符。
+- PR 需包含：行为变化、关联 issue、测试命令与结果、受影响配置/资源。
+- 涉及可视化或实验输出时，附关键产物路径（如 `evaluation_plots/`）。
 
-## 交流要求
-- 针对本仓库的协作与答复，请始终使用中文回复。
+## 9. AI 助手执行清单
+
+1. 先读 `CURRENT_FOCUS.md`，确认分支目标。
+2. 再读相关模块与测试，最小化修改范围。
+3. 实现后运行对应测试与必要静态检查。
+4. 同步更新受影响文档（按第 7 节规则）。
+5. 输出变更说明时使用中文，明确列出修改文件与验证命令。
+
+## 10. 交流语言
+
+- 针对本仓库的协作与答复，统一使用中文。

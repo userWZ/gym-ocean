@@ -64,6 +64,7 @@ python algorithms/safe_rl/evaluate.py
 - 命名：函数/变量 `snake_case`，类 `PascalCase`。
 - 优先采用组合式设计（组件装配、工厂模式、Wrapper 封装），避免新增深度继承树（Deep Inheritance）。
 - Conda 环境要求：必须激活使用 **`auv`** 环境开发。
+- **默认情况下不需要考虑向后兼容（Backward Compatibility）**，大胆重构历史代码，除非用户主动要求保留兼容。
 
 ## 6. 测试要求 (Testing)
 

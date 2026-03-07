@@ -64,7 +64,7 @@ python algorithms/safe_rl/evaluate.py
 - 命名：函数/变量 `snake_case`，类 `PascalCase`。
 - 优先使用组合式设计（组件、工厂、wrapper），避免新增深层继承。
 - 保持已发布环境 ID 与公开接口稳定（如 `Ocean-PathFollowing-v0`）。
-- 对配置与奖励逻辑改动，优先保证向后兼容与可测试性。
+- **默认情况下不需要考虑向后兼容（Backward Compatibility）**，请放心并大胆地重构代码，除非用户（我）主动要求保留。
 
 ## 6. 测试要求
 

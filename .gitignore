@@ -232,4 +232,6 @@ runs/
 results/
 demo_output/
 evaluation_plots/
+algorithms/*/output/
+algorithms/*/result/
 

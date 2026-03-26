@@ -19,6 +19,35 @@ A Gymnasium environment for underwater vehicle (AUV) navigation and control usin
 pip install -e .
 ```
 
+## GPU Support
+
+This project supports GPU acceleration via PyTorch:
+
+- **Apple Silicon (M1/M2/M3)**: Automatic MPS (Metal Performance Shaders) backend
+- **NVIDIA GPUs**: CUDA support (requires CUDA-enabled PyTorch)
+- **CPU Fallback**: Automatic fallback if GPU unavailable
+
+Check your GPU setup:
+```bash
+python3 -c "import torch; print(f'PyTorch: {torch.__version__}'); print(f'MPS: {torch.backends.mps.is_available() if hasattr(torch.backends, \"mps\") else False}'); print(f'CUDA: {torch.cuda.is_available()}')"
+```
+
+## TensorBoard Integration
+
+All training scripts include TensorBoard logging for real-time monitoring:
+
+```bash
+# Start TensorBoard
+./scripts/start_tensorboard.sh
+
+# Or with custom settings
+tensorboard --logdir=./algorithms/baseline/output --port=6006
+```
+
+Access at: **http://localhost:6006**
+
+Training logs are automatically saved to `algorithms/*/output/*/logs/`
+
 ## Quick Start
 
 ```python

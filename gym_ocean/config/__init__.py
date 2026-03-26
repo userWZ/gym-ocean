@@ -39,6 +39,8 @@ from ._core.task_config import (
     DataCollectionTaskConfig,
     TerrainFollowingTaskConfig,
     TidalNavTaskConfig,
+    WaypointNavTaskConfig,
+    DepthTrackingTaskConfig,
     TASK_CONFIG_REGISTRY,
     resolve_task_config,
 )

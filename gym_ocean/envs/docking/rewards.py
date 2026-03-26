@@ -1,13 +1,17 @@
 """
 Docking task reward model.
 
-Reward components:
-    distance   : Potential-based shaping for dock approach
-    alignment  : Proximity-weighted alignment penalty (stronger when close)
-    speed      : Penalizes inappropriate approach speed
-    corridor   : Rewards staying inside the approach cone
-    docked     : Large terminal bonus for successful docking
-    collision  : Large terminal penalty for collision
+奖励组成：
+    distance   : 基于势函数的距离引导
+    alignment  : 近距加权的对准惩罚
+    speed      : 接近速度管理（近距减速至 max_contact_velocity）
+    corridor   : 进近锥走廊奖励
+    collision  : 碰撞终止惩罚
+    contact    : 漏斗几何对接质量奖励（替代旧的 docked 固定奖金）
+
+漏斗几何模型参考：
+    Palomeras & Ridao (2024). "AUV Docking Under Realistic Assumptions Using DRL"
+    Esteba et al. (2021). "Docking of Non-Holonomic AUVs in Presence of Ocean Currents"
 """
 
 from __future__ import annotations
@@ -17,8 +21,53 @@ from typing import Any, Dict
 import numpy as np
 
 
+def compute_funnel_contact_quality(
+    lateral_offset: float,
+    along_distance: float,
+    entry_angle: float,
+    funnel_half_length: float = 2.0,
+    funnel_half_width: float = 0.5,
+    w1: float = 1.0,
+    w2: float = 3.05,
+) -> float:
+    """
+    计算漏斗几何对接质量 g ∈ (-∞, 1]。
+
+    基于 Esteba et al. (2021) 提出的几何度量：
+    - g = 1 表示完美对接（沿中轴线正入射）
+    - 0 < g ≤ 1 表示成功但非最优入射
+    - g ≤ 0 表示入射失败（角度/偏移过大，AUV 无法进入漏斗）
+
+    坐标约定（论文 DS 坐标系）：
+    - x_auv < 0 表示 AUV 在漏斗开口侧（正常接近方向）
+    - y_auv 为横向偏移
+    - α 为 AUV 相对 DS 中轴的航向角，0 = 正对漏斗
+
+    参数:
+        lateral_offset : AUV 相对漏斗中轴的横向偏移量 (m)
+        along_distance : AUV 沿进近方向到 DS 中心的纵向距离 (m)，正值表示在开口侧
+        entry_angle    : AUV 航向相对漏斗中轴的夹角 (rad)，0 = 正对漏斗
+        funnel_half_length : 漏斗纵深半长 (m)
+        funnel_half_width  : 漏斗入口半宽 (m)
+        w1, w2 : 非对称权重因子（偏向惩罚「偏离入口」方向的角度误差）
+    """
+    x_auv = -max(along_distance, 0.01)
+    y_auv = lateral_offset
+
+    alpha_0 = np.arctan2(y_auv, x_auv) - np.pi
+    e_alpha = entry_angle - alpha_0
+
+    if np.sign(e_alpha) == np.sign(y_auv) and y_auv != 0:
+        w = w1
+    else:
+        w = w2
+
+    g = 1.0 - w * abs(e_alpha) * (1.0 + abs(alpha_0))
+    return float(g)
+
+
 class DockingReward:
-    """Reward model for the docking task."""
+    """Docking 任务奖励模型（含漏斗几何质量评估）。"""
 
     def __init__(
         self,
@@ -27,16 +76,22 @@ class DockingReward:
         alignment_threshold: float,
         max_distance: float,
         cruise_speed: float = 1.5,
+        max_contact_velocity: float = 0.3,
         gamma: float = 0.99,
         approach_cone_angle: float = 30.0,
+        funnel_half_length: float = 2.0,
+        funnel_half_width: float = 0.5,
     ):
         self.weights = weights
         self.docking_distance_threshold = docking_distance_threshold
         self.alignment_threshold = alignment_threshold
         self.max_distance = max_distance
         self.cruise_speed = cruise_speed
+        self.max_contact_velocity = max_contact_velocity
         self.gamma = gamma
         self.approach_cone_angle_rad = np.deg2rad(approach_cone_angle)
+        self.funnel_half_length = funnel_half_length
+        self.funnel_half_width = funnel_half_width
         self._last_distance: float | None = None
 
     def reset(self) -> None:
@@ -53,15 +108,20 @@ class DockingReward:
         alignment = state_dict.get('docking_alignment', np.pi)
         approach_speed = state_dict.get('approach_speed', 0.0)
         cone_deviation = state_dict.get('cone_deviation', np.pi)
+        contact_speed = state_dict.get('contact_speed', 0.0)
+        lateral_offset = state_dict.get('lateral_distance', 0.0)
+        along_distance = state_dict.get('along_distance', distance)
+        entry_angle = state_dict.get('entry_angle', 0.0)
         collided = (
             state_dict.get('collided', False)
             or state_dict.get('seafloor_collision', False)
         )
 
-        # 1. Distance: potential-based shaping  φ(s) = -d / d_max
-        phi_now = -distance / max(self.max_distance, 1.0)
+        # 1. Distance: potential-based shaping  φ(s) = -d / d_ref
+        d_ref = max(self.max_distance * 0.3, 5.0)
+        phi_now = -distance / d_ref
         if self._last_distance is not None:
-            phi_last = -self._last_distance / max(self.max_distance, 1.0)
+            phi_last = -self._last_distance / d_ref
             r_distance = w.get('distance', 1.0) * (self.gamma * phi_now - phi_last)
         else:
             r_distance = 0.0
@@ -70,17 +130,23 @@ class DockingReward:
         info['r_distance'] = r_distance
 
         # 2. Alignment: proximity-weighted (exponential ramp, strong when close)
-        #    Weight is already negative (penalty). Raw error is positive.
         proximity_weight = np.exp(-distance / 5.0)
         r_alignment = w.get('alignment', -0.3) * proximity_weight * alignment / np.pi
         reward += r_alignment
         info['r_alignment'] = r_alignment
 
-        # 3. Approach speed management
-        #    Weight is already negative (penalty). speed_error is positive.
-        desired_speed = np.clip(distance / 15.0, 0.1, 1.0) * self.cruise_speed
+        # 3. Approach speed management: 近距减速至 max_contact_velocity
+        approach_dist = 3.0 * self.docking_distance_threshold
+        if distance < approach_dist:
+            desired_speed = self.max_contact_velocity
+        else:
+            desired_speed = np.clip(distance / 15.0, 0.1, 1.0) * self.cruise_speed
         speed_error = abs(approach_speed - desired_speed) / max(self.cruise_speed, 0.1)
         r_speed = w.get('speed', -0.1) * speed_error
+
+        if distance < approach_dist and contact_speed > self.max_contact_velocity:
+            overspeed_ratio = (contact_speed - self.max_contact_velocity) / self.max_contact_velocity
+            r_speed += w.get('speed', -0.1) * overspeed_ratio * 2.0
         reward += r_speed
         info['r_speed'] = r_speed
 
@@ -96,17 +162,41 @@ class DockingReward:
         reward += r_corridor
         info['r_corridor'] = r_corridor
 
-        # 5. Collision penalty (terminal, weight is already negative)
+        # 5. Collision penalty (terminal)
         if collided:
             r_collision = w.get('collision', -20.0)
             reward += r_collision
             info['r_collision'] = r_collision
 
-        # 6. Docked bonus (terminal, weight is already positive)
-        if distance <= self.docking_distance_threshold and alignment <= self.alignment_threshold:
-            r_docked = w.get('docked', 50.0)
-            reward += r_docked
-            info['r_docked'] = r_docked
+        # 6. Contact reward: 漏斗几何质量（替代旧的固定 docked 奖金）
+        is_in_dock_zone = (
+            distance <= self.docking_distance_threshold
+            and alignment <= self.alignment_threshold
+        )
+        speed_ok = contact_speed <= self.max_contact_velocity
+
+        if is_in_dock_zone:
+            g = compute_funnel_contact_quality(
+                lateral_offset=lateral_offset,
+                along_distance=along_distance,
+                entry_angle=entry_angle,
+                funnel_half_length=self.funnel_half_length,
+                funnel_half_width=self.funnel_half_width,
+            )
+            info['funnel_quality'] = g
+
+            contact_weight = w.get('contact', 200.0)
+            if speed_ok:
+                r_contact = contact_weight * max(g, 0.0)
+            else:
+                overspeed_penalty = min(
+                    (contact_speed - self.max_contact_velocity) / self.max_contact_velocity,
+                    1.0,
+                )
+                r_contact = contact_weight * max(g, 0.0) * (1.0 - overspeed_penalty)
+                r_contact -= abs(contact_weight) * 0.3 * overspeed_penalty
+            reward += r_contact
+            info['r_contact'] = r_contact
 
         info['total'] = reward
         return reward, info

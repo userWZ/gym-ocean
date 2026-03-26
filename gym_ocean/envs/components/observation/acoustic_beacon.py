@@ -17,35 +17,32 @@ Typical accuracy at short range (<30 m): range ~0.1-0.5 m, bearing ~0.5-2°.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import ClassVar, Dict, Optional
 
 import numpy as np
 
+from ._base import BaseSensorConfig
 from ....utils import ssa, Rzyx
 
 
 @dataclass
-class AcousticBeaconConfig:
+class AcousticBeaconConfig(BaseSensorConfig):
     """USBL-like acoustic beacon configuration."""
 
-    # Range noise: std = alpha * range + beta  (meters)
+    _PRESETS: ClassVar[Dict[str, str]] = {
+        'no_noise': 'no_noise',
+        'low_noise': 'low_noise',
+        'moderate_noise': 'moderate_noise',
+        'high_noise': 'high_noise',
+    }
+
     range_alpha: float = 0.01
     range_beta: float = 0.1
-
-    # Bearing noise std (radians) for both azimuth and elevation
     bearing_std: float = np.deg2rad(1.0)
-
-    # Outlier model: with probability p_outlier, bearing gets a large error
     p_outlier: float = 0.02
     outlier_std: float = np.deg2rad(15.0)
-
-    # Maximum operating range (beyond this, signal is lost)
     max_range: float = 100.0
-
-    # Minimum detectable range
     min_range: float = 0.3
-
-    # Signal quality decay rate (quality = exp(-decay * range))
     quality_decay: float = 0.03
 
     @classmethod
@@ -84,24 +81,6 @@ class AcousticBeaconConfig:
             p_outlier=0.05,
             outlier_std=np.deg2rad(20.0),
         )
-
-    @classmethod
-    def from_dict(cls, data: dict) -> 'AcousticBeaconConfig':
-        if not data:
-            return cls()
-        preset = data.pop('preset', None)
-        if preset == 'no_noise':
-            cfg = cls.no_noise()
-        elif preset == 'low_noise':
-            cfg = cls.low_noise()
-        elif preset == 'high_noise':
-            cfg = cls.high_noise()
-        else:
-            cfg = cls()
-        for k, v in data.items():
-            if hasattr(cfg, k):
-                setattr(cfg, k, v)
-        return cfg
 
 
 class AcousticBeacon:
@@ -209,7 +188,7 @@ class AcousticBeacon:
             'detected': True,
         }
 
-    def measure_to_observation(
+    def to_observation(
         self,
         vehicle_position: np.ndarray,
         vehicle_attitude: np.ndarray,
@@ -217,7 +196,7 @@ class AcousticBeacon:
         np_random: Optional[np.random.Generator] = None,
     ) -> np.ndarray:
         """
-        Convenience: measure and return as a flat observation vector.
+        统一归一化接口：测量并返回扁平观测向量。
 
         Returns:
             (4,) array: [range_norm, azimuth_norm, elevation_norm, quality]
@@ -230,6 +209,9 @@ class AcousticBeacon:
             np.clip(m['elevation'] / (np.pi / 2), -1, 1),
             m['quality'] * 2 - 1,              # [0,1] → [-1, 1]
         ], dtype=np.float32)
+
+    # 向后兼容别名
+    measure_to_observation = to_observation
 
     def reset(self) -> None:
         """Reset sensor state (placeholder for future stateful filtering)."""

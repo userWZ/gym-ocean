@@ -101,16 +101,16 @@ class PathFollowingEnv(BaseAUVEnv):
             return state
 
         base_pos = waypoints[0].copy()
-        base_pos[0] += np.random.uniform(-5.0, 5.0)
-        base_pos[1] += np.random.uniform(-5.0, 5.0)
-        base_pos[2] += np.random.uniform(-2.0, 2.0)
+        base_pos[0] += self.np_random.uniform(-5.0, 5.0)
+        base_pos[1] += self.np_random.uniform(-5.0, 5.0)
+        base_pos[2] += self.np_random.uniform(-2.0, 2.0)
         state[0:3] = base_pos
 
         if len(waypoints) > 1:
             delta = waypoints[1] - waypoints[0]
-            state[5] = np.arctan2(delta[1], delta[0]) + np.random.uniform(-np.pi / 4, np.pi / 4)
+            state[5] = np.arctan2(delta[1], delta[0]) + self.np_random.uniform(-np.pi / 4, np.pi / 4)
         else:
-            state[5] = np.random.uniform(-np.pi, np.pi)
+            state[5] = self.np_random.uniform(-np.pi, np.pi)
 
         state[6] = 0.5
         return state

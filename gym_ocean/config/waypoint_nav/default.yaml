@@ -1,0 +1,51 @@
+# WaypointNavEnv 默认配置
+task: waypoint_nav
+
+# 世界配置
+env:
+  current: moderate
+  terrain:
+    preset: flat
+    base_depth: -60.0
+  bounds:
+    x: [-300, 300]
+    y: [-300, 300]
+
+observe_current: true
+
+# 任务参数
+task_config:
+  obstacles:
+    preset: none
+  n_waypoints: 5
+  waypoint_threshold: 10.0
+  max_leg_distance: 150.0
+  leg_distance_range: [30.0, 80.0]
+  depth_range: [-50.0, -5.0]
+  enable_dvl: false
+  dvl:
+    preset: velocity_only
+
+# 奖励组件
+rewards:
+  - progress
+  - waypoint_bonus
+  - smoothness
+
+reward_weights:
+  progress: 5.0
+  waypoint_bonus: 3.0
+  smoothness: 0.05
+  collision: 3.0
+  success: 1.0
+
+reward_configs:
+  progress:
+    time_penalty: -0.01
+  waypoint_bonus:
+    per_waypoint: 50.0
+    all_reached: 200.0
+
+# 仿真参数
+max_steps: 4000
+step_size: 0.1

@@ -110,9 +110,9 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
 
         if self.trajectory is not None:
             pos = self.trajectory.position(0.0).copy()
-            pos[0] += np.random.uniform(-2.0, 2.0)
-            pos[1] += np.random.uniform(-2.0, 2.0)
-            pos[2] += np.random.uniform(-1.0, 1.0)
+            pos[0] += self.np_random.uniform(-2.0, 2.0)
+            pos[1] += self.np_random.uniform(-2.0, 2.0)
+            pos[2] += self.np_random.uniform(-1.0, 1.0)
         else:
             pos = np.array([0.0, 0.0, -10.0])
 
@@ -125,11 +125,11 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         if self.trajectory is not None:
             v0 = self.trajectory.velocity(0.0)
             if np.linalg.norm(v0[:2]) > 1e-6:
-                state[5] = np.arctan2(v0[1], v0[0]) + np.random.uniform(-0.3, 0.3)
+                state[5] = np.arctan2(v0[1], v0[0]) + self.np_random.uniform(-0.3, 0.3)
             else:
-                state[5] = np.random.uniform(-np.pi, np.pi)
+                state[5] = self.np_random.uniform(-np.pi, np.pi)
         else:
-            state[5] = np.random.uniform(-np.pi, np.pi)
+            state[5] = self.np_random.uniform(-np.pi, np.pi)
 
         state[6] = 0.5
         return state

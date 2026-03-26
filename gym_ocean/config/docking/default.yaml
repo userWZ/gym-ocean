@@ -1,4 +1,4 @@
-# Docking 默认配置 v2
+# Docking 默认配置 v3（漏斗几何质量评估 + 接触速度约束）
 task: docking
 
 # 世界配置
@@ -6,7 +6,7 @@ env:
   current: calm
   terrain: flat
   bounds:
-    x: [-150, 150]     # Docking 任务：300x300m
+    x: [-150, 150]
     y: [-150, 150]
 
 # 任务配置
@@ -18,23 +18,33 @@ task_config:
   max_distance: 50.0
   cruise_speed: 1.5
 
+  # 接触速度约束 (m/s)：AUV 进入对接区域时速度不得超过此值
+  # 参考 Palomeras & Ridao (2024)，真实 AUV 对接速度约 0.3 m/s
+  max_contact_velocity: 0.3
+
   # 训练难度: easy / medium / hard
   difficulty: medium
 
   # 声学信标噪声: no_noise / low_noise / moderate_noise / high_noise
   beacon_noise: no_noise
 
-  # 是否启用 FLS 声纳（无障碍物时可关闭以减少观测维度）
+  # 是否启用 FLS 声纳
   enable_fls: true
 
   # 对接站配置
   docking_station:
-    type: cylinder
+    type: funnel
     radius: 3.0
     height: 2.0
     dock_opening:
       radius: 1.5
       depth: 2.0
+
+  # 漏斗几何参数（用于对接质量评估）
+  # 参考 Esteba et al. (2021) 几何度量
+  funnel:
+    half_length: 2.0    # 漏斗纵深半长 (m)
+    half_width: 0.5     # 漏斗入口半宽 (m)
 
   # 进近通道
   approach_cone:
@@ -47,7 +57,7 @@ task_config:
     count: 4
     radius: 0.4
     color: yellow
-  
+
   # 随机初始化配置
   randomization:
     enabled: true
@@ -67,4 +77,4 @@ reward_weights:
   speed: 0.1
   corridor: 0.1
   collision: 20.0
-  docked: 50.0
+  contact: 200.0

@@ -59,7 +59,7 @@ def visualize_all_presets():
     output_path = output_dir / 'see_floor_presets.png'
     plt.savefig(str(output_path), dpi=150, bbox_inches='tight')
     print(f"已保存: {output_path}")
-    plt.show()
+    # plt.show()
 
 
 def visualize_single_terrain(terrain: Terrain, title: str = "terrain"):
@@ -94,7 +94,7 @@ def visualize_single_terrain(terrain: Terrain, title: str = "terrain"):
     output_path = output_dir / 'terrain_single.png'
     plt.savefig(str(output_path), dpi=150, bbox_inches='tight')
     print(f"已保存: {output_path}")
-    plt.show()
+    # plt.show()
 
 
 def visualize_custom_terrain():
@@ -109,7 +109,7 @@ def visualize_custom_terrain():
     )
     
     custom_terrain = (
-        TerrainGenerator(base)
+        TerrainGenerator(base.terrain_data, x_bounds=(-100, 100), y_bounds=(-100, 100))
         # 添加一个大型海山
         .add_seamount(center=(30, 30), height=35, radius=45, shape='plateau')
         # 添加一个锥形海山

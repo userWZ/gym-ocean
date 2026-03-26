@@ -214,3 +214,57 @@ def draw_current_field(ax, current, bounds: Dict) -> None:
                 )
     except Exception:
         pass
+
+
+def draw_fls_beams_3d(
+    ax,
+    env,
+    color: str = '#10b981',  # Emerald green for sonar returns
+    pt_size: int = 15,
+) -> None:
+    """
+    绘制前视声纳 (FLS) 探测点（Hit Points）。
+    
+    仅当环境拥有 fls 组件且可访问车辆姿态时才绘制。
+    """
+    if not hasattr(env, 'fls') or env.fls is None:
+        return
+    if not hasattr(env, 'vehicle') or env.vehicle is None:
+        return
+        
+    try:
+        # 获取 FLS 配置
+        fls = env.fls
+        cfg = fls.config
+        
+        # 强制利用环境数据再次扫描以获取命中点
+        pos = env.vehicle.position
+        att = getattr(env.vehicle, 'attitude', np.zeros(3))
+        terrain = getattr(env, 'terrain', None)
+        obstacles = getattr(env, 'obstacles', None)
+        
+        # 执行扫描得到 ranges
+        ranges = fls.scan(pos, att, terrain, obstacles)
+        
+        # 将局部波束方向转为世界系
+        from gym_ocean.envs.components.observation.forward_looking_sonar import _Rzyx
+        R = _Rzyx(*att)
+        beam_dirs_world = (R @ fls._beam_dirs_body.T).T
+        
+        # 计算交点世界坐标 (排除达到最大距离即没有命中的光束)
+        hit_points = pos + ranges[:, None] * beam_dirs_world
+        valid_hits = ranges < (cfg.max_range * 0.99)
+        
+        if np.any(valid_hits):
+            valid_pts = hit_points[valid_hits]
+            ax.scatter(
+                valid_pts[:, 0], valid_pts[:, 1], valid_pts[:, 2],
+                c=color, s=pt_size, marker='x', alpha=0.9, label='FLS Hits'
+            )
+            
+            # 绘制探测视锥边界线 (可选项：连接 AUV 到命中点)
+            for pt in valid_pts[::max(1, len(valid_pts)//10)]:
+                ax.plot([pos[0], pt[0]], [pos[1], pt[1]], [pos[2], pt[2]], 
+                        color=color, alpha=0.3, linewidth=0.8)
+    except Exception:
+        pass

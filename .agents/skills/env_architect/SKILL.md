@@ -21,7 +21,7 @@ description: 专门负责检查和完善新建/修改的任务环境，确保其
     -   `step(self, action)` 必须返回 `(obs, reward, terminated, truncated, info)` 这 5 个值。
 2.  **解耦原则**：任务环境 (`Task Env`) 绝对不能包含流体动力学计算、AUV 状态更新的具体物理逻辑。这些必须交给 `self.ocean_env.step()` 或底层的 `vehicles` 模块去处理。任务环境只负责**定义奖励 (Reward)**、**判断终止条件 (Termination/Truncation)** 和**包装观测值 (Observation)**。
 3.  **遵循用户全局规则**：
-    -   使用 conda 环境 `auv-sb3`。
+    -   使用 conda 环境 `auv`。
     -   必须输出中文。
     -   代码注释必须是中文。
     -   无需考虑向后兼容（除非用户特别强调）。
@@ -34,7 +34,7 @@ description: 专门负责检查和完善新建/修改的任务环境，确保其
     -   检查 `step` 和 `reset` 方法的签名和返回值数量是否正确。
 3.  **测试驱动**：
     -   基于该环境，如果 `tests/unit/envs/` 下没有对应的测试文件，**必须主动创建**一个。
-    -   运行测试套件：执行终端命令 `conda run -n auv-sb3 pytest tests/unit/envs/test_你的环境名.py` (或者运行整个 tests/unit)。
+    -   运行测试套件：执行终端命令 `conda run -n auv pytest tests/unit/envs/test_你的环境名.py` (或者运行整个 tests/unit)。
 4.  **报告与修复**：
     -   如果测试失败，阅读并分析报错日志（如：维度不匹配，返回了 4 个值而不是 5 个等）。
     -   直接修改代码修复问题。

@@ -1,0 +1,24 @@
+# Baseline: DepthTracking（无洋流）
+task: depth_tracking
+
+env:
+  current: calm
+  terrain:
+    preset: flat
+    base_depth: -60.0
+  bounds:
+    x: [-200, 200]
+    y: [-200, 200]
+
+observe_current: false
+
+task_config:
+  obstacles:
+    preset: none
+  profile: sinusoidal
+  depth_range: [-40.0, -5.0]
+  amplitude: 10.0
+  period_steps: 800
+  max_depth_error: 8.0
+
+max_steps: 3000

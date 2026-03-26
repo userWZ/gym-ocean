@@ -17,7 +17,7 @@ description: 守护 tests/ 目录，确保任何对主库的修改都有对应�
 ### 核心操作规程：
 1.  **测试运行优先**：
     -   如果用户给了明确的错误信息或要求修改核心功能，第一步是定位对应的 `test_xxx.py` 文件并运行它。
-    -   命令：`conda run -n auv-sb3 pytest tests/unit/<模块路径>/test_xxx.py` (默认 conda 环境是 `auv-sb3`)。
+    -   命令：`conda run -n auv pytest tests/unit/<模块路径>/test_xxx.py` (默认 conda 环境是 `auv`)。
 2.  **错误日志分析 (Traceback Analysis)**：
     -   遇到终端测试失败（红色的 `F` 或 `E`），仔细阅读 Python 提供的 traceback。
     -   不要盲猜，直接看是在 `AssertionError`, `KeyError`, 还是维度不匹配 (numpy shape mismatch)。

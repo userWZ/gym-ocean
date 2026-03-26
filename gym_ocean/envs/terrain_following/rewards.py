@@ -51,7 +51,7 @@ class TerrainFollowingReward:
         """
         self.k_cross_track = tracking_cfg.get('k_cross_track', 0.5)
         self.k_heading = tracking_cfg.get('k_heading', 2.0)
-        self.k_progress = tracking_cfg.get('k_progress', 15.0)
+        self.k_progress = tracking_cfg.get('k_progress', 5.0)
         self.max_cross_track = tracking_cfg.get('max_cross_track', 15.0)
         self.accept_rad = accept_rad
 
@@ -65,8 +65,8 @@ class TerrainFollowingReward:
         self.clearance_max_reward = clearance_cfg.get('max_reward', 1.0)
 
         # 航点通过奖励参数
-        self.waypoint_base_bonus = tracking_cfg.get('waypoint_bonus', 15.0)
-        self.completion_bonus = tracking_cfg.get('completion_bonus', 50.0)
+        self.waypoint_base_bonus = tracking_cfg.get('waypoint_bonus', 5.0)
+        self.completion_bonus = tracking_cfg.get('completion_bonus', 20.0)
 
         # 姿态稳定参数
         self.k_attitude = tracking_cfg.get('k_attitude', 0.1)

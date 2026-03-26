@@ -17,18 +17,26 @@ Typical configurations:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import List, Optional, TYPE_CHECKING
+from dataclasses import dataclass
+from typing import ClassVar, Dict, List, Optional, TYPE_CHECKING
 
 import numpy as np
+
+from ._base import BaseSensorConfig
 
 if TYPE_CHECKING:
     from ....environment.terrain import Terrain
 
 
 @dataclass
-class FLSConfig:
+class FLSConfig(BaseSensorConfig):
     """Forward-Looking Sonar configuration."""
+
+    _PRESETS: ClassVar[Dict[str, str]] = {
+        'terrain_profile': 'terrain_profile',
+        'obstacle_avoidance': 'obstacle_avoidance',
+        'combined': 'combined',
+    }
 
     n_beams_h: int = 5
     n_beams_v: int = 5
@@ -85,24 +93,6 @@ class FLSConfig:
     @property
     def n_beams(self) -> int:
         return self.n_beams_h * self.n_beams_v
-
-    @classmethod
-    def from_dict(cls, data: dict) -> 'FLSConfig':
-        if not data:
-            return cls()
-        preset = data.pop('preset', None)
-        if preset == 'terrain_profile':
-            cfg = cls.terrain_profile()
-        elif preset == 'obstacle_avoidance':
-            cfg = cls.obstacle_avoidance()
-        elif preset == 'combined':
-            cfg = cls.combined()
-        else:
-            cfg = cls()
-        for k, v in data.items():
-            if hasattr(cfg, k):
-                setattr(cfg, k, v)
-        return cfg
 
 
 def _Rzyx(phi: float, theta: float, psi: float) -> np.ndarray:
@@ -269,23 +259,25 @@ class ForwardLookingSonar:
 
         return ranges
 
+    def to_observation(self, ranges: np.ndarray) -> np.ndarray:
+        """
+        统一归一化接口：将原始 ranges 转为 [0, 1] 归一化距离向量。
+
+        0 = very close, 1 = max_range。
+        """
+        return np.clip(ranges / self.config.max_range, 0, 1).astype(np.float32)
+
+    # 向后兼容别名
+    ranges_to_distances_normalized = to_observation
+
     def ranges_to_observation(self, ranges: np.ndarray) -> np.ndarray:
         """
-        Convert raw ranges to normalized observation [0, 1].
+        Convert raw ranges to "closeness" observation [0, 1].
 
         0 = max_range (no obstacle), 1 = min_range (very close).
-        This "closeness" convention matches the existing SensorSystem.
         """
         closeness = 1.0 - np.clip(ranges / self.config.max_range, 0, 1)
         return closeness.astype(np.float32)
-
-    def ranges_to_distances_normalized(self, ranges: np.ndarray) -> np.ndarray:
-        """
-        Convert raw ranges to normalized distances [0, 1].
-
-        0 = very close, 1 = max_range.
-        """
-        return np.clip(ranges / self.config.max_range, 0, 1).astype(np.float32)
 
     def get_terrain_profile_from_ranges(
         self,

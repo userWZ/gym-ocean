@@ -27,6 +27,8 @@ from ..components.observation import (
     normalize_heading_errors,
     ForwardLookingSonar,
     FLSConfig,
+    DVL,
+    DVLConfig,
 )
 from ..components import TerminationReason
 from .rewards import TerrainFollowingReward
@@ -107,14 +109,24 @@ class TerrainFollowingEnv(BaseAUVEnv):
         else:
             self.fls = ForwardLookingSonar(FLSConfig.terrain_profile())
 
-        # Observation space: vehicle(9) + current(3?) + heading_err(2) + sonar(n_beams) + clearance_err(1) + abs_clearance(1)
+        # DVL（可选：提供带噪声的速度和 altitude 测量）
+        self._enable_dvl = getattr(tc, 'enable_dvl', False)
+        if self._enable_dvl:
+            dvl_raw = getattr(tc, 'dvl', None) or {}
+            self.dvl = DVL(DVLConfig.from_dict(dvl_raw))
+        else:
+            self.dvl = None
+
+        # Observation space
         base_obs = 9
         if cfg.observe_current:
             base_obs += 3
-        base_obs += 2
-        base_obs += self.fls.n_beams
-        base_obs += 1  # clearance error
-        base_obs += 1  # absolute clearance
+        base_obs += 2                   # heading/pitch error
+        base_obs += self.fls.n_beams    # FLS
+        base_obs += 1                   # clearance error
+        base_obs += 1                   # absolute clearance
+        if self.dvl is not None:
+            base_obs += self.dvl.observation_size
 
         self.observation_space = gym.spaces.Box(
             low=-1.0, high=1.0, shape=(base_obs,), dtype=np.float32,
@@ -128,16 +140,16 @@ class TerrainFollowingEnv(BaseAUVEnv):
         waypoints = self.path.waypoints
 
         base_pos = waypoints[0].copy()
-        base_pos[0] += np.random.uniform(-3.0, 3.0)
-        base_pos[1] += np.random.uniform(-3.0, 3.0)
-        base_pos[2] += np.random.uniform(-1.5, 1.5)
+        base_pos[0] += self.np_random.uniform(-3.0, 3.0)
+        base_pos[1] += self.np_random.uniform(-3.0, 3.0)
+        base_pos[2] += self.np_random.uniform(-1.5, 1.5)
         state[0:3] = base_pos
 
         if len(waypoints) > 1:
             delta = waypoints[1] - waypoints[0]
-            state[5] = np.arctan2(delta[1], delta[0]) + np.random.uniform(-np.pi/4, np.pi/4)
+            state[5] = np.arctan2(delta[1], delta[0]) + self.np_random.uniform(-np.pi/4, np.pi/4)
         else:
-            state[5] = np.random.uniform(-np.pi, np.pi)
+            state[5] = self.np_random.uniform(-np.pi, np.pi)
 
         state[6] = 0.5
         return state
@@ -169,6 +181,8 @@ class TerrainFollowingEnv(BaseAUVEnv):
         self.reward_model.reset()
         self._collision_count = 0
         self.fls.reset()
+        if self.dvl is not None:
+            self.dvl.reset()
         self._sonar_ranges = None
 
         return {
@@ -291,6 +305,9 @@ class TerrainFollowingEnv(BaseAUVEnv):
 
         clearance_norm = clearance / self.MAX_CLEARANCE_NORM
         obs_parts.append(np.array([np.clip(clearance_norm, -1.0, 1.0)], dtype=np.float32))
+
+        if self.dvl is not None:
+            obs_parts.append(self.dvl.to_observation(self.vehicle, self.terrain))
 
         return np.concatenate(obs_parts).astype(np.float32)
 

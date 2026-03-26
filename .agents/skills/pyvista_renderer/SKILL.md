@@ -26,5 +26,5 @@ description: 专注于 gym_ocean/visualization/renderers/pyvista_renderer.py，�
     -   运行用户的可视化脚本，观察终端是否有 VTK 报错（如 `Segmentation fault` 或者内存泄漏）。
 4.  **修改反馈与强制要求**：
     -   修改完成后，给用户提供一段中文说明：解释优化的具体原理（例如：“我将 AUV 的 mesh 更新改为了只修改姿态变换矩阵，而不再重新生成球体，帧率会显著提升”）。
-    -   使用 `conda run -n auv-sb3 python <某个可视化demo脚本>` 来验证代码不会闪退。
+    -   使用 `conda run -n auv python <某个可视化demo脚本>` 来验证代码不会闪退。
     -   全部注释必须是中文。

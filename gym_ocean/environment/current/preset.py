@@ -277,11 +277,14 @@ class CurrentPreset:
         preset_name = config.preset
         current_config = get_preset(preset_name)
 
+        current_seed = int(np.random.randint(0, 2**31))
+
         if not current_config.eddy_field.enabled:
             return Current(
                 config=current_config,
                 x_bounds=bounds.x_bounds,
                 y_bounds=bounds.y_bounds,
+                seed=current_seed,
             )
 
         if terrain is not None:
@@ -318,4 +321,5 @@ class CurrentPreset:
             config=new_config,
             x_bounds=bounds.x_bounds,
             y_bounds=bounds.y_bounds,
+            seed=current_seed,
         )

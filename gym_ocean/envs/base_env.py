@@ -218,7 +218,7 @@ class BaseAUVEnv(gym.Env, ABC):
         """
         super().reset(seed=seed)
         if seed is not None:
-            np.random.seed(seed)
+            np.random.seed(seed % (2**31))
 
         self._environs = self._environs_generator.generate(self._environs_config)
         # 动态障碍物由任务层(Task)管理，这里初始化为空

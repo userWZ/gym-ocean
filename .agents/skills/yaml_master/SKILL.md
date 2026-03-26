@@ -22,7 +22,7 @@ description: 专门管理和检查 config/ 下的 yaml 文件，确保配置的�
     -   检查目标环境 Python 代码中用于加载和验证配置的 Pydantic 模型或 Dataclass。确保你写入 YAML 的数据类型（例如列表、浮点数）与代码预期一致，防止在解析时引发异常。
 3.  **排错流程**：
     -   优先检查 `gym_ocean/config/configuration.py` 或 `manager.py` 这类读取文件的入口逻辑。
-    -   修改对应的 yaml 文件后，必须使用 `conda run -n auv-sb3 python -c "from gym_ocean.config.loader import load_config; print(load_config('你想测的yaml'))"` 类似方式或运行任意单元测试确保没写错缩进。
+    -   修改对应的 yaml 文件后，必须使用 `conda run -n auv python -c "from gym_ocean.config.loader import load_config; print(load_config('你想测的yaml'))"` 类似方式或运行任意单元测试确保没写错缩进。
 4.  **强制规则约束**：
     -   不要修改或者删除用户没有点名要求删除的配置项。
     -   用中文回复用户的修改报告，解释你是在哪几个 yaml 文件里增加了什么字段。

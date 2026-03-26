@@ -23,7 +23,7 @@ from ..tasks import get_visualizer, TaskVisualizer
 from ..plots.scene import (
     draw_3d_scene_base, setup_3d_axes, draw_ocean_cube, 
     draw_water_surface, draw_obstacles_3d, draw_terrain_3d, 
-    draw_terrain_contours, draw_current_field
+    draw_terrain_contours, draw_current_field, draw_fls_beams_3d
 )
 
 from ..plots.scene import (
@@ -106,6 +106,9 @@ class AUVVisualizer:
             # 车辆
             if hasattr(env, 'vehicle') and env.vehicle is not None:
                 draw_auv_model(ax, env.vehicle, colors['vehicle'])
+            
+            # FLS 声纳探测
+            draw_fls_beams_3d(ax, env, color='#10b981')
             
             setup_3d_axes(ax, bounds, '3D View')
 

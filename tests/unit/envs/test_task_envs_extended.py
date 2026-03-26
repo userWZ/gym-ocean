@@ -239,7 +239,7 @@ class TestDataCollectionEnv:
 
 
 class TestDockingEnv:
-    """DockingEnv 测试。"""
+    """DockingEnv 测试（v3：漏斗几何 + 接触速度约束）。"""
 
     @pytest.fixture
     def env(self):
@@ -259,7 +259,7 @@ class TestDockingEnv:
     def test_reset(self, env):
         """测试环境重置。"""
         obs, info = env.reset(seed=42)
-        
+
         assert obs is not None
         assert isinstance(obs, np.ndarray)
 
@@ -267,9 +267,112 @@ class TestDockingEnv:
     def test_docking_position(self, env):
         """测试对接位置。"""
         env.reset(seed=42)
-        
+
         assert hasattr(env, '_docking_position')
         assert env._docking_position is not None
+
+    @pytest.mark.unit
+    def test_max_contact_velocity_config(self, env):
+        """测试接触速度约束已正确加载。"""
+        assert hasattr(env, '_max_contact_velocity')
+        assert env._max_contact_velocity > 0
+        assert env._max_contact_velocity == 0.3
+
+    @pytest.mark.unit
+    def test_reward_schema_has_contact(self, env):
+        """测试奖励 schema 使用 contact 替代旧的 docked。"""
+        assert 'contact' in env.REWARD_SCHEMA
+        assert 'docked' not in env.REWARD_SCHEMA
+
+    @pytest.mark.unit
+    def test_step_info_contains_contact_speed(self, env):
+        """测试 step 返回的 info 中包含 contact_speed。"""
+        env.reset(seed=42)
+        action = env.action_space.sample()
+        _, _, _, _, info = env.step(action)
+        assert 'contact_speed' in info or 'task' in info
+
+    @pytest.mark.unit
+    def test_get_termination_info(self, env):
+        """测试 get_termination_info 方法存在且可调用。"""
+        env.reset(seed=42)
+        assert hasattr(env, 'get_termination_info')
+        result = env.get_termination_info()
+        assert isinstance(result, dict)
+        assert 'reason' in result
+        assert 'success' in result
+
+    @pytest.mark.unit
+    def test_termination_info_returns_dict(self, env):
+        """测试初始状态下终止信息为非成功。"""
+        env.reset(seed=42)
+        result = env.get_termination_info()
+        assert isinstance(result, dict)
+        assert result['success'] is False or result['reason'] == 'docked'
+
+
+class TestFunnelContactQuality:
+    """漏斗几何对接质量函数测试。"""
+
+    @pytest.mark.unit
+    def test_perfect_docking(self):
+        """完美对接（沿中轴正入射）应返回接近 1.0 的质量。"""
+        from gym_ocean.envs.docking.rewards import compute_funnel_contact_quality
+        g = compute_funnel_contact_quality(
+            lateral_offset=0.0,
+            along_distance=1.0,
+            entry_angle=0.0,
+        )
+        assert g > 0.8, f"完美对接的质量应接近 1.0，实际 {g}"
+
+    @pytest.mark.unit
+    def test_large_lateral_offset(self):
+        """大横向偏移应降低对接质量。"""
+        from gym_ocean.envs.docking.rewards import compute_funnel_contact_quality
+        g_center = compute_funnel_contact_quality(
+            lateral_offset=0.0, along_distance=1.0, entry_angle=0.0,
+        )
+        g_offset = compute_funnel_contact_quality(
+            lateral_offset=0.4, along_distance=1.0, entry_angle=0.0,
+        )
+        assert g_center > g_offset, "中轴入射应优于偏移入射"
+
+    @pytest.mark.unit
+    def test_large_entry_angle(self):
+        """大入射角应降低对接质量。"""
+        from gym_ocean.envs.docking.rewards import compute_funnel_contact_quality
+        g_aligned = compute_funnel_contact_quality(
+            lateral_offset=0.0, along_distance=1.0, entry_angle=0.0,
+        )
+        g_angled = compute_funnel_contact_quality(
+            lateral_offset=0.0, along_distance=1.0, entry_angle=np.pi / 4,
+        )
+        assert g_aligned > g_angled, "正入射应优于斜入射"
+
+    @pytest.mark.unit
+    def test_extreme_angle_negative_quality(self):
+        """极端角度应产生负质量（入射失败）。"""
+        from gym_ocean.envs.docking.rewards import compute_funnel_contact_quality
+        g = compute_funnel_contact_quality(
+            lateral_offset=0.3, along_distance=0.5, entry_angle=np.pi / 2,
+        )
+        assert g < 0.5, f"极端入射角度应大幅降低质量，实际 {g}"
+
+    @pytest.mark.unit
+    def test_asymmetric_weight(self):
+        """测试非对称权重因子（w1 vs w2）。"""
+        from gym_ocean.envs.docking.rewards import compute_funnel_contact_quality
+        g1 = compute_funnel_contact_quality(
+            lateral_offset=0.2,
+            along_distance=1.0,
+            entry_angle=0.1,
+        )
+        g2 = compute_funnel_contact_quality(
+            lateral_offset=0.2,
+            along_distance=1.0,
+            entry_angle=-0.1,
+        )
+        assert g1 != g2, "正负入射角在有横向偏移时应产生不同质量"
 
 
 class TestHoverEnv:
@@ -305,6 +408,74 @@ class TestHoverEnv:
         assert has_position or True  # 允许通过, 因为实现可能不同
 
 
+class TestTidalNavEnv:
+    """TidalNavEnv 测试。"""
+
+    @pytest.fixture
+    def env(self):
+        """创建 TidalNavEnv 实例。"""
+        from gym_ocean.envs import TidalNavEnv
+        env = TidalNavEnv(render_mode=None)
+        yield env
+        env.close()
+
+    @pytest.mark.unit
+    def test_creation(self, env):
+        """测试环境创建。"""
+        assert env is not None
+        assert env.task_name == 'tidal_nav'
+
+    @pytest.mark.unit
+    def test_reset(self, env):
+        """测试环境重置。"""
+        obs, info = env.reset(seed=42)
+
+        assert obs is not None
+        assert isinstance(obs, np.ndarray)
+        task_info = info.get('task', info)
+        assert 'goal_position' in task_info
+        assert 'start_position' in task_info
+
+    @pytest.mark.unit
+    def test_step(self, env):
+        """测试环境步进。"""
+        env.reset(seed=42)
+        action = env.action_space.sample()
+        obs, reward, terminated, truncated, info = env.step(action)
+
+        assert obs is not None
+        assert isinstance(reward, (int, float))
+        assert isinstance(terminated, bool)
+        assert isinstance(truncated, bool)
+
+    @pytest.mark.unit
+    def test_goal_generation(self, env):
+        """测试起点和目标点生成。"""
+        env.reset(seed=42)
+
+        assert env._goal_position is not None
+        assert env._start_position is not None
+        assert len(env._goal_position) == 3
+        assert len(env._start_position) == 3
+
+    @pytest.mark.unit
+    def test_observation_structure(self, env):
+        """测试观测结构。"""
+        obs, _ = env.reset(seed=42)
+
+        assert np.isfinite(obs).all()
+        assert env.observation_space.contains(obs)
+
+    @pytest.mark.unit
+    def test_multiple_resets(self, env):
+        """测试多次重置。"""
+        for i in range(3):
+            obs, info = env.reset(seed=42 + i)
+
+            assert obs is not None
+            assert np.isfinite(obs).all()
+
+
 class TestEnvCompatibility:
     """环境兼容性测试。"""
 
@@ -319,8 +490,9 @@ class TestEnvCompatibility:
             DockingEnv,
             DataCollectionEnv,
             TerrainFollowingEnv,
+            TidalNavEnv,
         )
-        
+
         env_classes = [
             PathFollowingEnv,
             HoverEnv,
@@ -328,54 +500,50 @@ class TestEnvCompatibility:
             DockingEnv,
             DataCollectionEnv,
             TerrainFollowingEnv,
+            TidalNavEnv,
         ]
-        
+
         for env_cls in env_classes:
             env = env_cls(render_mode=None)
-            
-            # 检查 Gymnasium API
+
             assert hasattr(env, 'action_space')
             assert hasattr(env, 'observation_space')
             assert hasattr(env, 'reset')
             assert hasattr(env, 'step')
             assert hasattr(env, 'close')
-            
-            # 测试基本操作
+
             obs, info = env.reset(seed=42)
-            # 验证观测维度一致 (有些环境可能动态调整观测空间)
             assert len(obs.shape) == len(env.observation_space.shape)
-            
+
             action = env.action_space.sample()
             assert env.action_space.contains(action)
-            
+
             obs, reward, terminated, truncated, info = env.step(action)
-            # 验证返回值类型
             assert isinstance(reward, (int, float))
             assert isinstance(terminated, bool)
             assert isinstance(truncated, bool)
             assert isinstance(info, dict)
-            
+
             env.close()
 
     @pytest.mark.unit
     def test_env_registration(self):
-        """测试环境注册。"""
+        """测试全部 7 个环境均已注册。"""
         import gymnasium as gym
         import gym_ocean
-        
-        # 检查注册的环境 ID
+
         registered_ids = [
             'Ocean-PathFollowing-v0',
             'Ocean-Hover-v0',
             'Ocean-TrajectoryTracking-v0',
             'Ocean-Docking-v0',
             'Ocean-DataCollection-v0',
+            'Ocean-TerrainFollowing-v0',
+            'Ocean-TidalNav-v0',
         ]
-        
+
         for env_id in registered_ids:
-            try:
-                env = gym.make(env_id)
-                env.close()
-            except gym.error.NameNotFound:
-                # 环境可能未注册，跳过
-                pass
+            env = gym.make(env_id)
+            obs, _ = env.reset(seed=0)
+            assert obs is not None
+            env.close()

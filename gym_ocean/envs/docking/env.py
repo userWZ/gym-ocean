@@ -1,16 +1,22 @@
 """
-对接任务环境 v2。
+对接任务环境 v3。
 
 目标：接近并与目标站对接。
-成功：以正确的对准角度和低速进入对接区域。
-失败：碰撞或距离过远。
+成功：以正确的对准角度和安全速度（≤ max_contact_velocity）进入对接区域。
+失败：碰撞、距离过远、或超速接触。
 
-v2 改进：
-- 用 AcousticBeacon (USBL) 替代 oracle 相对位置观测
-- 体坐标系下的 heading/pitch error + 接近速度分解
-- 距离感知的奖励函数（近距才强调对准）
-- 接近走廊信息进入观测和奖励
-- 改进的初始化策略（朝向大致面向对接站）
+v3 改进（基于 Palomeras & Ridao 2024 论文）：
+- 漏斗几何对接质量评估（基于 Esteba et al. 2021 的几何度量）
+- 接触速度约束（max_contact_velocity，默认 0.3 m/s）
+- 区分「成功对接」与「超速碰撞对接站」
+- 改进的奖励函数：用几何质量替代固定对接奖金
+
+保留特性（v2）：
+- AcousticBeacon (USBL) 声学定位
+- 体坐标系下的接近速度分解
+- 距离感知的对准惩罚
+- 进近走廊信息
+- 难度分级初始化
 """
 
 from __future__ import annotations
@@ -35,7 +41,7 @@ from ..components.observation import (
 
 class DockingEnv(BaseAUVEnv):
     """
-    对接任务环境 v2。
+    对接任务环境 v3（含漏斗几何质量评估 + 接触速度约束）。
 
     观测空间 (~22D without FLS, ~46D with FLS):
         - 载具状态 (9D): 线速度 + 姿态 + 角速度
@@ -47,24 +53,21 @@ class DockingEnv(BaseAUVEnv):
         - FLS 声纳 (24D, optional)
         - 能量状态 (3D, optional)
 
-    Configuration (via config dict):
-        docking_distance: 1.0
-        alignment_threshold: 10  # degrees
-        max_distance: 50.0
-        difficulty: 'medium'  # 'easy', 'medium', 'hard'
-        beacon_noise: 'no_noise'  # 'no_noise', 'low_noise', 'moderate_noise', 'high_noise'
-        enable_fls: true
+    对接成功条件:
+        - 距离 ≤ docking_distance
+        - 对准误差 ≤ alignment_threshold
+        - 接触速度 ≤ max_contact_velocity (默认 0.3 m/s)
     """
 
     task_name = 'docking'
 
     REWARD_SCHEMA = {
-        'distance': (1.0, False),
-        'alignment': (0.3, True),
-        'speed': (0.1, True),
-        'corridor': (0.1, False),
+        'distance': (3.0, False),
+        'alignment': (1.0, True),
+        'speed': (0.3, True),
+        'corridor': (0.5, False),
         'collision': (20.0, True),
-        'docked': (50.0, False),
+        'contact': (200.0, False),
     }
 
     def __init__(self, docking_position: Optional[np.ndarray] = None, *args, **kwargs):
@@ -77,6 +80,7 @@ class DockingEnv(BaseAUVEnv):
         self._alignment_threshold = np.deg2rad(tc.alignment_threshold)
         self._max_distance = tc.max_distance
         self._cruise_speed = tc.cruise_speed
+        self._max_contact_velocity = getattr(tc, 'max_contact_velocity', 0.3)
         self._difficulty = getattr(tc, 'difficulty', 'medium')
         self._enable_fls = getattr(tc, 'enable_fls', True)
 
@@ -85,13 +89,20 @@ class DockingEnv(BaseAUVEnv):
         cone_cfg = tc.approach_cone or {}
         cone_angle = cone_cfg.get('angle', 30) if isinstance(cone_cfg, dict) else 30
 
+        funnel_cfg = getattr(tc, 'funnel', None) or {}
+        funnel_half_length = funnel_cfg.get('half_length', 2.0)
+        funnel_half_width = funnel_cfg.get('half_width', 0.5)
+
         self.reward_model = DockingReward(
             weights=self._reward_weights,
             docking_distance_threshold=self._docking_distance_threshold,
             alignment_threshold=self._alignment_threshold,
             max_distance=self._max_distance,
             cruise_speed=self._cruise_speed,
+            max_contact_velocity=self._max_contact_velocity,
             approach_cone_angle=cone_angle,
+            funnel_half_length=funnel_half_length,
+            funnel_half_width=funnel_half_width,
         )
 
         self._docking_position = self._external_docking_position
@@ -285,6 +296,9 @@ class DockingEnv(BaseAUVEnv):
                 self.terrain, self.obstacles, self.np_random,
             )
 
+        contact_speed = float(np.linalg.norm(self.vehicle.relative_velocity[:3]))
+        entry_angle = self._compute_entry_angle()
+
         max_dist = max(distance, self._max_distance)
         progress = max(0.0, 1 - distance / max(1.0, max_dist))
 
@@ -297,6 +311,8 @@ class DockingEnv(BaseAUVEnv):
             'cone_deviation': self._corridor_info.get('cone_deviation', np.pi),
             'along_distance': self._corridor_info.get('along_distance', distance),
             'lateral_distance': self._corridor_info.get('lateral_distance', 0.0),
+            'contact_speed': contact_speed,
+            'entry_angle': entry_angle,
         }
 
     def _build_task_state(
@@ -314,6 +330,10 @@ class DockingEnv(BaseAUVEnv):
             'approach_speed': task_step_info.get('approach_speed', 0.0),
             'lateral_speed': task_step_info.get('lateral_speed', 0.0),
             'cone_deviation': task_step_info.get('cone_deviation', np.pi),
+            'contact_speed': task_step_info.get('contact_speed', 0.0),
+            'along_distance': task_step_info.get('along_distance', 0.0),
+            'lateral_distance': task_step_info.get('lateral_distance', 0.0),
+            'entry_angle': task_step_info.get('entry_angle', 0.0),
         }
 
     def _get_observation(self) -> np.ndarray:
@@ -324,7 +344,7 @@ class DockingEnv(BaseAUVEnv):
 
         # 2. Acoustic beacon measurement (4D): range, azimuth, elevation, quality
         if self._docking_position is not None:
-            beacon_obs = self.beacon.measure_to_observation(
+            beacon_obs = self.beacon.to_observation(
                 self.vehicle.position,
                 self.vehicle.attitude,
                 self._docking_position,
@@ -396,7 +416,7 @@ class DockingEnv(BaseAUVEnv):
         return max(heading_error, pitch_error)
 
     def _compute_approach_corridor_info(self) -> Dict[str, float]:
-        """Compute AUV's position and velocity relative to the ideal approach corridor."""
+        """计算 AUV 相对理想进近走廊的位置和速度信息。"""
         if self._docking_position is None:
             return {
                 'cone_deviation': np.pi,
@@ -432,12 +452,73 @@ class DockingEnv(BaseAUVEnv):
             'lateral_distance': lateral_dist,
         }
 
+    def _compute_entry_angle(self) -> float:
+        """
+        计算 AUV 航向相对漏斗中轴的入射角 (rad)。
+
+        入射角 = 0 表示完美沿进近方向入射；
+        绝对值越大表示偏离越严重。
+        """
+        if self._docking_position is None:
+            return 0.0
+        approach_dir = self.docking_station['approach_direction']
+        heading = self.vehicle.heading
+        approach_heading = np.arctan2(approach_dir[1], approach_dir[0])
+        return float(geomutils.ssa(heading - approach_heading))
+
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         distance = state_dict.get('docking_distance', float('inf'))
         alignment = state_dict.get('docking_alignment', float('inf'))
-        return distance <= self._docking_distance_threshold and alignment <= self._alignment_threshold
+        contact_speed = state_dict.get('contact_speed', float('inf'))
+
+        in_dock_zone = (
+            distance <= self._docking_distance_threshold
+            and alignment <= self._alignment_threshold
+        )
+        if not in_dock_zone:
+            return False
+
+        return contact_speed <= self._max_contact_velocity
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
         if state_dict.get('docking_distance', 0.0) > self._max_distance:
             return True
+
+        distance = state_dict.get('docking_distance', float('inf'))
+        alignment = state_dict.get('docking_alignment', float('inf'))
+        contact_speed = state_dict.get('contact_speed', float('inf'))
+        in_dock_zone = (
+            distance <= self._docking_distance_threshold
+            and alignment <= self._alignment_threshold
+        )
+        if in_dock_zone and contact_speed > self._max_contact_velocity:
+            return True
+
         return self._check_base_truncation(state_dict)
+
+    def get_termination_info(self) -> Dict[str, Any]:
+        """返回终止/截断的详细原因（无参，从实例状态推导）。"""
+        if self._docking_position is None:
+            return {'reason': 'unknown', 'success': False}
+
+        distance = float(np.linalg.norm(self.vehicle.position - self._docking_position))
+        alignment = self._compute_alignment_error()
+        contact_speed = float(np.linalg.norm(self.vehicle.relative_velocity[:3]))
+
+        in_dock_zone = (
+            distance <= self._docking_distance_threshold
+            and alignment <= self._alignment_threshold
+        )
+
+        if in_dock_zone and contact_speed <= self._max_contact_velocity:
+            return {'reason': 'docked', 'success': True, 'contact_speed': contact_speed}
+        if in_dock_zone and contact_speed > self._max_contact_velocity:
+            return {
+                'reason': 'overspeed_contact',
+                'success': False,
+                'contact_speed': contact_speed,
+                'max_contact_velocity': self._max_contact_velocity,
+            }
+        if distance > self._max_distance:
+            return {'reason': 'max_distance_exceeded', 'success': False}
+        return {'reason': 'max_steps', 'success': False}

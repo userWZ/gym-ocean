@@ -93,9 +93,9 @@ class HoverEnv(BaseAUVEnv):
 
         spawn_radius = self._task_config.spawn_radius
         if spawn_radius is not None and spawn_radius > 0:
-            direction = np.random.randn(3)
+            direction = self.np_random.standard_normal(3)
             direction = direction / np.linalg.norm(direction)
-            radius = np.random.uniform(0, spawn_radius)
+            radius = self.np_random.uniform(0, spawn_radius)
             target_pos = center + direction * radius
         else:
             target_pos = center.copy()
@@ -207,19 +207,12 @@ class HoverEnv(BaseAUVEnv):
         )
 
         reward_weights = self._env_config.reward_weights or {}
-        enabled_rewards = set(self._env_config.rewards or [])
 
         total_reward = 0.0
         reward_info = {}
 
         for component_name, component_value in reward_components.items():
-            if component_name in ('collision', 'success'):
-                weight = reward_weights.get(component_name, 1.0)
-            elif component_name not in enabled_rewards:
-                weight = 0.0
-            else:
-                weight = reward_weights.get(component_name, 1.0)
-
+            weight = reward_weights.get(component_name, 1.0)
             weighted_value = component_value * weight
             total_reward += weighted_value
             reward_info[f'r_{component_name}'] = weighted_value

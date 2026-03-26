@@ -43,11 +43,12 @@ class SensorNode:
         self.position = np.asarray(position, dtype=np.float64)
         self.lambda_rate = lambda_rate
         self.buffer_capacity = buffer_capacity
-        self.buffer_size = np.random.uniform(0, buffer_capacity * 0.2)
+        self.buffer_size = 0.0
         self.overflowed = False
 
-    def update(self) -> float:
-        new_data = np.random.poisson(self.lambda_rate)
+    def update(self, np_random=None) -> float:
+        rng = np_random if np_random is not None else np.random
+        new_data = rng.poisson(self.lambda_rate)
         self.buffer_size += new_data
         if self.buffer_size >= self.buffer_capacity:
             self.buffer_size = self.buffer_capacity
@@ -86,13 +87,13 @@ class DataCollectionEnv(BaseAUVEnv):
     task_name = 'data_collection'
 
     REWARD_SCHEMA = {
-        'distance': (40.0, True),
-        'collection': (40.0, False),
+        'distance': (5.0, True),
+        'collection': (20.0, False),
         'collision': (10.0, True),
-        'boundary': (6.0, True),
-        'terrain': (12.0, True),
-        'energy': (0.1, True),
-        'overflow': (5.0, True),
+        'boundary': (3.0, True),
+        'terrain': (5.0, True),
+        'energy': (0.05, True),
+        'overflow': (2.0, True),
     }
 
     def __init__(self, *args, **kwargs):
@@ -162,17 +163,17 @@ class DataCollectionEnv(BaseAUVEnv):
             z_min, z_max = -50.0, 0.0
 
         safe_dist = getattr(self, '_safe_dist', 10.0)
-        x = np.random.uniform(x_min + safe_dist, x_max - safe_dist)
-        y = np.random.uniform(y_min + safe_dist, y_max - safe_dist)
+        x = self.np_random.uniform(x_min + safe_dist, x_max - safe_dist)
+        y = self.np_random.uniform(y_min + safe_dist, y_max - safe_dist)
 
         if hasattr(self, 'terrain') and self.terrain is not None:
             terrain_z = self.terrain.get_seafloor_z(x, y)
-            z = terrain_z + np.random.uniform(10, 25)
+            z = terrain_z + self.np_random.uniform(10, 25)
         else:
-            z = z_min + np.random.uniform(15, abs(z_min) * 0.5)
+            z = z_min + self.np_random.uniform(15, abs(z_min) * 0.5)
 
         state[0:3] = [x, y, z]
-        state[5] = np.random.uniform(-np.pi, np.pi)
+        state[5] = self.np_random.uniform(-np.pi, np.pi)
         state[6] = 0.5
         return state
 
@@ -222,18 +223,17 @@ class DataCollectionEnv(BaseAUVEnv):
         self._sonar_ranges = None
 
         self._sensor_nodes = self._generate_sensor_nodes()
-        self._target_node_idx = self._select_target_node()
+        self._target_node_idx = 0
 
         return {
             'task_name': self.task_name,
             'n_nodes': self._n_nodes,
             'collection_radius': self._collection_radius,
             'max_collections': self._max_collections,
-            'target_node': self._target_node_idx,
-            'target_position': self._sensor_nodes[self._target_node_idx].position.tolist(),
         }
 
     def _on_reset_complete(self) -> None:
+        self._target_node_idx = self._select_target_node()
         self._sonar_ranges = self.fls.scan(
             self.vehicle.position, self.vehicle.attitude,
             self.terrain, self.obstacles, self.np_random,
@@ -242,8 +242,8 @@ class DataCollectionEnv(BaseAUVEnv):
     def _generate_sensor_nodes(self) -> List[SensorNode]:
         nodes = []
         for _ in range(self._n_nodes):
-            x = np.random.uniform(self._x_min + self._safe_dist, self._x_max - self._safe_dist)
-            y = np.random.uniform(self._y_min + self._safe_dist, self._y_max - self._safe_dist)
+            x = self.np_random.uniform(self._x_min + self._safe_dist, self._x_max - self._safe_dist)
+            y = self.np_random.uniform(self._y_min + self._safe_dist, self._y_max - self._safe_dist)
 
             if self.terrain is not None:
                 terrain_z = self.terrain.get_seafloor_z(x, y)
@@ -251,12 +251,15 @@ class DataCollectionEnv(BaseAUVEnv):
             else:
                 z = self._z_min + 5
 
-            lambda_rate = np.random.choice(self._lambda_options)
-            nodes.append(SensorNode(
+            lambda_rate = self.np_random.choice(self._lambda_options)
+            buffer_size = self.np_random.uniform(0, self._buffer_capacity * 0.2)
+            node = SensorNode(
                 position=np.array([x, y, z]),
                 lambda_rate=lambda_rate,
                 buffer_capacity=self._buffer_capacity,
-            ))
+            )
+            node.buffer_size = buffer_size
+            nodes.append(node)
         return nodes
 
     def _select_target_node(self, exclude_idx: Optional[int] = None) -> int:
@@ -273,7 +276,7 @@ class DataCollectionEnv(BaseAUVEnv):
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
         overflow_this_step = 0
         for node in self._sensor_nodes:
-            node.update()
+            node.update(self.np_random)
             if node.overflowed:
                 overflow_this_step += 1
         self._overflow_count = overflow_this_step
@@ -369,21 +372,37 @@ class DataCollectionEnv(BaseAUVEnv):
 
         task_obs = []
         rel_pos = (target_position - position) / self._border
-        task_obs.extend(rel_pos.tolist())
+        task_obs.extend(np.clip(rel_pos, -1.0, 1.0).tolist())
 
         norm_pos = position / self._border
-        task_obs.extend(norm_pos.tolist())
+        task_obs.extend(np.clip(norm_pos, -1.0, 1.0).tolist())
 
         if self.terrain is not None:
             terrain_z = self.terrain.get_seafloor_z(position[0], position[1])
-            terrain_dist = (position[2] - terrain_z) / self._border_z
+            terrain_dist = np.clip((position[2] - terrain_z) / self._border_z, -1.0, 1.0)
         else:
             terrain_dist = 1.0
-        task_obs.append(terrain_dist)
+        task_obs.append(float(terrain_dist))
 
         collection_progress = self._collection_count / self._max_collections
         overflow_ratio = self._overflow_count / self._n_nodes
         task_obs.extend([collection_progress, overflow_ratio])
+
+        # 目标节点缓冲率（采集紧迫度）
+        task_obs.append(target_node.buffer_ratio)
+
+        # 到目标的航向偏差（归一化到 [-1, 1]）
+        heading = self.vehicle.attitude[2]
+        dx = target_position[0] - position[0]
+        dy = target_position[1] - position[1]
+        desired_heading = np.arctan2(dy, dx)
+        heading_error = desired_heading - heading
+        heading_error = np.arctan2(np.sin(heading_error), np.cos(heading_error))
+        task_obs.append(float(heading_error / np.pi))
+
+        # 剩余采集比例
+        remaining = max(0.0, 1.0 - collection_progress)
+        task_obs.append(remaining)
 
         obs_parts.append(np.array(task_obs, dtype=np.float32))
 

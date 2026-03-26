@@ -157,6 +157,8 @@ class TerrainFollowingTaskConfig(BaseTaskConfig):
     clearance_range: tuple = (5.0, 12.0)
     y_amplitude: float = 30.0
     randomness: float = 0.3
+    enable_dvl: bool = False
+    dvl: Optional[Dict] = None
 
 
 @dataclass
@@ -186,13 +188,15 @@ class HoverTaskConfig(BaseTaskConfig):
 
 @dataclass
 class DockingTaskConfig(BaseTaskConfig):
-    """对接任务配置。"""
+    """对接任务配置（v3：含漏斗几何 + 接触速度约束）。"""
     docking_position: Optional[List[float]] = None
     docking_station: Optional[Dict] = None
     docking_distance: float = 1.0
     alignment_threshold: float = 10.0
     max_distance: float = 50.0
+    max_contact_velocity: float = 0.3
     approach_cone: Optional[Dict] = None
+    funnel: Optional[Dict] = None
     beacons: Optional[Dict] = None
     randomization: Optional[Dict] = None
     difficulty: str = 'medium'
@@ -223,6 +227,44 @@ class TidalNavTaskConfig(BaseTaskConfig):
     spawn_distance_range: List[float] = field(
         default_factory=lambda: [50.0, 200.0]
     )
+    enable_dvl: bool = False
+    dvl: Optional[Dict] = None
+
+
+@dataclass
+class DepthTrackingTaskConfig(BaseTaskConfig):
+    """深度跟踪任务配置。"""
+    profile: str = 'sinusoidal'               # constant / sinusoidal / step
+    target_depth: float = -20.0               # constant 模式的目标深度
+    depth_range: List[float] = field(
+        default_factory=lambda: [-40.0, -5.0]
+    )
+    amplitude: float = 10.0                   # sinusoidal 振幅 (m)
+    period_steps: int = 800                   # sinusoidal 周期 (步数)
+    step_interval: int = 400                  # step 模式切换间隔 (步数)
+    max_depth_error: float = 8.0              # 截断阈值 (m)
+    hold_duration: int = 100                  # constant 模式成功需保持步数
+    spawn_x_range: List[float] = field(
+        default_factory=lambda: [-50.0, 50.0]
+    )
+    enable_dvl: bool = False
+    dvl: Optional[Dict] = None
+
+
+@dataclass
+class WaypointNavTaskConfig(BaseTaskConfig):
+    """航点导航任务配置。"""
+    n_waypoints: int = 5
+    waypoint_threshold: float = 10.0
+    max_leg_distance: float = 150.0
+    leg_distance_range: List[float] = field(
+        default_factory=lambda: [30.0, 80.0]
+    )
+    depth_range: List[float] = field(
+        default_factory=lambda: [-50.0, -5.0]
+    )
+    enable_dvl: bool = False
+    dvl: Optional[Dict] = None
 
 
 # ---------------------------------------------------------------------------
@@ -237,6 +279,8 @@ TASK_CONFIG_REGISTRY: Dict[str, type] = {
     'data_collection': DataCollectionTaskConfig,
     'terrain_following': TerrainFollowingTaskConfig,
     'tidal_nav': TidalNavTaskConfig,
+    'waypoint_nav': WaypointNavTaskConfig,
+    'depth_tracking': DepthTrackingTaskConfig,
 }
 
 
@@ -257,6 +301,8 @@ __all__ = [
     'DataCollectionTaskConfig',
     'TerrainFollowingTaskConfig',
     'TidalNavTaskConfig',
+    'WaypointNavTaskConfig',
+    'DepthTrackingTaskConfig',
     'TASK_CONFIG_REGISTRY',
     'resolve_task_config',
 ]

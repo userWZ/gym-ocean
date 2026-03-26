@@ -467,7 +467,6 @@ def visualize_environment():
             intensity=0.08,
             time_scale=2.0,
         ),
-        bounds=((-50, 150), (-80, 80)),
     )
     
     from gym_ocean.config import Config
@@ -505,7 +504,7 @@ def visualize_environment():
     print("\n创建 3D 网格...")
     
     # 创建 PyVista 场景 - 更真实的配色
-    plotter = pv.Plotter(window_size=(1600, 1000), off_screen=False)
+    plotter = pv.Plotter(window_size=(1600, 1000), off_screen=True)
     # 海洋天空渐变背景
     plotter.set_background('#87CEEB', top='#E0F4FF')  # 天蓝到浅蓝
     
@@ -966,7 +965,7 @@ def render_final_result(seed=42, max_steps=500):
     
     # 渲染最终场景
     print("\n渲染最终场景...")
-    plotter = pv.Plotter(window_size=(1600, 1000), off_screen=False)
+    plotter = pv.Plotter(window_size=(1600, 1000), off_screen=True)
     plotter.set_background('#87CEEB', top='#E0F4FF')
     
     # 地形
@@ -1117,7 +1116,7 @@ def render_single_step(target_step=100, seed=42):
     
     # 创建场景
     print("\n创建 3D 场景...")
-    plotter = pv.Plotter(window_size=(1600, 1000), off_screen=False)
+    plotter = pv.Plotter(window_size=(1600, 1000), off_screen=True)
     plotter.set_background('#87CEEB', top='#E0F4FF')
     
     # 地形
@@ -1269,7 +1268,6 @@ def render_multiscale_ocean_demo(save_path=None):
         mean_current=mean_current_config,
         eddy_field=eddy_field_config,
         turbulence=turbulence_config,
-        bounds=((-20, 180), (-80, 80)),
     )
     
     print("\n创建海洋环境...")

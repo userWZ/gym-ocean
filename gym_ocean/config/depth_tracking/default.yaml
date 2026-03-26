@@ -1,0 +1,50 @@
+# DepthTrackingEnv 默认配置（锯齿形剖面）
+task: depth_tracking
+
+env:
+  current: moderate
+  terrain:
+    preset: flat
+    base_depth: -60.0
+  bounds:
+    x: [-200, 200]
+    y: [-200, 200]
+
+observe_current: false
+
+task_config:
+  obstacles:
+    preset: none
+  profile: sinusoidal
+  target_depth: -20.0
+  depth_range: [-40.0, -5.0]
+  amplitude: 10.0
+  period_steps: 800
+  step_interval: 400
+  max_depth_error: 8.0
+  hold_duration: 100
+  spawn_x_range: [-50.0, 50.0]
+  enable_dvl: false
+  dvl:
+    preset: navigation
+
+rewards:
+  - depth_tracking
+  - pitch_stability
+  - smoothness
+
+reward_weights:
+  depth_tracking: 5.0
+  pitch_stability: 1.0
+  smoothness: 0.05
+  collision: 3.0
+  success: 1.0
+
+reward_configs:
+  depth_tracking:
+    sigma: 3.0
+  pitch_stability:
+    sigma: 0.3
+
+max_steps: 3000
+step_size: 0.1

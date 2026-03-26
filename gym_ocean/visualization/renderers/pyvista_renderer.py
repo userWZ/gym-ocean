@@ -96,7 +96,9 @@ class PyVistaRenderer:
         self.auv_actor = None
         self.trajectory_actor = None
         self.current_actors = []
+        self.current_actors = []
         self.vortex_actors = []
+        self.fls_actors = []
 
         # Cached environment data
         self._terrain_mesh = None
@@ -380,6 +382,7 @@ class PyVistaRenderer:
         self.trajectory_actor = None
         self.current_actors = []
         self.vortex_actors = []
+        self.fls_actors = []
         self._terrain_mesh = None
         self._wave_mesh = None
         self._bounds = None
@@ -416,6 +419,10 @@ class PyVistaRenderer:
         self.current_actors = []
         self.vortex_actors = []
         
+        for actor in self.fls_actors:
+            self.plotter.remove_actor(actor)
+        self.fls_actors = []
+        
         # Update AUV
         attitude = vehicle.attitude if hasattr(vehicle, 'attitude') else np.zeros(3)
         auv_mesh = self._create_auv_mesh(vehicle.position, attitude)
@@ -450,6 +457,64 @@ class PyVistaRenderer:
                     color = '#FF6B6B' if eddy.rotation < 0 else '#4ECDC4'
                     actor = self.plotter.add_mesh(tube, color=color, opacity=0.5)
                     self.vortex_actors.append(actor)
+        
+        # Update FLS Beams
+        if hasattr(env, 'fls') and env.fls is not None:
+            try:
+                fls = env.fls
+                cfg = fls.config
+                pos = vehicle.position
+                att = vehicle.attitude if hasattr(vehicle, 'attitude') else np.zeros(3)
+                terrain = getattr(env, 'terrain', None)
+                obstacles = getattr(env, 'obstacles', None)
+                
+                # Perform scan
+                ranges = fls.scan(pos, att, terrain, obstacles)
+                
+                # Get beam world direction vectors
+                from gym_ocean.envs.components.observation.forward_looking_sonar import _Rzyx
+                R = _Rzyx(*att)
+                beam_dirs_world = (R @ fls._beam_dirs_body.T).T
+                
+                # Separate miss (max range) from valid hits
+                valid_hits = ranges < (cfg.max_range * 0.99)
+                miss_ranges = np.where(~valid_hits, cfg.max_range, 0)
+                
+                # Plot missed beams as faint volumetric cones or semi-transparent lines
+                if np.any(~valid_hits):
+                    miss_pts = pos + cfg.max_range * beam_dirs_world[~valid_hits]
+                    lines = []
+                    for pt in miss_pts:
+                        lines.append(pv.Line(pos, pt))
+                    if lines:
+                        merged_miss = lines[0].merge(lines[1:]) if len(lines) > 1 else lines[0]
+                        actor = self.plotter.add_mesh(merged_miss, color='#10b981', opacity=0.15, line_width=1)
+                        self.fls_actors.append(actor)
+                
+                # Plot hit beams and impact points
+                if np.any(valid_hits):
+                    hit_pts = pos + ranges[valid_hits, None] * beam_dirs_world[valid_hits]
+                    
+                    # Beams
+                    hit_lines = []
+                    for pt in hit_pts:
+                        hit_lines.append(pv.Line(pos, pt))
+                    if hit_lines:
+                        merged_hits = hit_lines[0].merge(hit_lines[1:]) if len(hit_lines) > 1 else hit_lines[0]
+                        actor = self.plotter.add_mesh(merged_hits, color='#34d399', opacity=0.6, line_width=2)
+                        self.fls_actors.append(actor)
+                    
+                    # Impact points
+                    pts = pv.PolyData(hit_pts)
+                    pts_actor = self.plotter.add_mesh(
+                        pts, color='#ef4444', 
+                        render_points_as_spheres=True, 
+                        point_size=8,
+                        opacity=0.9
+                    )
+                    self.fls_actors.append(pts_actor)
+            except Exception:
+                pass
         
         # Update camera to follow AUV
         cam_pos = vehicle.position + np.array([-60, -60, 40])

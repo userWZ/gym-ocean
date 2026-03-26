@@ -2,10 +2,10 @@
 传感器单元测试。
 
 测试覆盖：
-1) BaseSensorConfig 统一 from_dict + preset 机制
+1) 各传感器 Config 的 from_dict + preset 机制
 2) DVL velocity / altitude / to_observation / observation_size
-3) DVLConfig / FLSConfig / AcousticBeaconConfig 预设工厂
-4) FLS / AcousticBeacon 的 to_observation 统一接口
+3) DVLConfig / FLSConfig / USBLConfig 预设工厂
+4) FLS / USBL 的 to_observation 接口
 """
 
 from __future__ import annotations
@@ -193,18 +193,16 @@ def test_dvl_altitude_none_terrain():
 
 
 # =====================================================================
-# BaseSensorConfig 统一机制测试
+# 传感器配置 from_dict + preset 测试
 # =====================================================================
 
 @pytest.mark.unit
-def test_base_sensor_config_inheritance():
-    """三个 Config 都继承自 BaseSensorConfig。"""
-    from gym_ocean.envs.components.observation import (
-        BaseSensorConfig, FLSConfig, DVLConfig, AcousticBeaconConfig,
-    )
-    assert issubclass(FLSConfig, BaseSensorConfig)
-    assert issubclass(DVLConfig, BaseSensorConfig)
-    assert issubclass(AcousticBeaconConfig, BaseSensorConfig)
+def test_sensor_configs_from_config_package():
+    """三个 Config 均可从 config 包导入。"""
+    from gym_ocean.config import FLSConfig, DVLConfig, USBLConfig
+    assert FLSConfig.from_dict({}) is not None
+    assert DVLConfig.from_dict({}) is not None
+    assert USBLConfig.from_dict({}) is not None
 
 
 @pytest.mark.unit
@@ -225,14 +223,14 @@ def test_fls_from_dict_preset():
 
 
 @pytest.mark.unit
-def test_beacon_from_dict_preset():
-    from gym_ocean.envs.components.observation import AcousticBeaconConfig
+def test_usbl_from_dict_preset():
+    from gym_ocean.envs.components.observation import USBLConfig
 
-    cfg = AcousticBeaconConfig.from_dict({'preset': 'no_noise'})
+    cfg = USBLConfig.from_dict({'preset': 'no_noise'})
     assert cfg.range_alpha == 0.0
     assert cfg.bearing_std == 0.0
 
-    cfg2 = AcousticBeaconConfig.from_dict({'preset': 'high_noise', 'max_range': 50.0})
+    cfg2 = USBLConfig.from_dict({'preset': 'high_noise', 'max_range': 50.0})
     assert cfg2.max_range == pytest.approx(50.0)
     assert cfg2.range_alpha == pytest.approx(0.02)
 
@@ -240,9 +238,9 @@ def test_beacon_from_dict_preset():
 @pytest.mark.unit
 def test_fls_to_observation():
     """FLS.to_observation 与 ranges_to_distances_normalized 一致。"""
-    from gym_ocean.envs.components.observation import ForwardLookingSonar, FLSConfig
+    from gym_ocean.envs.components.observation import FLS, FLSConfig
 
-    fls = ForwardLookingSonar(FLSConfig.obstacle_avoidance())
+    fls = FLS(FLSConfig.obstacle_avoidance())
     ranges = np.array([10.0, 20.0, 30.0] * 8, dtype=np.float64)
 
     obs_new = fls.to_observation(ranges)
@@ -252,17 +250,17 @@ def test_fls_to_observation():
 
 
 @pytest.mark.unit
-def test_beacon_to_observation():
-    """AcousticBeacon.to_observation 与 measure_to_observation 一致。"""
-    from gym_ocean.envs.components.observation import AcousticBeacon, AcousticBeaconConfig
+def test_usbl_to_observation():
+    """USBL.to_observation 与 measure_to_observation 一致。"""
+    from gym_ocean.envs.components.observation import USBL, USBLConfig
 
-    beacon = AcousticBeacon(AcousticBeaconConfig.no_noise())
+    usbl = USBL(USBLConfig.no_noise())
     pos = np.array([0.0, 0.0, -10.0])
     att = np.array([0.0, 0.0, 0.0])
     target = np.array([20.0, 0.0, -10.0])
 
-    obs_new = beacon.to_observation(pos, att, target)
-    obs_old = beacon.measure_to_observation(pos, att, target)
+    obs_new = usbl.to_observation(pos, att, target)
+    obs_old = usbl.measure_to_observation(pos, att, target)
     np.testing.assert_array_equal(obs_new, obs_old)
     assert obs_new.shape == (4,)
     assert obs_new.dtype == np.float32
@@ -272,15 +270,15 @@ def test_beacon_to_observation():
 def test_all_sensors_have_observation_size():
     """三个传感器类都有 observation_size 属性。"""
     from gym_ocean.envs.components.observation import (
-        ForwardLookingSonar, FLSConfig,
+        FLS, FLSConfig,
         DVL, DVLConfig,
-        AcousticBeacon, AcousticBeaconConfig,
+        USBL, USBLConfig,
     )
 
-    fls = ForwardLookingSonar(FLSConfig.obstacle_avoidance())
+    fls = FLS(FLSConfig.obstacle_avoidance())
     dvl = DVL(DVLConfig.navigation())
-    beacon = AcousticBeacon(AcousticBeaconConfig.no_noise())
+    usbl = USBL(USBLConfig.no_noise())
 
     assert isinstance(fls.observation_size, int) and fls.observation_size > 0
     assert isinstance(dvl.observation_size, int) and dvl.observation_size > 0
-    assert isinstance(beacon.observation_size, int) and beacon.observation_size > 0
+    assert isinstance(usbl.observation_size, int) and usbl.observation_size > 0

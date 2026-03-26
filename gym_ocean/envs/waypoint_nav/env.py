@@ -30,7 +30,7 @@ from ..components.observation import (
     normalize_vehicle_state,
     normalize_current_velocity,
     normalize_energy_state,
-    ForwardLookingSonar,
+    FLS,
     FLSConfig,
     DVL,
     DVLConfig,
@@ -71,7 +71,7 @@ class WaypointNavEnv(BaseAUVEnv):
         reward_configs = cfg.reward_configs
         self._enable_fls = getattr(tc, 'enable_fls', False)
         if self._enable_fls:
-            self.fls = ForwardLookingSonar(FLSConfig.obstacle_avoidance())
+            self.fls = FLS(FLSConfig.obstacle_avoidance())
         else:
             self.fls = None
         self._sonar_ranges: Optional[np.ndarray] = None

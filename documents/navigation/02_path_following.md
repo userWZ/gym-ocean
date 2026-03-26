@@ -117,9 +117,9 @@ state_dict['waypoint_just_passed'] = tracker.waypoint_just_passed
 
 与 PathFollowingEnv 相同的 PathProgressTracker 用法，额外增加 FLS 地形感知和间隙观测。
 
-## 5. 障碍物感知（ForwardLookingSonar）
+## 5. 障碍物感知（FLS）
 
-PathFollowingEnv 和 TerrainFollowingEnv 均集成了 `ForwardLookingSonar`（FLS），将障碍物/地形距离读数作为观测的一部分。
+PathFollowingEnv 和 TerrainFollowingEnv 均集成了 `FLS`（FLS），将障碍物/地形距离读数作为观测的一部分。
 
 - **PathFollowingEnv**: 使用 `FLSConfig.obstacle_avoidance()` 预设（24 波束），检测球、胶囊、圆柱障碍物
 - **TerrainFollowingEnv**: 使用 `FLSConfig.terrain_profile()` 预设（18 波束），通过射线步进检测前方地形 + 障碍物

@@ -1,8 +1,7 @@
 """Observation building, sensors, and feature extraction."""
 
-from ._base import BaseSensorConfig
-from .forward_looking_sonar import ForwardLookingSonar, FLSConfig
-from .acoustic_beacon import AcousticBeacon, AcousticBeaconConfig
+from .fls import FLS, FLSConfig
+from .usbl import USBL, USBLConfig
 from .dvl import DVL, DVLConfig
 from .observation_utils import (
     NormalizationConfig,
@@ -14,11 +13,10 @@ from .observation_utils import (
 )
 
 __all__ = [
-    'BaseSensorConfig',
-    'ForwardLookingSonar',
+    'FLS',
     'FLSConfig',
-    'AcousticBeacon',
-    'AcousticBeaconConfig',
+    'USBL',
+    'USBLConfig',
     'DVL',
     'DVLConfig',
     'NormalizationConfig',

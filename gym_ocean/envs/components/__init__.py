@@ -5,7 +5,7 @@ Subpackages:
     navigation/   — runtime path tracking (PathFollower, PathProgressTracker, …)
     generation/   — path & waypoint generation (PathGenerator, …)
     obstacles/    — obstacle models & generation (Obstacle, ObstacleGenerator, …)
-    observation/  — ForwardLookingSonar, observation normalization utilities
+    observation/  — FLS, observation normalization utilities
     safety/       — collision, termination, constraints (CollisionDetector, …)
 
 Standalone modules:
@@ -51,7 +51,7 @@ from .obstacles import (
 
 # --- observation/ ---
 from .observation import (
-    ForwardLookingSonar,
+    FLS,
     FLSConfig,
     NormalizationConfig,
     DEFAULT_NORM,
@@ -96,7 +96,7 @@ __all__ = [
     'create_random_obstacles',
     'ObstacleGenerator',
     # Observation
-    'ForwardLookingSonar',
+    'FLS',
     'FLSConfig',
     'NormalizationConfig',
     'DEFAULT_NORM',

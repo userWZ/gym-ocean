@@ -11,35 +11,9 @@ from dataclasses import dataclass, field, fields, asdict
 from typing import Any, Dict, List, Optional
 from .environs_config import EnvironsConfig
 from .task_config import resolve_task_config, BaseTaskConfig
+from .sensor import FLSConfig, DVLConfig, USBLConfig
 
-_SPECIAL_FIELDS = frozenset({'fls', 'env', 'task_config'})
-
-
-@dataclass
-class FLSConfig:
-    """Forward-Looking Sonar 配置。"""
-    n_beams_h: int = 5
-    n_beams_v: int = 5
-    h_fov: float = 120.0
-    v_fov_min: float = -45.0
-    v_fov_max: float = 10.0
-    max_range: float = 50.0
-    min_range: float = 0.5
-    noise_std: float = 0.0
-    n_ray_samples: int = 50
-    preset: Optional[str] = None
-
-    @property
-    def n_beams(self) -> int:
-        return self.n_beams_h * self.n_beams_v
-
-    @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> 'FLSConfig':
-        if not data:
-            return cls()
-        valid = {f.name for f in fields(cls)}
-        filtered = {k: v for k, v in data.items() if k in valid}
-        return cls(**filtered)
+_SPECIAL_FIELDS = frozenset({'fls', 'dvl', 'usbl', 'env', 'task_config'})
 
 
 @dataclass
@@ -62,6 +36,8 @@ class Config:
     })
 
     fls: FLSConfig = field(default_factory=FLSConfig)
+    dvl: DVLConfig = field(default_factory=DVLConfig)
+    usbl: USBLConfig = field(default_factory=USBLConfig)
     env: Optional['EnvironsConfig'] = None
     task_config: Optional['BaseTaskConfig'] = None
 
@@ -82,6 +58,12 @@ class Config:
         fls_data = data.pop('fls', {})
         fls = FLSConfig.from_dict(fls_data if fls_data else {})
 
+        dvl_data = data.pop('dvl', {})
+        dvl = DVLConfig.from_dict(dvl_data if dvl_data else {})
+
+        usbl_data = data.pop('usbl', {})
+        usbl = USBLConfig.from_dict(usbl_data if usbl_data else {})
+
         env_data = data.get('env')
         env_config = None
         if isinstance(env_data, EnvironsConfig):
@@ -100,6 +82,8 @@ class Config:
 
         kwargs: Dict[str, Any] = {
             'fls': fls,
+            'dvl': dvl,
+            'usbl': usbl,
             'env': env_config,
             'task_config': task_config,
         }
@@ -122,7 +106,7 @@ class Config:
         result = {}
         for f in fields(self):
             val = getattr(self, f.name)
-            if f.name == 'fls':
+            if f.name in ('fls', 'dvl', 'usbl'):
                 result[f.name] = asdict(val)
             elif f.name == 'env':
                 if val is not None:
@@ -141,4 +125,4 @@ class Config:
         return Config.from_dict(merged)
 
 
-__all__ = ['Config', 'FLSConfig']
+__all__ = ['Config', 'FLSConfig', 'DVLConfig', 'USBLConfig']

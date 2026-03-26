@@ -15,7 +15,7 @@ import numpy as np
 from ..base_env import BaseAUVEnv
 from .rewards import HoverReward
 from ..components.generation import PathGenerator
-from ..components.observation import ForwardLookingSonar, FLSConfig
+from ..components.observation import FLS, FLSConfig
 
 
 class HoverEnv(BaseAUVEnv):
@@ -54,7 +54,7 @@ class HoverEnv(BaseAUVEnv):
             max_position_error=self._max_position_error,
         )
 
-        self.fls = ForwardLookingSonar(FLSConfig.obstacle_avoidance())
+        self.fls = FLS(FLSConfig.obstacle_avoidance())
 
         import gymnasium as gym
         base_obs = 9  # 载具状态

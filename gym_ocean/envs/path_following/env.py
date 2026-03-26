@@ -25,7 +25,7 @@ from ..components.observation import (
     normalize_vehicle_state,
     normalize_current_velocity,
     normalize_heading_errors,
-    ForwardLookingSonar,
+    FLS,
     FLSConfig,
 )
 from ..components import TerminationReason
@@ -74,9 +74,9 @@ class PathFollowingEnv(BaseAUVEnv):
 
         fls_cfg_data = getattr(tc, 'fls', None) or {}
         if isinstance(fls_cfg_data, dict) and fls_cfg_data:
-            self.fls = ForwardLookingSonar(FLSConfig.from_dict(fls_cfg_data))
+            self.fls = FLS(FLSConfig.from_dict(fls_cfg_data))
         else:
-            self.fls = ForwardLookingSonar(FLSConfig.obstacle_avoidance())
+            self.fls = FLS(FLSConfig.obstacle_avoidance())
 
         base_obs = 9
         if cfg.observe_current:

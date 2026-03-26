@@ -46,18 +46,42 @@ auto_thrust:
   Ki: 1.5                   # Integral gain
 
 # =============================================================================
-# Forward-Looking Sonar (FLS) Configuration
+# 传感器配置 (Sensor Configuration)
 # =============================================================================
+# 所有传感器均支持 preset 快捷预设，也可逐字段覆盖。
+# 配置定义位于 config/_core/sensor.py，此处为全局默认值。
+
+# --- Forward-Looking Sonar (FLS) ---
+# 预设: terrain_profile / obstacle_avoidance / combined
 fls:
-  n_beams_h: 5                # horizontal beam count
-  n_beams_v: 5                # vertical beam count
-  h_fov: 120.0                # horizontal field of view (degrees)
-  v_fov_min: -45.0            # vertical FOV lower bound (degrees, negative = downward)
-  v_fov_max: 10.0             # vertical FOV upper bound (degrees)
-  max_range: 50.0             # maximum detection range (meters)
-  min_range: 0.5              # minimum detection range (meters)
-  noise_std: 0.0              # Gaussian range noise std (0 = no noise)
-  n_ray_samples: 50           # ray marching samples per beam (terrain detection)
+  n_beams_h: 5                # 水平波束数
+  n_beams_v: 5                # 垂直波束数
+  h_fov: 120.0                # 水平视场角 (度)
+  v_fov_min: -45.0            # 垂直视场下界 (度, 负值=向下)
+  v_fov_max: 10.0             # 垂直视场上界 (度)
+  max_range: 50.0             # 最大探测距离 (m)
+  min_range: 0.5              # 最小探测距离 (m)
+  noise_std: 0.0              # 高斯距离噪声标准差 (0=无噪声)
+  n_ray_samples: 50           # 每束射线行进采样数 (地形检测)
+
+# --- Doppler Velocity Log (DVL) ---
+# 预设: no_noise / navigation / high_noise / velocity_only
+dvl:
+  velocity_noise_std: 0.02    # 速度测量噪声标准差 (m/s)
+  include_altitude: true      # 是否包含底跟踪测高
+  altitude_noise_std: 0.5     # 高度测量噪声标准差 (m)
+
+# --- USBL (Ultra-Short Baseline) ---
+# 预设: no_noise / low_noise / moderate_noise / high_noise
+usbl:
+  range_alpha: 0.01           # 距离噪声比例系数 (std = alpha * range + beta)
+  range_beta: 0.1             # 距离噪声常数偏移 (m)
+  bearing_std: 0.0175         # 方位角噪声标准差 (rad, ~1°)
+  p_outlier: 0.02             # 异常值注入概率
+  outlier_std: 0.2618         # 异常值噪声标准差 (rad, ~15°)
+  max_range: 100.0            # 最大探测距离 (m)
+  min_range: 0.3              # 最小探测距离 (m)
+  quality_decay: 0.03         # 信号质量随距离衰减率
 
 # =============================================================================
 # Default Reward Configuration

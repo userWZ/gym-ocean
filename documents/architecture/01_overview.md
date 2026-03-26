@@ -101,7 +101,7 @@ graph TB
   - `navigation/` — 运行时导航（LOS 制导、进度追踪）
   - `generation/` — 路径 / 航点 / 轨迹生成
   - `obstacles/` — 障碍物模型与生成
-  - `observation/` — ForwardLookingSonar (FLS) 与观测归一化
+  - `observation/` — FLS (FLS) 与观测归一化
   - `safety/` — 碰撞检测、终止判定、约束评估
 
 ---
@@ -221,7 +221,7 @@ gym_ocean/
 │   │   │   └── generator.py     # ObstacleGenerator
 │   │   ├── observation/         # 观测构建与传感器
 │   │   │   ├── observation_utils.py       # 归一化工具
-│   │   │   └── forward_looking_sonar.py   # ForwardLookingSonar, FLSConfig
+│   │   │   └── forward_looking_sonar.py   # FLS, FLSConfig
 │   │   ├── safety/              # 安全与终止
 │   │   │   ├── collision_detector.py   # CollisionDetector
 │   │   │   ├── termination_tracker.py  # TerminationTracker

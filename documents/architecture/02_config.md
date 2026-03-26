@@ -130,7 +130,7 @@ class FLSConfig:
         return self.n_beams_h * self.n_beams_v
 ```
 
-FLS 提供三种预设配置（通过 `ForwardLookingSonar` 类的工厂方法）：
+FLS 提供三种预设配置（通过 `FLS` 类的工厂方法）：
 
 | 预设 | 波束 | 用途 |
 |------|------|------|

@@ -37,11 +37,10 @@ envs/
 │   │   ├── models.py       # Obstacle, MovingObstacle, CapsuleObstacle, CylinderObstacle
 │   │   └── generator.py    # ObstacleGenerator
 │   ├── observation/        # 传感器与观测归一化
-│   │   ├── _base.py                   # BaseSensorConfig（传感器配置基类）
 │   │   ├── observation_utils.py       # 归一化工具
-│   │   ├── forward_looking_sonar.py   # ForwardLookingSonar, FLSConfig
+│   │   ├── forward_looking_sonar.py   # FLS, FLSConfig
 │   │   ├── dvl.py                     # DVL, DVLConfig（多普勒速度计）
-│   │   └── acoustic_beacon.py         # AcousticBeacon, AcousticBeaconConfig
+│   │   └── usbl.py                    # USBL, USBLConfig（超短基线声学定位）
 │   ├── safety/             # 碰撞检测、终止、约束
 │   │   ├── collision_detector.py     # CollisionDetector
 │   │   ├── termination_tracker.py    # TerminationTracker
@@ -62,7 +61,7 @@ envs/
 - 洋流模拟与碰撞检测
 - 回合生命周期管理
 
-> **注意**：声纳感知（ForwardLookingSonar）由各子环境自行初始化和管理，不在 BaseAUVEnv 中统一处理。
+> **注意**：声纳感知（FLS）由各子环境自行初始化和管理，不在 BaseAUVEnv 中统一处理。
 
 ### 状态向量
 
@@ -150,7 +149,7 @@ class BaseAUVEnv:
 
 ### PathFollowingEnv v2（路径跟踪）
 
-跟踪预设的 3D 路径到达目标点。使用 `PathProgressTracker` 统一管理进度和 LOS 制导，`ForwardLookingSonar`（obstacle_avoidance 预设）提供障碍物感知。
+跟踪预设的 3D 路径到达目标点。使用 `PathProgressTracker` 统一管理进度和 LOS 制导，`FLS`（obstacle_avoidance 预设）提供障碍物感知。
 
 **观测** (~38 维):
 
@@ -159,7 +158,7 @@ class BaseAUVEnv:
 | 载具状态 | 9 | 归一化的位姿与速度 |
 | 洋流速度 | 3 | 当前位置的洋流 (若 `observe_current`) |
 | 航向/俯仰误差 | 2 | LOS 制导后的 `heading_error`, `pitch_error` |
-| FLS 距离 | 24 | ForwardLookingSonar 归一化距离读数 |
+| FLS 距离 | 24 | FLS 归一化距离读数 |
 
 **奖励组件** (4 个): `tracking`, `waypoint_bonus`, `attitude`, `collision`
 
@@ -171,7 +170,7 @@ class BaseAUVEnv:
 
 ### TrajectoryTrackingEnv v2（轨迹跟踪）
 
-跟踪时间参数化的 3D 轨迹 `p_d(t)`。使用 `TrajectoryTracker`（LOS 制导）计算误差——`heading_error` / `pitch_error` 是相对于 LOS 修正方向，不是轨迹切线。`ForwardLookingSonar`（obstacle_avoidance 预设）提供障碍物感知。
+跟踪时间参数化的 3D 轨迹 `p_d(t)`。使用 `TrajectoryTracker`（LOS 制导）计算误差——`heading_error` / `pitch_error` 是相对于 LOS 修正方向，不是轨迹切线。`FLS`（obstacle_avoidance 预设）提供障碍物感知。
 
 **观测** (~48 维):
 
@@ -185,7 +184,7 @@ class BaseAUVEnv:
 | 时间进度 | 1 | `t / T` |
 | 前方曲率 | 2 | 近/远处航向变化量 |
 | 终点距离 | 1 | 归一化的到终点距离 |
-| FLS 距离 | 24 | ForwardLookingSonar 归一化距离读数 |
+| FLS 距离 | 24 | FLS 归一化距离读数 |
 
 **奖励组件** (5 个): `tracking`, `time_progress`, `attitude`, `completion`, `collision`
 
@@ -199,7 +198,7 @@ class BaseAUVEnv:
 
 ### TerrainFollowingEnv v2（地形跟随）
 
-跟踪沿海底地形生成的路径，保持安全高度。使用 `PathProgressTracker` 统一管理进度和 LOS 制导，`ForwardLookingSonar`（terrain_profile 预设）通过射线步进感知前方地形。
+跟踪沿海底地形生成的路径，保持安全高度。使用 `PathProgressTracker` 统一管理进度和 LOS 制导，`FLS`（terrain_profile 预设）通过射线步进感知前方地形。
 
 **观测** (~34 维，DVL 开启时 +4):
 
@@ -208,7 +207,7 @@ class BaseAUVEnv:
 | 载具状态 | 9 | 归一化的位姿与速度 |
 | 洋流速度 | 3 | (若 `observe_current`) |
 | 航向/俯仰误差 | 2 | LOS 制导后的误差 |
-| FLS 距离 | 18 | ForwardLookingSonar 归一化距离读数（含地形 + 障碍物） |
+| FLS 距离 | 18 | FLS 归一化距离读数（含地形 + 障碍物） |
 | 净空误差 | 1 | clearance error |
 | 绝对净空高度 | 1 | 当前海床距离 |
 | DVL 速度+高度 | 4 | body-frame 速度(3) + 归一化 altitude(1)（若 `enable_dvl`） |
@@ -223,7 +222,7 @@ class BaseAUVEnv:
 
 ### HoverEnv（定点悬停）
 
-在指定位置保持稳定悬停。使用 `ForwardLookingSonar`（obstacle_avoidance 预设）提供障碍物感知。
+在指定位置保持稳定悬停。使用 `FLS`（obstacle_avoidance 预设）提供障碍物感知。
 
 **观测** (~42 维):
 
@@ -232,7 +231,7 @@ class BaseAUVEnv:
 | 载具状态 | 9 | 归一化的位姿与速度 |
 | 目标相对位置 | 3 | 归一化的目标方向 |
 | 洋流速度 | 3 | (若 `observe_current`) |
-| FLS 距离 | 24 | ForwardLookingSonar 归一化距离读数 |
+| FLS 距离 | 24 | FLS 归一化距离读数 |
 | 能量状态 | 3 | (若 `energy_enabled`) |
 
 **奖励组件**: `position_tracking`, `attitude_stability`, `smoothness`, `energy`, `obstacle_avoidance`, `collision`, `success`
@@ -247,7 +246,7 @@ class BaseAUVEnv:
 
 接近并对接到漏斗形目标站。v3 引入了**漏斗几何对接质量评估**和**接触速度约束**，参考 Palomeras & Ridao (2024) 和 Esteba et al. (2021) 的设计。
 
-使用 `AcousticBeacon` (USBL) 声学定位 + 可选 `ForwardLookingSonar`（obstacle_avoidance 预设）。
+使用 `USBL` 声学定位 + 可选 `FLS`（obstacle_avoidance 预设）。
 
 **观测** (~22D without FLS, ~46D with FLS):
 
@@ -297,7 +296,7 @@ class BaseAUVEnv:
 
 ### DataCollectionEnv（数据采集）
 
-访问多个数据采集点。使用 `ForwardLookingSonar`（obstacle_avoidance 预设）提供障碍物感知。
+访问多个数据采集点。使用 `FLS`（obstacle_avoidance 预设）提供障碍物感知。
 
 **观测** (~48 维):
 
@@ -305,7 +304,7 @@ class BaseAUVEnv:
 |------|------|------|
 | 载具状态 | 9 | 归一化的位姿与速度 |
 | 洋流速度 | 3 | (若 `observe_current`) |
-| FLS 距离 | 24 | ForwardLookingSonar 归一化距离读数 |
+| FLS 距离 | 24 | FLS 归一化距离读数 |
 | 能量状态 | 3 | (若 `energy_enabled`) |
 | 任务状态 | 12 | 目标相对位置 + 归一化位置 + 地形距离 + 进度 + 溢出率 |
 
@@ -325,7 +324,7 @@ class BaseAUVEnv:
 |------|------|------|
 | 载具状态 | 9 | 归一化的位姿与速度 |
 | 目标方向+距离 | 3 | NED xy 方向单位向量 + 归一化目标距离 |
-| FLS 距离 | 24 | ForwardLookingSonar 归一化距离读数（若 `enable_fls`） |
+| FLS 距离 | 24 | FLS 归一化距离读数（若 `enable_fls`） |
 | DVL 速度 | 3 | body-frame water-track 速度（若 `enable_dvl`） |
 | 洋流速度 | 3 | PINN 预测或全知洋流 (若 `observe_current`) |
 | 能量状态 | 3 | (若 `energy_enabled`) |
@@ -365,7 +364,7 @@ AUV 依次自主到达 N 个随机生成的 3D 航点。与 PathFollowingEnv 不
 | 载具状态 | 9 | 归一化的位姿与速度 |
 | 当前航点方向+距离 | 3 | NED xy 方向 + 归一化距离 |
 | 航点进度 | 2 | 完成比例 + 剩余比例 |
-| FLS 距离 | 24 | ForwardLookingSonar 归一化距离读数（若 `enable_fls`） |
+| FLS 距离 | 24 | FLS 归一化距离读数（若 `enable_fls`） |
 | DVL 速度 | 3 | body-frame water-track 速度（若 `enable_dvl`） |
 | 洋流速度 | 3 | (若 `observe_current`) |
 | 能量状态 | 3 | (若 `energy_enabled`) |
@@ -415,7 +414,7 @@ AUV 跟踪时变深度剖面（或保持恒定深度），聚焦垂直通道控�
 | 载具状态 | 9 | 归一化的位姿与速度 |
 | 深度误差 | 1 | (当前深度 - 目标深度) / max_error，裁剪至 [-1, 1] |
 | 目标深度变化率 | 1 | 目标深度时间导数（constant 模式为 0） |
-| FLS 距离 | n | ForwardLookingSonar 归一化距离读数（若 `enable_fls`） |
+| FLS 距离 | n | FLS 归一化距离读数（若 `enable_fls`） |
 | DVL 速度+高度 | 4 | body-frame 速度(3) + 归一化 altitude(1)（若 `enable_dvl`） |
 | 洋流速度 | 3 | (若 `observe_current`) |
 
@@ -526,9 +525,9 @@ class MyConfig(BaseSensorConfig):
 
 | 组件 | 说明 | 预设 |
 |------|------|------|
-| `ForwardLookingSonar` | 前视声纳（FLS），射线投射检测地形+障碍物 | `terrain_profile` / `obstacle_avoidance` / `combined` |
+| `FLS` | 前视声纳（FLS），射线投射检测地形+障碍物 | `terrain_profile` / `obstacle_avoidance` / `combined` |
 | `DVL` | 多普勒速度计，water-track 速度 + 离底高度 | `no_noise` / `navigation` / `high_noise` / `velocity_only` |
-| `AcousticBeacon` | USBL 声学信标，距离/方位/仰角 | `no_noise` / `low_noise` / `moderate_noise` / `high_noise` |
+| `USBL` | 超短基线声学定位，距离/方位/仰角 | `no_noise` / `low_noise` / `moderate_noise` / `high_noise` |
 
 #### 归一化工具
 

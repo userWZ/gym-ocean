@@ -1,5 +1,5 @@
 ---
-title: ForwardLookingSonar 全面迁移与旧声纳系统移除
+title: FLS 全面迁移与旧声纳系统移除
 version: 1.0.0
 created: 2026-03-04
 updated: 2026-03-04
@@ -7,7 +7,7 @@ author: yangwj
 status: published
 ---
 
-# ForwardLookingSonar 全面迁移与旧声纳系统移除
+# FLS 全面迁移与旧声纳系统移除
 
 ## 背景
 
@@ -20,7 +20,7 @@ status: published
 
 ## 变更内容
 
-### 1. 新增 ForwardLookingSonar（FLS）
+### 1. 新增 FLS（FLS）
 
 **文件**: `gym_ocean/envs/components/observation/forward_looking_sonar.py`
 

@@ -148,7 +148,7 @@ obs = [..., tracker.heading_error, tracker.pitch_error, ...]
 | 时间进度 | 1 | `t / T` |
 | 前方曲率 | 2 | 近/远处航向变化量 |
 | 终点距离 | 1 | 归一化距离 |
-| FLS 距离 | 24 | ForwardLookingSonar 归一化距离读数 |
+| FLS 距离 | 24 | FLS 归一化距离读数 |
 
 ### 4.3 奖励组件
 
@@ -170,7 +170,7 @@ obs = [..., tracker.heading_error, tracker.pitch_error, ...]
 
 ## 5. 避障与轨迹跟踪
 
-TrajectoryTrackingEnv 集成了 `ForwardLookingSonar`（obstacle_avoidance 预设，24 波束），为 DRL agent 提供障碍物距离感知。
+TrajectoryTrackingEnv 集成了 `FLS`（obstacle_avoidance 预设，24 波束），为 DRL agent 提供障碍物距离感知。
 
 当前设计中：
 - FLS 射线投射检测球、胶囊、圆柱等几何障碍物（解析求交）

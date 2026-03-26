@@ -25,7 +25,7 @@ from ..components.observation import (
     normalize_vehicle_state,
     normalize_current_velocity,
     normalize_heading_errors,
-    ForwardLookingSonar,
+    FLS,
     FLSConfig,
     DVL,
     DVLConfig,
@@ -105,9 +105,9 @@ class TerrainFollowingEnv(BaseAUVEnv):
         # Forward-Looking Sonar (replaces direct terrain profile lookup)
         fls_cfg_data = getattr(tc, 'fls', None) or {}
         if isinstance(fls_cfg_data, dict) and fls_cfg_data:
-            self.fls = ForwardLookingSonar(FLSConfig.from_dict(fls_cfg_data))
+            self.fls = FLS(FLSConfig.from_dict(fls_cfg_data))
         else:
-            self.fls = ForwardLookingSonar(FLSConfig.terrain_profile())
+            self.fls = FLS(FLSConfig.terrain_profile())
 
         # DVL（可选：提供带噪声的速度和 altitude 测量）
         self._enable_dvl = getattr(tc, 'enable_dvl', False)
@@ -270,7 +270,7 @@ class TerrainFollowingEnv(BaseAUVEnv):
 
     def _get_observation(self) -> np.ndarray:
         """
-        构建观测向量，使用 ForwardLookingSonar 替代直接地形查询。
+        构建观测向量，使用 FLS 替代直接地形查询。
 
         组成：
             - 载具状态 (9 dim)

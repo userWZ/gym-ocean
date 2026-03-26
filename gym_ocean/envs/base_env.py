@@ -153,7 +153,7 @@ class BaseAUVEnv(gym.Env, ABC):
     def _initialize_observation_system(self) -> None:
         """初始化能量监控与约束评估组件。
 
-        声纳感知由各子环境自行创建 ForwardLookingSonar 管理。
+        声纳感知由各子环境自行创建 FLS 管理。
         """
         cfg = self._env_config
 

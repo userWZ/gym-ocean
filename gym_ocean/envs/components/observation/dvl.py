@@ -5,7 +5,7 @@ DVL (Doppler Velocity Log) simulation.
 1) water-track 速度（机体坐标系，相对水的 3D 速度）
 2) bottom-track altitude（离底高度，需要 terrain）
 
-接口设计与 ForwardLookingSonar / AcousticBeacon 对齐：
+接口设计与 FLS / USBL 对齐：
     dvl = DVL(DVLConfig.navigation())
     meas = dvl.measure(vessel, terrain)      # dict
     obs  = dvl.to_observation(vessel, terrain)  # flat (3,) 或 (4,)
@@ -22,70 +22,17 @@ DVL (Doppler Velocity Log) simulation.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import ClassVar, Dict, TYPE_CHECKING, Optional
+from typing import Dict, TYPE_CHECKING, Optional
 
 import numpy as np
 
-from ._base import BaseSensorConfig
+from ....config._core.sensor import DVLConfig
 
 if TYPE_CHECKING:
     from ....environment.terrain import Terrain
 
 MAX_ALTITUDE_NORM = 60.0
 MAX_VELOCITY_NORM = 3.0
-
-
-@dataclass
-class DVLConfig(BaseSensorConfig):
-    """DVL 传感器配置。"""
-
-    _PRESETS: ClassVar[Dict[str, str]] = {
-        'no_noise': 'no_noise',
-        'navigation': 'navigation',
-        'high_noise': 'high_noise',
-        'velocity_only': 'velocity_only',
-    }
-
-    velocity_noise_std: float = 0.02
-    include_altitude: bool = True
-    altitude_noise_std: float = 0.5
-
-    @classmethod
-    def no_noise(cls) -> 'DVLConfig':
-        """无噪声模式（用于 oracle / debug）。"""
-        return cls(
-            velocity_noise_std=0.0,
-            include_altitude=True,
-            altitude_noise_std=0.0,
-        )
-
-    @classmethod
-    def navigation(cls) -> 'DVLConfig':
-        """典型导航配置：低噪声速度 + altitude。"""
-        return cls(
-            velocity_noise_std=0.02,
-            include_altitude=True,
-            altitude_noise_std=0.3,
-        )
-
-    @classmethod
-    def high_noise(cls) -> 'DVLConfig':
-        """退化场景：高噪声。"""
-        return cls(
-            velocity_noise_std=0.1,
-            include_altitude=True,
-            altitude_noise_std=1.0,
-        )
-
-    @classmethod
-    def velocity_only(cls) -> 'DVLConfig':
-        """仅速度测量，不含 altitude。"""
-        return cls(
-            velocity_noise_std=0.02,
-            include_altitude=False,
-            altitude_noise_std=0.0,
-        )
 
 
 class DVL:

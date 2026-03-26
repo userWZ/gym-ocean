@@ -16,7 +16,7 @@ import numpy as np
 
 from ..base_env import BaseAUVEnv
 from .rewards import DataCollectionReward
-from ..components.observation import ForwardLookingSonar, FLSConfig
+from ..components.observation import FLS, FLSConfig
 
 
 @dataclass
@@ -120,7 +120,7 @@ class DataCollectionEnv(BaseAUVEnv):
         self._overflow_count: int = 0
         self._current_velocity_h: np.ndarray = np.zeros(2)
 
-        self.fls = ForwardLookingSonar(FLSConfig.obstacle_avoidance())
+        self.fls = FLS(FLSConfig.obstacle_avoidance())
 
         import gymnasium as gym
         base_obs = 9

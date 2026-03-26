@@ -12,7 +12,7 @@ v3 改进（基于 Palomeras & Ridao 2024 论文）：
 - 改进的奖励函数：用几何质量替代固定对接奖金
 
 保留特性（v2）：
-- AcousticBeacon (USBL) 声学定位
+- USBL 声学定位
 - 体坐标系下的接近速度分解
 - 距离感知的对准惩罚
 - 进近走廊信息
@@ -29,10 +29,10 @@ from ..base_env import BaseAUVEnv
 from ...utils import geomutils, Rzyx
 from .rewards import DockingReward
 from ..components.observation import (
-    ForwardLookingSonar,
+    FLS,
     FLSConfig,
-    AcousticBeacon,
-    AcousticBeaconConfig,
+    USBL,
+    USBLConfig,
     normalize_vehicle_state,
     normalize_current_velocity,
     normalize_energy_state,
@@ -109,12 +109,12 @@ class DockingEnv(BaseAUVEnv):
         self._approach_phase = 'approach'
 
         # Sensors
-        beacon_preset = getattr(tc, 'beacon_noise', 'no_noise')
-        beacon_cfg = AcousticBeaconConfig.from_dict({'preset': beacon_preset})
-        self.beacon = AcousticBeacon(beacon_cfg)
+        usbl_preset = getattr(tc, 'beacon_noise', 'no_noise')
+        usbl_cfg = USBLConfig.from_dict({'preset': usbl_preset})
+        self.usbl = USBL(usbl_cfg)
 
         if self._enable_fls:
-            self.fls = ForwardLookingSonar(FLSConfig.obstacle_avoidance())
+            self.fls = FLS(FLSConfig.obstacle_avoidance())
         else:
             self.fls = None
 
@@ -218,7 +218,7 @@ class DockingEnv(BaseAUVEnv):
         self._randomize_docking_station()
         self._approach_phase = 'approach'
         self.reward_model.reset()
-        self.beacon.reset()
+        self.usbl.reset()
         self._corridor_info = {}
         self._sonar_ranges = None
         if self.fls is not None:
@@ -342,17 +342,17 @@ class DockingEnv(BaseAUVEnv):
         # 1. Vehicle state (9D)
         obs_parts.append(normalize_vehicle_state(self.vehicle))
 
-        # 2. Acoustic beacon measurement (4D): range, azimuth, elevation, quality
+        # 2. USBL measurement (4D): range, azimuth, elevation, quality
         if self._docking_position is not None:
-            beacon_obs = self.beacon.to_observation(
+            usbl_obs = self.usbl.to_observation(
                 self.vehicle.position,
                 self.vehicle.attitude,
                 self._docking_position,
                 self.np_random,
             )
         else:
-            beacon_obs = np.zeros(self.beacon.observation_size, dtype=np.float32)
-        obs_parts.append(beacon_obs)
+            usbl_obs = np.zeros(self.usbl.observation_size, dtype=np.float32)
+        obs_parts.append(usbl_obs)
 
         # 3. Approach speed decomposition (2D)
         approach_speed = self._corridor_info.get('approach_speed', 0.0)

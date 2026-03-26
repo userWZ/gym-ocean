@@ -17,7 +17,12 @@ gym-ocean 环境的配置系统。
     env = PathFollowingEnv(env_config=config)
 """
 
-from ._core.config import Config, FLSConfig
+from ._core.config import Config
+from ._core.sensor import (
+    FLSConfig,
+    DVLConfig,
+    USBLConfig,
+)
 
 from ._core.environs_config import (
     EnvironsConfig,
@@ -61,6 +66,8 @@ __all__ = [
     'TASKS',
     'Config',
     'FLSConfig',
+    'DVLConfig',
+    'USBLConfig',
     'EnvironsConfig',
     'CurrentConfig',
     'TerrainConfig',

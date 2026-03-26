@@ -17,82 +17,14 @@ Typical configurations:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import ClassVar, Dict, List, Optional, TYPE_CHECKING
+from typing import List, Optional, TYPE_CHECKING
 
 import numpy as np
 
-from ._base import BaseSensorConfig
+from ....config import FLSConfig
 
 if TYPE_CHECKING:
     from ....environment.terrain import Terrain
-
-
-@dataclass
-class FLSConfig(BaseSensorConfig):
-    """Forward-Looking Sonar configuration."""
-
-    _PRESETS: ClassVar[Dict[str, str]] = {
-        'terrain_profile': 'terrain_profile',
-        'obstacle_avoidance': 'obstacle_avoidance',
-        'combined': 'combined',
-    }
-
-    n_beams_h: int = 5
-    n_beams_v: int = 5
-    h_fov: float = 120.0
-    v_fov_min: float = -45.0
-    v_fov_max: float = 10.0
-    max_range: float = 50.0
-    min_range: float = 0.5
-    noise_std: float = 0.0
-    n_ray_samples: int = 50
-
-    @classmethod
-    def terrain_profile(cls) -> 'FLSConfig':
-        """Preset for terrain following: narrow horizontal, wide vertical depression."""
-        return cls(
-            n_beams_h=3,
-            n_beams_v=6,
-            h_fov=60.0,
-            v_fov_min=-50.0,
-            v_fov_max=-5.0,
-            max_range=60.0,
-            noise_std=0.2,
-            n_ray_samples=60,
-        )
-
-    @classmethod
-    def obstacle_avoidance(cls) -> 'FLSConfig':
-        """Preset for obstacle avoidance: wide horizontal, moderate vertical."""
-        return cls(
-            n_beams_h=8,
-            n_beams_v=3,
-            h_fov=120.0,
-            v_fov_min=-30.0,
-            v_fov_max=15.0,
-            max_range=30.0,
-            noise_std=0.15,
-            n_ray_samples=40,
-        )
-
-    @classmethod
-    def combined(cls) -> 'FLSConfig':
-        """Preset for combined terrain + obstacle: moderate in both axes."""
-        return cls(
-            n_beams_h=5,
-            n_beams_v=5,
-            h_fov=90.0,
-            v_fov_min=-50.0,
-            v_fov_max=10.0,
-            max_range=50.0,
-            noise_std=0.2,
-            n_ray_samples=50,
-        )
-
-    @property
-    def n_beams(self) -> int:
-        return self.n_beams_h * self.n_beams_v
 
 
 def _Rzyx(phi: float, theta: float, psi: float) -> np.ndarray:
@@ -107,7 +39,7 @@ def _Rzyx(phi: float, theta: float, psi: float) -> np.ndarray:
     ])
 
 
-class ForwardLookingSonar:
+class FLS:
     """
     Forward-Looking Sonar simulation.
 
@@ -116,7 +48,7 @@ class ForwardLookingSonar:
     range measurements.
 
     Usage:
-        fls = ForwardLookingSonar(FLSConfig.combined())
+        fls = FLS(FLSConfig.combined())
         ranges = fls.scan(vehicle_pos, vehicle_attitude, terrain, obstacles)
         obs = fls.ranges_to_observation(ranges)
     """

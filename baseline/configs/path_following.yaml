@@ -1,0 +1,19 @@
+# Baseline: PathFollowing（无洋流、无障碍物）
+task: path_following
+
+env:
+  current: calm
+  terrain:
+    preset: flat
+    base_depth: -60.0
+  bounds:
+    x: [-200, 200]
+    y: [-200, 200]
+
+observe_current: false
+
+task_config:
+  obstacles:
+    preset: none
+
+max_steps: 2000

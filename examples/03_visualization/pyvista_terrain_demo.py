@@ -177,7 +177,7 @@ def main():
     )
     
     custom_terrain = (
-        TerrainGenerator(base)
+        TerrainGenerator(base.terrain_data, x_bounds=(-150, 150), y_bounds=(-150, 150))
         .add_seamount(center=(50, 50), height=45, radius=60, shape='plateau')
         .add_seamount(center=(-60, -30), height=35, radius=45, shape='cone')
         .add_canyon(start=(-100, -100), end=(100, 80), depth=30, width=40)
@@ -235,8 +235,8 @@ def main():
     ]
     
     plotter.add_axes()
-    plotter.add_title("Complex Terrain - Interactive Viewer", font_size=14)
-    plotter.show()
+    screenshot_path2 = output_dir / "terrain_interactive.png"
+    plotter.show(screenshot=str(screenshot_path2), auto_close=True)
     
     print("\n" + "=" * 60)
     print(f"✓ 完成！所有截图已保存到 {output_dir}/")

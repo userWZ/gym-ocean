@@ -27,7 +27,7 @@ class TidalNavReward:
     """
     目标点导航奖励计算器。
 
-    核心设计：agent 利用 PINN 预测流场，主动让洋流助力导航，
+    核心设计：agent 感知洋流后主动借流导航，
     energy_efficiency 奖励项使这一行为得到正向激励。
     """
 
@@ -46,21 +46,18 @@ class TidalNavReward:
             obstacle_cfg: 避障配置
             goal_threshold: 到达容差 (m)
             max_distance: 最大目标距离参考值 (m)，用于归一化
+
+        注意：每个组件的 raw 值由本类产出，外部 reward_weights 统一缩放。
+        本类内部不做额外 scale 放大，避免双重缩放。
         """
         progress_cfg = progress_cfg or {}
         energy_cfg = energy_cfg or {}
         obstacle_cfg = obstacle_cfg or {}
 
-        # 进度奖励参数
-        self.progress_scale = progress_cfg.get('progress_scale', 5.0)
-        self.success_bonus = progress_cfg.get('success_bonus', 50.0)
+        self.time_penalty = progress_cfg.get('time_penalty', -0.02)
+        self.success_bonus = progress_cfg.get('success_bonus', 200.0)
 
-        # 能量效率参数
-        # 当洋流在前进方向的分量 > 0，agent 得正向奖励
         self.current_scale = energy_cfg.get('current_scale', 2.0)
-
-        # 动作平滑度
-        self.smoothness_weight = progress_cfg.get('smoothness_weight', 0.01)
 
         # 避障参数
         self.sonar_range = obstacle_cfg.get('sonar_range', 25.0)
@@ -104,30 +101,28 @@ class TidalNavReward:
 
         # 提取状态
         goal_distance = float(state_dict.get('goal_distance', self.max_distance))
-        goal_direction = state_dict.get('goal_direction', np.zeros(3))   # NED 单位向量
-        current_vel = state_dict.get('current_velocity_ned', np.zeros(3))  # NED 洋流速度
-        vehicle_vel = state_dict.get('vehicle_velocity_ned', np.zeros(3))  # NED 载具速度
+        goal_direction = state_dict.get('goal_direction', np.zeros(3))   
+        # NED 单位向量
+        current_vel = state_dict.get('current_velocity_ned', np.zeros(3))  
+        # NED 洋流速度
+        vehicle_vel = state_dict.get('vehicle_velocity_ned', np.zeros(3))  
+        # NED 载具速度
         reached = state_dict.get('reached_goal', False)
 
         # ============================================================
-        # 1. 进度差分奖励（基于步差分，不使用死势能，避免生存刷分）
+        # 1. 进度差分奖励 + 时间惩罚
+        #    raw 值由外部 reward_weights['progress'] 统一缩放
         # ============================================================
         if self._last_distance is None:
             self._last_distance = goal_distance
-        
-        # 负值代表远离，正值代表靠近
-        progress = self._last_distance - goal_distance
-        r_progress = progress * self.progress_scale
-        
-        # 非常轻微的时间惩罚（外层还会被 progress 权重(如8.0)放大，所以设定为 0.02）
-        # 0.02 * 8.0 = 0.16/步的惩罚，1000步仅扣 160分，远小于 2000分的到达奖励
-        time_penalty = -0.02
-        r_progress += time_penalty
 
-        reward_components['progress'] = float(np.clip(r_progress, -20.0, 20.0))
+        progress = self._last_distance - goal_distance
+        r_progress = progress + self.time_penalty
+
+        reward_components['progress'] = float(np.clip(r_progress, -5.0, 5.0))
         info['goal_distance'] = goal_distance
         info['step_progress'] = progress
-        info['time_penalty'] = time_penalty
+        info['time_penalty'] = self.time_penalty
 
         self._last_distance = goal_distance
 
@@ -159,16 +154,17 @@ class TidalNavReward:
         info['current_assist'] = current_in_goal_dir
 
         # ============================================================
-        # 3. 动作平滑度（轻微惩罚突兀操控）
+        # 3. 动作平滑度（raw 值，外部 reward_weights['smoothness'] 缩放）
         # ============================================================
         if self._last_action is not None:
             action_change = float(np.linalg.norm(action - self._last_action))
-            r_smoothness = -action_change * self.smoothness_weight
+            r_smoothness = -action_change
         else:
+            action_change = 0.0
             r_smoothness = 0.0
 
         reward_components['smoothness'] = r_smoothness
-        info['action_change'] = float(np.linalg.norm(action - self._last_action)) if self._last_action is not None else 0.0
+        info['action_change'] = action_change
 
         # ============================================================
         # 4. 避障（如有传感器数据）
@@ -190,10 +186,10 @@ class TidalNavReward:
             info['collision'] = False
 
         # ============================================================
-        # 6. 到达目标大额奖励 (提高到 2000 分，超过苟活带来的蝇头小利)
+        # 6. 到达目标奖励（由 self.success_bonus 配置，外部 weight 缩放）
         # ============================================================
         if reached:
-            reward_components['success'] = 2000.0  # 大额抵达奖
+            reward_components['success'] = self.success_bonus
             info['task_success'] = True
         else:
             reward_components['success'] = 0.0

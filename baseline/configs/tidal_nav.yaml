@@ -1,0 +1,22 @@
+# Baseline: TidalNav（无洋流）
+task: tidal_nav
+
+env:
+  current: calm
+  terrain:
+    preset: flat
+    base_depth: -60.0
+  bounds:
+    x: [-300, 300]
+    y: [-300, 300]
+
+observe_current: false
+
+task_config:
+  obstacles:
+    preset: none
+  goal_threshold: 12.0
+  max_goal_distance: 200.0
+  spawn_distance_range: [40.0, 100.0]
+
+max_steps: 2000

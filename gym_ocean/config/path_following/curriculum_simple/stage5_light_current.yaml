@@ -39,7 +39,7 @@ reward_configs:
 
 env:
 
-  ocean:
+  current:
     # 使用 moderate preset（无涡流）并调整参数
     preset: moderate
     mean_current:

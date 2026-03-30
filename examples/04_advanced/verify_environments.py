@@ -1,286 +1,266 @@
 """
-验证所有任务环境的完整构建
+Gym-Ocean 环境 Benchmark 验证脚本。
 
-检查每个任务环境的组件：
-- 地形 (Terrain)
-- 洋流 (OceanEnvironment)
-- AUV 载具 (Vehicle)
-- 路径/目标 (Path/Target)
-- 障碍物 (Obstacles)
-- 传感器系统 (Sensors)
+验证项目：
+1. Gymnasium 标准兼容性 (check_env)
+2. 种子可复现性 (deterministic reset/step)
+3. 观测空间合规性 (obs in obs_space)
+4. 奖励尺度一致性
+5. 终止/截断逻辑
+6. 多 episode 稳定性
+
+用法：
+    python examples/04_advanced/verify_environments.py
 """
 
-import numpy as np
-from pathlib import Path
+import sys
+import time
 import traceback
+from dataclasses import dataclass, field
+from typing import Dict, List
+
+import numpy as np
+
+try:
+    import gym_ocean
+    import gymnasium as gym
+    from gymnasium.utils.env_checker import check_env
+except ImportError:
+    print("请先安装 gym_ocean: pip install -e .")
+    sys.exit(1)
 
 
-def verify_environment(env_class, task_name, env_config=None):
-    """验证单个环境"""
-    
-    print(f"\n{'='*60}")
-    print(f"验证: {task_name}")
-    print('='*60)
-    
-    results = {
-        'task': task_name,
-        'success': False,
-        'components': {},
-        'errors': []
-    }
-    
+ALL_ENV_IDS = [
+    "Ocean-PathFollowing-v0",
+    "Ocean-Hover-v0",
+    "Ocean-TrajectoryTracking-v0",
+    "Ocean-Docking-v0",
+    "Ocean-DataCollection-v0",
+    "Ocean-TerrainFollowing-v0",
+    "Ocean-TidalNav-v0",
+]
+
+
+@dataclass
+class EnvReport:
+    env_id: str
+    check_env_pass: bool = False
+    check_env_error: str = ""
+    reproducible: bool = False
+    obs_in_bounds: bool = False
+    obs_violations: int = 0
+    obs_total: int = 0
+    obs_shape: tuple = ()
+    action_shape: tuple = ()
+    reward_min: float = 0.0
+    reward_max: float = 0.0
+    reward_mean: float = 0.0
+    reward_std: float = 0.0
+    episode_lengths: List[int] = field(default_factory=list)
+    episode_returns: List[float] = field(default_factory=list)
+    termination_reasons: Dict[str, int] = field(default_factory=dict)
+    errors: List[str] = field(default_factory=list)
+    elapsed_ms: float = 0.0
+
+
+def verify_check_env(env_id: str, report: EnvReport) -> None:
+    """验证 Gymnasium check_env。"""
     try:
-        # 创建环境
-        kwargs = {'render_mode': None}
-        if env_config:
-            kwargs['env_config'] = env_config
-            
-        env = env_class(**kwargs)
-        
-        # 重置环境
-        obs, info = env.reset(seed=42)
-        
-        print(f"\n[1] 基础环境")
-        print(f"    ✓ 环境创建成功")
-        print(f"    ✓ 观测空间: {env.observation_space.shape}")
-        print(f"    ✓ 动作空间: {env.action_space.shape}")
-        results['components']['env'] = True
-        
-        # 检查 AUV 载具
-        print(f"\n[2] AUV 载具")
-        if hasattr(env, 'vehicle') and env.vehicle is not None:
-            v = env.vehicle
-            print(f"    ✓ 类型: {type(v).__name__}")
-            print(f"    ✓ 位置: [{v.position[0]:.1f}, {v.position[1]:.1f}, {v.position[2]:.1f}]")
-            print(f"    ✓ 速度: [{v.velocity[0]:.2f}, {v.velocity[1]:.2f}, {v.velocity[2]:.2f}]")
-            results['components']['vehicle'] = True
-        else:
-            print(f"    ✗ 载具未初始化")
-            results['components']['vehicle'] = False
-        
-        # 检查地形
-        print(f"\n[3] 地形 (Terrain)")
-        if hasattr(env, 'terrain') and env.terrain is not None:
-            t = env.terrain
-            print(f"    ✓ 类型: {type(t).__name__}")
-            print(f"    ✓ X范围: [{t.x_min:.0f}, {t.x_max:.0f}] m")
-            print(f"    ✓ Y范围: [{t.y_min:.0f}, {t.y_max:.0f}] m")
-            print(f"    ✓ 深度范围: [{t.terrain_data.min():.0f}, {t.terrain_data.max():.0f}] m")
-            print(f"    ✓ 分辨率: {t.terrain_data.shape}")
-            results['components']['terrain'] = True
-        else:
-            print(f"    - 地形未初始化")
-            results['components']['terrain'] = None
-        
-        # 检查洋流
-        print(f"\n[4] 洋流 (Ocean Current)")
-        if hasattr(env, 'current') and env.current is not None:
-            c = env.current
-            print(f"    ✓ 类型: {type(c).__name__}")
-            # 测试获取流速
-            test_pos = env.vehicle.state if hasattr(env, 'vehicle') else np.zeros(12)
-            current_vel = c(test_pos)
-            print(f"    ✓ 当前流速: [{current_vel[0]:.3f}, {current_vel[1]:.3f}, {current_vel[2]:.3f}] m/s")
-            results['components']['current'] = True
-        else:
-            print(f"    - 洋流未初始化")
-            results['components']['current'] = None
-        
-        # 检查路径/目标
-        print(f"\n[5] 路径/目标")
-        if hasattr(env, 'path') and env.path is not None:
-            p = env.path
-            print(f"    ✓ 类型: {type(p).__name__}")
-            if hasattr(p, 'length'):
-                print(f"    ✓ 路径长度: {p.length:.1f} m")
-            if hasattr(p, 'waypoints'):
-                print(f"    ✓ 航点数量: {len(p.waypoints)}")
-            results['components']['path'] = True
-        elif hasattr(env, 'target_position'):
-            print(f"    ✓ 目标位置: {env.target_position}")
-            results['components']['path'] = True
-        else:
-            print(f"    - 无路径/目标 (可能是特定任务)")
-            results['components']['path'] = None
-        
-        # 检查障碍物
-        print(f"\n[6] 障碍物")
-        if hasattr(env, 'obstacles'):
-            obs_list = env.obstacles
-            print(f"    ✓ 数量: {len(obs_list)}")
-            if len(obs_list) > 0:
-                o = obs_list[0]
-                print(f"    ✓ 示例: 位置={o.position}, 半径={o.radius:.1f}m")
-            results['components']['obstacles'] = True
-        else:
-            print(f"    - 无障碍物系统")
-            results['components']['obstacles'] = None
-        
-        # 检查传感器系统
-        print(f"\n[7] 传感器系统")
-        if hasattr(env, 'sensor_system') and env.sensor_system is not None:
-            s = env.sensor_system
-            print(f"    ✓ 类型: {type(s).__name__}")
-            readings = s.get_sensor_readings()
-            if readings is not None:
-                print(f"    ✓ 传感器读数维度: {readings.shape}")
-            results['components']['sensors'] = True
-        else:
-            print(f"    - 传感器系统未初始化")
-            results['components']['sensors'] = None
-        
-        # 执行几步仿真
-        print(f"\n[8] 仿真测试")
-        total_reward = 0
-        for step in range(10):
-            action = env.action_space.sample()
-            obs, reward, terminated, truncated, info = env.step(action)
-            total_reward += reward
-            if terminated or truncated:
-                break
-        print(f"    ✓ 执行 {step+1} 步")
-        print(f"    ✓ 累计奖励: {total_reward:.2f}")
-        print(f"    ✓ 观测形状: {obs.shape}")
-        results['components']['simulation'] = True
-        
+        env = gym.make(env_id)
+        check_env(env.unwrapped, skip_render_check=True)
+        report.check_env_pass = True
         env.close()
-        
-        results['success'] = True
-        print(f"\n✓ {task_name} 环境验证通过!")
-        
     except Exception as e:
-        results['errors'].append(str(e))
-        print(f"\n✗ 错误: {e}")
-        traceback.print_exc()
-    
-    return results
+        report.check_env_error = str(e)[:200]
+        report.errors.append(f"check_env: {e}")
+
+
+def verify_reproducibility(env_id: str, report: EnvReport) -> None:
+    """验证种子可复现性。"""
+    try:
+        env = gym.make(env_id)
+        action = np.array([0.5, 0.1, -0.1])
+
+        obs1, _ = env.reset(seed=42)
+        for _ in range(10):
+            obs1, r1, t1, tr1, _ = env.step(action)
+
+        obs2, _ = env.reset(seed=42)
+        for _ in range(10):
+            obs2, r2, t2, tr2, _ = env.step(action)
+
+        report.reproducible = (
+            np.allclose(obs1, obs2, atol=1e-10)
+            and abs(r1 - r2) < 1e-10
+            and t1 == t2
+            and tr1 == tr2
+        )
+        if not report.reproducible:
+            diff = np.abs(obs1 - obs2).max()
+            report.errors.append(f"Non-reproducible: max_obs_diff={diff:.2e}")
+        env.close()
+    except Exception as e:
+        report.errors.append(f"reproducibility: {e}")
+
+
+def verify_obs_bounds(env_id: str, report: EnvReport, n_episodes: int = 3, max_steps: int = 100) -> None:
+    """验证观测空间合规性。"""
+    try:
+        env = gym.make(env_id)
+        report.obs_shape = env.observation_space.shape
+        report.action_shape = env.action_space.shape
+        violations = 0
+        total = 0
+
+        for seed in range(n_episodes):
+            obs, _ = env.reset(seed=seed)
+            total += 1
+            if not env.observation_space.contains(obs):
+                violations += 1
+
+            for _ in range(max_steps):
+                action = env.action_space.sample()
+                obs, _, term, trunc, _ = env.step(action)
+                total += 1
+                if not env.observation_space.contains(obs):
+                    violations += 1
+                if term or trunc:
+                    obs, _ = env.reset(seed=seed + 100)
+
+        report.obs_in_bounds = violations == 0
+        report.obs_violations = violations
+        report.obs_total = total
+        if violations > 0:
+            report.errors.append(f"Obs violations: {violations}/{total}")
+        env.close()
+    except Exception as e:
+        report.errors.append(f"obs_bounds: {e}")
+
+
+def verify_reward_and_episodes(
+    env_id: str, report: EnvReport, n_episodes: int = 5, max_steps: int = 500
+) -> None:
+    """验证奖励尺度和 episode 行为。"""
+    try:
+        env = gym.make(env_id)
+        all_rewards = []
+
+        for seed in range(n_episodes):
+            obs, _ = env.reset(seed=seed)
+            ep_reward = 0.0
+            ep_steps = 0
+            reason = "max_steps"
+
+            for _ in range(max_steps):
+                action = env.action_space.sample()
+                obs, r, term, trunc, info = env.step(action)
+                all_rewards.append(r)
+                ep_reward += r
+                ep_steps += 1
+
+                if term:
+                    reason = "terminated"
+                    break
+                if trunc:
+                    if "episode" in info:
+                        reason = info["episode"].get("termination_reason", "truncated")
+                    else:
+                        reason = "truncated"
+                    break
+
+            report.episode_lengths.append(ep_steps)
+            report.episode_returns.append(ep_reward)
+            report.termination_reasons[reason] = report.termination_reasons.get(reason, 0) + 1
+
+        if all_rewards:
+            report.reward_min = min(all_rewards)
+            report.reward_max = max(all_rewards)
+            report.reward_mean = float(np.mean(all_rewards))
+            report.reward_std = float(np.std(all_rewards))
+
+        env.close()
+    except Exception as e:
+        report.errors.append(f"reward/episodes: {e}")
+
+
+def verify_environment(env_id: str) -> EnvReport:
+    """对单个环境执行全部验证。"""
+    report = EnvReport(env_id=env_id)
+    t0 = time.time()
+
+    verify_check_env(env_id, report)
+    verify_reproducibility(env_id, report)
+    verify_obs_bounds(env_id, report)
+    verify_reward_and_episodes(env_id, report)
+
+    report.elapsed_ms = (time.time() - t0) * 1000
+    return report
+
+
+def print_report(reports: List[EnvReport]) -> None:
+    """打印验证报告。"""
+    SEP = "=" * 90
+
+    print(f"\n{SEP}")
+    print("  Gym-Ocean 环境 Benchmark 验证报告")
+    print(f"{SEP}\n")
+
+    all_pass = True
+
+    for r in reports:
+        name = r.env_id.replace("Ocean-", "").replace("-v0", "")
+        status = "PASS" if (r.check_env_pass and r.reproducible and r.obs_in_bounds) else "FAIL"
+        if status == "FAIL":
+            all_pass = False
+
+        print(f"  [{status}] {name}")
+        print(f"    check_env: {'PASS' if r.check_env_pass else 'FAIL - ' + r.check_env_error[:80]}")
+        print(f"    reproducible: {'YES' if r.reproducible else 'NO'}")
+        print(f"    obs_space: {r.obs_shape}  action_space: {r.action_shape}  "
+              f"obs_violations: {r.obs_violations}/{r.obs_total}")
+        print(f"    reward: min={r.reward_min:8.3f}  max={r.reward_max:8.3f}  "
+              f"mean={r.reward_mean:8.3f}  std={r.reward_std:8.3f}")
+        if r.episode_lengths:
+            print(f"    episodes: lengths={r.episode_lengths}  "
+                  f"returns=[{', '.join(f'{x:.1f}' for x in r.episode_returns)}]")
+            print(f"    terminations: {dict(r.termination_reasons)}")
+        if r.errors:
+            for err in r.errors:
+                print(f"    ERROR: {err}")
+        print(f"    elapsed: {r.elapsed_ms:.0f}ms")
+        print()
+
+    print(SEP)
+    n_pass = sum(1 for r in reports if r.check_env_pass and r.reproducible and r.obs_in_bounds)
+    print(f"  总结: {n_pass}/{len(reports)} 个环境全部通过")
+
+    if all_pass:
+        print("  状态: ALL PASS - 所有环境可用于 RL 训练")
+    else:
+        print("  状态: 存在问题，请检查上方 FAIL 项")
+
+    print(SEP)
+    return all_pass
 
 
 def main():
-    """验证所有任务环境"""
-    
-    from gym_ocean.envs import (
-        PathFollowingEnv,
-        HoverEnv,
-        TrajectoryTrackingEnv,
-        DockingEnv,
-        TerrainFollowingEnv,
-    )
-    from gym_ocean.envs.data_collection import DataCollectionEnv
-    from gym_ocean.config import Config, EnvironsConfig
-    
-    print("="*60)
-    print("AUV 环境完整性验证")
-    print("="*60)
-    
-    # 定义要测试的环境 - 使用预设配置
-    environments = [
-        # (环境类, 任务名, 配置)
-        (
-            PathFollowingEnv,
-            "PathFollowing (默认配置)",
-            None  # 使用默认配置
-        ),
-        (
-            PathFollowingEnv,
-            "PathFollowing (beginner 预设)",
-            Config.from_yaml('path_following/curriculum/beginner')
-        ),
-        (
-            PathFollowingEnv,
-            "PathFollowing (expert 预设)",
-            Config.from_yaml('path_following/curriculum/expert')
-        ),
-        (
-            TrajectoryTrackingEnv,
-            "TrajectoryTracking (默认配置)",
-            None
-        ),
-        (
-            HoverEnv,
-            "Hover (默认配置)",
-            None
-        ),
-        (
-            DockingEnv,
-            "Docking (默认配置)",
-            None
-        ),
-        (
-            TerrainFollowingEnv,
-            "TerrainFollowing (默认配置)",
-            None
-        ),
-        (
-            DataCollectionEnv,
-            "DataCollection (默认配置)",
-            None
-        ),
-    ]
-    
-    # 验证每个环境
-    all_results = []
-    for env_class, task_name, env_config in environments:
-        result = verify_environment(env_class, task_name, env_config)
-        all_results.append(result)
-    
-    # 总结
-    print("\n")
-    print("="*60)
-    print("验证总结")
-    print("="*60)
-    
-    success_count = sum(1 for r in all_results if r['success'])
-    total_count = len(all_results)
-    
-    print(f"\n通过: {success_count}/{total_count}")
-    print()
-    
-    # 详细组件状态
-    print("组件状态:")
-    print("-"*80)
-    components = ['vehicle', 'terrain', 'current', 'path', 'obstacles', 'sensors', 'simulation']
-    
-    header = f"{'任务':<40} " + " ".join(f"{c[:5]:>6}" for c in components)
-    print(header)
-    print("-"*80)
-    
-    for r in all_results:
-        task_short = r['task'][:40]
-        status_str = ""
-        for c in components:
-            val = r['components'].get(c)
-            if val is True:
-                status_str += "    ✓ "
-            elif val is False:
-                status_str += "    ✗ "
-            else:
-                status_str += "    - "
-        print(f"{task_short:<40} {status_str}")
-    
-    # 失败详情
-    failed = [r for r in all_results if not r['success']]
-    if failed:
-        print("\n失败详情:")
-        print("-"*60)
-        for r in failed:
-            print(f"\n{r['task']}:")
-            for err in r['errors']:
-                print(f"  - {err}")
-    
-    return all_results
+    print("开始 Gym-Ocean 环境 Benchmark 验证...\n")
+    reports = []
+    for env_id in ALL_ENV_IDS:
+        print(f"  验证 {env_id}...")
+        try:
+            report = verify_environment(env_id)
+            reports.append(report)
+        except Exception as e:
+            print(f"    严重错误: {e}")
+            traceback.print_exc()
+            r = EnvReport(env_id=env_id)
+            r.errors.append(f"Fatal: {e}")
+            reports.append(r)
+
+    all_pass = print_report(reports)
+    sys.exit(0 if all_pass else 1)
 
 
-if __name__ == '__main__':
-    results = main()
-    
-    # 计算通过率
-    success = sum(1 for r in results if r['success'])
-    total = len(results)
-    
-    print(f"\n{'='*60}")
-    if success == total:
-        print(f"✓ 所有 {total} 个环境验证通过!")
-    else:
-        print(f"✗ {total - success}/{total} 个环境验证失败")
-    print("="*60)
+if __name__ == "__main__":
+    main()

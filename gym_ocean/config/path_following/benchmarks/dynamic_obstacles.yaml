@@ -20,7 +20,7 @@ reward_weights:
 
 env:
 
-  ocean:
+  current:
     preset: moderate  # 中等洋流，影响漂浮物运动
 
   terrain:

@@ -1,0 +1,22 @@
+# Baseline: WaypointNav（无洋流）
+task: waypoint_nav
+
+env:
+  current: calm
+  terrain:
+    preset: flat
+    base_depth: -60.0
+  bounds:
+    x: [-300, 300]
+    y: [-300, 300]
+
+observe_current: false
+
+task_config:
+  obstacles:
+    preset: none
+  n_waypoints: 5
+  waypoint_threshold: 10.0
+  leg_distance_range: [30.0, 80.0]
+
+max_steps: 4000

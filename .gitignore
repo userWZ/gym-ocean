@@ -223,3 +223,15 @@ demo_output
 paper
 
 classical_results/
+
+# Experiment outputs
+outputs/
+logs/
+checkpoints/
+runs/
+results/
+demo_output/
+evaluation_plots/
+algorithms/*/output/
+algorithms/*/result/
+

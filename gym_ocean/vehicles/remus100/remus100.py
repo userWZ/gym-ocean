@@ -91,6 +91,9 @@ class Remus100(Vehicle):
         # Safety radius for collision detection
         self.safety_radius = self.remus_config.safety_radius
 
+        # Body-frame current velocity from last step (for relative_velocity)
+        self._nu_c_body: np.ndarray = np.zeros(3)
+
         # Episode time tracking for energy statistics
         self._episode_time = 0.0
         self._step_count = 0
@@ -134,6 +137,7 @@ class Remus100(Vehicle):
         
         # Reset subsystems
         self.actuators.reset()
+        self._nu_c_body = np.zeros(3)
         
         # Reset time tracking
         self._episode_time = 0.0
@@ -184,6 +188,7 @@ class Remus100(Vehicle):
             nu_c = current_velocity[:6]  # Ensure 6D
         else:
             nu_c = np.zeros(6)
+        self._nu_c_body = nu_c[:3].copy()
         
         nu_r = nu - nu_c
         
@@ -279,8 +284,8 @@ class Remus100(Vehicle):
     
     @property
     def relative_velocity(self) -> np.ndarray:
-        """Get velocity in body frame [u, v, w]."""
-        return self._state[6:9]
+        """Get velocity relative to water in body frame [u_r, v_r, w_r]."""
+        return self._state[6:9] - self._nu_c_body
     
     @property
     def chi(self) -> float:

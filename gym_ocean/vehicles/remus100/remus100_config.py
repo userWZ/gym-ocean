@@ -286,25 +286,8 @@ class Remus100Config:
     
     @classmethod
     def from_dict(cls, config_dict: dict) -> 'Remus100Config':
-        """
-        Create configuration from dictionary with backward compatibility.
-        
-        Maps old parameter names to new ones:
-        - max_thrust -> Not used (Remus100 uses max_rpm)
-        - max_rudder_angle -> max_rudder
-        - max_elevator_angle -> max_stern_plane
-        """
+        """Create configuration from a dictionary."""
         # Create a copy to avoid modifying original
         params = config_dict.copy()
         
-        # Map old names to new names
-        if 'max_rudder_angle' in params:
-            params['max_rudder'] = params.pop('max_rudder_angle')
-        if 'max_elevator_angle' in params:
-            params['max_stern_plane'] = params.pop('max_elevator_angle')
-        
-        # Remove unsupported parameters
-        params.pop('max_thrust', None)  # Remus100 uses max_rpm instead
-        
         return cls(**params)
-

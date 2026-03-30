@@ -4,19 +4,21 @@
 
 ```
 config/
-├── __init__.py              # 配置加载 API
-├── config.py                # Config, SonarConfig
-├── task_config.py           # BaseTaskConfig + 7 个任务子类
-├── environs_config.py       # EnvironsConfig, OceanConfig, TerrainConfig, BoundsConfig
-├── defaults.yaml            # 全局默认参数
-├── path_following/          # 路径跟踪任务
-├── hover/                   # 悬停任务
-├── trajectory_tracking/     # 轨迹跟踪任务
-├── docking/                 # 对接任务
-├── data_collection/         # 数据采集任务
-├── terrain_following/       # 地形跟踪任务
-├── tidal_nav/               # 潮流导航任务
-└── residual_rl/             # Residual RL 预设
+├── _core/                      # 配置核心实现
+│   ├── config.py               # Config, FLSConfig
+│   ├── task_config.py          # BaseTaskConfig + 7 个任务子类
+│   ├── environs_config.py      # EnvironsConfig, CurrentConfig, TerrainConfig, BoundsConfig
+│   └── loader.py               # YAML 加载与组合
+├── __init__.py                 # 配置模块公共 API
+├── defaults.yaml               # 全局默认参数
+├── path_following/             # 路径跟踪任务
+├── hover/                      # 悬停任务
+├── trajectory_tracking/        # 轨迹跟踪任务
+├── docking/                    # 对接任务
+├── data_collection/            # 数据采集任务
+├── terrain_following/          # 地形跟踪任务
+├── tidal_nav/                  # 潮流导航任务
+└── residual_rl/                # Residual RL 预设
 ```
 
 ## 快速开始
@@ -52,9 +54,9 @@ Config (顶层)
 ├── step_size, max_steps, min_reward
 ├── observe_current, energy_enabled
 ├── auto_thrust: {Kp, Ki}
-├── sonar: SonarConfig
+├── fls: FLSConfig
 ├── env: EnvironsConfig
-│   ├── ocean: OceanConfig
+│   ├── current: CurrentConfig
 │   ├── terrain: TerrainConfig
 │   └── bounds: BoundsConfig
 ├── rewards, reward_weights, reward_configs
@@ -67,21 +69,49 @@ Config (顶层)
 
 | 任务 | 配置类 | 专有字段 |
 |------|--------|---------|
-| path_following | `PathFollowingTaskConfig` | `lookahead_distance`, `max_cross_track_error`, `goal_threshold`, `vortex_min_distance_ratio` |
+| path_following | `PathFollowingTaskConfig` | `path`, `lookahead_distance`, `waypoint_acceptance`, `max_cross_track_error`, `goal_threshold`, `vortex_min_distance_ratio` |
 | hover | `HoverTaskConfig` | `spawn_center`, `spawn_radius`, `position_tolerance`, `hold_duration`, `max_position_error` |
-| docking | `DockingTaskConfig` | `docking_distance`, `alignment_threshold`, `max_distance`, `docking_station`, `randomization` |
-| trajectory_tracking | `TrajectoryTrackingTaskConfig` | `trajectory_duration`, `max_position_error`, `trajectory_K_p`, `trajectory_K_d` |
-| data_collection | `DataCollectionTaskConfig` | `n_nodes`, `max_collections`, `safe_dist`, `collection_radius`, ... |
-| terrain_following | `TerrainFollowingTaskConfig` | `clearance_range`, `y_amplitude`, `randomness`, `lookahead_distance`, ... |
+| docking | `DockingTaskConfig` | `docking_distance`, `alignment_threshold`, `max_distance`, `docking_station`, `approach_cone`, `beacons`, `randomization` |
+| trajectory_tracking | `TrajectoryTrackingTaskConfig` | `path`, `trajectory_duration`, `max_position_error`, `trajectory_K_p`, `trajectory_K_d` |
+| data_collection | `DataCollectionTaskConfig` | `n_nodes`, `max_collections`, `safe_dist`, `collection_radius`, `buffer_capacity`, ... |
+| terrain_following | `TerrainFollowingTaskConfig` | `path`, `clearance_range`, `y_amplitude`, `randomness`, `lookahead_distance`, `waypoint_acceptance`, `max_cross_track_error`, `goal_threshold` |
 | tidal_nav | `TidalNavTaskConfig` | `goal_threshold`, `max_goal_distance`, `spawn_distance_range` |
 
 所有子类共享 `BaseTaskConfig` 的字段：
-- `path: PathConfig` — 路径生成参数
 - `obstacles: ObstacleConfig` — 障碍物配置
-- `cruise_speed` — 自动推力控制器巡航速度
+- `seed` — 随机种子
+- `cruise_speed` — 自动推力控制器巡航速度（默认 1.5）
 - `max_roll` / `max_pitch` — 姿态截断阈值
 
+仅 `PathFollowingTaskConfig`、`TerrainFollowingTaskConfig`、`TrajectoryTrackingTaskConfig` 拥有 `path: PathConfig` 字段。
+
 `Config.from_dict` 根据 `task` 字段自动分发到正确的子类。
+
+## PathConfig 字段
+
+`PathConfig` 仅包含路径生成相关字段：
+
+| 字段 | 默认值 | 说明 |
+|------|--------|------|
+| `type` | `random_3d` | 路径类型: `random`, `random_3d`, `straight`, `curved`, `waypoints` |
+| `n_waypoints` | 10 | 航点数量 |
+| `waypoints` | None | 自定义航点列表 |
+| `complexity` | `medium` | 复杂度: `simple`, `medium`, `complex` |
+| `depth_range` | (-5, -30) | 深度范围 |
+| `spread` | 200.0 | 路径展开距离 |
+
+## ObstacleConfig 字段
+
+| 字段 | 默认值 | 说明 |
+|------|--------|------|
+| `preset` | `none` | 预设: `none`, `sparse`, `moderate`, `dense` |
+| `count` | None | 障碍物数量 |
+| `placement` | `random` | 放置方式: `random`, `on_path` |
+| `radius_min` / `radius_max` | 3.0 / 8.0 | 半径范围 |
+| `moving` | True | 是否移动 |
+| `moving_ratio` | 1.0 | 移动比例 |
+| `max_speed` / `min_speed` | 1.0 / 0.3 | 速度范围 |
+| `current_coupling` | 0.8 | 洋流耦合度 |
 
 ## YAML 配置示例
 
@@ -100,10 +130,12 @@ task_config:
   path:
     type: terrain_following
     n_waypoints: 10
+    spread: 200.0
   obstacles:
     preset: sparse
   clearance_range: [5.0, 12.0]
   y_amplitude: 30.0
+  randomness: 0.3
   lookahead_distance: 3.0
 
 rewards:
@@ -113,6 +145,14 @@ reward_weights:
   tracking: 0.6
   clearance: 0.4
 ```
+
+## 注意事项
+
+- `env.ocean` 在 Config 加载时映射为 `env.current`（`CurrentConfig`）
+- 任务特定字段（如 `clearance_range`）必须直接放在 `task_config:` 下，不能嵌套在 `path:` 中
+- `path:` 下仅接受 `PathConfig` 的字段（`type`, `n_waypoints`, `waypoints`, `complexity`, `depth_range`, `spread`）
+- 不在 TaskConfig 子类中声明的字段会被 `from_dict` 静默忽略
+- `constraints:` 段用于 Safe RL 训练脚本，不属于 Config 系统
 
 ## API 参考
 

@@ -160,7 +160,7 @@ def demo_constraint_config_from_yaml():
     print("3. 从 YAML 配置读取约束")
     print("=" * 60)
     
-    from safe_rl.train import make_safe_env
+    from algorithms.safe_rl.train import make_safe_env
     
     # 使用 make_safe_env 会自动读取 YAML 中的 safe_rl 配置
     env_fn = make_safe_env(

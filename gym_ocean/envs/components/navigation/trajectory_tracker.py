@@ -1,294 +1,164 @@
 """
-Trajectory tracking module for time-parameterized trajectory following.
+轨迹跟踪 LOS 制导模块。
 
-This module implements trajectory tracking control, which differs from path following:
-- Path Following: Follows a geometric path without time constraints
-- Trajectory Tracking: Follows a time-parameterized trajectory (position + velocity)
+对标 PathFollower：
+- PathFollower → 路径跟踪（弧长参数化 path(u)）
+- TrajectoryTracker → 轨迹跟踪（时间参数化 trajectory(t)）
+
+两者的 LOS 制导律完全相同：
+1. Serret-Frenet 坐标系分解位置误差 → cross_track_error, altitude_error
+2. LOS 制导律计算 desired_heading, desired_pitch
+3. heading_error / pitch_error 是相对 LOS 修正方向（不是轨迹切线）
+   —— 给 DRL agent 提供"应该往哪转才能回到轨迹上"的直接信号
 """
 
-from typing import Any, Dict, Optional, Union
+from __future__ import annotations
+
+from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 
-from ....utils import geomutils
+from ....utils import ssa, Rzyx
+from ..generation.trajectory_generator import Trajectory
 
 
 class TrajectoryTracker:
     """
-    Trajectory tracking controller with PD control and feedforward.
-    
-    Computes:
-    - 3D position error
-    - 3D velocity error
-    - Desired acceleration command
-    - Attitude errors
-    
-    Control law:
-        a_desired = a_d(t) - K_p * e_p - K_d * e_v
+    轨迹跟踪 LOS 制导模块。
+
+    工作流程（每步调用 update）：
+    1. 查询 trajectory.position(t) 和 trajectory.get_direction_angles(t)
+    2. 在 Serret-Frenet 路径坐标系下分解位置误差 → cross_track_error, altitude_error
+    3. LOS 制导律计算 desired_heading, desired_pitch
+    4. heading_error = ssa(vehicle_yaw - desired_heading)
+    5. pitch_error = ssa(vehicle_pitch - desired_pitch)
     """
-    
+
     def __init__(
         self,
-        K_p: Optional[Union[float, np.ndarray]] = None,
-        K_d: Optional[Union[float, np.ndarray]] = None,
-        use_feedforward: bool = True
+        lookahead_distance: float = 10.0,
+        cruise_speed: float = 1.5,
+        enable_speed_control: bool = True,
     ):
-        """
-        Initialize trajectory tracker.
-        
-        Args:
-            K_p: Position error gain matrix (3x3) or scalar
-            K_d: Velocity error gain matrix (3x3) or scalar
-            use_feedforward: Whether to use acceleration feedforward
-        """
-        if K_p is None:
-            self.K_p = np.diag([1.0, 1.0, 1.0])
-        elif np.isscalar(K_p):
-            self.K_p = np.diag([K_p, K_p, K_p])
-        else:
-            self.K_p = np.array(K_p)
-        
-        if K_d is None:
-            self.K_d = np.diag([2.0, 2.0, 2.0])
-        elif np.isscalar(K_d):
-            self.K_d = np.diag([K_d, K_d, K_d])
-        else:
-            self.K_d = np.array(K_d)
-        
-        self.use_feedforward = use_feedforward
-        
-        self.time = 0.0
-        self.position_error = np.zeros(3)
-        self.velocity_error = np.zeros(3)
-        self.attitude_error = np.zeros(3)
-        
+        self.lookahead_distance = lookahead_distance
+        self.cruise_speed = cruise_speed
+        self.enable_speed_control = enable_speed_control
+
+        self.cross_track_error: float = 0.0
+        self.altitude_error: float = 0.0
+        self.heading_error: float = 0.0
+        self.pitch_error: float = 0.0
+        self.speed_error: float = 0.0
+        self.position_error: np.ndarray = np.zeros(3)
+        self.velocity_error: np.ndarray = np.zeros(3)
+
     def reset(self) -> None:
-        """Reset trajectory tracker state."""
-        self.time = 0.0
+        self.cross_track_error = 0.0
+        self.altitude_error = 0.0
+        self.heading_error = 0.0
+        self.pitch_error = 0.0
+        self.speed_error = 0.0
         self.position_error = np.zeros(3)
         self.velocity_error = np.zeros(3)
-        self.attitude_error = np.zeros(3)
-    
+
     def update(
         self,
         t: float,
         vehicle_position: np.ndarray,
-        vehicle_velocity: np.ndarray,
+        vehicle_velocity_world: np.ndarray,
         vehicle_attitude: np.ndarray,
-        trajectory: Any
-    ) -> Dict[str, Any]:
-        """Update trajectory tracking errors for current vehicle state."""
-        self.time = t
-        
-        desired_position = trajectory.position(t)
-        desired_velocity = trajectory.velocity(t)
-        desired_attitude = trajectory.attitude(t)
-        
-        if self.use_feedforward:
-            desired_acceleration = trajectory.acceleration(t)
-        else:
-            desired_acceleration = np.zeros(3)
-        
-        self.position_error = vehicle_position - desired_position
-        self.velocity_error = vehicle_velocity - desired_velocity
-        
-        commanded_acceleration = (
-            desired_acceleration 
-            - self.K_p @ self.position_error 
-            - self.K_d @ self.velocity_error
+        trajectory: Trajectory,
+    ) -> Dict[str, float]:
+        """
+        更新跟踪误差。
+
+        Args:
+            t: 当前仿真时间
+            vehicle_position: 载具位置 [x, y, z]（世界系）
+            vehicle_velocity_world: 载具速度 [vx, vy, vz]（世界系）
+            vehicle_attitude: 载具姿态 [roll, pitch, yaw]
+            trajectory: 轨迹对象
+
+        Returns:
+            误差字典
+        """
+        desired_pos = trajectory.position(t)
+        desired_vel = trajectory.velocity(t)
+        chi_traj, upsilon_traj = trajectory.get_direction_angles(t)
+
+        self.position_error = vehicle_position - desired_pos
+        self.velocity_error = vehicle_velocity_world - desired_vel
+
+        cross_track, altitude = self._compute_position_errors(
+            vehicle_position, desired_pos, chi_traj, upsilon_traj,
         )
-        
-        self.attitude_error = np.array([
-            geomutils.ssa(vehicle_attitude[0] - desired_attitude[0]),
-            geomutils.ssa(vehicle_attitude[1] - desired_attitude[1]),
-            geomutils.ssa(vehicle_attitude[2] - desired_attitude[2]),
-        ])
-        
+        self.cross_track_error = cross_track
+        self.altitude_error = altitude
+
+        desired_heading, desired_pitch = self._compute_guidance(
+            chi_traj, upsilon_traj, cross_track, altitude,
+        )
+
+        self.heading_error = ssa(vehicle_attitude[2] - desired_heading)
+        self.pitch_error = ssa(vehicle_attitude[1] - desired_pitch)
+
+        if self.enable_speed_control:
+            forward_speed = np.linalg.norm(vehicle_velocity_world[:2])
+            self.speed_error = np.clip(
+                (self.cruise_speed - forward_speed) / max(self.cruise_speed, 1e-6), -1, 1,
+            )
+
         return {
-            'time': t,
+            'cross_track_error': self.cross_track_error,
+            'altitude_error': self.altitude_error,
+            'heading_error': self.heading_error,
+            'pitch_error': self.pitch_error,
             'position_error': self.position_error.copy(),
             'velocity_error': self.velocity_error.copy(),
-            'attitude_error': self.attitude_error.copy(),
-            'desired_position': desired_position,
-            'desired_velocity': desired_velocity,
-            'desired_acceleration': desired_acceleration,
-            'commanded_acceleration': commanded_acceleration,
-            'desired_attitude': desired_attitude,
+            'desired_heading': desired_heading,
+            'desired_pitch': desired_pitch,
+            'traj_heading': chi_traj,
+            'traj_pitch': upsilon_traj,
         }
-    
-    def get_normalized_errors(
+
+    def _compute_position_errors(
         self,
-        max_position_error: float = 20.0,
-        max_velocity_error: float = 5.0
-    ) -> dict:
-        """Get normalized tracking errors for RL observation."""
+        vehicle_position: np.ndarray,
+        traj_position: np.ndarray,
+        traj_heading: float,
+        traj_pitch: float,
+    ) -> Tuple[float, float]:
+        """在 Serret-Frenet 路径坐标系下分解位置误差。"""
+        error_world = vehicle_position - traj_position
+        R_path = Rzyx(0, traj_pitch, traj_heading)
+        error_path_frame = R_path.T @ error_world
+
+        cross_track = float(error_path_frame[1])
+        altitude = float(error_path_frame[2])
+        return cross_track, altitude
+
+    def _compute_guidance(
+        self,
+        traj_heading: float,
+        traj_pitch: float,
+        cross_track_error: float,
+        altitude_error: float,
+    ) -> Tuple[float, float]:
+        """LOS 制导律（与 PathFollower._compute_guidance 完全相同）。"""
+        chi_correction = np.arctan2(-cross_track_error, self.lookahead_distance)
+        desired_heading = traj_heading + chi_correction
+
+        lateral_distance = np.sqrt(cross_track_error**2 + self.lookahead_distance**2)
+        upsilon_correction = np.arctan2(altitude_error, lateral_distance)
+        desired_pitch = traj_pitch + upsilon_correction
+
+        return desired_heading, desired_pitch
+
+    def get_normalized_errors(self, max_cross_track: float = 20.0) -> Dict[str, float]:
+        """归一化误差，用于 RL 观测。"""
         return {
-            'position_error_norm': np.clip(
-                self.position_error / max_position_error, -1, 1
-            ),
-            'velocity_error_norm': np.clip(
-                self.velocity_error / max_velocity_error, -1, 1
-            ),
-            'attitude_error_norm': np.clip(
-                self.attitude_error / np.pi, -1, 1
-            ),
+            'cross_track_error_norm': np.clip(self.cross_track_error / max_cross_track, -1, 1),
+            'altitude_error_norm': np.clip(self.altitude_error / max_cross_track, -1, 1),
+            'heading_error_norm': np.clip(self.heading_error / np.pi, -1, 1),
+            'pitch_error_norm': np.clip(self.pitch_error / np.pi, -1, 1),
         }
-
-
-class Trajectory:
-    """
-    Time-parameterized trajectory for tracking.
-    
-    A trajectory defines desired position, velocity, and acceleration
-    as functions of time: p_d(t), v_d(t), a_d(t).
-    """
-    
-    def __init__(
-        self,
-        waypoints: np.ndarray,
-        timing: np.ndarray,
-        interpolation_method: str = 'cubic'
-    ):
-        """
-        Initialize trajectory from waypoints and timing.
-        
-        Args:
-            waypoints: Nx3 array of waypoints [[x0,y0,z0], [x1,y1,z1], ...]
-            timing: N array of time stamps [t0, t1, t2, ...]
-            interpolation_method: 'linear', 'cubic', or 'quintic'
-        """
-        self.waypoints = np.array(waypoints)
-        self.timing = np.array(timing)
-        self.interpolation_method = interpolation_method
-        
-        if len(self.waypoints) != len(self.timing):
-            raise ValueError("Number of waypoints must match number of time stamps")
-        
-        if len(self.waypoints) < 2:
-            raise ValueError("At least 2 waypoints required")
-        
-        if not np.all(np.diff(self.timing) > 0):
-            raise ValueError("Time stamps must be strictly increasing")
-        
-        self._create_trajectory()
-    
-    def _create_trajectory(self):
-        """Create smooth time-parameterized trajectory using interpolation."""
-        from scipy.interpolate import CubicSpline, interp1d
-        
-        if self.interpolation_method == 'cubic':
-            self.x_spline = CubicSpline(self.timing, self.waypoints[:, 0])
-            self.y_spline = CubicSpline(self.timing, self.waypoints[:, 1])
-            self.z_spline = CubicSpline(self.timing, self.waypoints[:, 2])
-        
-        elif self.interpolation_method == 'linear':
-            self.x_spline = interp1d(self.timing, self.waypoints[:, 0], kind='linear')
-            self.y_spline = interp1d(self.timing, self.waypoints[:, 1], kind='linear')
-            self.z_spline = interp1d(self.timing, self.waypoints[:, 2], kind='linear')
-        
-        else:
-            raise ValueError(f"Unknown interpolation method: {self.interpolation_method}")
-    
-    def position(self, t: float) -> np.ndarray:
-        """Get desired position at time t."""
-        t = np.clip(t, self.timing[0], self.timing[-1])
-        
-        return np.array([
-            self.x_spline(t),
-            self.y_spline(t),
-            self.z_spline(t),
-        ])
-    
-    def velocity(self, t: float) -> np.ndarray:
-        """Get desired velocity at time t (first derivative)."""
-        t = np.clip(t, self.timing[0], self.timing[-1])
-        
-        if self.interpolation_method == 'cubic':
-            return np.array([
-                self.x_spline.derivative()(t),
-                self.y_spline.derivative()(t),
-                self.z_spline.derivative()(t),
-            ])
-        elif self.interpolation_method == 'linear':
-            dt = 1e-4
-            t_next = min(t + dt, self.timing[-1])
-            p1 = self.position(t)
-            p2 = self.position(t_next)
-            return (p2 - p1) / (t_next - t)
-        else:
-            return np.zeros(3)
-    
-    def acceleration(self, t: float) -> np.ndarray:
-        """Get desired acceleration at time t (second derivative)."""
-        t = np.clip(t, self.timing[0], self.timing[-1])
-        
-        if self.interpolation_method == 'cubic':
-            return np.array([
-                self.x_spline.derivative(2)(t),
-                self.y_spline.derivative(2)(t),
-                self.z_spline.derivative(2)(t),
-            ])
-        else:
-            return np.zeros(3)
-    
-    def attitude(self, t: float) -> np.ndarray:
-        """Get desired attitude at time t (derived from velocity vector)."""
-        v = self.velocity(t)
-        v_norm = np.linalg.norm(v)
-        
-        if v_norm < 1e-6:
-            return np.array([0.0, 0.0, 0.0])
-        
-        yaw = np.arctan2(v[1], v[0])
-        pitch = np.arctan2(-v[2], np.sqrt(v[0]**2 + v[1]**2))
-        roll = 0.0
-        
-        return np.array([roll, pitch, yaw])
-    
-    @property
-    def duration(self) -> float:
-        """Get total trajectory duration."""
-        return self.timing[-1] - self.timing[0]
-    
-    @property
-    def start_time(self) -> float:
-        """Get trajectory start time."""
-        return self.timing[0]
-    
-    @property
-    def end_time(self) -> float:
-        """Get trajectory end time."""
-        return self.timing[-1]
-    
-    def is_complete(self, t: float) -> bool:
-        """Check if trajectory is complete at time t."""
-        return t >= self.timing[-1]
-
-
-def create_constant_velocity_trajectory(
-    waypoints: np.ndarray,
-    velocity: float,
-    start_time: float = 0.0
-) -> Trajectory:
-    """
-    Create a trajectory with constant velocity.
-    
-    Args:
-        waypoints: Nx3 array of waypoints
-        velocity: Constant desired velocity (m/s)
-        start_time: Start time of trajectory
-    
-    Returns:
-        Trajectory object
-    """
-    n_waypoints = len(waypoints)
-    
-    timing = [start_time]
-    for i in range(1, n_waypoints):
-        distance = np.linalg.norm(waypoints[i] - waypoints[i-1])
-        dt = distance / velocity
-        timing.append(timing[-1] + dt)
-    
-    timing = np.array(timing)
-    
-    return Trajectory(waypoints, timing)

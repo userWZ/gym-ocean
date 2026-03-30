@@ -31,7 +31,8 @@ def demo_path_following():
     # 创建配置（复杂地形 + 中等海流）
     config = Config.from_yaml('path_following/default')
     config.env.terrain.preset = 'complex'
-    config.env.ocean.preset = 'moderate'
+    if hasattr(config.env, 'current'):
+        config.env.current.preset = 'moderate'
     
     # 创建环境
     env = PathFollowingEnv(env_config=config, render_mode=None)

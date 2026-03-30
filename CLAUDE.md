@@ -1,424 +1,99 @@
-# CLAUDE.md
+# 基础架构与规范 (CLAUDE.md)
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides baseline global guidance across the Gym-Ocean project.
 
-## Project Overview
+> 适用范围：本仓库内所有 AI 助手及人类开发者。
 
-Gym-Ocean is a Gymnasium environment for underwater vehicle (AUV) navigation and control. It provides a modular, extensible framework for reinforcement learning research in underwater robotics, featuring 6-DOF AUV dynamics, realistic ocean currents (including JONSWAP wave spectrum), Safe RL support, and multiple task types.
+## 1. 优先级规则与焦点锚点 (Priority & Anchor)
 
-> **Important Notice:** The core development of `gym-ocean` native features is currently paused. The active research focus is on developing PINN (Physics-Informed Neural Networks) and other specialized method-based algorithms, integrating them with the existing environment.
+1. **`CURRENT_FOCUS.md`（最高优先级）**：在开始任何代码生成、问题诊断或文档编写前，**必须优先读取并严格遵守项目根目录下的 `CURRENT_FOCUS.md` 文件**。它定义了当前分支的任务范围与技术栈限制。
+2. `AGENTS.md` / `CLAUDE.md`（本文件）
 
-## Build and Development Commands
+若规则冲突，按上述顺序执行。
+
+## 2. 当前项目定位 (Project Overview)
+
+- 项目为 AUV 强化学习环境与算法研究仓库，核心包为 `gym_ocean/`。
+- 模块化框架包含 6 自由度动力学、多尺度洋流（`current/`）、海底地形（`terrain/`），以及多种任务和基于物理的深度强化学习（PINN-DRL）。
+- 任何重大的环境架构变更，需满足 Gymnasium 标准。
+
+## 3. 关键目录结构 (Architecture)
+
+- `gym_ocean/environment/`：底层环境生成（洋流、地形等）。
+- `gym_ocean/envs/`：Gymnasium 任务环境（如 path_following, hover, docking）及组件/包装器。
+- `gym_ocean/visualization/`：基于 PyVista 的 3D 渲染与可视化引擎。
+- `gym_ocean/vehicles/`：AUV 各类型载具纯动力学与运动学模型。
+- `gym_ocean/config/`：分层 YAML 配置（`defaults.yaml` + 任务预设 + 运行时覆盖）。
+- `algorithms/`：算法实现主目录，按 `baseline/`、`safe_rl/`、`residual_rl/`、`pinn/` 组织训练与评估入口。
+- `algorithms/<algo>/output/`：该算法训练产物目录，如模型、检查点、日志与配置快照。
+- `algorithms/<algo>/result/`：该算法评估与分析结果目录，如评估汇总、图表、轨迹与视频。
+- `scripts/`：bash 编排层，用于批量训练、参数搜索与实验调度。
+- `tests/`：`unit/` 与 `integration/` 按模块高度解耦拆分。
+- `documents/`：架构设计、集成指南、实验记录与改动日志。
+
+## 4. 开发与验证命令 (Build & Test)
 
 ```bash
-# Install in development mode
-pip install -e .
-
-# Install with dev dependencies
-pip install -e ".[dev]"
-
-# Install with training dependencies (stable-baselines3, torch)
-pip install -e ".[training]"
-
-# Run all tests
+# 测试
 pytest tests/
-
-# Run unit tests only
 pytest tests/unit/
-
-# Run integration tests only
 pytest tests/integration/
+pytest -m "not slow"
 
-# Run a specific test file
-pytest tests/unit/test_auv.py
-
-# Run a specific test class
-pytest tests/unit/test_auv.py::TestAUVConfig
-
-# Run a specific test
-pytest tests/unit/test_auv.py::TestAUVConfig::test_default_config
-
-# Run tests with coverage
-pytest tests/ --cov=. --cov-report=term-missing
-
-# Run tests by marker
-pytest -m unit          # only unit tests
-pytest -m integration   # only integration tests
-pytest -m "not slow"    # skip slow tests
-
-# Format code
+# 代码检查与格式化
 black .
-
-# Lint
 flake8 gym_ocean/
-
-# Type checking
 mypy gym_ocean/
+
+# 环境与依赖配置
+pip install -e "."            # 基础环境
+pip install -e ".[dev]"       # 附带测试与开发工具
+pip install -e ".[training]"  # RL 训练包（含 sb3, torch 等）
+
+# 算法训练/评估入口（示例）
+python algorithms/baseline/train.py
+python algorithms/baseline/evaluate.py
+python algorithms/safe_rl/train.py
+python algorithms/safe_rl/evaluate.py
 ```
 
-## Architecture Overview
+## 5. 代码与风格约束 (Code Rules)
 
-The codebase follows SOLID principles with clear separation of concerns:
+- Python 3.8+，4 空格缩进，行宽 100（以 `pyproject.toml` 为准）。
+- 语言：所有开发协同交流、代码注释、以及说明文档务必使用**中文（Chinese）**。
+- 命名：函数/变量 `snake_case`，类 `PascalCase`。
+- 优先采用组合式设计（组件装配、工厂模式、Wrapper 封装），避免新增深度继承树（Deep Inheritance）。
+- Conda 环境要求：必须激活使用 **`auv`** 环境开发。
+- **默认情况下不需要考虑向后兼容（Backward Compatibility）**，大胆重构历史代码，除非用户主动要求保留兼容。
 
-```
-gym_ocean/
-├── config/                      # YAML-based configuration system (Hydra-like)
-│   ├── defaults.yaml            # Global simulation parameters
-│   ├── path_following/          # Path following task configs
-│   │   ├── default.yaml         # Task defaults
-│   │   ├── curriculum/          # Training progression (beginner → expert)
-│   │   ├── benchmarks/          # Performance benchmarks
-│   │   ├── safe_rl/             # Constrained RL configs
-│   │   └── tests/               # Test scenarios
-│   ├── hover/                   # Hover task configs
-│   ├── trajectory_tracking/     # Trajectory tracking configs
-│   └── docking/                 # Docking task configs
-├── environment/                 # Environmental models
-│   ├── ocean/                   # Ocean currents (Simple, JONSWAP)
-│   │   ├── components/          # Wave spectrum, current models
-│   │   └── configs/             # Ocean presets
-│   ├── terrain/                 # Seafloor terrain (GEBCO support)
-│   └── obstacles/               # Obstacle definitions
-├── envs/                        # Gymnasium environments
-│   ├── base_env.py              # BaseAUVEnv base class
-│   ├── path_following/          # PathFollowingEnv
-│   ├── hover/                   # HoverEnv
-│   ├── trajectory_tracking/     # TrajectoryTrackingEnv
-│   ├── docking/                 # DockingEnv
-│   ├── data_collection/         # DataCollectionEnv
-│   ├── terrain_following/       # TerrainFollowingEnv
-│   ├── components/              # AutoThrustController, ThrustControlMode
-│   ├── rewards/                 # RewardComponent, CostComponent composers
-│   └── wrappers/                # SafeRLWrapper for constrained RL
-├── tasks/                       # Primary task definitions
-│   ├── base.py                  # PrimaryTask, TaskStatus abstractions
-│   ├── registry.py              # Task factory and registry
-│   ├── path_following/          # Path following task
-│   │   ├── task.py              # PathFollowingPrimaryTask
-│   │   ├── navigation/          # PathFollower, WaypointManager
-│   │   └── rewards/             # Task-specific rewards
-│   ├── hover/                   # Station-keeping task
-│   ├── trajectory_tracking/     # Time-parameterized trajectory task
-│   │   └── navigation/          # TrajectoryTracker, Trajectory
-│   └── docking/                 # Docking task
-├── vehicles/                    # Vehicle models and integrators
-│   ├── vehicle.py               # Base Vehicle class
-│   ├── integrators.py           # Euler, RK4, RK45 integrators
-│   ├── ntnu/                    # NTNU AUV (recommended for RL)
-│   │   ├── ntnu.py              # NTNU vehicle class
-│   │   ├── dynamics.py          # NTNUDynamics
-│   │   └── actuators.py         # NTNUActuators
-│   └── remus100/                # Remus100 (high-fidelity)
-│       ├── remus100.py          # Remus100 vehicle class
-│       ├── dynamics.py          # Remus100Dynamics
-│       └── actuators.py         # Remus100Actuators
-├── resources/                   # Static resources
-│   ├── models/                  # 3D models for rendering
-│   └── gebco/                   # GEBCO terrain data
-└── utils/                       # Utilities
-    └── visualization/           # Rendering and visualization
-```
+## 6. 测试要求 (Testing)
 
-### Key Design Patterns
+- 任何功能的新增或修改都**必须**在 `tests/unit/` 对应的子模块分类（例如 `tests/unit/vehicles/` 或 `tests/unit/envs/`）下附带对应的单元测试。
+- 在调整基础环境参数、网络结构、任务奖励逻辑之后，必须运行测试套件（尤其是 `tests/integration/` 端到端集成）。
+- 强随机性的执行逻辑，应当添加可控种子保证实验与测试的可复现性。
 
-- **Strategy Pattern**: Tasks (PathFollowingPrimaryTask, HoverPrimaryTask, etc.) implement the abstract `PrimaryTask` interface
-- **Composition over Inheritance**: Vehicles compose Dynamics, Kinematics, Actuators
-- **Factory Pattern**: Vehicles via `create_vehicle()`, configs via `Config.from_yaml()`
-- **Composable Rewards**: RewardComponent and CostComponent for flexible reward shaping
+## 7. 文档规则 (Documentation)
 
-### Data Flow
+- **目录限制**：所有的技术或流程说明文件统一放在 `documents/<category>/` 下。
+- **独享目录**：专属研究方法（如 PINN / Safe-RL）相关文档，**必须**统一放置在各自对应的目录记录（如 `documents/pinn/`）。
+- **Living Documents**：对于架构（`architecture/`）、教程指南（`guides/`）、控制算法理论（`navigation/`）应理解为长期维护文档。有任何改动**原位更新（In-place update）**即可，无需建立新的时间戳文件。
+- **Historical Records**：仅有基线实验跑批记录（`experiments/`）、总结日志（`changelog/`）、故障诊断记录等带有极强时间节点属性的事项，允许建立新文件，并且必须带有 `YYYY-MM-DD_` 前缀。
 
-1. Action → Vehicle Actuators (force/moment computation)
-2. → Vehicle Dynamics (6-DOF acceleration: M⁻¹(τ - Cv - Dv - g))
-3. → Integrator (RK45/RK4/Euler → velocities, positions)
-4. → PrimaryTask (success/failure check, reward, termination)
-5. → RewardComposer (aggregate reward components)
-6. → Observation → Agent
-
-### State Vector
-
-AUV state is 12-dimensional: `[x, y, z, φ, θ, ψ, u, v, w, p, q, r]`
-
-- Position: x, y, z (NED inertial frame)
-- Orientation: roll (φ), pitch (θ), yaw (ψ)
-- Linear velocity: u, v, w (body frame)
-- Angular velocity: p, q, r (body frame)
-
-## Usage Patterns
-
-### Creating Environments
-
-```python
-import gymnasium as gym
-
-# Task-based environments (recommended)
-env = gym.make('Ocean-PathFollowing-v0')      # Path following task
-env = gym.make('Ocean-Hover-v0')              # Station-keeping task
-env = gym.make('Ocean-TrajectoryTracking-v0') # Time-parameterized trajectory
-env = gym.make('Ocean-Docking-v0')            # Docking task
-env = gym.make('Ocean-DataCollection-v0')     # Data collection task
-env = gym.make('Ocean-TerrainFollowing-v0')   # Terrain following task
-
-# Direct instantiation (recommended for quick testing)
-from gym_ocean import PathFollowingEnv, HoverEnv
-env = PathFollowingEnv()
-env = HoverEnv()
-
-# With custom config
-from gym_ocean.config import Config, EnvironsConfig
-
-config = Config(
-    env=EnvironsConfig.create(ocean='moderate', terrain='complex'),
-    max_steps=2000,
-    thrust_mode='manual'
-)
-env = PathFollowingEnv(env_config=config)
-
-# From YAML config preset (recommended for reproducibility)
-config = Config.from_yaml('path_following/curriculum/beginner')
-env = PathFollowingEnv(env_config=config)
-
-config = Config.from_yaml('hover/benchmarks/hover_stability')
-env = HoverEnv(env_config=config)
-```
-
-### Thrust Control Modes
-
-```python
-from gym_ocean import PathFollowingEnv
-from gym_ocean.config import Config
-
-# Manual thrust control (3D action space: [thrust, rudder, elevator])
-config = Config(thrust_mode='manual')
-env = PathFollowingEnv(env_config=config)
-
-# Auto thrust control (2D action space: [rudder, elevator])
-# Recommended for RL training - thrust maintained by PI controller
-config = Config(thrust_mode='auto')
-env = PathFollowingEnv(env_config=config)
-```
-
-### Using Vehicles Directly
-
-```python
-from gym_ocean.vehicles import create_vehicle, NTNU, NTNUConfig, Remus100, Remus100Config
-
-# Factory function (recommended)
-vehicle = create_vehicle('ntnu')  # NTNU model (fast, good for RL)
-vehicle = create_vehicle('remus100')  # High-fidelity model
-
-# With custom config
-vehicle = create_vehicle('ntnu', step_size=0.05)
-
-# Direct instantiation
-config = NTNUConfig(step_size=0.1)
-vehicle = NTNU(config)
-
-# Remus100 for high-fidelity simulation
-config = Remus100Config(max_thrust=3.0)
-vehicle = Remus100(config)
-
-# Step simulation
-vehicle.reset()
-state = vehicle.step(action=np.array([0.5, 0.1, -0.05]), dt=0.1)
-```
-
-### Navigation Components
-
-```python
-# Path following (geometric path, no time)
-from gym_ocean.tasks.path_following.navigation import PathFollower, WaypointManager
-
-tracker = PathFollower(lookahead_distance=10.0)
-wp_manager = WaypointManager(waypoints, acceptance_radius=5.0)
-
-# Trajectory tracking (time-parameterized path)
-from gym_ocean.tasks.trajectory_tracking.navigation import TrajectoryTracker, Trajectory
-
-traj = Trajectory(waypoints, total_time=100.0)
-traj_tracker = TrajectoryTracker(trajectory=traj)
-```
-
-### Safe RL Wrapper
-
-```python
-from gym_ocean import PathFollowingEnv, wrap_safe_rl
-
-# Create base environment
-env = PathFollowingEnv()
-
-# Wrap for Safe RL (adds cost to info dict)
-safe_env = wrap_safe_rl(env)
-
-# Step returns cost in info
-obs, reward, terminated, truncated, info = safe_env.step(action)
-cost = info['cost']  # Aggregated cost for Safe RL algorithms
-```
-
-## Available Tasks
-
-- **PathFollowing**: Follow a geometric path (cross-track error minimization)
-- **Hover**: Station-keeping at a target position
-- **TrajectoryTracking**: Follow time-parameterized trajectory (position + timing)
-- **Docking**: Approach and dock with target
-
-## Available Vehicles
-
-| Vehicle | Description | Recommended For |
-|---------|-------------|-----------------|
-| **NTNU** | Lightweight 3D AUV from gym_auv | RL training, fast prototyping |
-| **Remus100** | High-fidelity Remus 100 model | Advanced simulation, testing |
-
-## Configuration System
-
-Hydra-like YAML configuration with composition:
-
-```
-defaults.yaml → {task}/default.yaml → preset.yaml → runtime overrides
-```
-
-### Loading Configs
-
-```python
-from gym_ocean.config import Config, compose_config, list_configs
-from gym_ocean import PathFollowingEnv
-
-# List available presets
-presets = list_configs()
-# ['path_following/curriculum/beginner', 'path_following/benchmarks/energy_efficiency', ...]
-
-# Load config from YAML preset
-config = Config.from_yaml('path_following/curriculum/beginner')
-
-# Create environment from config
-env = PathFollowingEnv(env_config=config, render_mode='human')
-```
-
-### Available Config Presets
-
-**Curriculum** (training progression):
-- `path_following/curriculum/beginner`
-- `path_following/curriculum/intermediate`
-- `path_following/curriculum/advanced`
-- `path_following/curriculum/proficient`
-- `path_following/curriculum/expert`
-
-**Benchmarks**:
-- `path_following/benchmarks/path_accuracy`
-- `path_following/benchmarks/energy_efficiency`
-- `path_following/benchmarks/obstacle_avoidance`
-- `hover/benchmarks/hover_stability`
-
-**Safe RL**:
-- `path_following/safe_rl/constrained_navigation`
-- `path_following/safe_rl/energy_constrained`
-- `hover/safe_rl/hover_with_constraints`
-
-## Testing
-
-Key test files in `tests/`:
-
-**Unit Tests** (`tests/unit/`):
-- `test_auv.py` - AUV configuration and state
-- `test_ntnu_vehicle.py` - NTNU vehicle model
-- `test_remus100.py` - Remus100 vehicle model
-- `test_vehicle_factory.py` - Vehicle factory function
-- `test_tasks.py` - Task definitions
-- `test_navigation.py` - Navigation components
-- `test_trajectory_tracker.py` - Trajectory tracking
-- `test_ocean.py` - Ocean current models
-- `test_simulation.py` - Simulation components
-
-**Integration Tests** (`tests/integration/`):
-- `test_auv_integration.py` - Full environment integration
-- `test_complete_simulation.py` - End-to-end simulation
-- `test_remus100_env.py` - Remus100 environment
-- `test_rendering.py` - Visualization
-
-## Environment Registration
-
-Environments are registered as `Ocean-{TaskName}-v0`:
-
-- `Ocean-PathFollowing-v0` - Path following task
-- `Ocean-Hover-v0` - Station-keeping task
-- `Ocean-TrajectoryTracking-v0` - Time-parameterized trajectory
-- `Ocean-Docking-v0` - Docking task
-- `Ocean-DataCollection-v0` - Data collection task
-- `Ocean-TerrainFollowing-v0` - Terrain following task
-
-## Notes
-
-- When running examples, use `python examples/basic_usage.py` from the project root
-- The project uses `gymnasium` (not `gym`) for the environment API
-- Use `thrust_mode='auto'` for RL training (2D action space, automatic thrust control)
-- NTNU vehicle is recommended for RL training due to faster simulation
-
-## Documentation Guidelines
-
-When generating documents, save them to the appropriate category folder under `documents/`.
-
-> **Method-Specific Documentation Rule:** Documents related to specific research methods (e.g., PINN, DRL variants) **MUST** be placed in their respective method subdirectories (e.g., `documents/pinn/`). The core `gym-ocean` development is paused, so all new experimental, architectural, and procedural documents should be organized by the method they relate to.
-
-| Category | Path | Purpose | Example |
-|----------|------|---------|---------| 
-| **architecture** | `documents/architecture/` | 系统设计、模块架构、组件关系 | `overview.md`, `config.md` |
-| **guides** | `documents/guides/` | 使用教程、集成指南、快速参考 | `quickstart.md`, `training_guide.md` |
-| **navigation** | `documents/navigation/` | 路径跟踪、轨迹跟踪、导航算法 | `los_guidance.md`, `path_following.md` |
-| **experiments** | `documents/experiments/` | baseline实验记录、训练配置、结果分析 | `2025-12-02_ppo_benchmark.md` |
-| **changelog** | `documents/changelog/` | 变更日志、重构记录、会话总结 | `2025-12-02_session_summary.md` |
-
-### Category Selection Rules
-
-1. **architecture/**: 系统结构、设计模式、组件关系文档
-2. **guides/**: 面向用户的教程和操作指南
-3. **navigation/**: 路径/轨迹/导航相关的技术文档
-4. **experiments/**: baseline训练配置、实验计划、结果分析（需日期前缀）
-5. **changelog/**: 日常进度日志、会话总结、重构记录（需日期前缀）
-
-### Document Lifecycle (文档生命周期)
-
-- **Living Documents (长期维护)**: 
-  - Categories: `architecture/`, `guides/`, `navigation/`
-  - These documents should represent the *current* state of the project.
-  - **Do not create new files** for updates. Edit existing files in-place when code changes.
-  - No timestamp in filename.
-
-- **Historical Records (历史记录)**:
-  - Categories: `experiments/`, `changelog/`
-  - These represent a snapshot in time (experiment results, daily logs).
-  - **Create new files** for new entries.
-  - **Must** have timestamp prefix.
-
-### Naming Rules
-
-- **Timestamped**: `experiments/` & `changelog/` → `YYYY-MM-DD_{topic}.md`
-- **Descriptive**: All other folders → `{topic}.md` (snake_case, no date)
-
-### Document Metadata Rules（文档元数据规则）
-
-Every document **MUST** include a YAML front matter block at the top with the following fields:
-
+#### 7.1 文档元数据（Metadata Front Matter）
+文档开头必须设置 YAML 块：
 ```yaml
 ---
-title: Document Title
+title: 文档标题
 version: 1.0.0
-created: 2025-12-17
-updated: 2025-12-17
-author: Author Name
+created: 2026-03-07
+updated: 2026-03-07
+author: 作者名
 status: draft | review | published | deprecated
 ---
 ```
 
-| Field | Required | Description |
-|-------|----------|-------------|
-| `title` | Yes | 文档标题 |
-| `version` | Yes | 语义版本号 (major.minor.patch)，每次修改时递增 |
-| `created` | Yes | 创建日期 (YYYY-MM-DD) |
-| `updated` | Yes | 最后修改日期 (YYYY-MM-DD)，每次更新时同步修改 |
-| `author` | No | 作者名 |
-| `status` | No | 文档状态：draft(草稿)/review(评审中)/published(已发布)/deprecated(已废弃) |
+## 8. 提交与 PR 规范 (Commit & PR)
 
-**版本号规则**：
-- `patch` (+0.0.1): 修正错误、改进措辞、格式调整
-- `minor` (+0.1.0): 新增章节、补充内容、结构调整
-- `major` (+1.0.0): 重大重写、架构变更、不兼容修改
+- 使用 Conventional Commits 格式：`feat:`, `fix:`, `docs:`, `test:`, `refactor:` 等。
+- 首行应使用现在时并且扼要概括（尽量 <= 72 字符）。
+- 如果提交牵涉到渲染图形、数据表图表的生成，需要附带对应的产物路径指引或是截图。

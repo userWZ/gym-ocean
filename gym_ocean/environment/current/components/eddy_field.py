@@ -169,9 +169,12 @@ class EddyField:
                 strength = self.rng.uniform(*self.config.strength_range)
                 rotation = self.rng.choice([-1, 1])
 
-                # Random position with margin
-                x = self.rng.uniform(x_min + margin, x_max - margin)
-                y = self.rng.uniform(y_min + margin, y_max - margin)
+                # Random position with margin (safeguard against small bounds)
+                margin_x = min(margin, max(0.0, (x_max - x_min) / 2.0))
+                margin_y = min(margin, max(0.0, (y_max - y_min) / 2.0))
+                
+                x = self.rng.uniform(x_min + margin_x, x_max - margin_x) if x_max > x_min else x_min
+                y = self.rng.uniform(y_min + margin_y, y_max - margin_y) if y_max > y_min else y_min
                 center = np.array([x, y])
 
                 # Check separation from existing eddies

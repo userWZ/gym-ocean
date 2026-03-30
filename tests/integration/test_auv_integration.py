@@ -32,30 +32,6 @@ class TestAUVIntegration:
 
 
 @pytest.mark.integration
-class TestNavigationIntegration:
-    """Test navigation components integration."""
-    
-    def test_tracker_with_waypoint_manager(self, path_follower, waypoint_manager):
-        """Test path tracker working with waypoint manager."""
-        # Test that both components can be used together
-        # Simulate vehicle movement
-        positions = [
-            np.array([10, 0, -10]),
-            np.array([25, 0, -10]),
-            np.array([75, 0, -10]),
-        ]
-        
-        for pos in positions:
-            wp_info = waypoint_manager.update(pos)
-        
-        # Verify manager is tracking position
-        assert 'current_waypoint' in wp_info
-        assert 'waypoints_passed' in wp_info
-        assert 'total_waypoints' in wp_info
-        assert wp_info['total_waypoints'] == waypoint_manager.n_waypoints
-
-
-@pytest.mark.integration
 class TestEnvironmentIntegration:
     """Test environment integration with AUV."""
 

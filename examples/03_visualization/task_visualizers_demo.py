@@ -210,7 +210,7 @@ def main():
     print("=" * 60)
     
     print("\n>>> 显示自定义图表...")
-    plt.show()
+    # plt.show()
 
 
 if __name__ == "__main__":

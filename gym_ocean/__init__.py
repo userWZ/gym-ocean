@@ -25,7 +25,14 @@ Gym-Ocean: 基于 Gymnasium 的水下航行器强化学习环境。
     env = gym_ocean.make('path_following/default', max_steps=1000)
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
+
+# Gymnasium environment plugin entrypoint.
+# 由于本包在模块导入时已完成环境注册，这里保持为 no-op，
+# 仅用于满足 gymnasium 对 entrypoint 形态（module:function）的要求。
+def register_gym_ocean_envs() -> None:
+    """Gymnasium envs 插件入口函数（用于触发环境注册）。"""
+    return None
 
 # Import configuration
 from .config import get_default_config
@@ -39,6 +46,8 @@ from .envs import (
     DataCollectionEnv,
     TerrainFollowingEnv,
     TidalNavEnv,
+    WaypointNavEnv,
+    DepthTrackingEnv,
     AutoThrustController,
     ThrustControlMode,
 )
@@ -62,8 +71,8 @@ except ImportError as e:
 # Import vehicles and navigation
 try:
     from .vehicles import Remus100, Remus100Config, TTAUV, TTAUVConfig
-    from .envs.components.navigation import PathFollower, WaypointManager, TrajectoryTracker, Trajectory
-    Path3D = None  # Deprecated
+    from .envs.components.navigation import PathFollower, TrajectoryTracker
+    from .envs.components.generation import Trajectory
     from .vehicles import RK45Integrator
     _VEHICLES_AVAILABLE = True
 except ImportError:
@@ -90,15 +99,6 @@ try:
     from gymnasium.envs.registration import register
 
     # Define available primary task types
-    PRIMARY_TASK_TYPES = [
-        'path_following',
-        'hover',
-        'trajectory_tracking',
-        'docking',
-        'data_collection',
-        'tidal_nav',
-    ]
-
     ENTRY_POINTS = {
         'path_following': 'gym_ocean.envs:PathFollowingEnv',
         'hover': 'gym_ocean.envs:HoverEnv',
@@ -107,26 +107,18 @@ try:
         'data_collection': 'gym_ocean.envs:DataCollectionEnv',
         'terrain_following': 'gym_ocean.envs:TerrainFollowingEnv',
         'tidal_nav': 'gym_ocean.envs:TidalNavEnv',
+        'waypoint_nav': 'gym_ocean.envs:WaypointNavEnv',
+        'depth_tracking': 'gym_ocean.envs:DepthTrackingEnv',
     }
 
-    # Register task-based environments
-    # Format: Ocean-{TaskName}-v0
-    for task_type in PRIMARY_TASK_TYPES:
+    for task_type, entry_point in ENTRY_POINTS.items():
         task_name = ''.join(word.capitalize() for word in task_type.split('_'))
         register(
             id=f'Ocean-{task_name}-v0',
-            entry_point=ENTRY_POINTS[task_type],
+            entry_point=entry_point,
             kwargs={},
             max_episode_steps=4000,
         )
-    
-    # Also register TerrainFollowing (not in PRIMARY_TASK_TYPES)
-    register(
-        id='Ocean-TerrainFollowing-v0',
-        entry_point=ENTRY_POINTS['terrain_following'],
-        kwargs={},
-        max_episode_steps=4000,
-    )
 
 except Exception as e:
     print(f"Warning: Could not register Gymnasium environments: {e}")
@@ -184,8 +176,6 @@ if _VEHICLES_AVAILABLE:
         'TTAUV',
         'TTAUVConfig',
         'PathFollower',
-        'WaypointManager',
-        'Path3D',
         'TrajectoryTracker',
         'Trajectory',
         'RK45Integrator',
@@ -213,6 +203,8 @@ _TASK_ENV_MAP = {
     'data_collection': DataCollectionEnv,
     'terrain_following': TerrainFollowingEnv,
     'tidal_nav': TidalNavEnv,
+    'waypoint_nav': WaypointNavEnv,
+    'depth_tracking': DepthTrackingEnv,
 }
 
 

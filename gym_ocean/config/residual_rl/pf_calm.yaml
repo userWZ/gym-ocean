@@ -7,7 +7,7 @@
 task: path_following
 
 env:
-  ocean:
+  current:
     preset: calm
   terrain:
     preset: flat

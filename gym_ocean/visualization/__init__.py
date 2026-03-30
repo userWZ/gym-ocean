@@ -17,9 +17,10 @@ Usage:
 # 配置
 from .config import VisualizationConfig, DataHistory
 
-# Matplotlib 渲染器
+# Matplotlib 渲染器与帧录制器
 from .renderers import (
     AUVVisualizer,
+    FrameRecorder,
     plot_environment,
     create_visualizer,
     HAS_PYVISTA,
@@ -43,8 +44,9 @@ __all__ = [
     'VisualizationConfig',
     'DataHistory',
     
-    # Matplotlib 渲染器
+    # Matplotlib 渲染器与组件
     'AUVVisualizer',
+    'FrameRecorder',
     'plot_environment',
     'create_visualizer',
     

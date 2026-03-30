@@ -1,8 +1,7 @@
 """
 目标点导航环境（潮流场）
 
-任务目标：AUV 在真实潮流场中，从起点自主导航至目标点。
-PINN 预测的流场作为观测之一，使 agent 能感知并利用洋流。
+任务目标：AUV 在潮流场中，从起点自主导航至目标点。
 
 与 HoverEnv 的核心区别：
 - 不要求悬停，到达即成功
@@ -13,7 +12,7 @@ PINN 预测的流场作为观测之一，使 agent 能感知并利用洋流。
     [0:9]   normalize_vehicle_state    速度+姿态+角速度
     [9:11]  goal_dir_xy               归一化目标方向（NED x,y）
     [11]    goal_dist_norm            归一化目标距离
-    [12:15] current_velocity_norm     PINN/全知洋流速度
+    [12:15] current_velocity_norm     洋流速度
 """
 
 from __future__ import annotations
@@ -25,11 +24,14 @@ import gymnasium as gym
 
 from ..base_env import BaseAUVEnv
 from .rewards import TidalNavReward
-from ..components.observation_utils import (
+from ..components.observation import (
     normalize_vehicle_state,
     normalize_current_velocity,
     normalize_energy_state,
-    process_sonar,
+    FLS,
+    FLSConfig,
+    DVL,
+    DVLConfig,
 )
 
 
@@ -47,10 +49,6 @@ class TidalNavEnv(BaseAUVEnv):
         - success:           到达目标大额奖励
 
     配置文件：gym_ocean/config/tidal_nav/default.yaml
-
-    两种模式（通过 enable_pinn_sensing 控制）：
-        - 全知模式：观测中直接读真实洋流（对比 baseline）
-        - PINN 模式：观测中用机载 PINN 估计洋流（现实场景）
     """
 
     task_name = 'tidal_nav'
@@ -76,6 +74,22 @@ class TidalNavEnv(BaseAUVEnv):
         self._max_goal_distance = self._task_config.max_goal_distance
         self._spawn_distance_range = tuple(self._task_config.spawn_distance_range)
 
+        # FLS 声纳（可通过 task_config.enable_fls 控制）
+        self._enable_fls = getattr(self._task_config, 'enable_fls', False)
+        if self._enable_fls:
+            self.fls = FLS(FLSConfig.obstacle_avoidance())
+        else:
+            self.fls = None
+        self._sonar_ranges: Optional[np.ndarray] = None
+
+        # DVL（可选）
+        self._enable_dvl = getattr(self._task_config, 'enable_dvl', False)
+        if self._enable_dvl:
+            dvl_raw = getattr(self._task_config, 'dvl', None) or {}
+            self.dvl = DVL(DVLConfig.from_dict(dvl_raw))
+        else:
+            self.dvl = None
+
         # 奖励模型
         reward_configs = cfg.reward_configs
         self.reward_model = TidalNavReward(
@@ -91,6 +105,10 @@ class TidalNavEnv(BaseAUVEnv):
         obs_dim = 9 + 3
         if cfg.observe_current:
             obs_dim += 3
+        if self.fls is not None:
+            obs_dim += self.fls.n_beams
+        if self.dvl is not None:
+            obs_dim += self.dvl.observation_size
         if cfg.energy_enabled:
             obs_dim += 3
 
@@ -105,22 +123,6 @@ class TidalNavEnv(BaseAUVEnv):
         self._goal_position: Optional[np.ndarray] = None
         self._start_position: Optional[np.ndarray] = None
         self._reached_goal: bool = False
-
-    def enable_pinn_sensing(
-        self,
-        checkpoint_path: str,
-        device: str = 'cpu',
-        update_interval: int = 50,
-    ):
-        """启用 PINN 感知，使用 PINN 推理的洋流数据作为观测。"""
-        from ...pinn.tidal_predictor import TidalPredictor
-        self.pinn_predictor = TidalPredictor.load(
-            path=checkpoint_path, device=device
-        )
-        self.pinn_update_interval = update_interval
-        self.pinn_steps = 0
-        self.current_sensing_mode = 'pinn'
-        print(f"PINN sensing enabled. Checkpoint: {checkpoint_path}, Device: {device}")
 
     # ------------------------------------------------------------------
     # 初始化
@@ -152,6 +154,11 @@ class TidalNavEnv(BaseAUVEnv):
         # 生成合法的起点 & 目标点
         self._start_position, self._goal_position = self._sample_start_goal()
         self._reached_goal = False
+        self._sonar_ranges = None
+        if self.fls is not None:
+            self.fls.reset()
+        if self.dvl is not None:
+            self.dvl.reset()
         self.reward_model.reset()
 
         return {
@@ -185,31 +192,32 @@ class TidalNavEnv(BaseAUVEnv):
         margin = 30.0  # 边界护栏
 
         def _sample_valid_pos(hint_x=None, hint_y=None, radius=None) -> np.ndarray:
-            """在约束内采样一个合法位置。"""
+            """在约束内采样一个合法位置，地形穿透时自动重试。"""
             for _ in range(50):
                 if hint_x is not None and radius is not None:
-                    # 在 hint 周围指定 radius 内采样
-                    dist = np.random.uniform(radius[0], radius[1])
-                    angle = np.random.uniform(0, 2 * np.pi)
+                    dist = self.np_random.uniform(radius[0], radius[1])
+                    angle = self.np_random.uniform(0, 2 * np.pi)
                     x = hint_x + dist * np.cos(angle)
                     y = hint_y + dist * np.sin(angle)
                 else:
-                    x = np.random.uniform(x_min + margin, x_max - margin)
-                    y = np.random.uniform(y_min + margin, y_max - margin)
+                    x = self.np_random.uniform(x_min + margin, x_max - margin)
+                    y = self.np_random.uniform(y_min + margin, y_max - margin)
 
                 x = np.clip(x, x_min + margin, x_max - margin)
                 y = np.clip(y, y_min + margin, y_max - margin)
 
-                # 深度（离海底保持安全距离）
-                z = np.random.uniform(z_min * 0.3, z_max * 0.8)
+                z = self.np_random.uniform(z_min * 0.3, z_max * 0.8)
                 if self.terrain is not None:
                     seafloor_z = self.terrain.get_seafloor_z(x, y)
-                    z = max(z, seafloor_z + 5.0)
+                    if z < seafloor_z + 5.0:
+                        z = seafloor_z + 5.0
+                    if z > z_max:
+                        continue
                 z = np.clip(z, z_min, z_max)
 
-                return np.array([x, y, z])
+                if x_min + margin <= x <= x_max - margin and y_min + margin <= y <= y_max - margin:
+                    return np.array([x, y, z])
 
-            # 兜底
             return np.array([
                 np.clip(hint_x if hint_x else 0, x_min + margin, x_max - margin),
                 np.clip(hint_y if hint_y else 0, y_min + margin, y_max - margin),
@@ -236,6 +244,12 @@ class TidalNavEnv(BaseAUVEnv):
             ))
         else:
             goal_distance = self._max_goal_distance
+
+        if self.fls is not None:
+            self._sonar_ranges = self.fls.scan(
+                self.vehicle.position, self.vehicle.attitude,
+                self.terrain, self.obstacles, self.np_random,
+            )
 
         reached = goal_distance <= self._goal_threshold
         if reached:
@@ -270,14 +284,10 @@ class TidalNavEnv(BaseAUVEnv):
         if self.current is not None:
             current_vel_ned = self.current.get_velocity(pos)
 
-        # 当前 NED 载具速度（用于方向对齐奖励）
+        # 载具 NED 速度（Vehicle.velocity 接口约定返回 world frame）
         vehicle_vel_ned = np.zeros(3)
         if hasattr(self.vehicle, 'velocity'):
-            # velocity 通常是 body frame，需要转到 NED
-            # 简化：使用 NED position 的差分近似，或从 state 获取
             vehicle_vel_ned = np.array(self.vehicle.velocity[:3], dtype=float)
-        elif hasattr(self.vehicle, 'state') and len(self.vehicle.state) >= 9:
-            vehicle_vel_ned = self.vehicle.state[6:9].copy()
 
         return {
             **base_state,
@@ -301,7 +311,7 @@ class TidalNavEnv(BaseAUVEnv):
             [0:9]   vehicle state (速度+姿态+角速度)
             [9:11]  goal direction xy (NED, 归一化)
             [11]    goal distance (归一化)
-            [12:15] current velocity (如启用，PINN/全知)
+            [12:15] current velocity (如启用)
             [...]   energy state (如启用)
         """
         obs_parts = []
@@ -325,23 +335,26 @@ class TidalNavEnv(BaseAUVEnv):
 
         obs_parts.append(np.array([dir_xy[0], dir_xy[1], dist_norm], dtype=np.float32))
 
-        # 3. 洋流速度（3维，PINN 模式 or 全知模式）
+        # 3. FLS 声纳距离
+        if self.fls is not None:
+            if self._sonar_ranges is not None:
+                obs_parts.append(self.fls.ranges_to_distances_normalized(self._sonar_ranges))
+            else:
+                obs_parts.append(np.ones(self.fls.n_beams, dtype=np.float32))
+
+        # 3.5 DVL 速度（+ 可选 altitude）
+        if self.dvl is not None:
+            obs_parts.append(self.dvl.to_observation(self.vehicle, self.terrain))
+
+        # 4. 洋流速度（3维）
         if self._env_config.observe_current:
-            if getattr(self, 'pinn_predictor', None) is not None:
-                # 机载 PINN 估计
-                t_hours = self.current_time / 3600.0
-                u, v = self.pinn_predictor.predict_velocity(
-                    pos[0], pos[1], t_hours
-                )
-                current_velocity = np.array([u, v, 0.0])
-            elif self.current is not None:
-                # 全知读取（baseline）
+            if self.current is not None:
                 current_velocity = self.current.get_velocity(pos)
             else:
                 current_velocity = np.zeros(3)
             obs_parts.append(normalize_current_velocity(current_velocity))
 
-        # 4. 能量状态（3维，如启用）
+        # 5. 能量状态（3维，如启用）
         if self._env_config.energy_enabled:
             obs_parts.append(normalize_energy_state(self.energy_monitor))
 
@@ -395,3 +408,25 @@ class TidalNavEnv(BaseAUVEnv):
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
         """超步、碰撞、姿态异常则截断。"""
         return self._check_base_truncation(state_dict)
+
+    def get_termination_info(self) -> Dict[str, Any]:
+        """回合结束时的终止信息（供 base_env.step 调用）。"""
+        if self._reached_goal:
+            reason = 'success'
+        elif self._step_count >= self._env_config.max_steps:
+            reason = 'max_steps'
+        else:
+            reason = 'truncated'
+
+        goal_dist = float('inf')
+        if self._goal_position is not None:
+            goal_dist = float(np.linalg.norm(
+                self.vehicle.position - self._goal_position
+            ))
+
+        return {
+            'reason': reason,
+            'reached_goal': self._reached_goal,
+            'final_goal_distance': goal_dist,
+            'steps': self._step_count,
+        }

@@ -1,32 +1,54 @@
 ---
 title: 任务环境模块
-version: 1.2.0
+version: 5.1.0
 created: 2025-12-17
-updated: 2026-02-27
+updated: 2026-03-24
 status: published
 ---
 
 # 任务环境模块
 
-`envs/` 模块定义了 6 种 AUV 任务环境，所有环境继承自 `BaseAUVEnv`。
+`envs/` 模块定义了 9 种 AUV 任务环境，所有环境继承自 `BaseAUVEnv`。
 
 ## 模块结构
 
 ```
 envs/
-├── base_env.py             # 基类
-├── path_following/         # 路径跟踪
-├── trajectory_tracking/    # 轨迹跟踪
-├── terrain_following/      # 地形跟随
+├── base_env.py             # BaseAUVEnv 基类
+├── path_following/         # 路径跟踪 (v2: ~14 维观测)
+├── trajectory_tracking/    # 轨迹跟踪 (v2: ~24 维观测, LOS 制导)
+├── terrain_following/      # 地形跟随 (v2: ~28 维观测)
 ├── hover/                  # 定点悬停
 ├── docking/                # 对接任务
 ├── data_collection/        # 数据采集
-├── components/             # 共享组件
-│   ├── navigation/         # 导航器
-│   ├── reward_calculator.py
-│   ├── termination_tracker.py
-│   └── ...
-└── wrappers/               # 环境包装器
+├── tidal_nav/              # 潮汐导航
+├── waypoint_nav/           # 航点导航
+├── depth_tracking/         # 深度跟踪
+├── components/             # 共享组件（按功能分子包）
+│   ├── navigation/         # 运行时导航
+│   │   ├── path_follower.py          # PathFollower (路径跟踪 LOS)
+│   │   ├── path_progress_tracker.py  # PathProgressTracker (统一路径进度)
+│   │   └── trajectory_tracker.py     # TrajectoryTracker (轨迹跟踪 LOS)
+│   ├── generation/         # 路径/航点/轨迹生成
+│   │   ├── path_generator.py         # PathGenerator
+│   │   ├── waypoint_generator.py     # generate_waypoints 等
+│   │   └── trajectory_generator.py   # Trajectory + generate_trajectory
+│   ├── obstacles/          # 障碍物模型与生成
+│   │   ├── models.py       # Obstacle, MovingObstacle, CapsuleObstacle, CylinderObstacle
+│   │   └── generator.py    # ObstacleGenerator
+│   ├── observation/        # 传感器与观测归一化
+│   │   ├── observation_utils.py       # 归一化工具
+│   │   ├── forward_looking_sonar.py   # FLS, FLSConfig
+│   │   ├── dvl.py                     # DVL, DVLConfig（多普勒速度计）
+│   │   └── usbl.py                    # USBL, USBLConfig（超短基线声学定位）
+│   ├── safety/             # 碰撞检测、终止、约束
+│   │   ├── collision_detector.py     # CollisionDetector
+│   │   ├── termination_tracker.py    # TerminationTracker
+│   │   └── constraint_evaluator.py   # ConstraintEvaluator
+│   ├── auto_thrust_controller.py
+│   ├── energy_monitor.py
+│   └── reward_calculator.py
+└── wrappers/               # 环境包装器（SafeRL, ResidualRL, PINN）
 ```
 
 ---
@@ -35,9 +57,11 @@ envs/
 
 所有任务环境的公共基类，处理：
 - 载具动力学更新
-- 传感器与能量监控
+- 能量监控
 - 洋流模拟与碰撞检测
 - 回合生命周期管理
+
+> **注意**：声纳感知（FLS）由各子环境自行初始化和管理，不在 BaseAUVEnv 中统一处理。
 
 ### 状态向量
 
@@ -62,20 +86,18 @@ state = [x, y, z, φ, θ, ψ, u, v, w, p, q, r]  # 12D
 ```python
 class BaseAUVEnv:
     def reset(self, seed=None, options=None):
-        """重置环境"""
-        # 1. 生成世界（地形、障碍、洋流）
+        # 1. 生成世界（地形、洋流）
         # 2. 重置载具状态
-        # 3. 调用 _task_reset()
+        # 3. _task_reset()（子环境生成路径/轨迹/障碍物）
         # 4. 返回首帧观测
         
     def step(self, action):
-        """单步仿真"""
         # 1. 处理动作
         # 2. 更新障碍物、洋流
         # 3. 积分动力学
-        # 4. 更新传感器、碰撞检测
-        # 5. 调用 _task_step()
-        # 6. 计算奖励
+        # 4. 碰撞检测（CollisionDetector）
+        # 5. _task_step()（子环境更新导航状态）
+        # 6. _compute_reward()
         # 7. 判断终止/截断
 ```
 
@@ -84,16 +106,17 @@ class BaseAUVEnv:
 | 方法 | 职责 |
 |------|------|
 | `_initialize_vehicle_state()` | 初始化载具状态 |
-| `_task_reset()` | 任务特定的 reset 逻辑 |
-| `_task_step()` | 任务特定的 step 逻辑 |
+| `_task_reset()` | 任务特定的 reset 逻辑（生成路径/轨迹、障碍物） |
+| `_task_step()` | 任务特定的 step 逻辑（更新导航组件） |
 | `_build_task_state()` | 构建任务状态字典 |
 | `_get_observation()` | 构建观测向量 |
-| `_is_terminated()` | 判断是否完成 |
-| `_is_truncated()` | 判断是否截断 |
+| `_compute_reward()` | 计算奖励 |
+| `_is_terminated()` | 判断是否完成（成功） |
+| `_is_truncated()` | 判断是否截断（失败） |
 
 ### 通用终止/截断条件
 
-所有任务都共享 BaseAUVEnv 的通用截断逻辑（通过 `_check_base_truncation(state_dict)` 统一检查）：
+所有任务共享 `_check_base_truncation(state_dict)` 的通用截断逻辑：
 
 | 截断条件 | 判断逻辑 | 配置来源 |
 |----------|----------|----------|
@@ -101,12 +124,18 @@ class BaseAUVEnv:
 | 碰撞 | `collided` 或 `seafloor_collision` | `vehicle.config.safety_radius` |
 | 步数超限 | `k >= K_max` | `_max_steps` |
 | 累积奖励过低 | `R_cum < R_min` | `_min_reward` |
-| 姿态超限 | `|roll| > max_roll` 或 `|pitch| > max_pitch` | `task_config.extra.max_roll/max_pitch` |
+| 姿态超限 | `\|roll\| > max_roll` 或 `\|pitch\| > max_pitch` | `task_config.extra` |
 
-**碰撞检测**由 `CollisionDetector` 统一处理：
-- 使用 `vehicle.config.safety_radius`（默认 1.0m）作为碰撞阈值
-- 检查障碍物碰撞（球-球检测）和海底碰撞（地形间隙检测）
-- 各子环境无需单独实现碰撞检测，自动继承基类逻辑
+### 障碍物处理流程
+
+障碍物完全由 `BaseAUVEnv` 统管：
+
+1. **生成**：子环境在 `_task_reset()` 中调用 `self._generate_obstacles()`，根据 `task_config.obstacles` 用 `ObstacleGenerator` 生成
+2. **更新**：每步 `step()` 中 `_update_moving_obstacles()` 驱动动态障碍物
+3. **碰撞检测**：`CollisionDetector.check_collisions()` 检查球-球碰撞和海床碰撞
+4. **结果传播**：`state_dict['collided']` → 奖励惩罚 + 终止判定
+
+默认 `obstacles.count = 0`，即无障碍物，碰撞检测仅检查海床。
 
 ---
 
@@ -115,320 +144,428 @@ class BaseAUVEnv:
 ### 符号约定
 
 - 位置向量 `p = [x, y, z]`，NED 坐标系（z 为负）
-- 欧氏距离 `||a|| = sqrt(a_x^2 + a_y^2 + a_z^2)`
-- `U(a, b)` 表示在区间 `[a, b]` 上均匀采样
-- `w_i` 为第 i 个航点，`r_acc` 为航点接受半径
 - `e_ct` 为路径横向误差（cross-track error）
 - `k` 为当前步数，`K_max` 为最大步数
-- `R_cum` 为累积奖励，`R_min` 为最低奖励阈值
 
-### PathFollowingEnv（路径跟踪）
+### PathFollowingEnv v2（路径跟踪）
 
-跟踪预设的 3D 路径到达目标点。
+跟踪预设的 3D 路径到达目标点。使用 `PathProgressTracker` 统一管理进度和 LOS 制导，`FLS`（obstacle_avoidance 预设）提供障碍物感知。
 
-```python
-from gym_ocean.envs import PathFollowingEnv
-from gym_ocean.config import Config
-
-config = Config.from_yaml('path_following/curriculum/beginner')
-env = PathFollowingEnv(env_config=config)
-```
-
-**观测** (默认 242 维):
+**观测** (~38 维):
 
 | 部分 | 维度 | 说明 |
 |------|------|------|
 | 载具状态 | 9 | 归一化的位姿与速度 |
 | 洋流速度 | 3 | 当前位置的洋流 (若 `observe_current`) |
-| 航向/俯仰误差 | 2 | `heading_error`, `pitch_error` (来自 PathFollower) |
-| 声纳 | 225 | 15×15 波束归一化距离 |
-| 能量状态 | 3 | 若 `energy_enabled` |
+| 航向/俯仰误差 | 2 | LOS 制导后的 `heading_error`, `pitch_error` |
+| FLS 距离 | 24 | FLS 归一化距离读数 |
 
-**奖励组件**: `tracking`, `obstacle_avoidance`, `roll_stability`, `energy`
-
-**起始条件**:
-- 若未显式提供航点，PathGenerator 按边界生成起点 `w0`：
-  `x0 = x_min + 10 + 0.1 * spread`，
-  `y0 = y_center + U(-0.15 * (y_max - y_min), 0.15 * (y_max - y_min))`，
-  `z0 = (depth_min + depth_max) / 2`
-- 若显式提供航点，则 `w0` 为配置中的首航点
-- 初始位置：`p0 = w0 + [Δx, Δy, Δz]`，其中 `Δx ~ U(-5, 5)`，`Δy ~ U(-5, 5)`，`Δz ~ U(-2, 2)`
-- 初始航向：
-  `ψ0 = atan2(w1_y - w0_y, w1_x - w0_x) + U(-π/4, π/4)`；
-  若仅有一个航点，则 `ψ0 ~ U(-π, π)`
-- 初始前向速度：`u0 = 0.5`
+**奖励组件** (4 个): `tracking`, `waypoint_bonus`, `attitude`, `collision`
 
 **终止条件**:
-- 成功终止：航点依次通过，满足 `||p - w_i|| < r_acc` 则航点索引前移；当所有航点均通过时 `reached_goal = True`
-- 失败截断：
-  - 路径偏离：`|e_ct| > e_max`（`e_max = max_cross_track_error`）
-  - 涡流危险区：存在涡流 `i` 使 `||p_xy - c_i|| < ρ_v * R_i`
-    （`p_xy = [x, y]`，`c_i` 为涡流中心，`R_i` 为涡流半径，`ρ_v` 为 `vortex_min_distance_ratio`）
-  - 通用截断：碰撞、步数超限、累积奖励过低、姿态超限（由 `_check_base_truncation` 统一处理）
+- 成功：PathProgressTracker 判定 `reached_goal`
+- 失败：路径偏离 `|e_ct| > e_max`、航向偏离 > 135°、通用截断
 
 ---
 
-### TrajectoryTrackingEnv（轨迹跟踪）
+### TrajectoryTrackingEnv v2（轨迹跟踪）
 
-跟踪带有时间约束的参考轨迹。
+跟踪时间参数化的 3D 轨迹 `p_d(t)`。使用 `TrajectoryTracker`（LOS 制导）计算误差——`heading_error` / `pitch_error` 是相对于 LOS 修正方向，不是轨迹切线。`FLS`（obstacle_avoidance 预设）提供障碍物感知。
 
-```python
-from gym_ocean.envs import TrajectoryTrackingEnv
-
-env = TrajectoryTrackingEnv(env_config=config)
-```
-
-**特点**: 除了空间位置，还需要满足时间约束
-
-**观测** (默认 244 维):
+**观测** (~48 维):
 
 | 部分 | 维度 | 说明 |
 |------|------|------|
 | 载具状态 | 9 | 归一化的位姿与速度 |
-| 轨迹参考相对位置 | 3 | `(ref_pos - vehicle_pos) / max_position_error`，裁剪至 [-1, 1] |
-| 归一化进度 | 1 | trajectory 模式: `t/T`；waypoint 模式: `step/max_steps` |
-| 洋流速度 | 3 | 当前位置的洋流 (若 `observe_current`) |
-| 声纳 | 225 | 15×15 波束归一化距离 |
-| 能量状态 | 3 | 若 `energy_enabled` |
+| 洋流速度 | 3 | (若 `observe_current`) |
+| 位置误差 | 3 | `(vehicle_pos - traj_pos(t)) / 20.0`，裁剪至 [-1, 1] |
+| 速度误差 | 3 | `(vehicle_vel - traj_vel(t)) / 5.0`，裁剪至 [-1, 1] |
+| 航向/俯仰误差 | 2 | LOS 制导后的误差（不是相对切线） |
+| 时间进度 | 1 | `t / T` |
+| 前方曲率 | 2 | 近/远处航向变化量 |
+| 终点距离 | 1 | 归一化的到终点距离 |
+| FLS 距离 | 24 | FLS 归一化距离读数 |
 
-**起始条件**:
-- 初始位置：
-  - 若提供轨迹 `trajectory`，则 `p0 = trajectory(0)`
-  - 否则若已生成航点，则 `p0 = w0`
-  - 否则 `p0 = [0, 0, -10]`
-- 地形约束：若存在海底，则 `p0_z = max(p0_z, z_seafloor(x0, y0) + 3)`
-- 边界约束：`p0_z = clip(p0_z, z_min, z_max)`
-- 初始航向：`ψ0 ~ U(-π, π)`；初始前向速度：`u0 = 0.5`
+**奖励组件** (5 个): `tracking`, `time_progress`, `attitude`, `completion`, `collision`
+
+**轨迹生成**：由 `trajectory_generator.py` 提供解析参数方程轨迹（helix, figure8, lawnmower, sinusoidal, straight），直接定义 `position(t)` / `velocity(t)` / `acceleration(t)`，无离散航点中间表示。
 
 **终止条件**:
-- 成功终止：若轨迹对象实现 `is_complete(t)`，则当 `trajectory.is_complete(t) = True` 时终止
-- 失败截断：
-  - 位置误差过大：`||e_p|| > e_max`（`e_p = position_error`，`e_max = max_position_error`）
-  - 通用截断：碰撞、步数超限、累积奖励过低、姿态超限（由 `_check_base_truncation` 统一处理）
+- 成功：`trajectory.is_complete(t)`
+- 失败：位置误差 > `max_position_error`、航向偏离 > 135°、通用截断
 
 ---
 
-### TerrainFollowingEnv（地形跟随）
+### TerrainFollowingEnv v2（地形跟随）
 
-跟踪沿海底地形生成的路径，保持安全高度。
+跟踪沿海底地形生成的路径，保持安全高度。使用 `PathProgressTracker` 统一管理进度和 LOS 制导，`FLS`（terrain_profile 预设）通过射线步进感知前方地形。
 
-```python
-from gym_ocean.envs import TerrainFollowingEnv
+**观测** (~34 维，DVL 开启时 +4):
 
-config = Config.from_yaml('terrain_following/beginner')
-env = TerrainFollowingEnv(env_config=config)
-```
+| 部分 | 维度 | 说明 |
+|------|------|------|
+| 载具状态 | 9 | 归一化的位姿与速度 |
+| 洋流速度 | 3 | (若 `observe_current`) |
+| 航向/俯仰误差 | 2 | LOS 制导后的误差 |
+| FLS 距离 | 18 | FLS 归一化距离读数（含地形 + 障碍物） |
+| 净空误差 | 1 | clearance error |
+| 绝对净空高度 | 1 | 当前海床距离 |
+| DVL 速度+高度 | 4 | body-frame 速度(3) + 归一化 altitude(1)（若 `enable_dvl`） |
 
-**特点**: 路径根据海底地形生成，保持指定间隙
-
-**观测**: 载具状态 + 地形高度 + 路径误差
-
-**起始条件**:
-- 贴地路径由 `generate_terrain_following_waypoints` 生成，起点与边界相关：
-  `x0 = x_min + 10 + 0.1 * spread`，
-  `y0 = y_center + U(-0.15 * (y_max - y_min), 0.15 * (y_max - y_min))`
-- 初始位置：`p0 = w0 + [Δx, Δy, Δz]`，其中 `Δx ~ U(-5, 5)`，`Δy ~ U(-5, 5)`，`Δz ~ U(-2, 2)`
-- 初始航向：
-  `ψ0 = atan2(w1_y - w0_y, w1_x - w0_x) + U(-π/4, π/4)`；
-  若仅有一个航点，则 `ψ0 ~ U(-π, π)`
-- 初始前向速度：`u0 = 0.5`
+**奖励组件** (4 个): `tracking`, `clearance`, `waypoint_bonus`, `completion_bonus`
 
 **终止条件**:
-- 成功终止：
-  - 航点依次通过，满足 `||p - w_i|| < r_acc` 则航点索引前移；当所有航点均通过时 `reached_goal = True`
-  - 备用条件：`goal_distance < goal_threshold`
-- 失败截断：
-  - 路径偏离：`|e_ct| > e_max`（`e_max = max_cross_track_error`）
-  - 航向偏离：热身期（前 200 步）后，若 `|heading_error| > 0.6π`（约 108°）则视为反向行驶
-  - 通用截断：碰撞、步数超限、累积奖励过低、姿态超限（由 `_check_base_truncation` 统一处理）
+- 成功：PathProgressTracker 判定 `reached_goal`
+- 失败：路径偏离、航向偏离 > 108°、通用截断
 
 ---
 
 ### HoverEnv（定点悬停）
 
-在指定位置保持稳定悬停。
+在指定位置保持稳定悬停。使用 `FLS`（obstacle_avoidance 预设）提供障碍物感知。
 
-```python
-from gym_ocean.envs import HoverEnv
-from gym_ocean.config import TaskConfig
-
-config = Config(
-    task_config=TaskConfig.for_hover(position=[50, 50, -20])
-)
-env = HoverEnv(env_config=config)
-```
-
-**观测** (默认 243 维):
+**观测** (~42 维):
 
 | 部分 | 维度 | 说明 |
 |------|------|------|
 | 载具状态 | 9 | 归一化的位姿与速度 |
-| 目标相对位置 | 3 | `(target_pos - vehicle_pos) / 50.0`，裁剪至 [-1, 1] |
-| 洋流速度 | 3 | 当前位置的洋流 (若 `observe_current`) |
-| 声纳 | 225 | 15×15 波束归一化距离 |
-| 能量状态 | 3 | 若 `energy_enabled` |
+| 目标相对位置 | 3 | 归一化的目标方向 |
+| 洋流速度 | 3 | (若 `observe_current`) |
+| FLS 距离 | 24 | FLS 归一化距离读数 |
+| 能量状态 | 3 | (若 `energy_enabled`) |
 
 **奖励组件**: `position_tracking`, `attitude_stability`, `smoothness`, `energy`, `obstacle_avoidance`, `collision`, `success`
 
-**起始条件**:
-- 目标中心 `c` 的来源：
-  - 若配置 `spawn_center`，取 `c = spawn_center`
-  - 否则若配置 `hover_position`，取 `c = hover_position`
-  - 否则 `c = [0, 0, -10]`
-- 若 `spawn_radius > 0`：
-  - 方向向量 `v = d / ||d||`，`d ~ N(0, I)`
-  - 半径 `r ~ U(0, spawn_radius)`
-  - 目标位置 `p_target = c + r * v`
-  - 否则 `p_target = c`
-- 地形/边界约束：
-  - `p_target_z >= z_seafloor(x, y) + 3`
-  - `p_target_z = clip(p_target_z, z_min, z_max)`
-- 初始位置：`p0 = p_target`，初始速度为 0
-
 **终止条件**:
-- 成功终止：连续稳定步数满足 `stable_steps >= hold_duration`
-  - 稳定判据：`||p - p_target|| <= position_tolerance`
-- 失败截断：
-  - 位置误差过大：`position_error > max_position_error`
-  - 通用截断：碰撞、步数超限、累积奖励过低、姿态超限（由 `_check_base_truncation` 统一处理）
+- 成功：连续稳定 `stable_steps >= hold_duration`
+- 失败：位置误差过大、通用截断
 
 ---
 
-### DockingEnv（对接任务）
+### DockingEnv（对接任务 v3）
 
-接近并对接到目标站点。
+接近并对接到漏斗形目标站。v3 引入了**漏斗几何对接质量评估**和**接触速度约束**，参考 Palomeras & Ridao (2024) 和 Esteba et al. (2021) 的设计。
 
-```python
-from gym_ocean.envs import DockingEnv
+使用 `USBL` 声学定位 + 可选 `FLS`（obstacle_avoidance 预设）。
 
-config = Config(
-    task_config=TaskConfig.for_docking(
-        docking_position=[100, 100, -30],
-        approach_direction=[1, 0, 0],
-    )
-)
-env = DockingEnv(env_config=config)
-```
-
-**观测** (默认 246 维):
+**观测** (~22D without FLS, ~46D with FLS):
 
 | 部分 | 维度 | 说明 |
 |------|------|------|
-| 载具状态 | 9 | 归一化的位姿与速度 |
-| 对接站相对位置 | 3 | `(dock_pos - vehicle_pos) / max_distance`，裁剪至 [-1, 1] |
-| 接近方向 | 3 | 对接站 approach_direction 单位向量 |
-| 洋流速度 | 3 | 当前位置的洋流 (若 `observe_current`) |
-| 声纳 | 225 | 15×15 波束归一化距离 |
-| 能量状态 | 3 | 若 `energy_enabled` |
+| 载具状态 | 9 | 归一化的线速度 + 姿态 + 角速度 |
+| 声学信标 | 4 | USBL: range + azimuth + elevation + quality |
+| 接近速度 | 2 | 纵向速度 + 横向速度 |
+| 走廊偏差 | 1 | 偏离进近锥角度 |
+| 归一化距离 | 1 | distance / max_distance |
+| 洋流速度 | 3 | (若 `observe_current`) |
+| FLS 距离 | 24 | (若 `enable_fls`) |
+| 能量状态 | 3 | (若 `energy_enabled`) |
 
-**起始条件**:
-- 对接站位置 `p_dock`：
-  - 若外部传入 `docking_position`，则直接使用
-  - 若启用随机化，则 `x ~ U(x_min, x_max)`，`y ~ U(y_min, y_max)`，`z ~ U(z_min, z_max)`
-  - 否则若存在路径航点，则 `p_dock = w_last`，否则 `p_dock = [0, 0, 0]`
-- 进港方向 `a`：
-  - 固定方向：`a = fixed_direction`
-  - 水平随机：`a = [cosθ, sinθ, 0]`，`θ ~ U(0, 2π)`
-  - 3D 随机：`yaw ~ U(0, 2π)`，`pitch ~ U(pitch_min, pitch_max)`
-    `a = [cos(yaw)cos(pitch), sin(yaw)cos(pitch), sin(pitch)]`
-- 初始位置：
-  - 距离 `d ~ U(20, 40)`，横向偏移 `δ ~ U(-10, 10)`
-  - 垂直向量 `n = [-a_y, a_x, 0] / ||[-a_y, a_x, 0]||`（若 `a_xy = 0`，则 `n = [1, 0, 0]`）
-  - `p0 = p_dock - a * d + n * δ`
-- 初始航向：`ψ0 ~ U(-π, π)`；初始前向速度：`u0 = 0.5`
+**奖励组成**:
+
+| 组件 | 类型 | 说明 |
+|------|------|------|
+| distance | 密集引导 | 基于势函数的距离递减引导 |
+| alignment | 近距惩罚 | 指数加权的对准误差惩罚 |
+| speed | 速度管理 | 近距减速至 `max_contact_velocity` |
+| corridor | 走廊奖励 | 保持在进近锥内 |
+| collision | 终止惩罚 | 碰撞（地形/障碍物） |
+| contact | 终止奖励 | **漏斗几何质量 × 速度合规度**（替代旧的固定 docked 奖金） |
+
+**漏斗几何质量 g** (Esteba et al. 2021):
+- `g = 1`: 完美入射（沿中轴线、无横向偏移）
+- `0 < g ≤ 1`: 成功但非最优入射
+- `g ≤ 0`: 入射失败（角度/偏移过大）
+- 超速接触时额外扣分
 
 **终止条件**:
-- 成功终止：`distance <= d_thresh` 且 `alignment <= θ_thresh`
-  - `distance = ||p - p_dock||`
-  - 方向误差：
-    `d_vec = p_dock - p`，
-    `desired_heading = atan2(d_vec_y, d_vec_x)`，
-    `desired_pitch = atan2(-d_vec_z, ||d_vec_xy||)`
-  - `alignment = max(|ssa(heading - desired_heading)|, |ssa(pitch - desired_pitch)|)`
-- 失败截断：
-  - 距离过远：`distance > max_distance`
-  - 通用截断：碰撞、步数超限、累积奖励过低、姿态超限（由 `_check_base_truncation` 统一处理）
+- 成功 (terminated): `distance ≤ d_thresh` 且 `alignment ≤ θ_thresh` 且 `speed ≤ max_contact_velocity`
+- 超速对接 (truncated): 进入对接区域但速度过快
+- 失败 (truncated): 距离过远、超时、通用截断
+
+**关键配置**:
+
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| `max_contact_velocity` | 0.3 m/s | 允许的最大接触速度 |
+| `funnel.half_length` | 2.0 m | 漏斗纵深半长 |
+| `funnel.half_width` | 0.5 m | 漏斗入口半宽 |
+| `difficulty` | medium | easy/medium/hard 影响初始化距离和角度 |
 
 ---
 
 ### DataCollectionEnv（数据采集）
 
-访问多个数据采集点。
+访问多个数据采集点。使用 `FLS`（obstacle_avoidance 预设）提供障碍物感知。
 
-```python
-from gym_ocean.envs import DataCollectionEnv
+**观测** (~48 维):
 
-env = DataCollectionEnv(env_config=config)
-```
-
-**观测**: 载具状态 + 已访问点 + 下一目标点
-
-**奖励组件**: `collection_progress`, `coverage`, `energy`
-
-**起始条件**:
-- 初始位置（使用边界与安全距离）：
-  - `x ~ U(x_min + safe_dist, x_max - safe_dist)`
-  - `y ~ U(y_min + safe_dist, y_max - safe_dist)`
-  - 若有地形：`z = z_seafloor(x, y) + U(10, 25)`
-  - 否则：`z = z_min + U(15, 0.5 * |z_min|)`
-- 初始航向：`ψ0 ~ U(-π, π)`；初始前向速度：`u0 = 0.5`
+| 部分 | 维度 | 说明 |
+|------|------|------|
+| 载具状态 | 9 | 归一化的位姿与速度 |
+| 洋流速度 | 3 | (若 `observe_current`) |
+| FLS 距离 | 24 | FLS 归一化距离读数 |
+| 能量状态 | 3 | (若 `energy_enabled`) |
+| 任务状态 | 12 | 目标相对位置 + 归一化位置 + 地形距离 + 进度 + 溢出率 |
 
 **终止条件**:
-- 成功终止：`collection_count >= max_collections`
-- 失败截断：
-  - 越界：`x < x_min` 或 `x > x_max` 或 `y < y_min` 或 `y > y_max`
-  - 通用截断：碰撞、步数超限、累积奖励过低、姿态超限（由 `_check_base_truncation` 统一处理）
+- 成功：`collection_count >= max_collections`
+- 失败：越界、通用截断
+
+---
+
+### TidalNavEnv（潮汐导航）
+
+在潮流场中从随机起点导航至随机目标点。支持 PINN 感知模式（机载 PINN 估计洋流）和全知模式（直接读取真实洋流）。
+
+**观测** (~18 维，DVL 开启时 +3):
+
+| 部分 | 维度 | 说明 |
+|------|------|------|
+| 载具状态 | 9 | 归一化的位姿与速度 |
+| 目标方向+距离 | 3 | NED xy 方向单位向量 + 归一化目标距离 |
+| FLS 距离 | 24 | FLS 归一化距离读数（若 `enable_fls`） |
+| DVL 速度 | 3 | body-frame water-track 速度（若 `enable_dvl`） |
+| 洋流速度 | 3 | PINN 预测或全知洋流 (若 `observe_current`) |
+| 能量状态 | 3 | (若 `energy_enabled`) |
+
+**奖励组件** (5 个): `progress`, `energy_efficiency`, `smoothness`, `collision`, `success`
+
+- `progress`：步差分距离 + 时间惩罚，密集信号
+- `energy_efficiency`：AUV 速度与洋流在目标方向的分量，鼓励借流
+- `smoothness`：动作变化量惩罚
+- `collision`：碰撞/海床碰撞惩罚
+- `success`：到达目标额外奖励（由 `success_bonus` 配置）
+
+**任务参数**（`TidalNavTaskConfig`）:
+
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| `goal_threshold` | 12.0 m | 到达判定半径 |
+| `max_goal_distance` | 200.0 m | 距离归一化参考值 |
+| `spawn_distance_range` | [40, 100] m | 起点与目标点的距离范围 |
+
+**终止条件**:
+- 成功：`goal_distance <= goal_threshold`
+- 失败：碰撞、姿态超限、步数超限、累积奖励过低
+
+**配置文件**: `gym_ocean/config/tidal_nav/default.yaml`
+
+---
+
+### WaypointNavEnv（航点导航）
+
+AUV 依次自主到达 N 个随机生成的 3D 航点。与 PathFollowingEnv 不同，不走 QPMI 平滑路径，而是直接点到点导航，适合作为纯导航能力的 benchmark。
+
+**观测** (~20 维，DVL 开启时 +3):
+
+| 部分 | 维度 | 说明 |
+|------|------|------|
+| 载具状态 | 9 | 归一化的位姿与速度 |
+| 当前航点方向+距离 | 3 | NED xy 方向 + 归一化距离 |
+| 航点进度 | 2 | 完成比例 + 剩余比例 |
+| FLS 距离 | 24 | FLS 归一化距离读数（若 `enable_fls`） |
+| DVL 速度 | 3 | body-frame water-track 速度（若 `enable_dvl`） |
+| 洋流速度 | 3 | (若 `observe_current`) |
+| 能量状态 | 3 | (若 `energy_enabled`) |
+
+**奖励组件** (5 个): `progress`, `waypoint_bonus`, `smoothness`, `collision`, `success`
+
+- `progress`：步差分距离 + 时间惩罚
+- `waypoint_bonus`：到达每个航点的固定奖励
+- `smoothness`：动作变化量惩罚
+- `collision`：碰撞惩罚
+- `success`：全部航点到达的额外奖励
+
+**任务参数**（`WaypointNavTaskConfig`）:
+
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| `n_waypoints` | 5 | 航点数量（含起点） |
+| `waypoint_threshold` | 10.0 m | 到达判定半径 |
+| `max_leg_distance` | 150.0 m | 单段最大距离（归一化参考） |
+| `leg_distance_range` | [30, 80] m | 相邻航点距离范围 |
+| `depth_range` | [-50, -5] m | 航点深度范围 |
+
+**终止条件**:
+- 成功：全部航点到达
+- 失败：碰撞、姿态超限、步数超限、累积奖励过低
+
+**配置文件**: `gym_ocean/config/waypoint_nav/default.yaml`
+
+---
+
+### DepthTrackingEnv（深度跟踪）
+
+AUV 跟踪时变深度剖面（或保持恒定深度），聚焦垂直通道控制能力。是所有任务中最简洁的单通道 benchmark，适合作为控制算法调试的入门级任务。
+
+**支持三种深度剖面**:
+
+| 模式 | 行为 | 典型应用 |
+|------|------|----------|
+| `constant` | 保持固定深度 | 深度保持 (Depth Keeping) |
+| `sinusoidal` | 正弦周期升降 | Yo-Yo 剖面采样 |
+| `step` | 随机阶跃深度变化 | 响应速度测试 |
+
+**观测** (~11-18 维，DVL 开启时 +4):
+
+| 部分 | 维度 | 说明 |
+|------|------|------|
+| 载具状态 | 9 | 归一化的位姿与速度 |
+| 深度误差 | 1 | (当前深度 - 目标深度) / max_error，裁剪至 [-1, 1] |
+| 目标深度变化率 | 1 | 目标深度时间导数（constant 模式为 0） |
+| FLS 距离 | n | FLS 归一化距离读数（若 `enable_fls`） |
+| DVL 速度+高度 | 4 | body-frame 速度(3) + 归一化 altitude(1)（若 `enable_dvl`） |
+| 洋流速度 | 3 | (若 `observe_current`) |
+
+**奖励组件** (4 个): `depth_tracking`, `pitch_stability`, `smoothness`, `collision`, `success`
+
+- `depth_tracking`：高斯核 exp(-e²/2σ²)，误差为 0 时奖励 = 1
+- `pitch_stability`：小俯仰角得高分
+- `smoothness`：动作变化量惩罚
+- `collision`：碰撞惩罚
+- `success`：深度误差 < 1m 时额外奖励
+
+**任务参数**（`DepthTrackingTaskConfig`）:
+
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| `profile` | sinusoidal | 深度剖面类型 |
+| `depth_range` | [-40, -5] m | 目标深度范围 |
+| `amplitude` | 10.0 m | sinusoidal 振幅 |
+| `period_steps` | 800 | sinusoidal 周期 |
+| `max_depth_error` | 8.0 m | 截断阈值 |
+| `hold_duration` | 100 | constant 模式成功需保持步数 |
+
+**终止条件**:
+- 成功（constant 模式）：连续 `hold_duration` 步误差 < 1m
+- 失败：深度误差 > `max_depth_error`、碰撞、步数超限
+
+**配置文件**: `gym_ocean/config/depth_tracking/default.yaml`
 
 ---
 
 ## Components（共享组件）
 
-### Navigation（导航器）
+### Navigation（导航）
 
-```python
-from gym_ocean.envs.components.navigation import (
-    PathFollower,      # LOS 路径跟踪
-    WaypointManager,   # 航点管理
-    TrajectoryTracker, # 时间轨迹跟踪
-)
+路径跟踪和轨迹跟踪共享同一套 LOS 制导律，唯一的区别是参数化方式：
+
+| 组件 | 参数化 | 用途 |
+|------|--------|------|
+| `PathFollower` | `path(u)` 弧长参数 | 路径跟踪 LOS 制导 |
+| `PathProgressTracker` | `path(u)` + 单调进度 | 统一进度追踪 + LOS（替代了 PathFollower + WaypointManager） |
+| `TrajectoryTracker` | `trajectory(t)` 时间参数 | 轨迹跟踪 LOS 制导 |
+
+**LOS 制导律**（三者完全相同）：
+
+```
+desired_heading = path_heading + arctan2(-cross_track_error, lookahead_distance)
+desired_pitch   = path_pitch   + arctan2(altitude_error, √(cross_track² + lookahead²))
+heading_error   = ssa(vehicle_yaw - desired_heading)
+pitch_error     = ssa(vehicle_pitch - desired_pitch)
 ```
 
-### RewardCalculator（奖励计算）
+### Generation（生成）
+
+| 组件 | 说明 |
+|------|------|
+| `Trajectory` | 时间参数化轨迹数据类，由 `pos_fn/vel_fn/acc_fn` 解析定义 |
+| `generate_trajectory()` | 根据配置生成 Trajectory（helix/figure8/lawnmower/sinusoidal/straight） |
+| `PathGenerator` | 基于航点生成 QPMI 平滑路径 |
+| `generate_waypoints()` | 生成路径跟踪航点 |
+| `generate_terrain_following_waypoints()` | 生成贴地航点 |
+
+### Obstacles（障碍物）
+
+| 类 | 说明 |
+|----|------|
+| `Obstacle` | 静态球形障碍物（含 `ray_intersect` 方法） |
+| `CapsuleObstacle` | 胶囊体障碍物（线段 + 半径，含 `ray_intersect`） |
+| `CylinderObstacle` | 圆柱体障碍物（含 `ray_intersect`） |
+| `MovingObstacle` | 动态障碍物，支持 STATIC/LINEAR/CIRCULAR/RANDOM_WALK/OSCILLATING/CURRENT_DRIFT/WAYPOINT_PATH |
+| `ObstacleGenerator` | 根据配置生成障碍物，约束不与起点/目标重叠 |
+
+### Safety（安全）
+
+| 组件 | 说明 |
+|------|------|
+| `CollisionDetector` | 球-球碰撞 + 海床碰撞检测 |
+| `TerminationTracker` | 终止原因追踪与记录 |
+| `ConstraintEvaluator` | Safe RL 约束评估 |
+
+### Observation（观测与传感器）
+
+#### 统一传感器架构
+
+所有传感器配置继承自 `BaseSensorConfig`，共享统一的 `from_dict()` + 预设注册机制：
 
 ```python
-from gym_ocean.envs.components import RewardCalculator
+from gym_ocean.envs.components.observation import BaseSensorConfig
 
-calculator = RewardCalculator(enabled_rewards, reward_weights)
-reward = calculator.compute(state_dict, action)
+class MyConfig(BaseSensorConfig):
+    _PRESETS = {'no_noise': 'no_noise', 'default': 'default'}
+
+    @classmethod
+    def no_noise(cls): return cls(noise=0.0)
 ```
 
-### TerminationTracker（终止检测）
+**统一接口约定**：
 
-```python
-from gym_ocean.envs.components import TerminationTracker
+| 约定 | 说明 |
+|------|------|
+| `Config.from_dict({'preset': '...', ...})` | 从字典构建，preset 分派到预设类方法，剩余 key 覆盖字段 |
+| `Config._PRESETS` | `ClassVar[Dict]`，key 为 preset 名，value 为类方法名 |
+| `Sensor.observation_size` | 属性，返回该传感器输出的观测维度 |
+| `Sensor.to_observation(...)` | 方法，返回归一化的扁平 float32 向量 |
+| `Sensor.reset()` | 重置传感器内部状态 |
+| `enable_xxx` | 开关在环境层（`task_config.enable_fls` / `enable_dvl`），不在传感器 Config 内 |
 
-tracker = TerminationTracker(config)
-terminated, reason = tracker.check(state_dict)
+#### 传感器一览
+
+| 组件 | 说明 | 预设 |
+|------|------|------|
+| `FLS` | 前视声纳（FLS），射线投射检测地形+障碍物 | `terrain_profile` / `obstacle_avoidance` / `combined` |
+| `DVL` | 多普勒速度计，water-track 速度 + 离底高度 | `no_noise` / `navigation` / `high_noise` / `velocity_only` |
+| `USBL` | 超短基线声学定位，距离/方位/仰角 | `no_noise` / `low_noise` / `moderate_noise` / `high_noise` |
+
+#### 归一化工具
+
+| 函数 | 说明 |
+|------|------|
+| `normalize_vehicle_state()` | 载具状态归一化到 [-1, 1] |
+| `normalize_heading_errors()` | 航向/俯仰误差归一化 |
+| `normalize_current_velocity()` | 洋流速度归一化 |
+| `normalize_energy_state()` | 能量状态归一化 |
+
+#### DVL 传感器详细说明
+
+DVL（Doppler Velocity Log）是 AUV 上最常见的导航传感器之一，提供两类测量：
+
+| 测量 | 维度 | 归一化方式 | 说明 |
+|------|------|-----------|------|
+| velocity | 3 | `clip(v / 3.0, -1, 1)` | body-frame 相对水速度 (u, v, w) |
+| altitude | 1 | `clip(alt / 60.0, 0, 1)` | 离底高度（需要 terrain，可选） |
+
+**配置方式**：通过 `task_config` 中的 `enable_dvl: true/false` 控制开关，`dvl:` 段指定参数或预设。
+
+```yaml
+task_config:
+  enable_dvl: true
+  dvl:
+    preset: navigation          # 或 no_noise / high_noise / velocity_only
+    # velocity_noise_std: 0.02  # 可覆盖预设参数
+    # include_altitude: true
 ```
 
-### SensorSystem（传感器系统）
+**已集成的环境**：
 
-```python
-from gym_ocean.envs.components import SensorSystem
-
-sensors = SensorSystem(sonar_config)
-sensors.update(position, terrain, obstacles)
-sonar_data = sensors.get_sonar_data()
-```
-
-### AutoThrustController（自动推力）
-
-```python
-from gym_ocean.envs.components import AutoThrustController
-
-controller = AutoThrustController(Kp, Ki, target_speed)
-thrust = controller.compute(current_speed, dt)
-```
+| 环境 | DVL 默认预设 | 说明 |
+|------|-------------|------|
+| DepthTrackingEnv | `navigation` | velocity + altitude，辅助垂直通道控制 |
+| TerrainFollowingEnv | `navigation` | velocity + altitude，补充 FLS 的离底高度感知 |
+| TidalNavEnv | `velocity_only` | 仅 velocity，提供带噪声的自身运动信息 |
+| WaypointNavEnv | `velocity_only` | 仅 velocity，提供带噪声的自身运动信息 |
 
 ---
 
@@ -436,46 +573,25 @@ thrust = controller.compute(current_speed, dt)
 
 ### SafeRLWrapper
 
-用于安全强化学习，添加约束信息。
-
 ```python
-from gym_ocean.envs.wrappers import SafeRLWrapper, wrap_safe_rl
-
-# 使用包装函数
+from gym_ocean.envs.wrappers import wrap_safe_rl
 env = wrap_safe_rl(base_env)
-
-# 或直接包装
-env = SafeRLWrapper(base_env)
-
-# step 返回值包含 cost
 obs, reward, terminated, truncated, info = env.step(action)
-cost = info['cost']  # 约束违反成本
+cost = info['cost']
 ```
 
 ### ResidualRLWrapper
 
-用于残差强化学习，将经典控制器与 RL 智能体融合。
-
 ```python
 from gym_ocean.envs.wrappers import wrap_residual_rl
-
-# 加法残差模式: action = baseline + scale * rl_residual
-env = wrap_residual_rl(base_env, baseline_name='pid', mode='additive',
-                       residual_scale=0.3)
-
-# 自适应融合模式: action = g(s) * rl + (1-g(s)) * baseline
-env = wrap_residual_rl(base_env, baseline_name='pid', mode='adaptive')
+env = wrap_residual_rl(base_env, baseline_name='pid', mode='additive', residual_scale=0.3)
 ```
 
-**观测增强**: 包装后的观测空间会增加基线动作维度（3 维），以便 RL 智能体感知基线控制器的输出。
-
-**支持的基线控制器**:
-
-| 名称 | 适用环境 | 控制器类型 |
-|------|---------|-----------|
-| `pid` | PathFollowing | PID (航向+俯仰+速度) |
-| `los_pid` | TerrainFollowing | LOS + PID + 高度保持 |
+| 基线控制器 | 适用环境 | 类型 |
+|------------|---------|------|
+| `pid` | PathFollowing | PID |
+| `los_pid` | TerrainFollowing | LOS + PID |
 | `hover_pid` | Hover | 位置 PID |
-| `hover_lqr` | Hover | LQR 最优控制 |
-| `trajectory_tracking` | TrajectoryTracking | PD 跟踪器 |
-| `docking_pid` | Docking | 两阶段 PID (接近+对准) |
+| `hover_lqr` | Hover | LQR |
+| `trajectory_tracking` | TrajectoryTracking | LOS 制导 |
+| `docking_pid` | Docking | 两阶段 PID |

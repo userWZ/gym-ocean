@@ -24,12 +24,11 @@ from .components import (
     AutoThrustController,
     ConstraintEvaluator,
     EnergyMonitor,
-    SensorSystem,
     TerminationTracker,
     ThrustControlMode,
 )
-from .components.collision_detector import CollisionDetector
-from .components.obstacle_generator import ObstacleGenerator
+from .components.safety import CollisionDetector
+from .components.obstacles import ObstacleGenerator
 from ..environment.environs_generator import EnvironsGenerator
 
 
@@ -152,13 +151,11 @@ class BaseAUVEnv(gym.Env, ABC):
 
 
     def _initialize_observation_system(self) -> None:
-        """初始化传感器、能量监控与约束评估组件。
+        """初始化能量监控与约束评估组件。
 
-        注意：观测空间与观测向量由各子任务环境自行管理，
-        此处不再创建统一的 ObservationManager。
+        声纳感知由各子环境自行创建 FLS 管理。
         """
         cfg = self._env_config
-        self.sensor_system = SensorSystem(cfg)
 
         if cfg.energy_enabled:
             self.energy_monitor = EnergyMonitor(cfg)
@@ -221,7 +218,7 @@ class BaseAUVEnv(gym.Env, ABC):
         """
         super().reset(seed=seed)
         if seed is not None:
-            np.random.seed(seed)
+            np.random.seed(seed % (2**31))
 
         self._environs = self._environs_generator.generate(self._environs_config)
         # 动态障碍物由任务层(Task)管理，这里初始化为空
@@ -251,11 +248,6 @@ class BaseAUVEnv(gym.Env, ABC):
 
         if self.energy_monitor:
             self.energy_monitor.reset()
-        self.sensor_system.reset()
-
-        # 更新传感器以获取正确的首帧观测
-        self.sensor_system.update_nearby_obstacles(self.vehicle, self.obstacles)
-        self.sensor_system.update_sensor_readings(self.vehicle)
 
         # 子类钩子：在传感器就绪、观测构建前执行（如更新 path_follower）
         self._on_reset_complete()
@@ -308,8 +300,6 @@ class BaseAUVEnv(gym.Env, ABC):
             return observation, -100.0, False, True, {
                 'truncated_reason': 'numerical_instability'
             }
-
-        self._update_sensors()
 
         collision_info = self.collision_detector.check_collisions(
             self.vehicle.state,
@@ -415,13 +405,6 @@ class BaseAUVEnv(gym.Env, ABC):
             return self.current(self.vehicle.state)
         return np.zeros(6)
 
-    def _update_sensors(self) -> None:
-        """按设定频率刷新传感器数据及邻近障碍信息。"""
-        update_freq = self.sensor_system.update_sensor_step
-        if self._step_count % update_freq == 0:
-            self.sensor_system.update_nearby_obstacles(self.vehicle, self.obstacles)
-            self.sensor_system.update_sensor_readings(self.vehicle)
-
     def _build_base_state(self, collision_info: dict) -> Dict[str, Any]:
         """构建任务共享的基础状态字典，包含动力学、碰撞与能耗信息。"""
         dt = self._env_config.step_size
@@ -439,10 +422,6 @@ class BaseAUVEnv(gym.Env, ABC):
             'yaw_rate': self.vehicle.angular_velocity[2] if hasattr(self.vehicle, 'angular_velocity') else 0.0,
             'dt': dt,
         }
-
-        sensor_readings = self.sensor_system.get_sensor_readings()
-        if sensor_readings is not None:
-            state_dict['sensor_readings'] = sensor_readings
 
         if self.energy_monitor is not None:
             power = self.energy_monitor.get_current_power()

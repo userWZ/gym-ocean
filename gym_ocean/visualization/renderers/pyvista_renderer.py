@@ -96,7 +96,9 @@ class PyVistaRenderer:
         self.auv_actor = None
         self.trajectory_actor = None
         self.current_actors = []
+        self.current_actors = []
         self.vortex_actors = []
+        self.fls_actors = []
 
         # Cached environment data
         self._terrain_mesh = None
@@ -111,37 +113,8 @@ class PyVistaRenderer:
         )
         self.plotter.set_background('#87CEEB', top='#E0F4FF')
 
-        # 获取 bounds - 优先使用传入的 BoundsConfig，然后是环境的 bounds，最后从地形获取
-        if self._initial_bounds is not None:
-            # 使用传入的 BoundsConfig
-            self._bounds = {
-                'x': self._initial_bounds.x_bounds,
-                'y': self._initial_bounds.y_bounds,
-                'z': self._initial_bounds.z_bounds,
-            }
-        elif hasattr(env, 'bounds') and env.bounds is not None:
-            # 使用环境的 bounds
-            self._bounds = {
-                'x': env.bounds.x_bounds,
-                'y': env.bounds.y_bounds,
-                'z': env.bounds.z_bounds,
-            }
-        else:
-            # 从地形获取（后备方案）
-            terrain = env.terrain
-            if terrain is not None:
-                self._bounds = {
-                    'x': (terrain.x_min, terrain.x_max),
-                    'y': (terrain.y_min, terrain.y_max),
-                    'z': (terrain.terrain_data.min(), 10)
-                }
-            else:
-                # 使用默认值
-                self._bounds = {
-                    'x': (-100, 100),
-                    'y': (-100, 100),
-                    'z': (-50, 10)
-                }
+        from ..utils import resolve_bounds
+        self._bounds = resolve_bounds(env)
 
         # Add terrain
         terrain = env.terrain
@@ -179,22 +152,8 @@ class PyVistaRenderer:
         task_viz = get_visualizer(task_name) if task_name else None
 
         if task_viz is not None:
-            colors = {
-                'path': '#16a34a',
-                'trajectory': '#dc2626',
-                'obstacle': '#7c3aed',
-                'terrain': '#6b7280',
-                'current': '#0891b2',
-                'vehicle': '#f59e0b',
-                'start': '#22c55e',
-                'goal': '#ef4444',
-                'water_surface': '#60a5fa',
-                'target': '#FF6600',
-                'dock': '#8B0000',
-                'sensor_target': '#FFD700',
-                'sensor_normal': '#00CED1',
-            }
-            task_viz.add_pyvista_actors(self.plotter, env, colors)
+            from ..utils import DEFAULT_COLORS
+            task_viz.add_pyvista_actors(self.plotter, env, DEFAULT_COLORS)
 
     def _create_terrain_mesh(self, terrain, subsample: int = 2) -> pv.PolyData:
         """Create terrain mesh from Terrain object."""
@@ -229,21 +188,11 @@ class PyVistaRenderer:
         if not obstacles:
             return
         
-        # Color scheme for different patterns
-        pattern_colors = {
-            'random_walk': '#22c55e',      # Green - fish school
-            'current_drift': '#0ea5e9',    # Blue - floating debris
-            'linear': '#f97316',           # Orange - vessel
-            'waypoint_path': '#f97316',    # Orange - vessel
-            'oscillating': '#eab308',      # Yellow - buoy
-            'circular': '#a855f7',         # Purple - circular
-            'static': '#6b7280',           # Gray - static
-        }
-        
+        from ..utils import OBSTACLE_PATTERN_COLORS
         for obs in obstacles:
             pattern = getattr(obs, 'movement_pattern', None)
             pattern_name = pattern.value if pattern else 'static'
-            color = pattern_colors.get(pattern_name, '#6b7280')
+            color = OBSTACLE_PATTERN_COLORS.get(pattern_name, '#6b7280')
             
             # Create shape based on pattern
             shape_mesh = self._create_obstacle_shape(obs, pattern_name)
@@ -303,20 +252,7 @@ class PyVistaRenderer:
             # Static/default - simple sphere
             return pv.Sphere(radius=r*0.8, center=pos)
     
-    def _create_obstacles_mesh(self, obstacles) -> Optional[pv.PolyData]:
-        """Create obstacles mesh (legacy, kept for compatibility)."""
-        if not obstacles:
-            return None
-        
-        meshes = []
-        for obs in obstacles:
-            sphere = pv.Sphere(radius=obs.radius, center=obs.position)
-            meshes.append(sphere)
-        
-        if meshes:
-            return meshes[0].merge(meshes[1:]) if len(meshes) > 1 else meshes[0]
-        return None
-    
+
     def _create_auv_mesh(self, position: np.ndarray, attitude: np.ndarray, length: float = 4.0) -> pv.PolyData:
         """Create AUV model mesh."""
         # Simplified torpedo shape
@@ -446,6 +382,7 @@ class PyVistaRenderer:
         self.trajectory_actor = None
         self.current_actors = []
         self.vortex_actors = []
+        self.fls_actors = []
         self._terrain_mesh = None
         self._wave_mesh = None
         self._bounds = None
@@ -482,6 +419,10 @@ class PyVistaRenderer:
         self.current_actors = []
         self.vortex_actors = []
         
+        for actor in self.fls_actors:
+            self.plotter.remove_actor(actor)
+        self.fls_actors = []
+        
         # Update AUV
         attitude = vehicle.attitude if hasattr(vehicle, 'attitude') else np.zeros(3)
         auv_mesh = self._create_auv_mesh(vehicle.position, attitude)
@@ -516,6 +457,64 @@ class PyVistaRenderer:
                     color = '#FF6B6B' if eddy.rotation < 0 else '#4ECDC4'
                     actor = self.plotter.add_mesh(tube, color=color, opacity=0.5)
                     self.vortex_actors.append(actor)
+        
+        # Update FLS Beams
+        if hasattr(env, 'fls') and env.fls is not None:
+            try:
+                fls = env.fls
+                cfg = fls.config
+                pos = vehicle.position
+                att = vehicle.attitude if hasattr(vehicle, 'attitude') else np.zeros(3)
+                terrain = getattr(env, 'terrain', None)
+                obstacles = getattr(env, 'obstacles', None)
+                
+                # Perform scan
+                ranges = fls.scan(pos, att, terrain, obstacles)
+                
+                # Get beam world direction vectors
+                from gym_ocean.envs.components.observation.forward_looking_sonar import _Rzyx
+                R = _Rzyx(*att)
+                beam_dirs_world = (R @ fls._beam_dirs_body.T).T
+                
+                # Separate miss (max range) from valid hits
+                valid_hits = ranges < (cfg.max_range * 0.99)
+                miss_ranges = np.where(~valid_hits, cfg.max_range, 0)
+                
+                # Plot missed beams as faint volumetric cones or semi-transparent lines
+                if np.any(~valid_hits):
+                    miss_pts = pos + cfg.max_range * beam_dirs_world[~valid_hits]
+                    lines = []
+                    for pt in miss_pts:
+                        lines.append(pv.Line(pos, pt))
+                    if lines:
+                        merged_miss = lines[0].merge(lines[1:]) if len(lines) > 1 else lines[0]
+                        actor = self.plotter.add_mesh(merged_miss, color='#10b981', opacity=0.15, line_width=1)
+                        self.fls_actors.append(actor)
+                
+                # Plot hit beams and impact points
+                if np.any(valid_hits):
+                    hit_pts = pos + ranges[valid_hits, None] * beam_dirs_world[valid_hits]
+                    
+                    # Beams
+                    hit_lines = []
+                    for pt in hit_pts:
+                        hit_lines.append(pv.Line(pos, pt))
+                    if hit_lines:
+                        merged_hits = hit_lines[0].merge(hit_lines[1:]) if len(hit_lines) > 1 else hit_lines[0]
+                        actor = self.plotter.add_mesh(merged_hits, color='#34d399', opacity=0.6, line_width=2)
+                        self.fls_actors.append(actor)
+                    
+                    # Impact points
+                    pts = pv.PolyData(hit_pts)
+                    pts_actor = self.plotter.add_mesh(
+                        pts, color='#ef4444', 
+                        render_points_as_spheres=True, 
+                        point_size=8,
+                        opacity=0.9
+                    )
+                    self.fls_actors.append(pts_actor)
+            except Exception:
+                pass
         
         # Update camera to follow AUV
         cam_pos = vehicle.position + np.array([-60, -60, 40])

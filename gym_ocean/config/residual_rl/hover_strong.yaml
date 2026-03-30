@@ -12,8 +12,8 @@
 task: hover
 
 env:
-  ocean:
-    preset: strong
+  current:
+    preset: rough               # 修正: 'strong' 预设不存在，使用 'rough'
   terrain:
     preset: flat
     base_depth: -60.0
@@ -25,12 +25,10 @@ max_steps: 2500
 min_reward: -5000
 
 task_config:
-  path:
-    type: hover
-    spawn_center: [0, 0, -10]
-    spawn_radius: 0.0
   obstacles:
     preset: none
+  spawn_center: [0, 0, -10]
+  spawn_radius: 0.0
   position_tolerance: 2.0      # 强洋流下放宽容差
   hold_duration: 50            # 降低成功门槛
   max_position_error: 40.0

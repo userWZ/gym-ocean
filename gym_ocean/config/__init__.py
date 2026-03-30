@@ -17,7 +17,12 @@ gym-ocean 环境的配置系统。
     env = PathFollowingEnv(env_config=config)
 """
 
-from ._core.config import Config, SonarConfig
+from ._core.config import Config
+from ._core.sensor import (
+    FLSConfig,
+    DVLConfig,
+    USBLConfig,
+)
 
 from ._core.environs_config import (
     EnvironsConfig,
@@ -39,6 +44,8 @@ from ._core.task_config import (
     DataCollectionTaskConfig,
     TerrainFollowingTaskConfig,
     TidalNavTaskConfig,
+    WaypointNavTaskConfig,
+    DepthTrackingTaskConfig,
     TASK_CONFIG_REGISTRY,
     resolve_task_config,
 )
@@ -58,7 +65,9 @@ __all__ = [
     'CONFIG_DIR',
     'TASKS',
     'Config',
-    'SonarConfig',
+    'FLSConfig',
+    'DVLConfig',
+    'USBLConfig',
     'EnvironsConfig',
     'CurrentConfig',
     'TerrainConfig',

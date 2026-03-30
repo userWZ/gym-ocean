@@ -52,39 +52,27 @@ class Terrain:
         y_bounds: Tuple[float, float] = (0, 100),
         seafloor_z: float = -50.0,
         resolution: int = 50,
-        use_ned: bool = True
     ):
         """
         Initialize terrain model.
 
         Args:
-            terrain_data: 2D array of terrain data. If use_ned=True (default),
-                         values should be negative z-coordinates (e.g., -50 for 50m deep).
-                         If use_ned=False, values are positive depths for backward compat.
+            terrain_data: 2D array of terrain data in NED (negative z for depth).
             terrain_file: Path to .npy terrain file (if provided)
             x_bounds: X spatial bounds (min, max) in meters
             y_bounds: Y spatial bounds (min, max) in meters
             seafloor_z: Seafloor z-coordinate (NED negative, e.g. -50.0 for 50m deep).
                        Used as fallback when no terrain_data or terrain_file is provided.
             resolution: Grid resolution for flat terrain (when no data provided)
-            use_ned: If True, terrain_data is in NED (negative z for depth).
-                    If False, terrain_data contains positive depth values (legacy).
         """
         self.x_min, self.x_max = x_bounds
         self.y_min, self.y_max = y_bounds
         self.resolution = resolution
 
         if terrain_data is not None:
-            if use_ned:
-                self.terrain_data = np.asarray(terrain_data, dtype=np.float64)
-            else:
-                self.terrain_data = -np.abs(np.asarray(terrain_data, dtype=np.float64))
+            self.terrain_data = np.asarray(terrain_data, dtype=np.float64)
         elif terrain_file is not None:
-            loaded = np.load(terrain_file)
-            if np.mean(loaded) > 0:
-                self.terrain_data = -np.abs(loaded)
-            else:
-                self.terrain_data = loaded
+            self.terrain_data = np.load(terrain_file)
         else:
             self.terrain_data = np.ones((resolution, resolution)) * seafloor_z
 
@@ -92,18 +80,33 @@ class Terrain:
     # Core Query Methods (NED-consistent)
     # =========================================================================
 
-    def get_seafloor_z(self, x: float, y: float) -> float:
+    def get_seafloor_z(self, x, y):
         """
         Get seafloor z-coordinate at position (NED convention).
 
+        Supports both scalar and vectorized (batch) queries:
+            scalar:  get_seafloor_z(10.0, 20.0)  → float
+            batch:   get_seafloor_z(xs, ys)       → np.ndarray
+
         Args:
-            x, y: Horizontal position in meters
+            x, y: Horizontal position(s) in meters (scalar or array-like)
 
         Returns:
-            Seafloor z-coordinate (negative value, e.g., -50.0 for 50m deep seafloor)
+            Seafloor z-coordinate(s) (negative values)
         """
-        row_idx, col_idx = self._get_grid_indices(x, y)
-        return float(self.terrain_data[row_idx, col_idx])
+        x_arr = np.asarray(x, dtype=np.float64)
+        y_arr = np.asarray(y, dtype=np.float64)
+        scalar = x_arr.ndim == 0
+
+        ny, nx = self.terrain_data.shape
+        x_norm = np.clip((x_arr - self.x_min) / (self.x_max - self.x_min + 1e-10), 0, 1)
+        y_norm = np.clip((y_arr - self.y_min) / (self.y_max - self.y_min + 1e-10), 0, 1)
+
+        col = np.clip((x_norm * (nx - 1)).astype(int), 0, nx - 1)
+        row = np.clip((y_norm * (ny - 1)).astype(int), 0, ny - 1)
+
+        result = self.terrain_data[row, col]
+        return float(result) if scalar else result
 
     def get_water_depth(self, x: float, y: float) -> float:
         """
@@ -261,8 +264,7 @@ class Terrain:
             x_bounds=x_bounds,
             y_bounds=y_bounds,
             seafloor_z=seafloor_z,
-            resolution=resolution,
-            use_ned=True
+            resolution=resolution
         )
 
     @classmethod
@@ -312,8 +314,7 @@ class Terrain:
             x_bounds=x_bounds,
             y_bounds=y_bounds,
             seafloor_z=np.mean([shallow_z, deep_z]),
-            resolution=resolution,
-            use_ned=True
+            resolution=resolution
         )
 
     # =========================================================================
@@ -325,8 +326,7 @@ class Terrain:
         cls,
         filename: str,
         x_bounds: Tuple[float, float] = (0, 100),
-        y_bounds: Tuple[float, float] = (0, 100),
-        use_ned: bool = False
+        y_bounds: Tuple[float, float] = (0, 100)
     ) -> 'Terrain':
         """
         Create terrain from .npy file.
@@ -335,8 +335,6 @@ class Terrain:
             filename: Path to terrain .npy file
             x_bounds: X spatial bounds
             y_bounds: Y spatial bounds
-            use_ned: If True, assume data is already in NED (negative z).
-                    If False (default), assume positive depth values.
 
         Returns:
             Terrain instance
@@ -345,23 +343,9 @@ class Terrain:
         return cls(
             terrain_data=data,
             x_bounds=x_bounds,
-            y_bounds=y_bounds,
-            use_ned=use_ned
+            y_bounds=y_bounds
         )
 
-    @classmethod
-    def from_objects_legacy(cls) -> 'Terrain':
-        """
-        Load terrain from legacy objects/terrain.npy location.
-
-        Returns:
-            Terrain instance with legacy data
-        """
-        legacy_path = Path(__file__).parent.parent.parent / 'objects' / 'terrain.npy'
-        if legacy_path.exists():
-            return cls.from_file(str(legacy_path), use_ned=False)
-        else:
-            return cls()
 
     @classmethod
     def from_csv(
@@ -437,8 +421,7 @@ class Terrain:
             terrain_data=terrain_data,
             x_bounds=x_bounds,
             y_bounds=y_bounds,
-            resolution=resolution,
-            use_ned=True
+            resolution=resolution
         )
 
     @classmethod
@@ -526,8 +509,7 @@ class Terrain:
                 terrain_data=terrain_data.T,
                 x_bounds=x_bounds,
                 y_bounds=y_bounds,
-                resolution=terrain_data.shape[0],
-                use_ned=True
+                resolution=terrain_data.shape[0]
             )
         finally:
             dataset.close()
@@ -600,8 +582,7 @@ class Terrain:
                 terrain_data=terrain_data,
                 x_bounds=x_bounds,
                 y_bounds=y_bounds,
-                resolution=terrain_data.shape[0],
-                use_ned=True
+                resolution=terrain_data.shape[0]
             )
 
     @classmethod

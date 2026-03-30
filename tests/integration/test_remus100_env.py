@@ -37,7 +37,7 @@ class TestRemus100Integration:
         
     def test_env_step_calm_water(self):
         """Test stepping in calm water."""
-        config = Config(env=EnvironsConfig.create(ocean='calm'))
+        config = Config(env=EnvironsConfig.create(current='calm'))
         env = PathFollowingEnv(env_config=config)
         
         obs, info = env.reset()
@@ -54,7 +54,7 @@ class TestRemus100Integration:
         
     def test_env_step_with_current(self):
         """Test stepping with ocean current."""
-        config = Config(env=EnvironsConfig.create(ocean='moderate'))
+        config = Config(env=EnvironsConfig.create(current='moderate'))
         env = PathFollowingEnv(env_config=config)
         
         obs, info = env.reset()
@@ -73,7 +73,7 @@ class TestRemus100Integration:
             
     def test_episode_completion(self):
         """Test completing an episode."""
-        config = Config(env=EnvironsConfig.create(ocean='calm'))
+        config = Config(env=EnvironsConfig.create(current='calm'))
         env = HoverEnv(env_config=config)
         
         obs, info = env.reset()
@@ -98,7 +98,7 @@ class TestRemus100Integration:
         
     def test_control_authority(self):
         """Test that vehicle responds to controls."""
-        config = Config(env=EnvironsConfig.create(ocean='calm'))
+        config = Config(env=EnvironsConfig.create(current='calm'))
         env = PathFollowingEnv(env_config=config)
         
         obs, info = env.reset()
@@ -124,7 +124,7 @@ class TestRemus100Integration:
         
     def test_energy_tracking_in_env(self):
         """Test energy tracking through environment."""
-        config = Config(env=EnvironsConfig.create(ocean='calm'))
+        config = Config(env=EnvironsConfig.create(current='calm'))
         env = PathFollowingEnv(env_config=config)
 
         obs, info = env.reset()
@@ -141,7 +141,7 @@ class TestRemus100Integration:
         
     def test_numerical_stability_long_episode(self):
         """Test numerical stability over long episode."""
-        config = Config(env=EnvironsConfig.create(ocean='moderate'))
+        config = Config(env=EnvironsConfig.create(current='moderate'))
         env = PathFollowingEnv(env_config=config)
         
         obs, info = env.reset()
@@ -172,7 +172,7 @@ class TestRemus100Integration:
         ]
         
         for env_cls in env_classes:
-            config = Config(env=EnvironsConfig.create(ocean='calm'))
+            config = Config(env=EnvironsConfig.create(current='calm'))
             env = env_cls(env_config=config)
             
             obs, info = env.reset()

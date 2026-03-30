@@ -1,81 +1,181 @@
 ---
 title: 轨迹跟踪模块
-version: 1.0.0
+version: 2.1.0
 created: 2025-12-17
-updated: 2025-12-17
-status: stable
-author: Gym-Ocean Team
+updated: 2026-03-04
+status: published
 ---
 
 # 轨迹跟踪模块 (Trajectory Tracking)
 
-轨迹跟踪 (Trajectory Tracking) 是一种比 Path Following 更严格的导航方式，要求 AUV 不仅在空间上对齐，还要在时间上严格同步。
+轨迹跟踪要求 AUV 不仅在空间上对齐参考曲线，还要在时间上同步。
 
-## 1. 为了什么？
+## 1. 架构概览
 
-### 1.1 核心需求
-*   **编队控制**：多个 AUV 需要在 $t=10s$ 时同时到达指定队形位置。
-*   **时空约束**：需要在特定时间窗口内通过某个闸门。
-*   **动作复现**：精确重现预先录制的带有速度变化的轨迹。
+```
+generation/trajectory_generator.py
+├── Trajectory          # 时间参数化轨迹数据类 p_d(t)
+├── TrajectoryConfig    # 轨迹生成配置
+└── generate_trajectory # 根据配置生成 Trajectory 对象
 
-### 1.2 "严格"的代价
-轨迹跟踪引入了**时变参考信号**：
-$$
-\mathbf{r}(t) = [\mathbf{p}_d(t), \mathbf{v}_d(t), \mathbf{a}_d(t)]
-$$
-这意味着如果 AUV 因为任何原因（如避障、水流干扰）滞后了 1 秒，它必须**加速赶上**，而不能像 Path Following 那样只是稍微晚一点到达。
+navigation/trajectory_tracker.py
+└── TrajectoryTracker   # LOS 制导（对标 PathFollower）
+```
 
-## 2. 数学模型
+**设计原则**：
+- `Trajectory`（轨迹是什么）在 `generation/`
+- `TrajectoryTracker`（怎么跟轨迹）在 `navigation/`
+- TrajectoryTracker 使用与 PathFollower **完全相同**的 LOS 制导律
 
-### 2.1 误差定义
-不同于 Path Following 的横向误差，Trajectory Tracking 使用全程误差：
+## 2. Trajectory 类
 
-*   **位置误差**：$\mathbf{\tilde{p}}(t) = \mathbf{p}(t) - \mathbf{p}_d(t)$
-*   **速度误差**：$\mathbf{\tilde{v}}(t) = \mathbf{v}(t) - \mathbf{v}_d(t)$ (关键!)
+`Trajectory` 由三个解析函数直接定义，无离散航点中间表示：
 
-### 2.2 控制律设计
-通常采用 **PD 控制 + 前馈控制 (Feedforward)**：
+```python
+traj = Trajectory(
+    pos_fn=lambda t: np.array([t, np.sin(t), -10]),
+    vel_fn=lambda t: np.array([1, np.cos(t), 0]),
+    acc_fn=lambda t: np.array([0, -np.sin(t), 0]),
+    duration=60.0,
+)
 
-$$
-\mathbf{a}_{\text{cmd}} = \mathbf{a}_d(t) - \mathbf{K}_p \mathbf{\tilde{p}}(t) - \mathbf{K}_d \mathbf{\tilde{v}}(t)
-$$
+traj.position(t)    # → [x, y, z]
+traj.velocity(t)    # → [vx, vy, vz]（世界系）
+traj.acceleration(t)
+traj.attitude(t)    # → [roll, pitch, yaw]（从速度推导）
+traj.get_direction_angles(t)  # → (azimuth, elevation)
+traj.is_complete(t) # → bool
+traj.length         # 弧长（数值积分，带缓存）
+traj.sample(n)      # 均匀采样 n 个点
+```
 
-*   $\mathbf{a}_{\text{cmd}}$：计算出的指令加速度。
-*   $\mathbf{a}_d(t)$：**前馈项**，利用已知的期望加速度，提高跟踪性能。
-*   $\mathbf{K}_p, \mathbf{K}_d$：比例和微分增益矩阵。
+### 支持的轨迹类型
 
-## 3. 避障冲突分析
+| 类型 | 说明 |
+|------|------|
+| `helix` | 螺旋下潜/上升 |
+| `figure8` | 水平 8 字形 (Lissajous) |
+| `lawnmower` | 锯齿形覆盖 |
+| `sinusoidal` | 正弦蛇形 |
+| `straight` | 等速直线（baseline） |
 
-在包含随机障碍物的环境中，轨迹跟踪面临严峻挑战。
+## 3. TrajectoryTracker（LOS 制导）
 
-### 3.1 "刚性约束" vs "避障需求"
-*   **轨迹跟踪器**："你必须在 $t=5s$ 时处于位置 A，速度为 2m/s。"
-*   **避障系统**："前方有障碍！必须减速并向右转！"
+**TrajectoryTracker 不是控制器**——它只计算误差和制导信号，所有控制决策由 DRL agent 做出。
 
-这两个指令是**直接冲突**的：
-1.  如果听避障的：减速 => 产生巨大的纵向速度误差 => 控制器试图猛烈加速纠正 => 可能撞上障碍。
-2.  如果听跟踪的：保持速度 => 撞上障碍。
+### 3.1 核心算法
 
-### 3.2 解决方案
-在 Gym-Ocean 中，针对随机障碍物环境，我们**强烈推荐使用 Path Following + 局部避障**，而不是 Trajectory Tracking。
+与 PathFollower 完全相同的 LOS 制导律，区别仅在于参考源：
 
-如果必须使用 Trajectory Tracking（如编队避障），则需要复杂的**动态轨迹重规划 (Dynamic Trajectory Replanning)** 系统：
-1.  感知到障碍。
-2.  在 $t_{\text{current}}$ 到 $t_{\text{future}}$ 之间重新生成一条无碰撞的、满足动力学约束的 $\mathbf{p}_d(t)$。
-3.  跟踪器切换到新轨迹。
+1. **路径坐标系分解**：将 `vehicle_pos - trajectory.position(t)` 投影到 Serret-Frenet 路径坐标系
 
-## 4. 实现指南
+```python
+R_path = Rz(traj_heading) @ Ry(traj_pitch)
+error_path = R_path.T @ (vehicle_pos - traj_pos)
+cross_track_error = error_path[1]
+altitude_error    = error_path[2]
+```
 
-### 4.1 如何获取期望速度？
-期望速度 $\mathbf{v}_d(t)$ 不能随意指定，必须是期望位置的导数：
-$$
-\mathbf{v}_d(t) = \frac{d\mathbf{p}_d(t)}{dt}
-$$
-通常使用样条插值 (如 Cubic Spline) 对离散航点进行平滑，从而可以解析求出任意时刻的一阶导数（速度）和二阶导数（加速度）。
+2. **LOS 制导**：
 
-### 4.2 坐标系转换
-注意 $\mathbf{v}_d(t)$ 通常在 NED 坐标系下计算，而 AUV 的传感器测量值 $\mathbf{v}$ 通常在 Body 坐标系。计算误差前必须统一坐标系。
+$$\chi_d = \chi_{traj} + \arctan\left(\frac{-e_{ct}}{\Delta}\right)$$
 
-$$
-\mathbf{\tilde{v}}_{\text{NED}} = \mathbf{R}(\eta) \mathbf{v}_{\text{body}} - \mathbf{v}_{d, \text{NED}}
-$$
+$$\upsilon_d = \upsilon_{traj} + \arctan\left(\frac{h}{\sqrt{e_{ct}^2 + \Delta^2}}\right)$$
+
+3. **误差输出**：
+
+```python
+heading_error = ssa(vehicle_yaw - desired_heading)   # 相对 LOS 方向
+pitch_error   = ssa(vehicle_pitch - desired_pitch)    # 相对 LOS 方向
+```
+
+`heading_error` / `pitch_error` 是相对于 **LOS 修正方向**，不是轨迹切线方向——给 DRL agent 提供"应该往哪转才能回到轨迹上"的直接信号。
+
+### 3.2 额外输出
+
+- `position_error`: 3D 世界系位置误差向量
+- `velocity_error`: 3D 世界系速度误差向量
+- `speed_error`: 巡航速度误差（标量，归一化）
+
+### 3.3 与 TT_OA 的对比
+
+`TrajectoryTracker` 的 LOS 制导与另一个轨迹跟踪实现 TT_OA 的 `_update_desired_states` 在数学上完全等价：
+
+| 步骤 | TT_OA | TrajectoryTracker |
+|------|-------|-------------------|
+| 切线方向 | `arctan2(y_d, x_d)` | `trajectory.get_direction_angles(t)` |
+| 旋转矩阵 | `(Rz(α) @ Ry(β)).T` | `Rzyx(0, pitch, heading).T` |
+| 航向 LOS | `α + arctan(-ye/δ₁)` | `heading + arctan2(-e_ct, Δ)` |
+| 俯仰 LOS | `β + arctan(ze/δ₂)` | `pitch + arctan2(h, √(e²+Δ²))` |
+
+## 4. TrajectoryTrackingEnv v2
+
+### 4.1 工作流程
+
+```python
+# __init__: 创建 TrajectoryTracker
+self.tracker = TrajectoryTracker(
+    lookahead_distance=tc.lookahead_distance,
+    cruise_speed=tc.cruise_speed,
+)
+
+# _task_reset(): 生成轨迹
+self.trajectory = generate_trajectory(config, terrain)
+
+# _task_step(): 每步更新 LOS 误差
+vel_world = R @ self.vehicle.relative_velocity[:3]
+self.tracker.update(
+    t=self.current_time,
+    vehicle_position=self.vehicle.position,
+    vehicle_velocity_world=vel_world,
+    vehicle_attitude=self.vehicle.attitude,
+    trajectory=self.trajectory,
+)
+
+# _get_observation(): 直接使用 tracker 的误差
+obs = [..., tracker.heading_error, tracker.pitch_error, ...]
+```
+
+### 4.2 观测空间 (~48 维)
+
+| 部分 | 维度 | 说明 |
+|------|------|------|
+| 载具状态 | 9 | 线速度 + 姿态 + 角速度 |
+| 洋流速度 | 3 | (若启用) |
+| 位置误差 | 3 | `position_error / 20.0`，裁剪至 [-1, 1] |
+| 速度误差 | 3 | `velocity_error / 5.0`，裁剪至 [-1, 1] |
+| 航向/俯仰误差 | 2 | LOS 制导后的误差 |
+| 时间进度 | 1 | `t / T` |
+| 前方曲率 | 2 | 近/远处航向变化量 |
+| 终点距离 | 1 | 归一化距离 |
+| FLS 距离 | 24 | FLS 归一化距离读数 |
+
+### 4.3 奖励组件
+
+| 组件 | 说明 |
+|------|------|
+| `tracking` | `-k_pos · tanh(pos_err/scale) - k_vel · tanh(vel_err/scale) + k_head · (cos(heading_err) - 1)` |
+| `time_progress` | `k · max(Δ(t/T), 0)` — 鼓励时间推进 |
+| `attitude` | `-k_roll · roll² - k_stability · pitch²` |
+| `completion` | 轨迹完成奖励 |
+| `collision` | 碰撞惩罚 |
+
+### 4.4 终止条件
+
+- **成功**：`trajectory.is_complete(t)`
+- **失败**：
+  - 位置误差 `‖pos_error‖ > max_position_error`
+  - 航向偏离 `|heading_error| > 0.75π`（前 200 步豁免）
+  - 通用截断（碰撞、步数超限、姿态异常）
+
+## 5. 避障与轨迹跟踪
+
+TrajectoryTrackingEnv 集成了 `FLS`（obstacle_avoidance 预设，24 波束），为 DRL agent 提供障碍物距离感知。
+
+当前设计中：
+- FLS 射线投射检测球、胶囊、圆柱等几何障碍物（解析求交）
+- 碰撞检测仍由 `BaseAUVEnv` 的 `CollisionDetector` 负责
+- DRL agent 利用 FLS 观测自行学习在跟踪精度和避障之间平衡
+- 默认配置无障碍物（`obstacles.count = 0`）
+
+对于需要动态轨迹重规划的场景，建议使用 Path Following + 局部避障。

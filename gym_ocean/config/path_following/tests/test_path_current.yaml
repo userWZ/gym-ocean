@@ -26,7 +26,7 @@ reward_weights:
 
 env:
 
-  ocean:
+  current:
     # gym_auv: Current(Vmin=0.75, Vmax=0.75, alpha=π/4, beta=π/6)
     # 使用完整的多尺度海流系统
     preset: calm

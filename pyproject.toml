@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gym-ocean"
-version = "0.1.0"
+version = "0.3.0"
 authors = [
     { name = "Wang Zihao", email = "your.email@example.com" },
 ]
@@ -52,8 +52,8 @@ training = [
     "tensorboard>=2.10.0",
 ]
 
-[tool.setuptools]
-py-modules = ["gym_ocean"]
+[project.entry-points."gymnasium.envs"]
+__root__ = "gym_ocean:register_gym_ocean_envs"
 
 [tool.setuptools.packages.find]
 where = ["."]

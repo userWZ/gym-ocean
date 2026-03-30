@@ -3,7 +3,7 @@ task: data_collection
 
 # 世界配置
 env:
-  ocean: moderate
+  current: moderate
   terrain:
     preset: complex
     base_depth: -80.0

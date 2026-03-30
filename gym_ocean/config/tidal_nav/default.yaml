@@ -4,7 +4,7 @@ task: tidal_nav
 
 # 世界配置
 env:
-  ocean: rough            # 强洋流（有明显方向性，让洋流助力信号显著）
+  current: rough
   terrain:
     preset: flat
     base_depth: -80.0
@@ -18,9 +18,12 @@ observe_current: true   # 观测中包含洋流速度（PINN / 全知）
 task_config:
   obstacles:
     preset: none
-  goal_threshold: 12.0             # 到达容差 (m)，进一步放宽便于早期收敛
-  max_goal_distance: 200.0        # 最大目标距离（用于归一化）
-  spawn_distance_range: [40.0, 100.0]  # 随机生成目标点的距离范围 (m)
+  goal_threshold: 12.0
+  max_goal_distance: 200.0
+  spawn_distance_range: [40.0, 100.0]
+  enable_dvl: false
+  dvl:
+    preset: velocity_only
 
 # 奖励组件（精简：移除 obstacle_avoidance，强化 progress）
 rewards:
@@ -37,9 +40,8 @@ reward_weights:
 
 reward_configs:
   progress:
-    progress_scale: 8.0        # 每米靠近的奖励缩放（增大信号）
-    success_bonus: 50.0        # 到达目标大额奖励
-    smoothness_weight: 0.02
+    time_penalty: -0.02
+    success_bonus: 200.0
 
   energy_efficiency:
     current_scale: 2.0         # 洋流助力奖励缩放

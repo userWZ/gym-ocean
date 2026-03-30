@@ -1,68 +1,113 @@
 """
-Environment component modules for PathColav3d
+Environment component modules.
 
-These modules extract functionality from the main environment class
-to improve code organization and maintainability.
+Subpackages:
+    navigation/   — runtime path tracking (PathFollower, PathProgressTracker, …)
+    generation/   — path & waypoint generation (PathGenerator, …)
+    obstacles/    — obstacle models & generation (Obstacle, ObstacleGenerator, …)
+    observation/  — FLS, observation normalization utilities
+    safety/       — collision, termination, constraints (CollisionDetector, …)
+
+Standalone modules:
+    auto_thrust_controller  — AutoThrustController, ThrustControlMode
+    energy_monitor          — EnergyMonitor
+    reward_calculator       — RewardCalculator
 """
 
-from .sensor_system import SensorSystem
+# --- Standalone modules (kept at top level) ---
+from .auto_thrust_controller import AutoThrustController, ThrustControlMode
 from .energy_monitor import EnergyMonitor
 from .reward_calculator import RewardCalculator
-from .constraint_evaluator import ConstraintEvaluator
-from .sonar_feature_extractor import SonarFeatureExtractor, SonarFeatureConfig
-from .auto_thrust_controller import AutoThrustController, ThrustControlMode
-from .termination_tracker import TerminationTracker, TerminationReason, TerminationInfo
+
+# --- navigation/ ---
 from .navigation import (
     PathFollower,
-    WaypointManager,
+    PathProgressTracker,
     TrajectoryTracker,
-    Trajectory,
-    create_constant_velocity_trajectory,
 )
-from .observation_utils import (
+
+# --- generation/ ---
+from .generation import (
+    PathGenerator,
+    Trajectory,
+)
+from .generation.waypoint_generator import (
+    generate_waypoints,
+    generate_terrain_following_waypoints,
+    WaypointConfig,
+)
+
+# --- obstacles/ ---
+from .obstacles import (
+    Obstacle,
+    MovingObstacle,
+    MovementPattern,
+    CapsuleObstacle,
+    CylinderObstacle,
+    create_obstacles_on_path,
+    create_random_obstacles,
+    ObstacleGenerator,
+)
+
+# --- observation/ ---
+from .observation import (
+    FLS,
+    FLSConfig,
     NormalizationConfig,
     DEFAULT_NORM,
     normalize_vehicle_state,
     normalize_current_velocity,
     normalize_heading_errors,
     normalize_energy_state,
-    downsample_sonar,
-    process_sonar,
 )
-from .path_generator import PathGenerator
-from .obstacles import (
-    Obstacle,
-    MovingObstacle,
-    MovementPattern,
-    create_obstacles_on_path,
-    create_random_obstacles,
+
+# --- safety/ ---
+from .safety import (
+    CollisionDetector,
+    TerminationTracker,
+    TerminationReason,
+    TerminationInfo,
+    ConstraintEvaluator,
 )
-from .obstacle_generator import ObstacleGenerator
 
 __all__ = [
-    'SensorSystem',
-    'EnergyMonitor',
-    'RewardCalculator',
-    'ConstraintEvaluator',
-    'SonarFeatureExtractor',
-    'SonarFeatureConfig',
+    # Standalone
     'AutoThrustController',
     'ThrustControlMode',
-    'TerminationTracker',
-    'TerminationReason',
-    'TerminationInfo',
-    # Navigation components
+    'EnergyMonitor',
+    'RewardCalculator',
+    # Navigation
     'PathFollower',
-    'WaypointManager',
+    'PathProgressTracker',
     'TrajectoryTracker',
+    # Generation
     'Trajectory',
-    'create_constant_velocity_trajectory',
     'PathGenerator',
+    'generate_waypoints',
+    'generate_terrain_following_waypoints',
+    'WaypointConfig',
     # Obstacles
     'Obstacle',
     'MovingObstacle',
     'MovementPattern',
+    'CapsuleObstacle',
+    'CylinderObstacle',
     'create_obstacles_on_path',
     'create_random_obstacles',
     'ObstacleGenerator',
+    # Observation
+    'FLS',
+    'FLSConfig',
+    'NormalizationConfig',
+    'DEFAULT_NORM',
+    'normalize_vehicle_state',
+    'normalize_current_velocity',
+    'normalize_heading_errors',
+    'normalize_energy_state',
+    # Safety
+    'CollisionDetector',
+    'TerminationTracker',
+    'TerminationReason',
+    'TerminationInfo',
+    'ConstraintEvaluator',
 ]

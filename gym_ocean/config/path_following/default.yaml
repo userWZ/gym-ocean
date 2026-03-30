@@ -1,48 +1,49 @@
-# Path Following 默认配置
+# Path Following 默认配置 (v2)
 task: path_following
 
-# 奖励配置
-# 如需启用 completion 奖励，添加到 rewards 列表中
+# 奖励配置 (v2: 精简为 4 组件)
 rewards:
   - tracking
-  - obstacle_avoidance
-  - roll_stability
-  - smoothness
-  - energy
+  - waypoint_bonus
+  - attitude
+  - collision
 
 reward_weights:
-  tracking: 0.6
-  obstacle_avoidance: 0.4
-  roll_stability: 1.0
-  smoothness: 0.1
-  energy: 1.0
-  completion: 1.0
+  tracking: 1.0
+  waypoint_bonus: 1.0
+  attitude: 1.0
+  collision: 1.0
 
-# 覆盖 defaults.yaml 中的 tracking 参数
 reward_configs:
   tracking:
-    k_cross_track: 0.0001  # 较小的 cross_track 权重
-    k_heading: 1.0
-    k_pitch: 1.0
-    k_progress: 0.0        # 不使用进度奖励
+    k_cross_track: 0.5
+    k_heading: 2.0
+    k_progress: 15.0
+    max_cross_track: 15.0
+    waypoint_bonus: 15.0
+    completion_bonus: 50.0
+    k_attitude: 0.1
+    k_yaw_rate: 0.05
+  obstacle_avoidance:
+    collision_penalty: -20.0
 
-# 世界配置 (物理世界)
+# 世界配置
 env:
-  ocean: calm
+  current: calm
   terrain: flat
   bounds:
-    x: [-250, 250]     # 500x500m 区域
+    x: [-250, 250]
     y: [-250, 250]
 
-# 任务配置 (路径、障碍物、任务特定参数)
+# 任务配置
 task_config:
-  # 路径配置
   path:
     type: curved
     n_waypoints: 5
-  # 障碍物配置
   obstacles:
     preset: sparse
-  # 任务特定参数
+  lookahead_distance: 3.0
+  cruise_speed: 1.5
+  waypoint_acceptance: 5.0
   max_cross_track_error: 15.0
   goal_threshold: 5.0

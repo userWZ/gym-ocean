@@ -36,7 +36,7 @@ reward_configs:
 
 env:
 
-  ocean:
+  current:
     # gym_auv: Current(mu=0.2, Vmin=0.5, Vmax=1.0, ...)
     # 使用完整的多尺度海流系统
     preset: rough  # 基础配置

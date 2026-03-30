@@ -8,7 +8,7 @@
 task: trajectory_tracking
 
 env:
-  ocean:
+  current:
     preset: moderate
   terrain:
     preset: slope
@@ -21,42 +21,43 @@ max_steps: 4000
 min_reward: -5000
 
 rewards:
-  - position_tracking
-  - velocity_tracking
-  - attitude_tracking
-  - smoothness
-  - energy
+  - tracking
+  - time_progress
+  - attitude
+  - completion
+  - collision
 
 reward_weights:
-  position_tracking: 1.0
-  velocity_tracking: 0.5
-  attitude_tracking: 1.0
-  smoothness: 0.1
-  energy: 0.3
-  collision: 1.0
+  tracking: 1.0
+  time_progress: 1.0
+  attitude: 0.5
   completion: 1.0
+  collision: 1.0
 
 reward_configs:
-  position_tracking:
-    k_position: 1.0
-    k_progress: 0.5
-    position_scale: 10.0
-    completion_bonus: 100.0
-  velocity_tracking:
+  tracking:
+    k_position: 2.0
     k_velocity: 0.5
+    k_heading: 1.0
+    position_scale: 5.0
     velocity_scale: 2.0
-  attitude_tracking:
-    k_pitch: 0.5
-    k_yaw: 0.5
-    k_attitude_stability: 0.1
-    k_yaw_rate: 0.05
+    k_time_progress: 5.0
+    completion_bonus: 50.0
+    collision_penalty: -20.0
+  attitude:
+    k_roll: 0.5
+    k_stability: 0.3
 
 task_config:
   obstacles: none
   max_position_error: 25.0
   cruise_speed: 1.5
-  path:
-    type: curved
-    n_waypoints: 10
-    depth_range: [-20, -8]
-    spread: 200
+  trajectory_duration: 150.0
+  lookahead_distance: 10.0
+  depth_range: [-20, -8]
+  spread: 200
+  extra:
+    trajectory_type: sinusoidal
+    amplitude: 35.0
+    n_laps: 1
+    randomness: 0.3

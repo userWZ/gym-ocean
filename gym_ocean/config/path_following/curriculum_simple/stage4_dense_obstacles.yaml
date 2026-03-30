@@ -39,7 +39,7 @@ reward_configs:
 
 env:
 
-  ocean:
+  current:
     preset: calm            # 仍然无海流
 
   terrain:

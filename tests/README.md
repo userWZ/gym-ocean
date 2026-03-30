@@ -8,13 +8,18 @@
 tests/
 ├── conftest.py              # Pytest配置和共享fixtures
 ├── unit/                    # 单元测试
-│   ├── test_auv.py         # AUV组件测试
-│   ├── test_navigation.py  # 导航组件测试
-│   ├── test_simulation.py  # 仿真组件测试
-│   └── test_tasks.py       # 任务系统测试
+│   ├── components/          # 提供各类基础计算组件的测试 (PathFollower, Controller等)
+│   ├── config/              # 配置模块解析与覆盖相关测试
+│   ├── environment/         # 底层环境生成测试 (洋流、海底地形等)
+│   ├── envs/                # Gymnasium 任务环境接口及奖励函数封装测试
+│   ├── system/              # 仿真引擎级别与外壳封装测试
+│   ├── utils/               # 各类通用工具测试
+│   ├── vehicles/            # AUV 各类型载具动力学与运动学模型测试
+│   └── visualization/       # 可视化渲染逻辑测试
 └── integration/             # 集成测试
     ├── test_auv_integration.py
-    └── test_complete_simulation.py
+    ├── test_complete_simulation.py
+    └── test_remus100_env.py
 ```
 
 ## 🚀 运行测试
@@ -37,19 +42,19 @@ pytest tests/integration/
 
 ### 运行特定文件
 ```bash
-pytest tests/unit/test_auv.py
-pytest tests/unit/test_navigation.py
+pytest tests/unit/vehicles/test_auv.py
+pytest tests/unit/components/test_navigation.py
 ```
 
 ### 运行特定测试类
 ```bash
-pytest tests/unit/test_auv.py::TestAUVConfig
-pytest tests/unit/test_auv.py::TestAUVIntegration
+pytest tests/unit/vehicles/test_auv.py::TestAUVConfig
+pytest tests/unit/vehicles/test_auv.py::TestAUVIntegration
 ```
 
 ### 运行特定测试
 ```bash
-pytest tests/unit/test_auv.py::TestAUVConfig::test_default_config
+pytest tests/unit/vehicles/test_auv.py::TestAUVConfig::test_default_config
 ```
 
 ### 使用标记过滤
@@ -327,9 +332,9 @@ pytest -m integration  # 只集成测试
 ## 📞 获取帮助
 
 - **Pytest文档**: https://docs.pytest.org/
-- **本项目测试指南**: 见本文件
-- **Fixtures说明**: 见conftest.py
-- **示例**: 见tests/unit/目录
+- **本项目测试高级指南**: 见 `documents/guides/testing_guide.md`
+- **Fixtures说明**: 见 `tests/conftest.py`
+- **示例**: 见 `tests/unit/` 目录下的各个分块模块
 
 ---
 

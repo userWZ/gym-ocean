@@ -1,14 +1,14 @@
 ---
 title: 任务环境模块
-version: 5.1.0
+version: 5.2.0
 created: 2025-12-17
-updated: 2026-03-24
+updated: 2026-03-31
 status: published
 ---
 
 # 任务环境模块
 
-`envs/` 模块定义了 9 种 AUV 任务环境，所有环境继承自 `BaseAUVEnv`。
+`envs/` 模块定义了 10 种 AUV 任务环境，所有环境继承自 `BaseAUVEnv`。
 
 ## 模块结构
 
@@ -24,6 +24,7 @@ envs/
 ├── tidal_nav/              # 潮汐导航
 ├── waypoint_nav/           # 航点导航
 ├── depth_tracking/         # 深度跟踪
+├── target_tracking/        # 动态目标追踪
 ├── components/             # 共享组件（按功能分子包）
 │   ├── navigation/         # 运行时导航
 │   │   ├── path_follower.py          # PathFollower (路径跟踪 LOS)
@@ -291,6 +292,32 @@ class BaseAUVEnv:
 | `funnel.half_length` | 2.0 m | 漏斗纵深半长 |
 | `funnel.half_width` | 0.5 m | 漏斗入口半宽 |
 | `difficulty` | medium | easy/medium/hard 影响初始化距离和角度 |
+
+---
+
+### TargetTrackingEnv（动态目标追踪）
+
+追踪一个独立运动的动态目标，而不是跟踪预先给定的路径或时间参数化轨迹。目标状态由环境内部更新，默认使用 `USBL` 提供相对距离/方位/俯仰测量，可选叠加 `FLS` 进行障碍物感知。
+
+**观测** (~49 维，FLS 关闭时约 25 维):
+
+| 部分 | 维度 | 说明 |
+|------|------|------|
+| 载具状态 | 9 | 归一化的位姿与速度 |
+| 洋流速度 | 3 | (若 `observe_current`) |
+| USBL 测量 | 4 | `range`, `azimuth`, `elevation`, `quality` |
+| 相对速度 | 3 | 目标相对载具的 body-frame 速度 |
+| 距离误差 | 1 | `(distance - target_distance) / tolerance` |
+| 闭合速度 | 1 | 目标相对径向速度 |
+| 稳定追踪进度 | 1 | `stable_steps / hold_duration` |
+| FLS 距离 | 24 | FLS 归一化距离读数（若 `enable_fls`） |
+| 能量状态 | 3 | (若 `energy_enabled`) |
+
+**奖励组件** (8 个): `range_tracking`, `bearing_alignment`, `speed_matching`, `visibility`, `smoothness`, `energy`, `collision`, `success`
+
+**终止条件**:
+- 成功：连续稳定追踪 `stable_steps >= hold_duration`
+- 失败：目标距离超出 `max_distance`、目标丢失步数超限、与目标/障碍物/海底碰撞、通用截断
 
 ---
 

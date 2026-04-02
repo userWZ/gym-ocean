@@ -252,6 +252,28 @@ class DepthTrackingTaskConfig(BaseTaskConfig):
 
 
 @dataclass
+class TargetTrackingTaskConfig(BaseTaskConfig):
+    """动态目标追踪任务配置。"""
+    target_distance: float = 12.0
+    distance_tolerance: float = 4.0
+    max_distance: float = 80.0
+    hold_duration: int = 60
+    lost_steps_limit: int = 40
+    spawn_radius: float = 25.0
+    target_speed: float = 1.0
+    max_target_speed: float = 1.5
+    motion_pattern: str = 'patrol'
+    heading_noise_std: float = 0.08
+    turn_rate: float = 0.2
+    vertical_rate: float = 0.08
+    target_collision_distance: float = 2.5
+    azimuth_tolerance_deg: float = 30.0
+    elevation_tolerance_deg: float = 20.0
+    enable_fls: bool = True
+    fls: Optional[Dict] = None
+
+
+@dataclass
 class WaypointNavTaskConfig(BaseTaskConfig):
     """航点导航任务配置。"""
     n_waypoints: int = 5
@@ -281,6 +303,7 @@ TASK_CONFIG_REGISTRY: Dict[str, type] = {
     'tidal_nav': TidalNavTaskConfig,
     'waypoint_nav': WaypointNavTaskConfig,
     'depth_tracking': DepthTrackingTaskConfig,
+    'target_tracking': TargetTrackingTaskConfig,
 }
 
 
@@ -303,6 +326,7 @@ __all__ = [
     'TidalNavTaskConfig',
     'WaypointNavTaskConfig',
     'DepthTrackingTaskConfig',
+    'TargetTrackingTaskConfig',
     'TASK_CONFIG_REGISTRY',
     'resolve_task_config',
 ]

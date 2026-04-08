@@ -1,5 +1,7 @@
-# Baseline: WaypointNav（无洋流）
+# Baseline: WaypointNav（无洋流，手动推力，DRL 全权控制）
 task: waypoint_nav
+
+thrust_mode: manual
 
 env:
   current: calm
@@ -15,8 +17,26 @@ observe_current: false
 task_config:
   obstacles:
     preset: none
-  n_waypoints: 5
-  waypoint_threshold: 10.0
-  leg_distance_range: [30.0, 80.0]
+  n_waypoints: 3
+  waypoint_threshold: 15.0
+  leg_distance_range: [30.0, 60.0]
+
+# manual 模式奖励权重
+reward_weights:
+  progress: 8.0
+  waypoint_bonus: 3.0
+  heading_align: 0.5
+  speed: 3.0
+  stability: 0.3
+  smoothness: 0.05
+  collision: 3.0
+  success: 1.0
+
+reward_configs:
+  progress:
+    time_penalty: -0.05
+    heading_align_scale: 1.0
+    speed_target: 1.0
+    speed_scale: 1.0
 
 max_steps: 4000

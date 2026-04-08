@@ -152,9 +152,9 @@ class DockingEnv(BaseAUVEnv):
 
         # Difficulty-dependent initialization
         if self._difficulty == 'easy':
-            distance = self.np_random.uniform(5, 12)
-            lateral_offset = self.np_random.uniform(-2, 2)
-            heading_offset = self.np_random.uniform(-np.pi / 6, np.pi / 6)
+            distance = self.np_random.uniform(3, 8)
+            lateral_offset = self.np_random.uniform(-1.5, 1.5)
+            heading_offset = self.np_random.uniform(-np.pi / 8, np.pi / 8)
         elif self._difficulty == 'hard':
             distance = self.np_random.uniform(20, 40)
             lateral_offset = self.np_random.uniform(-10, 10)

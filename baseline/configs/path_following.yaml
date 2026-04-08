@@ -1,5 +1,7 @@
-# Baseline: PathFollowing（无洋流、无障碍物）
+# Baseline: PathFollowing（无洋流、无障碍物、恒定深度路径）
 task: path_following
+
+thrust_mode: auto
 
 env:
   current: calm
@@ -15,5 +17,12 @@ observe_current: false
 task_config:
   obstacles:
     preset: none
+  path:
+    type: curved
+    n_waypoints: 3
+    depth_range: [-15.0, -15.0]
+  cruise_speed: 1.5
+  waypoint_acceptance: 10.0
+  goal_threshold: 15.0
 
-max_steps: 2000
+max_steps: 3000

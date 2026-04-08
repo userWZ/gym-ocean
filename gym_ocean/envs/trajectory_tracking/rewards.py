@@ -31,7 +31,7 @@ class TrajectoryTrackingReward:
         self.k_position = tc.get('k_position', 2.0)
         self.k_velocity = tc.get('k_velocity', 0.5)
         self.k_heading = tc.get('k_heading', 1.0)
-        self.position_scale = tc.get('position_scale', 5.0)
+        self.position_scale = tc.get('position_scale', 10.0)
         self.velocity_scale = tc.get('velocity_scale', 2.0)
 
         # time_progress

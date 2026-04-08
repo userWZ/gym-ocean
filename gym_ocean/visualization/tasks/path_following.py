@@ -108,12 +108,12 @@ class PathFollowingVisualizer(TaskVisualizer):
     
     def get_error_data(self, env) -> List[float]:
         """获取路径跟踪误差。"""
-        path_follower = getattr(env, 'path_follower', None)
-        if path_follower is not None:
+        tracker = getattr(env, 'tracker', None) or getattr(env, 'path_follower', None)
+        if tracker is not None:
             return [
-                getattr(path_follower, 'cross_track_error', 0.0),
-                getattr(path_follower, 'heading_error', 0.0),
-                getattr(path_follower, 'pitch_error', 0.0),
+                getattr(tracker, 'cross_track_error', 0.0),
+                getattr(tracker, 'heading_error', 0.0),
+                getattr(tracker, 'pitch_error', 0.0),
             ]
         return [0.0, 0.0, 0.0]
     

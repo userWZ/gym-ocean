@@ -173,7 +173,7 @@ class PathProgressTracker:
         us = self.path.us
         idx = 0
         for i in range(len(us)):
-            if self.progress >= us[i]:
+            if self.progress >= us[i] - 1.0:
                 idx = i
             else:
                 break

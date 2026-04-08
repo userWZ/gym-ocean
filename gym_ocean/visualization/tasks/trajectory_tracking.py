@@ -105,24 +105,17 @@ class TrajectoryTrackingVisualizer(TaskVisualizer):
     
     def get_error_data(self, env) -> List[float]:
         """获取轨迹跟踪误差。"""
-        # 类似路径跟踪
-        path_follower = getattr(env, 'path_follower', None)
-        if path_follower is not None:
+        tracker = (
+            getattr(env, 'tracker', None)
+            or getattr(env, 'path_follower', None)
+            or getattr(env, 'trajectory_tracker', None)
+        )
+        if tracker is not None:
             return [
-                getattr(path_follower, 'cross_track_error', 0.0),
-                getattr(path_follower, 'heading_error', 0.0),
-                getattr(path_follower, 'pitch_error', 0.0),
+                getattr(tracker, 'cross_track_error', 0.0),
+                getattr(tracker, 'heading_error', 0.0),
+                getattr(tracker, 'pitch_error', 0.0),
             ]
-        
-        # 如果有专门的轨迹跟踪器
-        traj_tracker = getattr(env, 'trajectory_tracker', None)
-        if traj_tracker is not None:
-            return [
-                getattr(traj_tracker, 'position_error', 0.0),
-                getattr(traj_tracker, 'velocity_error', 0.0),
-                getattr(traj_tracker, 'timing_error', 0.0),
-            ]
-        
         return [0.0, 0.0, 0.0]
     
     def get_error_labels(self) -> List[str]:

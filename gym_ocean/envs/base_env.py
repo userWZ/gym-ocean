@@ -111,6 +111,7 @@ class BaseAUVEnv(gym.Env, ABC):
         self.terrain = None
         self.current_time = 0.0
         self.bounds = None
+        self._task_info: Dict[str, Any] = {}
 
     # ---------- 初始化 ----------
     def _initialize_vehicle(self) -> None:
@@ -241,6 +242,7 @@ class BaseAUVEnv(gym.Env, ABC):
 
         # 先执行任务特定初始化（设置目标位置、生成路径/轨迹等）
         task_info = self._task_reset()
+        self._task_info = dict(task_info)
 
         # 然后初始化 vehicle 状态（可以使用任务特定信息）
         initial_state = self._initialize_vehicle_state()
@@ -259,10 +261,23 @@ class BaseAUVEnv(gym.Env, ABC):
         if self.renderer is not None:
             self.renderer.reset()
 
-        info = {
-            'task': task_info,
-            'bounds': self.bounds.to_dict() if self.bounds else None,
-        }
+        termination_info = self._build_termination_info(
+            terminated=False,
+            truncated=False,
+            collision_info=None,
+        )
+        info = self._build_info(
+            termination_info,
+            episode_summary=self._build_episode_info(
+                terminated=False,
+                truncated=False,
+                termination_info=termination_info,
+            ),
+            safety_metrics=self._build_safety_metrics(
+                collision_info=None,
+                cost_terms=self._empty_cost_terms(),
+            ),
+        )
         return self._get_observation(), info
 
     def _initialize_renderer(self) -> None:
@@ -297,9 +312,32 @@ class BaseAUVEnv(gym.Env, ABC):
 
         if not np.isfinite(self.vehicle.state).all():
             observation = self._get_observation()
-            return observation, -100.0, False, True, {
-                'truncated_reason': 'numerical_instability'
-            }
+            reward = -100.0
+            self._step_count += 1
+            self._cumulative_reward += reward
+
+            termination_info = self._build_termination_info(
+                terminated=False,
+                truncated=True,
+                collision_info=None,
+            )
+            return observation, reward, False, True, self._build_info(
+                termination_info,
+                episode_summary=self._build_episode_info(
+                    terminated=False,
+                    truncated=True,
+                    termination_info=termination_info,
+                ),
+                cost_terms=self._empty_cost_terms(),
+                collision={},
+                progress=0.0,
+                task_metrics={'progress': 0.0, 'time_progress': self.current_time},
+                safety_metrics=self._build_safety_metrics(
+                    collision_info=None,
+                    cost_terms=self._empty_cost_terms(),
+                ),
+                truncated_reason='numerical_instability',
+            )
 
         collision_info = self.collision_detector.check_collisions(
             self.vehicle.state,
@@ -321,6 +359,8 @@ class BaseAUVEnv(gym.Env, ABC):
         # 计算奖励（子类实现）
         reward, reward_info = self._compute_reward(state_dict, action_for_reward)
 
+        cost_total, raw_cost_info = self._compute_cost(state_dict, action_for_reward)
+        cost_terms = self._standardize_cost_terms(cost_total, raw_cost_info)
         observation = self._get_observation()
 
         self._step_count += 1
@@ -330,36 +370,75 @@ class BaseAUVEnv(gym.Env, ABC):
         # 使用子类实现的终止判断
         terminated = self._is_terminated(state_dict)
         truncated = self._is_truncated(state_dict)
+        termination_info = self._build_termination_info(
+            terminated=terminated,
+            truncated=truncated,
+            collision_info=collision_info,
+        )
 
-        info = {
-            'rewards': reward_info,
-            'collision': collision_info,
-            'progress': progress,
-            **task_step_info,
-        }
-
-        if self.thrust_mode == ThrustControlMode.AUTO:
-            info['thrust_controller'] = self.thrust_controller.get_info()
+        info = self._build_info(
+            termination_info,
+            episode_summary=self._build_episode_info(
+                terminated=terminated,
+                truncated=truncated,
+                termination_info=termination_info,
+            ),
+            reward_terms=reward_info,
+            cost_terms=cost_terms,
+            collision=collision_info,
+            progress=progress,
+            task_metrics=self._build_task_metrics(progress, task_step_info, state_dict),
+            safety_metrics=self._build_safety_metrics(collision_info, cost_terms),
+            extra=task_step_info,
+        )
 
         if terminated or truncated:
-            success = terminated and not collision_info['collided']
-            if success:
+            if termination_info.get('success'):
                 self._success_count += 1
-            info['episode'] = {
-                'episode': self._episode_count,
-                'steps': self._step_count,
-                'reward': self._cumulative_reward,
-                'success': success,
-                'success_rate': self._success_count / max(1, self._episode_count),
-            }
-            
-            # 添加详细终止信息（如果环境支持）
-            if hasattr(self, 'get_termination_info'):
-                termination_info = self.get_termination_info()
-                info['termination'] = termination_info
-                info['episode']['termination_reason'] = termination_info.get('reason', 'unknown')
+            info['episode'] = dict(info['episode_summary'])
 
         return observation, reward, terminated, truncated, info
+
+    # ---------- info 构造 ----------
+    def _build_info(
+        self,
+        termination_info: Dict[str, Any],
+        *,
+        episode_summary: Optional[Dict[str, Any]] = None,
+        reward_terms: Optional[Dict[str, Any]] = None,
+        cost_terms: Optional[Dict[str, Any]] = None,
+        collision: Optional[Dict[str, Any]] = None,
+        progress: Optional[float] = None,
+        task_metrics: Optional[Dict[str, Any]] = None,
+        safety_metrics: Optional[Dict[str, Any]] = None,
+        extra: Optional[Dict[str, Any]] = None,
+        truncated_reason: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """统一构建 step/reset/info 字典，消除重复代码。"""
+        info: Dict[str, Any] = {
+            'task_name': self.task_name,
+            'task': self._task_info.copy(),
+            'bounds': self.bounds.to_dict() if self.bounds else None,
+            'episode_summary': episode_summary,
+            'termination': termination_info,
+            'reward_terms': reward_terms if reward_terms is not None else {},
+            'rewards': reward_terms if reward_terms is not None else {},
+            'cost_terms': cost_terms if cost_terms is not None else self._empty_cost_terms(),
+            'task_metrics': task_metrics if task_metrics is not None else {},
+        }
+        if collision is not None:
+            info['collision'] = collision
+        if progress is not None:
+            info['progress'] = progress
+        if safety_metrics is not None:
+            info['safety_metrics'] = safety_metrics
+        if self.thrust_mode == ThrustControlMode.AUTO and self.thrust_controller is not None:
+            info['thrust_controller'] = self.thrust_controller.get_info()
+        if truncated_reason is not None:
+            info['truncated_reason'] = truncated_reason
+        if extra:
+            info.update(extra)
+        return info
 
     # ---------- 通用子流程 ----------
     def _prepare_action(self, action: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
@@ -572,6 +651,151 @@ class BaseAUVEnv(gym.Env, ABC):
         info['violation_count'] = constraint_info['violation_count']
         
         return constraint_info['total_cost'], info
+
+    def _build_episode_info(
+        self,
+        terminated: bool,
+        truncated: bool,
+        termination_info: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """构建统一的 episode 摘要。"""
+        done = terminated or truncated
+        return {
+            # 保持 step info 对同一 seed/action 可重复，避免暴露跨回合累计状态。
+            'episode': 1,
+            'steps': self._step_count,
+            'reward': self._cumulative_reward,
+            'done': done,
+            'terminated': terminated,
+            'truncated': truncated,
+            'success': termination_info.get('success') if done else None,
+            'termination_reason': termination_info.get('reason', 'not_terminated'),
+            'success_rate': float(bool(termination_info.get('success', False))) if done else 0.0,
+        }
+
+    def _build_task_metrics(
+        self,
+        progress: float,
+        task_step_info: Dict[str, Any],
+        state_dict: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """构建统一的任务指标字典。"""
+        task_metrics: Dict[str, Any] = {
+            'progress': progress,
+            'time_progress': state_dict.get('time_progress', self.current_time),
+        }
+        task_metrics.update(task_step_info)
+        return task_metrics
+
+    def _build_safety_metrics(
+        self,
+        collision_info: Optional[Dict[str, Any]],
+        cost_terms: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """构建统一的安全指标字典。"""
+        collision_info = collision_info or {}
+        return {
+            'collided': collision_info.get('collided', False),
+            'seafloor_collision': collision_info.get('seafloor_collision', False),
+            'closest_obstacle_distance': collision_info.get('closest_distance', float('inf')),
+            'seafloor_clearance': collision_info.get('seafloor_clearance', float('inf')),
+            'total_cost': cost_terms.get('total', 0.0),
+            'any_violation': cost_terms.get('any_violation', False),
+            'violation_count': cost_terms.get('violation_count', 0),
+        }
+
+    def _standardize_cost_terms(
+        self,
+        total_cost: float,
+        cost_info: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """将环境成本字典标准化为稳定 contract。"""
+        meta_keys = {'total', 'any_violation', 'violation_count', 'values', 'thresholds', 'violations'}
+        components = {
+            name: value for name, value in cost_info.items()
+            if name not in meta_keys
+        }
+        return {
+            'components': components,
+            'total': float(cost_info.get('total', total_cost)),
+            'any_violation': bool(cost_info.get('any_violation', False)),
+            'violation_count': int(cost_info.get('violation_count', 0)),
+            'values': dict(cost_info.get('values', {})),
+            'thresholds': dict(cost_info.get('thresholds', {})),
+            'violations': dict(cost_info.get('violations', {})),
+        }
+
+    def _empty_cost_terms(self) -> Dict[str, Any]:
+        """返回空的标准化成本字典。"""
+        return {
+            'components': {},
+            'total': 0.0,
+            'any_violation': False,
+            'violation_count': 0,
+            'values': {},
+            'thresholds': {},
+            'violations': {},
+        }
+
+    def _build_termination_info(
+        self,
+        terminated: bool,
+        truncated: bool,
+        collision_info: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """构建统一的终止信息，优先复用环境已有终止追踪器。"""
+        # 优先从 tracker 读取，否则用空字典
+        if hasattr(self, 'get_termination_info'):
+            info = dict(self.get_termination_info())
+        elif hasattr(self, 'termination_tracker'):
+            info = dict(self.termination_tracker.get_termination_info().to_dict())
+        else:
+            info = {}
+
+        if terminated or truncated:
+            # 从 tracker 取出的 reason 可能不完整，需要兜底推断
+            reason = info.get('reason', 'not_terminated')
+            if reason == 'not_terminated':
+                c = collision_info or {}
+                if terminated:
+                    reason = 'success'
+                elif c.get('seafloor_collision'):
+                    reason = 'collision_seafloor'
+                elif c.get('collided'):
+                    reason = 'collision_obstacle'
+                else:
+                    reason = 'unknown'
+
+            # reason_category 字典映射，消除冗长 if-elif 链
+            reason_category = info.get('reason_category') or {
+                'success': 'success',
+                'collision_seafloor': 'collision',
+                'collision_obstacle': 'collision',
+            }.get(reason, 'other' if reason.startswith('collision') or reason in {
+                'cross_track_exceeded', 'heading_deviation', 'altitude_exceeded',
+                'out_of_bounds', 'max_steps_exceeded', 'energy_depleted', 'low_reward',
+            } else 'other')
+
+            info.update(
+                reason=reason,
+                reason_category=reason_category,
+                terminated=terminated,
+                truncated=truncated,
+                success=bool(terminated and reason == 'success'),
+                step_count=self._step_count,
+            )
+        else:
+            info.update(
+                reason='not_terminated',
+                reason_category='other',
+                terminated=False,
+                truncated=False,
+                success=False,
+                step_count=self._step_count,
+            )
+
+        info.setdefault('details', {})
+        return info
 
     # ---------- 工具 ----------
     def render(self) -> Optional[np.ndarray]:

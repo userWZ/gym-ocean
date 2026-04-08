@@ -30,6 +30,11 @@ DEFAULT_COLORS: Dict[str, str] = {
     'dock': '#8B0000',
     'sensor_target': '#FFD700',
     'sensor_normal': '#00CED1',
+    'history': '#2563eb',
+    'desired': '#16a34a',
+    'error': '#ef4444',
+    'reward': '#f59e0b',
+    'action': '#8b5cf6',
 }
 
 OBSTACLE_PATTERN_COLORS: Dict[str, str] = {

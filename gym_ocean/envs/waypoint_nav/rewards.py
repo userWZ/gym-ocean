@@ -4,6 +4,9 @@
 奖励组件：
     - progress:       每步向当前航点靠近的距离（密集信号）
     - waypoint_bonus:  到达单个航点的奖励 + 全部到达的额外奖励
+    - heading_align:   航向对准（cos 航向误差）
+    - speed:           朝航点方向的投影速度激励
+    - stability:       姿态稳定性（roll/pitch 惩罚），防止螺旋翻滚
     - smoothness:      动作平滑度惩罚
     - collision:       碰撞惩罚
     - success:         全部航点到达的终极奖励
@@ -33,6 +36,9 @@ class WaypointNavReward:
         self.time_penalty = progress_cfg.get('time_penalty', -0.01)
         self.per_waypoint_bonus = waypoint_cfg.get('per_waypoint', 50.0)
         self.all_reached_bonus = waypoint_cfg.get('all_reached', 200.0)
+        self.heading_align_scale = progress_cfg.get('heading_align_scale', 1.0)
+        self.speed_target = progress_cfg.get('speed_target', 1.5)
+        self.speed_scale = progress_cfg.get('speed_scale', 1.0)
 
         self.n_waypoints = n_waypoints
         self.waypoint_threshold = waypoint_threshold
@@ -87,7 +93,49 @@ class WaypointNavReward:
             self._last_distance = None
         reward_components['waypoint_bonus'] = r_wp
 
-        # 3. 动作平滑度
+        # 3 & 4. 航向对准 + 投影速度（耦合计算，防止停车 reward hacking）
+        attitude = state_dict.get('attitude', None)
+        wp_dir = state_dict.get('wp_direction', None)
+        velocity = state_dict.get('velocity', None)
+
+        approach_speed = 0.0
+        alignment = 0.0
+
+        if (attitude is not None and wp_dir is not None and velocity is not None
+                and not (wp_just_reached or all_reached)):
+            wp_dir = np.asarray(wp_dir, dtype=float)
+            vel = np.asarray(velocity[:3], dtype=float)
+            wp_d_norm = np.linalg.norm(wp_dir)
+            wp_xy_norm = np.linalg.norm(wp_dir[:2])
+
+            if wp_d_norm > 1e-6:
+                approach_speed = float(np.dot(vel, wp_dir / wp_d_norm))
+
+            if wp_xy_norm > 1e-6:
+                yaw = float(attitude[2]) if hasattr(attitude, '__len__') else 0.0
+                heading = np.array([np.cos(yaw), np.sin(yaw)])
+                wp_dir_xy = wp_dir[:2] / wp_xy_norm
+                alignment = float(np.dot(heading, wp_dir_xy))
+
+        # heading_align 乘以 speed gate：停车时 heading 奖励为 0
+        speed_ratio = np.clip(approach_speed / max(self.speed_target, 0.1), 0.0, 1.0)
+        r_heading = alignment * speed_ratio * self.heading_align_scale
+        reward_components['heading_align'] = r_heading
+
+        # 速度奖励：接近目标速度得正分，倒退得负分，停车也得负分
+        r_speed = np.clip(approach_speed / max(self.speed_target, 0.1), -1.0, 1.0) * self.speed_scale
+        reward_components['speed'] = r_speed
+
+        # 5. 姿态稳定性：惩罚 roll 和过大 pitch，避免螺旋翻滚
+        if attitude is not None and hasattr(attitude, '__len__') and len(attitude) >= 3:
+            roll = float(attitude[0])
+            pitch = float(attitude[1])
+            r_stability = -(abs(roll) + 0.5 * abs(pitch))
+        else:
+            r_stability = 0.0
+        reward_components['stability'] = r_stability
+
+        # 6. 动作平滑度
         if self._last_action is not None:
             action_change = float(np.linalg.norm(action - self._last_action))
             r_smoothness = -action_change
@@ -97,7 +145,7 @@ class WaypointNavReward:
         reward_components['smoothness'] = r_smoothness
         info['action_change'] = action_change
 
-        # 4. 碰撞惩罚
+        # 7. 碰撞惩罚
         if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
             reward_components['collision'] = -20.0
             info['collision'] = True
@@ -105,7 +153,7 @@ class WaypointNavReward:
             reward_components['collision'] = 0.0
             info['collision'] = False
 
-        # 5. 全部到达
+        # 8. 全部到达
         if all_reached:
             reward_components['success'] = self.all_reached_bonus
             info['task_success'] = True

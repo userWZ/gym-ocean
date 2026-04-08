@@ -92,7 +92,7 @@ class WaypointNavEnv(BaseAUVEnv):
             max_leg_distance=self._max_leg_distance,
         )
 
-        obs_dim = 9 + 3 + 2
+        obs_dim = 9 + 4 + 2
         if cfg.observe_current:
             obs_dim += 3
         if self.fls is not None:
@@ -184,23 +184,39 @@ class WaypointNavEnv(BaseAUVEnv):
         start[2] = np.clip(start[2], z_min, z_max)
         waypoints.append(start)
 
+        # 追踪上一段腿的方位角，用于限制相邻转角
+        incoming_azimuth: Optional[float] = None
+
         for _ in range(self._n_waypoints - 1):
             prev = waypoints[-1]
             wp = self._sample_next_waypoint(
                 prev, x_min, x_max, y_min, y_max, z_min, z_max, margin,
+                incoming_azimuth=incoming_azimuth,
             )
             waypoints.append(wp)
+            # 更新本段腿方位角
+            delta_xy = wp[:2] - prev[:2]
+            if np.linalg.norm(delta_xy) > 1e-3:
+                incoming_azimuth = float(np.arctan2(delta_xy[1], delta_xy[0]))
 
         return waypoints
 
     def _sample_next_waypoint(
         self, prev, x_min, x_max, y_min, y_max, z_min, z_max, margin,
+        incoming_azimuth: Optional[float] = None,
     ) -> np.ndarray:
-        """在 prev 附近的合法位置采样下一个航点。"""
+        """在 prev 附近的合法位置采样下一个航点。
+        若提供 incoming_azimuth，则将转角限制在 ±120° 以内，避免近 180° 掉头。
+        """
         lo, hi = self._leg_distance_range
         for _ in range(50):
             dist = self.np_random.uniform(lo, hi)
-            azimuth = self.np_random.uniform(0, 2 * np.pi)
+            if incoming_azimuth is not None:
+                # 限制相对转角 ≤ 120°，排除后方扇区
+                delta_az = self.np_random.uniform(-2 * np.pi / 3, 2 * np.pi / 3)
+                azimuth = incoming_azimuth + delta_az
+            else:
+                azimuth = self.np_random.uniform(0, 2 * np.pi)
             pitch = self.np_random.uniform(-0.3, 0.3)
 
             dx = dist * np.cos(pitch) * np.cos(azimuth)
@@ -309,22 +325,22 @@ class WaypointNavEnv(BaseAUVEnv):
         # 1. 载具状态（9维）
         obs_parts.append(normalize_vehicle_state(self.vehicle))
 
-        # 2. 当前航点方向+距离（3维）
+        # 2. 当前航点方向+距离（4维：3D 归一化方向 + 归一化距离）
         pos = self.vehicle.position
         if not self._all_reached and self._current_wp_idx < len(self._waypoints):
             target = self._waypoints[self._current_wp_idx]
             delta = target - pos
             dist = float(np.linalg.norm(delta))
             if dist > 1e-6:
-                dir_xy = delta[:2] / max(dist, 1e-6)
+                dir_3d = delta / dist  # 包含 Z 分量，给 agent 深度导引
             else:
-                dir_xy = np.zeros(2)
+                dir_3d = np.zeros(3)
             dist_norm = np.clip(dist / self._max_leg_distance, 0.0, 1.0)
         else:
-            dir_xy = np.zeros(2)
+            dir_3d = np.zeros(3)
             dist_norm = 0.0
 
-        obs_parts.append(np.array([dir_xy[0], dir_xy[1], dist_norm], dtype=np.float32))
+        obs_parts.append(np.array([dir_3d[0], dir_3d[1], dir_3d[2], dist_norm], dtype=np.float32))
 
         # 3. 航点进度（2维）：完成比例 + 剩余比例
         n = len(self._waypoints)

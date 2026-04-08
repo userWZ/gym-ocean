@@ -42,13 +42,13 @@ OUTPUT_DIR = BASELINE_DIR / 'output'
 ENVS = {
     'PathFollowing':      ('path_following',      200_000),
     'Hover':              ('hover',               200_000),
-    'TrajectoryTracking': ('trajectory_tracking',  200_000),
-    'Docking':            ('docking',              200_000),
+    'TrajectoryTracking': ('trajectory_tracking',  500_000),
+    'Docking':            ('docking',              500_000),
     'DataCollection':     ('data_collection',      200_000),
     'TerrainFollowing':   ('terrain_following',    200_000),
     'TidalNav':           ('tidal_nav',            200_000),
-    'WaypointNav':        ('waypoint_nav',         300_000),
-    'DepthTracking':      ('depth_tracking',       200_000),
+    'WaypointNav':        ('waypoint_nav',       2_000_000),
+    'DepthTracking':      ('depth_tracking',       300_000),
 }
 
 PPO_KWARGS = dict(
@@ -172,14 +172,7 @@ def train(env_name: str, timesteps: int, seed: int = 42, n_envs: int = 4):
             r_sum += r
             if term or trunc:
                 ep_info = info.get('episode', {})
-                ti = info.get('termination', {})
-                reason = ti.get('reason', '')
                 if ep_info.get('success', False):
-                    successes += 1
-                elif term and not info.get('collision', {}).get('collided', False):
-                    successes += 1
-                elif reason == 'max_steps':
-                    # 连续控制任务（如 DepthTracking sinusoidal）完成全程即成功
                     successes += 1
                 break
         returns.append(r_sum)

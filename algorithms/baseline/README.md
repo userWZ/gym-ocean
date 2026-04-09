@@ -1,46 +1,29 @@
 # Baselines - DRL 训练工具
 
-gym_ocean 深度强化学习训练基准代码。
+`algorithms/baseline/` 提供基于 `gym_ocean` 的基准训练、环境验证和评估入口。
 
 ## 目录结构
 
-```
-baselines/
-├── README.md           # 本文档
-├── train.py            # 统一训练脚本
-├── validate_env.py     # 环境验证工具
-├── evaluate.py         # 模型评估脚本
-├── analyze.py          # 结果分析工具
-├── configs/            # 训练配置
-│   ├── ppo.yaml        # PPO 超参数
-│   └── sac.yaml        # SAC 超参数
-├── results/            # 训练结果（层级结构，见下文）
-├── classical/          # 经典控制器基准
-│   ├── hover/          # 悬停任务控制器
-│   └── path_following/ # 路径跟踪控制器
-├── start_training.sh   # 后台训练启动脚本
-├── stop_training.sh    # 停止训练脚本
-└── multi_gpu_train.sh  # 多 GPU 训练脚本
+```text
+algorithms/baseline/
+├── README.md
+├── train.py
+├── validate_env.py
+├── validate_curriculum.py
+├── evaluate.py
+├── profile_env.py
+├── configs/
+│   ├── ppo.yaml
+│   └── sac.yaml
+└── classical/
+    ├── hover/
+    ├── path_following/
+    └── terrain_following/
 ```
 
-### 训练结果目录结构
-
-训练结果按场景路径组织，便于管理和查找：
-
-```
-results/
-├── path_following/
-│   ├── tests/
-│   │   ├── test_path_ppo_20251226_xxx/
-│   │   └── test_path_current_ppo_20251226_xxx/
-│   └── curriculum/
-│       ├── beginner_ppo_20251226_xxx/
-│       └── intermediate_ppo_20251226_xxx/
-├── hover/
-│   └── default_ppo_20251226_xxx/
-└── docking/
-    └── default_ppo_20251226_xxx/
-```
+训练产物遵循仓库统一约定：
+- `algorithms/baseline/output/`: 训练检查点、日志、配置快照
+- `algorithms/baseline/result/`: 评估结果、图表、轨迹、视频等
 
 ## 环境创建方式
 
@@ -65,20 +48,20 @@ env = gym_ocean.make('path_following/default', max_steps=1000)
 
 ```bash
 # 验证单个环境
-python baselines/validate_env.py --config path_following/curriculum/beginner
+python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner
 
 # 详细分析（运行更多 episode）
-python baselines/validate_env.py --config path_following/curriculum/beginner --episodes 10
+python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner --episodes 10
 
 # 可视化渲染
-python baselines/validate_env.py --config path_following/curriculum/beginner --render
+python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner --render
 
 # 导出验证报告
-python baselines/validate_env.py --config path_following/curriculum/beginner \
+python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner \
     --export-report validation_report.yaml
 
 # 列出所有可用配置
-python baselines/validate_env.py --list-configs
+python algorithms/baseline/validate_env.py --list-configs
 ```
 
 验证工具会检查：
@@ -91,72 +74,53 @@ python baselines/validate_env.py --list-configs
 
 ```bash
 # 训练单个场景
-python baselines/train.py --scenario path_following/tests/test_path
+python algorithms/baseline/train.py --scenario path_following/tests/test_path
 
 # 训练场景组
-python baselines/train.py --scenario-group tests
-python baselines/train.py --scenario-group curriculum
+python algorithms/baseline/train.py --scenario-group tests
+python algorithms/baseline/train.py --scenario-group curriculum
 
 # 课程学习（带模型迁移）
-python baselines/train.py --scenario-group curriculum \
+python algorithms/baseline/train.py --scenario-group curriculum \
     --curriculum-transfer --use-recommended-timesteps
 
 # 地形跟踪课程
-python baselines/train.py --scenario-group terrain_following \
+python algorithms/baseline/train.py --scenario-group terrain_following \
     --curriculum-transfer --use-recommended-timesteps
 
 # 使用自定义配置
-python baselines/train.py --scenario-group curriculum --config configs/ppo.yaml
+python algorithms/baseline/train.py --scenario-group curriculum --config algorithms/baseline/configs/ppo.yaml
 
 # 从预训练模型继续
-python baselines/train.py --scenario path_following/curriculum/intermediate \
-    --pretrained results/.../best_model.zip
+python algorithms/baseline/train.py --scenario path_following/curriculum/intermediate \
+    --pretrained algorithms/baseline/output/.../best_model.zip
 
 # 快速测试（少量步数）
-python baselines/train.py --scenario path_following/tests/test_path \
+python algorithms/baseline/train.py --scenario path_following/tests/test_path \
     --timesteps 10000 --n-envs 2
 
 # 列出所有场景组
-python baselines/train.py --list-scenarios
+python algorithms/baseline/train.py --list-scenarios
 ```
 
 ### 3. 评估模型
 
 ```bash
 # 评估单个场景
-python baselines/evaluate.py --model results/.../best_model.zip \
+python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
     --scenario path_following/curriculum/beginner
 
 # 评估场景组
-python baselines/evaluate.py --model results/.../best_model.zip \
+python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
     --scenario-group curriculum
 
 # 启用可视化
-python baselines/evaluate.py --model results/.../best_model.zip \
+python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
     --render pyvista  # 或 matplotlib
 
 # 保存轨迹图和视频
-python baselines/evaluate.py --model results/.../best_model.zip \
+python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
     --save-plots --save-video --output-dir evaluation_output
-```
-
-### 4. 分析结果
-
-```bash
-# 分析所有训练结果
-python baselines/analyze.py
-
-# 分析最近 5 个实验
-python baselines/analyze.py --recent 5
-
-# 分析指定目录
-python baselines/analyze.py --results-dir baselines/results/experiment_xxx
-
-# 保存分析图表
-python baselines/analyze.py --save-plots --output-dir analysis_output
-
-# 只打印摘要
-python baselines/analyze.py --summary-only
 ```
 
 ## 场景组说明
@@ -195,7 +159,7 @@ python baselines/analyze.py --summary-only
 可以通过 YAML 配置文件自定义超参数：
 
 ```yaml
-# configs/ppo.yaml
+# algorithms/baseline/configs/ppo.yaml
 algorithm: PPO
 total_timesteps: 200000
 n_envs: 8
@@ -227,7 +191,7 @@ n_eval_episodes: 5
 
 ```bash
 # 评估 PID 控制器
-python baselines/classical/evaluate.py --controller pid \
+python algorithms/baseline/classical/evaluate.py --controller pid \
     --task path_following --config path_following/tests/test_path
 ```
 
@@ -238,7 +202,7 @@ python baselines/classical/evaluate.py --controller pid \
 使用验证工具诊断：
 
 ```bash
-python baselines/validate_env.py --config <your_config> --episodes 20 --verbose
+python algorithms/baseline/validate_env.py --config <your_config> --episodes 20 --verbose
 ```
 
 查看诊断结果和建议。
@@ -253,10 +217,8 @@ python baselines/validate_env.py --config <your_config> --episodes 20 --verbose
 ### Q: 如何使用 TensorBoard 查看训练曲线？
 
 ```bash
-tensorboard --logdir baselines/results/xxx/logs
+tensorboard --logdir algorithms/baseline/output
 ```
-
-### Q: 如何后台训练？
 
 ```bash
 # 启动后台训练
@@ -276,4 +238,3 @@ pip install stable-baselines3
 pip install tensorboard
 pip install pyvista  # 可选，用于 3D 可视化
 ```
-

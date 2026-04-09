@@ -7,7 +7,7 @@
 
 v2 改进（以 TerrainFollowingEnv 为基准）：
 - PathFollower + WaypointManager → PathProgressTracker
-- 移除声纳 + 能量观测，精简到 ~14 维
+- 保留 FLS 障碍感知，统一到共享 observation 组件
 - 精简奖励组件
 """
 
@@ -25,6 +25,7 @@ from ..components.observation import (
     normalize_vehicle_state,
     normalize_current_velocity,
     normalize_heading_errors,
+    normalize_energy_state,
     FLS,
     FLSConfig,
 )
@@ -36,10 +37,11 @@ class PathFollowingEnv(BaseAUVEnv):
     """
     路径跟踪环境 v2。
 
-    观测空间 (~14 维):
+    观测空间 (~38 维):
         - 载具状态 (9维): 线速度 + 姿态 + 角速度
         - 海流速度 (3维, 可选)
         - 航向/俯仰误差 (2维)
+        - FLS 距离 (默认 24 维)
 
     奖励组件 (v2):
         - tracking: 路径跟踪（cross_track + heading + progress）
@@ -83,6 +85,8 @@ class PathFollowingEnv(BaseAUVEnv):
             base_obs += 3
         base_obs += 2  # heading/pitch error
         base_obs += self.fls.n_beams
+        if cfg.observe_energy and cfg.energy_enabled:
+            base_obs += 3
 
         self.observation_space = gym.spaces.Box(
             low=-1.0, high=1.0, shape=(base_obs,), dtype=np.float32,
@@ -126,7 +130,6 @@ class PathFollowingEnv(BaseAUVEnv):
             raise ValueError("PathFollowingEnv requires path.type != 'none'")
 
         self._validate_task_setup()
-        self._generate_obstacles()
 
         self.tracker = PathProgressTracker(
             path=self.path,
@@ -222,6 +225,9 @@ class PathFollowingEnv(BaseAUVEnv):
             obs_parts.append(self.fls.ranges_to_distances_normalized(self._sonar_ranges))
         else:
             obs_parts.append(np.ones(self.fls.n_beams, dtype=np.float32))
+
+        if self._env_config.observe_energy and self._env_config.energy_enabled:
+            obs_parts.append(normalize_energy_state(self.energy_monitor))
 
         return np.concatenate(obs_parts).astype(np.float32)
 

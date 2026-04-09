@@ -44,8 +44,8 @@ class TestPathFollowingEnvExtended:
         action = env.action_space.sample()
         obs, reward, terminated, truncated, info = env.step(action)
         
-        assert 'rewards' in info
-        assert isinstance(info['rewards'], dict)
+        assert 'reward_terms' in info
+        assert isinstance(info['reward_terms'], dict)
 
     @pytest.mark.unit
     def test_termination_conditions(self, env):

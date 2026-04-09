@@ -26,7 +26,7 @@ Gym-Ocean: 基于 Gymnasium 的水下航行器强化学习环境。
     env = gym_ocean.make('path_following/default', max_steps=1000)
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 # Gymnasium environment plugin entrypoint.
 # 由于本包在模块导入时已完成环境注册，这里保持为 no-op，

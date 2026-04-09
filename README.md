@@ -2,68 +2,37 @@
 
 A Gymnasium environment for underwater vehicle (AUV) navigation and control using reinforcement learning.
 
-> **Note**: This package provides the environment only. For Safe RL and curriculum learning algorithms, see the [safe-curriculum-learning](https://github.com/yourusername/safe-curriculum-learning) project.
+`gym_ocean/` 负责环境、Gym 接口与通用基础能力；训练、评估与算法实现统一位于根目录 `algorithms/`。
 
 ## Features
 
-- **Multiple Tasks**: Path following, trajectory tracking, hover, docking, area coverage
-- **Realistic AUV Models**: NTNU AUV, Remus100 with 6-DOF dynamics
-- **Ocean Environment**: JONSWAP wave spectrum, ocean currents, eddies, turbulence
+- **10 Task Environments**: Path following, trajectory tracking, terrain following, hover, docking, data collection, tidal navigation, waypoint navigation, depth tracking, target tracking
+- **Multiple AUV Models**: NTNU, Remus100, TT-AUV
+- **Ocean Environment**: Ocean currents, eddies, turbulence, bathymetric terrain
 - **Terrain Integration**: GEBCO bathymetric data support
 - **Flexible Configuration**: YAML-based configuration system
 - **Gymnasium Compatible**: Standard Gymnasium interface
+- **Research Workflow**: Baseline RL, Safe RL, Residual RL, PINN entry points in `algorithms/`
 
 ## Installation
 
 ```bash
 pip install -e .
+pip install -e ".[dev]"
+pip install -e ".[training]"
 ```
-
-## GPU Support
-
-This project supports GPU acceleration via PyTorch:
-
-- **Apple Silicon (M1/M2/M3)**: Automatic MPS (Metal Performance Shaders) backend
-- **NVIDIA GPUs**: CUDA support (requires CUDA-enabled PyTorch)
-- **CPU Fallback**: Automatic fallback if GPU unavailable
-
-Check your GPU setup:
-```bash
-python3 -c "import torch; print(f'PyTorch: {torch.__version__}'); print(f'MPS: {torch.backends.mps.is_available() if hasattr(torch.backends, \"mps\") else False}'); print(f'CUDA: {torch.cuda.is_available()}')"
-```
-
-## TensorBoard Integration
-
-All training scripts include TensorBoard logging for real-time monitoring:
-
-```bash
-# Start TensorBoard
-./scripts/start_tensorboard.sh
-
-# Or with custom settings
-tensorboard --logdir=./algorithms/baseline/output --port=6006
-```
-
-Access at: **http://localhost:6006**
-
-Training logs are automatically saved to `algorithms/*/output/*/logs/`
 
 ## Quick Start
 
 ```python
 import gymnasium as gym
-from gym_ocean import PathFollowingEnv
+import gym_ocean
 
 # Method 1: Using registered environments
 env = gym.make('Ocean-PathFollowing-v0')
 
-# Method 2: Direct instantiation
-env = PathFollowingEnv()
-
-# Method 3: With YAML config
-from gym_ocean.config import Config
-config = Config.from_yaml('path_following/curriculum/beginner')
-env = PathFollowingEnv(env_config=config)
+# Method 2: Recommended factory
+env = gym_ocean.make('path_following/curriculum/beginner')
 
 # Training loop
 obs, info = env.reset()
@@ -80,21 +49,18 @@ env.close()
 
 ```
 gym_ocean/
-├── environment/      # Ocean environment models (currents, waves, terrain)
-├── envs/            # Gymnasium environments
-├── tasks/           # Task definitions (path following, hover, etc.)
-├── vehicles/        # Vehicle models (NTNU, Remus100)
-├── utils/           # Utilities (visualization, coordinate transforms)
-└── config/          # YAML configuration files
+├── environment/   # Ocean environment models (currents, terrain)
+├── envs/          # Gymnasium task environments and wrappers
+├── vehicles/      # Vehicle dynamics models
+├── utils/         # Utilities
+└── config/        # YAML configuration files
+
+algorithms/
+├── baseline/      # PPO/SAC baselines, validation, evaluation
+├── safe_rl/       # Safe RL training and evaluation
+├── residual_rl/   # Residual RL experiments
+└── pinn/          # PINN-related training and evaluation
 ```
-
-## Related Projects
-
-- **[safe-curriculum-learning](../safe-curriculum-learning/)**: Safe RL algorithms and curriculum learning for AUV navigation
-  - Progressive Constraint Tightening (PCT)
-  - Adaptive Tightening Rate (ATR)
-  - FOCOPS, PPO-Lagrangian baselines
-  - Experiment scripts for paper reproduction
 
 ## Documentation
 
@@ -104,6 +70,20 @@ See `documents/` for detailed documentation on:
 - Vehicle models
 - Configuration system
 - Development guides
+
+Key references:
+- `documents/architecture/04_envs.md`
+- `documents/guides/06_developer_guide.md`
+- `documents/guides/testing_guide.md`
+
+## Research Entry Points
+
+```bash
+python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner
+python algorithms/baseline/train.py --scenario path_following/curriculum/beginner
+python algorithms/baseline/evaluate.py --model <model_path> --scenario path_following/curriculum/beginner
+python algorithms/safe_rl/train_omnisafe.py --help
+```
 
 ## Citation
 

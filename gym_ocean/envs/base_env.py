@@ -96,7 +96,7 @@ class BaseAUVEnv(gym.Env, ABC):
         # 通用组件
         self._initialize_vehicle()
         self._initialize_physics()
-        self._initialize_observation_system()
+        self._initialize_runtime_monitors()
         self._initialize_thrust_controller()
         self.obstacle_generator = ObstacleGenerator()
         self._environs_generator = EnvironsGenerator()
@@ -151,10 +151,10 @@ class BaseAUVEnv(gym.Env, ABC):
         self._max_pitch = getattr(self._task_config, 'max_pitch', 1.22)
 
 
-    def _initialize_observation_system(self) -> None:
-        """初始化能量监控与约束评估组件。
+    def _initialize_runtime_monitors(self) -> None:
+        """初始化运行期监控与约束评估组件。
 
-        声纳感知由各子环境自行创建 FLS 管理。
+        具体 observation 传感器（如 FLS / DVL / USBL）仍由各子环境自行创建。
         """
         cfg = self._env_config
 
@@ -243,6 +243,7 @@ class BaseAUVEnv(gym.Env, ABC):
         # 先执行任务特定初始化（设置目标位置、生成路径/轨迹等）
         task_info = self._task_reset()
         self._task_info = dict(task_info)
+        self._generate_obstacles()
 
         # 然后初始化 vehicle 状态（可以使用任务特定信息）
         initial_state = self._initialize_vehicle_state()
@@ -268,7 +269,7 @@ class BaseAUVEnv(gym.Env, ABC):
         )
         info = self._build_info(
             termination_info,
-            episode_summary=self._build_episode_info(
+            episode=self._build_episode_info(
                 terminated=False,
                 truncated=False,
                 termination_info=termination_info,
@@ -323,14 +324,12 @@ class BaseAUVEnv(gym.Env, ABC):
             )
             return observation, reward, False, True, self._build_info(
                 termination_info,
-                episode_summary=self._build_episode_info(
+                episode=self._build_episode_info(
                     terminated=False,
                     truncated=True,
                     termination_info=termination_info,
                 ),
                 cost_terms=self._empty_cost_terms(),
-                collision={},
-                progress=0.0,
                 task_metrics={'progress': 0.0, 'time_progress': self.current_time},
                 safety_metrics=self._build_safety_metrics(
                     collision_info=None,
@@ -375,27 +374,21 @@ class BaseAUVEnv(gym.Env, ABC):
             truncated=truncated,
             collision_info=collision_info,
         )
+        if terminated or truncated and termination_info.get('success'):
+            self._success_count += 1
 
         info = self._build_info(
             termination_info,
-            episode_summary=self._build_episode_info(
+            episode=self._build_episode_info(
                 terminated=terminated,
                 truncated=truncated,
                 termination_info=termination_info,
             ),
             reward_terms=reward_info,
             cost_terms=cost_terms,
-            collision=collision_info,
-            progress=progress,
             task_metrics=self._build_task_metrics(progress, task_step_info, state_dict),
             safety_metrics=self._build_safety_metrics(collision_info, cost_terms),
-            extra=task_step_info,
         )
-
-        if terminated or truncated:
-            if termination_info.get('success'):
-                self._success_count += 1
-            info['episode'] = dict(info['episode_summary'])
 
         return observation, reward, terminated, truncated, info
 
@@ -404,40 +397,29 @@ class BaseAUVEnv(gym.Env, ABC):
         self,
         termination_info: Dict[str, Any],
         *,
-        episode_summary: Optional[Dict[str, Any]] = None,
+        episode: Optional[Dict[str, Any]] = None,
         reward_terms: Optional[Dict[str, Any]] = None,
         cost_terms: Optional[Dict[str, Any]] = None,
-        collision: Optional[Dict[str, Any]] = None,
-        progress: Optional[float] = None,
         task_metrics: Optional[Dict[str, Any]] = None,
         safety_metrics: Optional[Dict[str, Any]] = None,
-        extra: Optional[Dict[str, Any]] = None,
         truncated_reason: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """统一构建 step/reset/info 字典，消除重复代码。"""
+        """统一构建 step/reset/info 字典。"""
         info: Dict[str, Any] = {
             'task_name': self.task_name,
             'task': self._task_info.copy(),
             'bounds': self.bounds.to_dict() if self.bounds else None,
-            'episode_summary': episode_summary,
+            'episode': episode,
             'termination': termination_info,
             'reward_terms': reward_terms if reward_terms is not None else {},
-            'rewards': reward_terms if reward_terms is not None else {},
             'cost_terms': cost_terms if cost_terms is not None else self._empty_cost_terms(),
             'task_metrics': task_metrics if task_metrics is not None else {},
+            'safety_metrics': safety_metrics if safety_metrics is not None else {},
         }
-        if collision is not None:
-            info['collision'] = collision
-        if progress is not None:
-            info['progress'] = progress
-        if safety_metrics is not None:
-            info['safety_metrics'] = safety_metrics
         if self.thrust_mode == ThrustControlMode.AUTO and self.thrust_controller is not None:
             info['thrust_controller'] = self.thrust_controller.get_info()
         if truncated_reason is not None:
             info['truncated_reason'] = truncated_reason
-        if extra:
-            info.update(extra)
         return info
 
     # ---------- 通用子流程 ----------
@@ -560,16 +542,34 @@ class BaseAUVEnv(gym.Env, ABC):
         """
 
     def _generate_obstacles(self) -> None:
-        """根据 task_config.obstacles 配置生成障碍物。"""
+        """在任务场景就绪后统一生成障碍物。"""
+        self.obstacles = []
         obs_cfg = self._task_config.obstacles
-        if (obs_cfg.count is not None and obs_cfg.count > 0) or obs_cfg.preset != 'none':
+        has_custom_obstacles = bool(getattr(obs_cfg, 'custom_obstacles', None))
+        has_obstacle_count = obs_cfg.count is not None and obs_cfg.count > 0
+        has_obstacle_preset = obs_cfg.preset != 'none'
+
+        if has_custom_obstacles or has_obstacle_count or has_obstacle_preset:
             self.obstacles = self.obstacle_generator.generate(
                 obs_cfg,
                 path=self.path,
-                waypoints=getattr(self, 'waypoints', None),
+                waypoints=self._resolve_obstacle_waypoints(),
                 bounds=self.bounds,
                 terrain=self.terrain,
             )
+
+    def _resolve_obstacle_waypoints(self) -> Optional[np.ndarray]:
+        """解析障碍物生成需要的参考航点。"""
+        waypoints = getattr(self, 'waypoints', None)
+        if waypoints is None:
+            waypoints = getattr(self, '_waypoints', None)
+        if waypoints is None and self.path is not None and hasattr(self.path, 'waypoints'):
+            waypoints = getattr(self.path, 'waypoints')
+        if waypoints is None:
+            return None
+        if isinstance(waypoints, list) and len(waypoints) == 0:
+            return None
+        return np.asarray(waypoints)
 
     def _on_reset_complete(self) -> None:
         """reset 钩子：vehicle/sensors 就绪后、观测构建前调用。子类可覆盖。"""
@@ -661,7 +661,6 @@ class BaseAUVEnv(gym.Env, ABC):
         """构建统一的 episode 摘要。"""
         done = terminated or truncated
         return {
-            # 保持 step info 对同一 seed/action 可重复，避免暴露跨回合累计状态。
             'episode': 1,
             'steps': self._step_count,
             'reward': self._cumulative_reward,
@@ -684,6 +683,26 @@ class BaseAUVEnv(gym.Env, ABC):
             'progress': progress,
             'time_progress': state_dict.get('time_progress', self.current_time),
         }
+        excluded_keys = {
+            'position',
+            'velocity',
+            'attitude',
+            'collided',
+            'closest_obstacle_distance',
+            'seafloor_collision',
+            'seafloor_clearance',
+            'time_progress',
+            'roll',
+            'roll_rate',
+            'yaw_rate',
+            'dt',
+            'power',
+            'energy_step',
+            'energy_efficiency',
+        }
+        for key, value in state_dict.items():
+            if key not in excluded_keys:
+                task_metrics[key] = value
         task_metrics.update(task_step_info)
         return task_metrics
 

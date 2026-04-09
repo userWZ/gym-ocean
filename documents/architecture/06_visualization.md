@@ -357,8 +357,8 @@ for step in range(100):
 figures = viz.plot_rollout_results(
     save_dir='./output',
     show=False,
-    termination_reason=info.get('termination_reason'),
-    is_success=info.get('is_success', False)
+    termination_reason=info.get('termination', {}).get('reason'),
+    is_success=info.get('episode', {}).get('success', False)
 )
 ```
 

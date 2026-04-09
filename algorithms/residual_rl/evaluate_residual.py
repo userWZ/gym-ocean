@@ -79,7 +79,7 @@ def run_pid_episodes(env, controller, n_episodes: int, seed: int) -> List[Dict]:
             obs, reward, terminated, truncated, info = env.step(action)
             ep_return += reward
             ep_len += 1
-            if info.get('collision', {}).get('collided', False):
+            if info.get('safety_metrics', {}).get('collided', False):
                 collisions += 1
             done = terminated or truncated
 
@@ -87,7 +87,7 @@ def run_pid_episodes(env, controller, n_episodes: int, seed: int) -> List[Dict]:
             'return': ep_return,
             'length': ep_len,
             'collisions': collisions,
-            'completed': info.get('episode', {}).get('is_success', False),
+            'completed': info.get('episode', {}).get('success', False),
         })
     return results
 
@@ -108,7 +108,7 @@ def run_rl_episodes(
             obs, reward, terminated, truncated, info = env.step(action)
             ep_return += reward
             ep_len += 1
-            if info.get('collision', {}).get('collided', False):
+            if info.get('safety_metrics', {}).get('collided', False):
                 collisions += 1
             if 'residual_norm' in info:
                 residual_norms.append(info['residual_norm'])
@@ -120,7 +120,7 @@ def run_rl_episodes(
             'return': ep_return,
             'length': ep_len,
             'collisions': collisions,
-            'completed': info.get('episode', {}).get('is_success', False),
+            'completed': info.get('episode', {}).get('success', False),
             'mean_residual_norm': float(np.mean(residual_norms)) if residual_norms else None,
             'residual_active_ratio': float(np.mean([n > 0.05 for n in residual_norms]))
             if residual_norms else None,

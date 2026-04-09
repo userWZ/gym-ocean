@@ -213,17 +213,18 @@ class ClassicalControlEvaluator:
             total_reward += reward
             
             # 记录指标
-            clearance = info.get('clearance', self.target_clearance)
+            task_metrics = info.get('task_metrics', {})
+            clearance = task_metrics.get('clearance', self.target_clearance)
             clearances.append(clearance)
             
-            cte = info.get('cross_track_error', 0.0)
+            cte = task_metrics.get('cross_track_error', 0.0)
             cross_track_errors.append(abs(cte))
             
             # 角速度
-            if 'pitch_rate' in info:
-                pitch_rates.append(abs(info['pitch_rate']))
-            if 'yaw_rate' in info:
-                yaw_rates.append(abs(info['yaw_rate']))
+            if 'pitch_rate' in task_metrics:
+                pitch_rates.append(abs(task_metrics['pitch_rate']))
+            if 'yaw_rate' in task_metrics:
+                yaw_rates.append(abs(task_metrics['yaw_rate']))
             
             control_inputs.append(np.sum(np.abs(action)))
             

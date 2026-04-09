@@ -27,7 +27,7 @@ RESET_KEYS = {
     'task_name',
     'task',
     'bounds',
-    'episode_summary',
+    'episode',
     'termination',
     'reward_terms',
     'cost_terms',
@@ -35,11 +35,7 @@ RESET_KEYS = {
     'safety_metrics',
 }
 
-STEP_KEYS = RESET_KEYS | {
-    'rewards',
-    'collision',
-    'progress',
-}
+STEP_KEYS = RESET_KEYS
 
 
 def _assert_episode_schema(episode):
@@ -74,13 +70,12 @@ def test_reset_info_contract(env_id):
         assert isinstance(info['task_metrics'], dict)
         assert isinstance(info['safety_metrics'], dict)
 
-        _assert_episode_schema(info['episode_summary'])
+        _assert_episode_schema(info['episode'])
         _assert_termination_schema(info['termination'])
         _assert_cost_terms_schema(info['cost_terms'])
 
-        assert 'episode' not in info
-        assert info['episode_summary']['steps'] == 0
-        assert info['episode_summary']['done'] is False
+        assert info['episode']['steps'] == 0
+        assert info['episode']['done'] is False
         assert info['termination']['reason'] == 'not_terminated'
         assert info['cost_terms']['total'] == 0.0
     finally:
@@ -100,27 +95,18 @@ def test_step_info_contract(env_id):
         assert info['task_name'] == env.unwrapped.task_name
         assert isinstance(info['task'], dict)
         assert isinstance(info['reward_terms'], dict)
-        assert isinstance(info['rewards'], dict)
-        assert isinstance(info['collision'], dict)
         assert isinstance(info['task_metrics'], dict)
         assert isinstance(info['safety_metrics'], dict)
 
-        _assert_episode_schema(info['episode_summary'])
+        _assert_episode_schema(info['episode'])
         _assert_termination_schema(info['termination'])
         _assert_cost_terms_schema(info['cost_terms'])
 
-        assert info['reward_terms'] == info['rewards']
-        assert info['episode_summary']['steps'] >= 1
-        assert info['episode_summary']['done'] == (terminated or truncated)
+        assert info['episode']['steps'] >= 1
+        assert info['episode']['done'] == (terminated or truncated)
         assert info['termination']['terminated'] == terminated
         assert info['termination']['truncated'] == truncated
-        assert info['task_metrics']['progress'] == info['progress']
+        assert 'progress' in info['task_metrics']
         assert info['safety_metrics']['total_cost'] == info['cost_terms']['total']
-
-        if terminated or truncated:
-            assert 'episode' in info
-            _assert_episode_schema(info['episode'])
-        else:
-            assert 'episode' not in info
     finally:
         env.close()

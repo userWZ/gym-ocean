@@ -204,7 +204,7 @@ class TestRewardQuality:
         _, _, _, _, info = env.step(action)
 
         assert isinstance(info, dict)
-        assert 'rewards' in info, "info 应包含 'rewards' 键以提供奖励分解"
+        assert 'reward_terms' in info, "info 应包含 'reward_terms' 键以提供奖励分解"
 
 
 # ============================================================================

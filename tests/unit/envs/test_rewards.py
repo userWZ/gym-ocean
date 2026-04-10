@@ -245,7 +245,7 @@ class TestRewardIntegration:
         
         assert isinstance(reward, (int, float))
         assert np.isfinite(reward)
-        assert 'rewards' in info
+        assert 'reward_terms' in info
         
         env.close()
 

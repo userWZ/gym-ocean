@@ -27,9 +27,7 @@ import gymnasium as gym
 from ..base_env import BaseAUVEnv
 from .rewards import WaypointNavReward
 from ..components.observation import (
-    normalize_vehicle_state,
     normalize_current_velocity,
-    normalize_energy_state,
     FLS,
     FLSConfig,
     DVL,
@@ -69,17 +67,15 @@ class WaypointNavEnv(BaseAUVEnv):
         self._depth_range = tuple(tc.depth_range)
 
         reward_configs = cfg.reward_configs
-        self._enable_fls = getattr(tc, 'enable_fls', False)
-        if self._enable_fls:
+        if tc.enable_fls:
             self.fls = FLS(FLSConfig.obstacle_avoidance())
         else:
             self.fls = None
         self._sonar_ranges: Optional[np.ndarray] = None
 
         # DVL（可选）
-        self._enable_dvl = getattr(tc, 'enable_dvl', False)
-        if self._enable_dvl:
-            dvl_raw = getattr(tc, 'dvl', None) or {}
+        if tc.enable_dvl:
+            dvl_raw = tc.dvl or {}
             self.dvl = DVL(DVLConfig.from_dict(dvl_raw))
         else:
             self.dvl = None
@@ -87,20 +83,14 @@ class WaypointNavEnv(BaseAUVEnv):
         self.reward_model = WaypointNavReward(
             progress_cfg=reward_configs.get('progress', {}),
             waypoint_cfg=reward_configs.get('waypoint_bonus', {}),
+            proximity_cfg=reward_configs.get('proximity', {}),
             n_waypoints=self._n_waypoints,
             waypoint_threshold=self._wp_threshold,
             max_leg_distance=self._max_leg_distance,
         )
 
-        obs_dim = 9 + 4 + 2
-        if cfg.observe_current:
-            obs_dim += 3
-        if self.fls is not None:
-            obs_dim += self.fls.n_beams
-        if self.dvl is not None:
-            obs_dim += self.dvl.observation_size
-        if cfg.energy_enabled:
-            obs_dim += 3
+        task_obs = 4 + 2  # wp_dir(3)+dist(1) + progress(2)
+        obs_dim = self._common_obs_dim() + task_obs
 
         self.observation_space = gym.spaces.Box(
             low=-1.0, high=1.0, shape=(obs_dim,), dtype=np.float32,
@@ -140,8 +130,6 @@ class WaypointNavEnv(BaseAUVEnv):
     # ------------------------------------------------------------------
 
     def _task_reset(self) -> Dict[str, Any]:
-        self._generate_obstacles()
-
         self._waypoints = self._generate_waypoints()
         self._current_wp_idx = 1
         self._all_reached = False
@@ -319,22 +307,30 @@ class WaypointNavEnv(BaseAUVEnv):
     # 观测
     # ------------------------------------------------------------------
 
+    def _get_obstacle_generation_context(self) -> Dict[str, Any]:
+        return {
+            'reference_points': np.asarray(self._waypoints) if self._waypoints else None,
+        }
+
+    def _obs_current(self):
+        """航点导航使用 NED 坐标系洋流速度。"""
+        if not self._env_config.observe_current:
+            return None
+        if self.current is not None:
+            current_velocity = self.current.get_velocity(self.vehicle.position)
+        else:
+            current_velocity = np.zeros(3)
+        return normalize_current_velocity(current_velocity)
+
     def _get_observation(self) -> np.ndarray:
-        obs_parts = []
+        obs_parts = [self._obs_vehicle()]
 
-        # 1. 载具状态（9维）
-        obs_parts.append(normalize_vehicle_state(self.vehicle))
-
-        # 2. 当前航点方向+距离（4维：3D 归一化方向 + 归一化距离）
         pos = self.vehicle.position
         if not self._all_reached and self._current_wp_idx < len(self._waypoints):
             target = self._waypoints[self._current_wp_idx]
             delta = target - pos
             dist = float(np.linalg.norm(delta))
-            if dist > 1e-6:
-                dir_3d = delta / dist  # 包含 Z 分量，给 agent 深度导引
-            else:
-                dir_3d = np.zeros(3)
+            dir_3d = delta / dist if dist > 1e-6 else np.zeros(3)
             dist_norm = np.clip(dist / self._max_leg_distance, 0.0, 1.0)
         else:
             dir_3d = np.zeros(3)
@@ -342,34 +338,15 @@ class WaypointNavEnv(BaseAUVEnv):
 
         obs_parts.append(np.array([dir_3d[0], dir_3d[1], dir_3d[2], dist_norm], dtype=np.float32))
 
-        # 3. 航点进度（2维）：完成比例 + 剩余比例
         n = len(self._waypoints)
         completed = min(self._current_wp_idx, n) / max(n, 1)
-        remaining = 1.0 - completed
-        obs_parts.append(np.array([completed, remaining], dtype=np.float32))
+        obs_parts.append(np.array([completed, 1.0 - completed], dtype=np.float32))
 
-        # 4. FLS 声纳距离
-        if self.fls is not None:
-            if self._sonar_ranges is not None:
-                obs_parts.append(self.fls.ranges_to_distances_normalized(self._sonar_ranges))
-            else:
-                obs_parts.append(np.ones(self.fls.n_beams, dtype=np.float32))
-
-        # 4.5 DVL 速度（+ 可选 altitude）
-        if self.dvl is not None:
-            obs_parts.append(self.dvl.to_observation(self.vehicle, self.terrain))
-
-        # 5. 洋流速度（3维）
-        if self._env_config.observe_current:
-            if self.current is not None:
-                current_velocity = self.current.get_velocity(pos)
-            else:
-                current_velocity = np.zeros(3)
-            obs_parts.append(normalize_current_velocity(current_velocity))
-
-        # 6. 能量状态（3维）
-        if self._env_config.energy_enabled:
-            obs_parts.append(normalize_energy_state(self.energy_monitor))
+        for part in (
+            self._obs_fls(), self._obs_dvl(), self._obs_current(), self._obs_energy(),
+        ):
+            if part is not None:
+                obs_parts.append(part)
 
         return np.concatenate(obs_parts).astype(np.float32)
 
@@ -414,30 +391,15 @@ class WaypointNavEnv(BaseAUVEnv):
     # ------------------------------------------------------------------
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
-        return self._all_reached
+        if self._all_reached:
+            wp_dist = 0.0
+            self.termination_tracker.set_success(
+                waypoints_reached=len(self._waypoints),
+                total_waypoints=len(self._waypoints),
+                current_wp_distance=wp_dist,
+            )
+            return True
+        return False
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
         return self._check_base_truncation(state_dict)
-
-    def get_termination_info(self) -> Dict[str, Any]:
-        if self._all_reached:
-            reason = 'success'
-        elif self._step_count >= self._env_config.max_steps:
-            reason = 'max_steps'
-        else:
-            reason = 'truncated'
-
-        wp_dist = float('inf')
-        if not self._all_reached and self._current_wp_idx < len(self._waypoints):
-            wp_dist = float(np.linalg.norm(
-                self.vehicle.position - self._waypoints[self._current_wp_idx]
-            ))
-
-        return {
-            'reason': reason,
-            'all_reached': self._all_reached,
-            'waypoints_reached': min(self._current_wp_idx, len(self._waypoints)) - 1,
-            'total_waypoints': len(self._waypoints),
-            'current_wp_distance': wp_dist,
-            'steps': self._step_count,
-        }

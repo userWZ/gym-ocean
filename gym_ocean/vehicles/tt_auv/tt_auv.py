@@ -171,6 +171,17 @@ class TTAUV(Vehicle):
         )
         self.total_energy_consumed += self.power_consumption * dt
 
+    @property
+    def action_spec(self) -> Dict[str, Any]:
+        """欠驱动鱼雷型 AUV：3 通道 [thrust, rudder, elevator]。"""
+        return {
+            'dim': 3,
+            'low': np.array([0.0, -1.0, -1.0]),
+            'high': np.array([1.0, 1.0, 1.0]),
+            'channels': ['thrust', 'rudder', 'elevator'],
+            'auto_channels': [0],
+        }
+
     def validate_action(self, action: np.ndarray) -> np.ndarray:
         """Clip actions to thrust[0,1] and control surfaces[-1,1]."""
         validated = np.array([

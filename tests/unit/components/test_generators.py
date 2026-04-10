@@ -247,7 +247,12 @@ class TestObstacleGenerator:
         from gym_ocean.config import ObstacleConfig
         
         config = ObstacleConfig(preset='none')
-        obstacles = generator.generate(config, None, waypoints, bounds, terrain)
+        obstacles = generator.generate(
+            config,
+            bounds=bounds,
+            terrain=terrain,
+            reference_points=waypoints,
+        )
         
         assert obstacles is not None
         assert len(obstacles) == 0
@@ -258,7 +263,12 @@ class TestObstacleGenerator:
         from gym_ocean.config import ObstacleConfig
         
         config = ObstacleConfig(preset='sparse')
-        obstacles = generator.generate(config, None, waypoints, bounds, terrain)
+        obstacles = generator.generate(
+            config,
+            bounds=bounds,
+            terrain=terrain,
+            reference_points=waypoints,
+        )
         
         assert obstacles is not None
         assert len(obstacles) > 0
@@ -269,7 +279,12 @@ class TestObstacleGenerator:
         from gym_ocean.config import ObstacleConfig
         
         config = ObstacleConfig(count=5)
-        obstacles = generator.generate(config, None, waypoints, bounds, terrain)
+        obstacles = generator.generate(
+            config,
+            bounds=bounds,
+            terrain=terrain,
+            reference_points=waypoints,
+        )
         
         assert obstacles is not None
         assert len(obstacles) == 5
@@ -280,7 +295,12 @@ class TestObstacleGenerator:
         from gym_ocean.config import ObstacleConfig
         
         config = ObstacleConfig(count=3, moving=True)
-        obstacles = generator.generate(config, None, waypoints, bounds, terrain)
+        obstacles = generator.generate(
+            config,
+            bounds=bounds,
+            terrain=terrain,
+            reference_points=waypoints,
+        )
         
         for obs in obstacles:
             assert hasattr(obs, 'position')

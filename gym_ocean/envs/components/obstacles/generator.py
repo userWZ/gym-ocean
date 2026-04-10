@@ -18,10 +18,12 @@ class ObstacleGenerator:
     def generate(
         self,
         config: ObstacleConfig,
-        path: Optional[Any],
-        waypoints: Optional[np.ndarray],
+        *,
         bounds: BoundsConfig,
-        terrain: Any
+        terrain: Any,
+        spawn_position: Optional[np.ndarray] = None,
+        reference_path: Optional[Any] = None,
+        reference_points: Optional[np.ndarray] = None,
     ) -> List[Any]:
         """
         生成障碍物，确保不穿透地形。
@@ -37,10 +39,11 @@ class ObstacleGenerator:
 
         Args:
             config: 障碍物配置
-            path: 路径对象
-            waypoints: 航点数组
             bounds: 边界配置
             terrain: 地形对象
+            spawn_position: 载具出生点，用于避免起点重叠
+            reference_path: 任务参考路径/轨迹，用于 on_path 放置
+            reference_points: 任务参考点集（航点/目标点等）
 
         Returns:
             障碍物列表（MovingObstacle 或 Obstacle）
@@ -94,12 +97,12 @@ class ObstacleGenerator:
                 break
 
             # 根据放置策略生成位置
-            if config.placement == 'on_path' and path is not None:
-                pos = self._generate_obstacle_on_path(path, config)
-            elif config.placement == 'around_goal' and waypoints is not None:
-                pos = self._generate_obstacle_around_goal(waypoints, config)
+            if config.placement == 'on_path' and reference_path is not None:
+                pos = self._generate_obstacle_on_path(reference_path, config)
+            elif config.placement == 'around_goal' and reference_points is not None:
+                pos = self._generate_obstacle_around_goal(reference_points, config)
             else:
-                pos = self._generate_random_obstacle_position(waypoints, config, bounds)
+                pos = self._generate_random_obstacle_position(reference_points, config, bounds)
 
             # 生成半径
             radius = np.random.uniform(config.radius_min, config.radius_max)
@@ -122,7 +125,12 @@ class ObstacleGenerator:
 
             # 检查重叠
             if not self._check_obstacle_overlap_extended(
-                obstacle, obstacles, path, waypoints, terrain
+                obstacle,
+                obstacles,
+                reference_path=reference_path,
+                reference_points=reference_points,
+                spawn_position=spawn_position,
+                terrain=terrain,
             ):
                 obstacles.append(obstacle)
                 obstacle_id += 1
@@ -185,17 +193,15 @@ class ObstacleGenerator:
         self,
         new_obstacle: Any,
         existing: List[Any],
-        path: Any,
-        waypoints: Optional[np.ndarray]
+        reference_path: Any,
+        reference_points: Optional[np.ndarray]
     ) -> bool:
-        """检查障碍物是否与现有障碍物或目标重叠。"""
-        # 检查目标重叠
-        if waypoints is not None:
-            goal = waypoints[-1]
+        """检查障碍物是否与现有障碍物或任务关键点重叠。"""
+        if reference_points is not None and len(reference_points) > 0:
+            goal = reference_points[-1]
             if np.linalg.norm(goal - new_obstacle.position) < new_obstacle.radius + 10:
                 return True
 
-        # 检查现有障碍物
         for obs in existing:
             dist = np.linalg.norm(obs.position - new_obstacle.position)
             if dist < obs.radius + new_obstacle.radius + 3:
@@ -337,22 +343,25 @@ class ObstacleGenerator:
         self,
         new_obstacle: Any,
         existing: List[Any],
-        path: Any,
-        waypoints: Optional[np.ndarray],
-        terrain: Any
+        reference_path: Any,
+        reference_points: Optional[np.ndarray],
+        spawn_position: Optional[np.ndarray],
+        terrain: Any,
     ) -> bool:
         """
-        扩展的障碍物重叠检查，包括起点检查。
+        扩展的障碍物重叠检查，包括出生点检查。
         """
-        # 基本检查
-        if self._check_obstacle_overlap(new_obstacle, existing, path, waypoints):
+        if self._check_obstacle_overlap(new_obstacle, existing, reference_path, reference_points):
             return True
 
-        # 检查与起点的距离
-        if waypoints is not None and len(waypoints) > 0:
-            start = waypoints[0]
+        if spawn_position is not None:
+            dist_to_spawn = np.linalg.norm(np.asarray(spawn_position) - new_obstacle.position)
+            if dist_to_spawn < new_obstacle.radius + 5:
+                return True
+        elif reference_points is not None and len(reference_points) > 0:
+            start = reference_points[0]
             dist_to_start = np.linalg.norm(start - new_obstacle.position)
-            if dist_to_start < new_obstacle.radius + 5:  # 起点周围 5m 安全距离
+            if dist_to_start < new_obstacle.radius + 5:
                 return True
 
         return False

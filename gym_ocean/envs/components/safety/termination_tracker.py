@@ -37,6 +37,9 @@ class TerminationReason(str, Enum):
     NUMERICAL_INSTABILITY = "numerical_instability"  # 数值不稳定
     ATTITUDE_EXCEEDED = "attitude_exceeded"  # 姿态超限（滚转/俯仰过大）
     
+    # 对接类失败
+    CONTACT_OVERSPEED = "contact_overspeed"  # 对接接触速度过大
+    
     # 其他
     UNKNOWN = "unknown"  # 未知原因
     NOT_TERMINATED = "not_terminated"  # 尚未终止
@@ -48,11 +51,12 @@ class TerminationReason(str, Enum):
     
     @property
     def is_collision(self) -> bool:
-        """是否为碰撞类失败"""
+        """是否为碰撞/接触类失败"""
         return self in (
             TerminationReason.COLLISION_OBSTACLE,
             TerminationReason.COLLISION_SEAFLOOR,
-            TerminationReason.COLLISION_BOUNDARY
+            TerminationReason.COLLISION_BOUNDARY,
+            TerminationReason.CONTACT_OVERSPEED,
         )
     
     @property
@@ -173,27 +177,30 @@ class TerminationTracker:
     
     def check_collision(self, state_dict: Dict[str, Any]) -> bool:
         """
-        检查碰撞情况
+        检查碰撞情况。
+
+        海底碰撞优先于障碍物碰撞判定，因为 CollisionDetector 在海床碰撞时
+        会同时置 collided=True 和 seafloor_collision=True。
         
         Returns: 是否发生碰撞
         """
         if self._reason != TerminationReason.NOT_TERMINATED:
             return self._truncated
         
+        # 海底碰撞（更具体的原因，优先匹配）
+        if state_dict.get('seafloor_collision', False):
+            self._set_truncated(
+                TerminationReason.COLLISION_SEAFLOOR,
+                seafloor_clearance=state_dict.get('seafloor_clearance', 0),
+                position=list(state_dict.get('position', [0, 0, 0]))
+            )
+            return True
+        
         # 障碍物碰撞
         if state_dict.get('collided', False):
             self._set_truncated(
                 TerminationReason.COLLISION_OBSTACLE,
                 closest_distance=state_dict.get('closest_obstacle_distance', 0),
-                position=list(state_dict.get('position', [0, 0, 0]))
-            )
-            return True
-        
-        # 海底碰撞
-        if state_dict.get('seafloor_collision', False):
-            self._set_truncated(
-                TerminationReason.COLLISION_SEAFLOOR,
-                seafloor_clearance=state_dict.get('seafloor_clearance', 0),
                 position=list(state_dict.get('position', [0, 0, 0]))
             )
             return True
@@ -486,8 +493,16 @@ class TerminationTracker:
         return False
     
     def set_success(self, **details) -> None:
-        """直接设置为成功"""
+        """直接设置为成功（如果尚未终止）。"""
+        if self._reason != TerminationReason.NOT_TERMINATED:
+            return
         self._set_terminated(TerminationReason.SUCCESS, **details)
+    
+    def set_truncated(self, reason: TerminationReason, **details) -> None:
+        """直接设置为截断（如果尚未终止）。"""
+        if self._reason != TerminationReason.NOT_TERMINATED:
+            return
+        self._set_truncated(reason, **details)
     
     # ==================== 状态获取 ====================
     

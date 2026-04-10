@@ -40,7 +40,7 @@ class TestTargetTrackingEnv:
         assert isinstance(reward, (int, float))
         assert isinstance(terminated, bool)
         assert isinstance(truncated, bool)
-        assert 'rewards' in info
+        assert 'reward_terms' in info
 
     @pytest.mark.unit
     def test_target_state_initialized(self, env):

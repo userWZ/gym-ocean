@@ -1,8 +1,8 @@
-- config: configs/waypoint_nav.yaml
-  env: WaypointNav
-  improvement: 1465.0
-  ppo_length: 3521.0
-  ppo_return: 995.7
-  ppo_std: 2101.4
-  ppo_success: 0.0
-  random_return: -469.4
+- config: configs/depth_tracking.yaml
+  env: DepthTracking
+  improvement: 0.9
+  ppo_length: 80.0
+  ppo_return: 838.9
+  ppo_std: 0.0
+  ppo_success: 1.0
+  random_return: 838.0

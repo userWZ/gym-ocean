@@ -2,7 +2,7 @@
 title: 环境详情指南
 version: 2.0.0
 created: 2025-12-17
-updated: 2026-03-04
+updated: 2026-04-08
 author: Gym-Ocean Team
 status: published
 ---
@@ -74,7 +74,7 @@ current = Current.from_difficulty(0.5, bounds=bounds)  # 难度插值
 
 ## 2. 障碍物系统 (Obstacles)
 
-障碍物模块位于 `envs/components/obstacles.py` 和 `envs/components/obstacle_generator.py`，在任务 `reset()` 阶段由各子环境调用生成。
+障碍物模块位于 `envs/components/obstacles.py` 和 `envs/components/obstacle_generator.py`。任务 `reset()` 时，子环境先准备路径/航点/目标等场景信息，再由 `BaseAUVEnv.reset()` 统一调用生成，避免各子环境重复维护初始化顺序。
 
 ```python
 from gym_ocean.envs.components import ObstacleGenerator, Obstacle, MovingObstacle

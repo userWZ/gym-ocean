@@ -21,22 +21,28 @@ task_config:
   waypoint_threshold: 15.0
   leg_distance_range: [30.0, 60.0]
 
-# manual 模式奖励权重
+# manual 模式奖励权重（v2: 修复远距离巡航 reward hacking）
 reward_weights:
-  progress: 8.0
-  waypoint_bonus: 3.0
-  heading_align: 0.5
-  speed: 3.0
+  progress: 10.0         # 主驱动力：差分进度
+  waypoint_bonus: 5.0    # 到达激励大幅提升
+  proximity: 3.0         # 新增：exp 接近奖励，引导最后冲刺
+  heading_align: 0.3     # 降低：防止远距离巡航累积
+  speed: 1.0             # 大幅降低（3.0→1.0），且已加距离衰减门控
   stability: 0.3
   smoothness: 0.05
   collision: 3.0
-  success: 1.0
+  success: 3.0           # 全部到达奖励权重提高
 
 reward_configs:
   progress:
-    time_penalty: -0.05
+    time_penalty: -0.1   # 加重时间惩罚（-0.05→-0.1），逼迫尽快到达
     heading_align_scale: 1.0
     speed_target: 1.0
     speed_scale: 1.0
+  waypoint_bonus:
+    per_waypoint: 80.0   # 单点奖励提升（50→80）
+    all_reached: 300.0   # 全部到达奖励提升（200→300）
+  proximity:
+    scale_dist: 25.0     # exp(-d/25)，在 25m 内奖励显著上升
 
 max_steps: 4000

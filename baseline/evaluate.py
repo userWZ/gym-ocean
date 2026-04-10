@@ -140,6 +140,14 @@ def evaluate_one(env_name: str, n_episodes: int = 10, viz: bool = False):
     cfg = load_cfg(config_name)
     env = gym_ocean.make(cfg)
 
+    model_obs = model.observation_space.shape
+    env_obs = env.observation_space.shape
+    if model_obs != env_obs:
+        print(f"  {env_name}: 观测空间不匹配！模型={model_obs}, 环境={env_obs}")
+        print(f"    请检查 baseline/configs/{config_name}.yaml 的传感器/观测配置")
+        env.close()
+        return None
+
     ppo_ret, ppo_len, ppo_succ = run_policy(env, model, n_episodes)
     rand_ret, _, _ = run_policy(env, None, n_episodes)
     env.close()

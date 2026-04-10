@@ -97,6 +97,15 @@ class BaseTaskConfig:
     cruise_speed: float = 1.5
     max_roll: float = 1.05
     max_pitch: float = 1.22
+    enable_fls: bool = False
+    fls: Optional[Dict] = None
+    enable_dvl: bool = False
+    dvl: Optional[Dict] = None
+    enable_usbl: bool = False
+    usbl: Optional[Dict] = None
+    observe_components: List[str] = field(
+        default_factory=lambda: ['vehicle']
+    )
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'BaseTaskConfig':
@@ -144,6 +153,10 @@ class PathFollowingTaskConfig(BaseTaskConfig):
     max_cross_track_error: float = 15.0
     goal_threshold: float = 5.0
     vortex_min_distance_ratio: float = 0.3
+    enable_fls: bool = True
+    observe_components: List[str] = field(
+        default_factory=lambda: ['vehicle', 'current', 'fls', 'dvl', 'energy']
+    )
 
 
 @dataclass
@@ -157,8 +170,10 @@ class TerrainFollowingTaskConfig(BaseTaskConfig):
     clearance_range: tuple = (5.0, 12.0)
     y_amplitude: float = 30.0
     randomness: float = 0.3
-    enable_dvl: bool = False
-    dvl: Optional[Dict] = None
+    enable_fls: bool = True
+    observe_components: List[str] = field(
+        default_factory=lambda: ['vehicle', 'current', 'fls', 'dvl', 'energy']
+    )
 
 
 @dataclass
@@ -170,6 +185,10 @@ class TrajectoryTrackingTaskConfig(BaseTaskConfig):
     max_position_error: float = 10.0
     depth_range: tuple = (-15.0, -5.0)
     spread: float = 100.0
+    enable_fls: bool = True
+    observe_components: List[str] = field(
+        default_factory=lambda: ['vehicle', 'current', 'fls', 'dvl', 'energy']
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -184,6 +203,10 @@ class HoverTaskConfig(BaseTaskConfig):
     position_tolerance: float = 2.0
     hold_duration: int = 100
     max_position_error: float = 20.0
+    enable_fls: bool = True
+    observe_components: List[str] = field(
+        default_factory=lambda: ['vehicle', 'current', 'fls', 'dvl', 'energy']
+    )
 
 
 @dataclass
@@ -202,6 +225,10 @@ class DockingTaskConfig(BaseTaskConfig):
     difficulty: str = 'medium'
     beacon_noise: str = 'no_noise'
     enable_fls: bool = True
+    enable_usbl: bool = True
+    observe_components: List[str] = field(
+        default_factory=lambda: ['vehicle', 'current', 'fls', 'dvl', 'energy']
+    )
 
 
 @dataclass
@@ -210,6 +237,7 @@ class DataCollectionTaskConfig(BaseTaskConfig):
     n_nodes: int = 10
     max_collections: int = 5
     safe_dist: float = 10.0
+    enable_fls: bool = True
     lambda_options: List[int] = field(default_factory=lambda: [4, 6, 9, 12])
     buffer_capacity: float = 5000.0
     collection_radius: float = 15.0
@@ -217,6 +245,9 @@ class DataCollectionTaskConfig(BaseTaskConfig):
     bandwidth: float = 1.0
     transmit_power: float = 9e-2
     target_selection_lambda: float = 0.05
+    observe_components: List[str] = field(
+        default_factory=lambda: ['vehicle', 'current', 'fls', 'dvl', 'energy']
+    )
 
 
 @dataclass
@@ -227,8 +258,9 @@ class TidalNavTaskConfig(BaseTaskConfig):
     spawn_distance_range: List[float] = field(
         default_factory=lambda: [50.0, 200.0]
     )
-    enable_dvl: bool = False
-    dvl: Optional[Dict] = None
+    observe_components: List[str] = field(
+        default_factory=lambda: ['vehicle', 'fls', 'dvl', 'current', 'energy']
+    )
 
 
 @dataclass
@@ -247,8 +279,9 @@ class DepthTrackingTaskConfig(BaseTaskConfig):
     spawn_x_range: List[float] = field(
         default_factory=lambda: [-50.0, 50.0]
     )
-    enable_dvl: bool = False
-    dvl: Optional[Dict] = None
+    observe_components: List[str] = field(
+        default_factory=lambda: ['vehicle', 'fls', 'dvl', 'current', 'energy']
+    )
 
 
 @dataclass
@@ -270,7 +303,10 @@ class TargetTrackingTaskConfig(BaseTaskConfig):
     azimuth_tolerance_deg: float = 30.0
     elevation_tolerance_deg: float = 20.0
     enable_fls: bool = True
-    fls: Optional[Dict] = None
+    enable_usbl: bool = True
+    observe_components: List[str] = field(
+        default_factory=lambda: ['vehicle', 'current', 'fls', 'dvl', 'energy']
+    )
 
 
 @dataclass
@@ -285,8 +321,9 @@ class WaypointNavTaskConfig(BaseTaskConfig):
     depth_range: List[float] = field(
         default_factory=lambda: [-50.0, -5.0]
     )
-    enable_dvl: bool = False
-    dvl: Optional[Dict] = None
+    observe_components: List[str] = field(
+        default_factory=lambda: ['vehicle', 'fls', 'dvl', 'current', 'energy']
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -30,6 +30,7 @@ task_config:
 rewards:
   - progress
   - waypoint_bonus
+  - proximity
   - heading_align
   - speed
   - stability
@@ -38,6 +39,7 @@ rewards:
 reward_weights:
   progress: 5.0
   waypoint_bonus: 3.0
+  proximity: 2.0
   heading_align: 0.5
   speed: 0.5
   stability: 0.3
@@ -54,6 +56,8 @@ reward_configs:
   waypoint_bonus:
     per_waypoint: 50.0
     all_reached: 200.0
+  proximity:
+    scale_dist: 30.0
 
 # 仿真参数
 max_steps: 4000

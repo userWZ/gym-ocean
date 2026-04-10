@@ -8,7 +8,7 @@ Reference: gym_auv/objects/auv3d.py
 """
 
 import numpy as np
-from typing import Optional, Tuple, Dict, Any
+from typing import Any, Dict, List, Optional, Tuple
 
 from .ntnu_config import NTNUConfig
 from .ntnu_dynamics import NTNUDynamics, J, ssa
@@ -178,6 +178,21 @@ class NTNU:
         action[2] = np.clip(action[2], -1, 1)     # elevator
 
         return action
+
+    # =========================================================================
+    # Action Spec
+    # =========================================================================
+
+    @property
+    def action_spec(self) -> Dict[str, Any]:
+        """欠驱动鱼雷型 AUV：3 通道 [thrust, rudder, elevator]。"""
+        return {
+            'dim': 3,
+            'low': np.array([0.0, -1.0, -1.0]),
+            'high': np.array([1.0, 1.0, 1.0]),
+            'channels': ['thrust', 'rudder', 'elevator'],
+            'auto_channels': [0],
+        }
 
     # =========================================================================
     # State Properties

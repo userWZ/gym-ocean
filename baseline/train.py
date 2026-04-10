@@ -26,7 +26,7 @@ project_root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(project_root))
 
 from stable_baselines3 import PPO
-from stable_baselines3.common.vec_env import DummyVecEnv
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 from stable_baselines3.common.callbacks import EvalCallback
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.utils import set_random_seed
@@ -126,14 +126,16 @@ def train(env_name: str, timesteps: int, seed: int = 42, n_envs: int = 4):
     log_dir = run_dir / 'logs'
     log_dir.mkdir(exist_ok=True)
 
+    vec_cls = SubprocVecEnv if n_envs > 1 else DummyVecEnv
+
     print(f"\n{'='*60}")
     print(f"  训练: {env_name}")
     print(f"  配置: baseline/configs/{config_name}.yaml")
-    print(f"  步数: {timesteps:,}   并行: {n_envs}   seed: {seed}")
+    print(f"  步数: {timesteps:,}   并行: {n_envs} ({vec_cls.__name__})   seed: {seed}")
     print(f"  输出: {run_dir}")
     print(f"{'='*60}\n")
 
-    train_env = DummyVecEnv([make_env(config_name, seed, i) for i in range(n_envs)])
+    train_env = vec_cls([make_env(config_name, seed, i) for i in range(n_envs)])
     eval_env  = DummyVecEnv([make_env(config_name, seed + 1000, 0)])
 
     model = PPO('MlpPolicy', train_env, seed=seed, verbose=0, **PPO_KWARGS)

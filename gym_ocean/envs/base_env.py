@@ -18,7 +18,7 @@ from typing import Any, Dict, Optional, Tuple
 import gymnasium as gym
 import numpy as np
 
-from ..config import Config, EnvironsConfig, get_environs_preset
+from ..config import Config, EnvironsConfig
 from ..vehicles import create_vehicle, get_vehicle_info
 from .components import (
     AutoThrustController,
@@ -29,6 +29,11 @@ from .components import (
 )
 from .components.safety import CollisionDetector
 from .components.obstacles import ObstacleGenerator
+from .components.observation import (
+    normalize_vehicle_state,
+    normalize_current_velocity,
+    normalize_energy_state,
+)
 from ..environment.environs_generator import EnvironsGenerator
 
 
@@ -95,7 +100,8 @@ class BaseAUVEnv(gym.Env, ABC):
 
         # 通用组件
         self._initialize_vehicle()
-        self._initialize_physics()
+        self._initialize_episode_state()
+        self._initialize_safety()
         self._initialize_runtime_monitors()
         self._initialize_thrust_controller()
         self.obstacle_generator = ObstacleGenerator()
@@ -105,7 +111,6 @@ class BaseAUVEnv(gym.Env, ABC):
 
         # 世界状态（由 reset 填充）
         self._environs = None
-        self.path = None
         self.obstacles = []
         self.current = None
         self.terrain = None
@@ -131,22 +136,20 @@ class BaseAUVEnv(gym.Env, ABC):
                 f"(mass={info['mass']}kg, length={info['length']}m)"
             )
 
-    def _initialize_physics(self) -> None:
-        """初始化仿真计数器、奖励下界和碰撞检测器。"""
+    def _initialize_episode_state(self) -> None:
+        """初始化 episode 计数器与仿真限制参数。"""
         self._max_steps = self._env_config.max_steps
         self._min_reward = self._env_config.min_reward
         self._step_count = 0
         self._cumulative_reward = 0.0
         self._last_action = None
-        self._episode_count = 0
-        self._success_count = 0
 
+    def _initialize_safety(self) -> None:
+        """初始化碰撞检测、终止追踪与姿态安全限制。"""
         self.collision_detector = CollisionDetector(
             vehicle_radius=self.vehicle.config.safety_radius
         )
-        
         self.termination_tracker = TerminationTracker(verbose=False)
-
         self._max_roll = getattr(self._task_config, 'max_roll', 1.05)
         self._max_pitch = getattr(self._task_config, 'max_pitch', 1.22)
 
@@ -169,6 +172,7 @@ class BaseAUVEnv(gym.Env, ABC):
         """在自动推力模式下创建前馈+PI 推力控制器。"""
         if self.thrust_mode == ThrustControlMode.AUTO:
             cfg = self._env_config
+            spec = self.vehicle.action_spec
             cruise_speed = self._task_config.cruise_speed
             thrust_config = {
                 'cruise_speed': cruise_speed,
@@ -176,33 +180,37 @@ class BaseAUVEnv(gym.Env, ABC):
                 'Ki': cfg.auto_thrust.get('Ki', 1.5),
                 'step_size': cfg.step_size,
             }
-            self.thrust_controller = AutoThrustController(thrust_config)
+            self.thrust_controller = AutoThrustController(
+                thrust_config,
+                auto_channels=spec['auto_channels'],
+                full_dim=spec['dim'],
+            )
         else:
             self.thrust_controller = None
 
     def _setup_spaces(self) -> None:
+        """基于 vehicle.action_spec 动态配置动作空间。
+
+        AUTO 模式下去除 auto_channels 所标记的通道（由控制器自动管理），
+        MANUAL 模式下使用完整动作空间。
+        观测空间由子类在 __init__ 中定义。
         """
-        配置动作空间。
-        
-        - 自动推力：动作只包含俯仰/偏航指令，推力由控制器补全
-        - 手动推力：动作包含推力+两个角度控制通道
-        
-        注意：观测空间由子类在 __init__ 中定义。
-        """
+        spec = self.vehicle.action_spec
         if self.thrust_mode == ThrustControlMode.AUTO:
+            auto_idx = set(spec['auto_channels'])
+            agent_idx = [i for i in range(spec['dim']) if i not in auto_idx]
             self.action_space = gym.spaces.Box(
-                low=np.array([-1.0, -1.0], dtype=np.float32),
-                high=np.array([1.0, 1.0], dtype=np.float32),
-                dtype=np.float32
+                low=spec['low'][agent_idx].astype(np.float32),
+                high=spec['high'][agent_idx].astype(np.float32),
+                dtype=np.float32,
             )
         else:
             self.action_space = gym.spaces.Box(
-                low=np.array([0.0, -1.0, -1.0], dtype=np.float32),
-                high=np.array([1.0, 1.0, 1.0], dtype=np.float32),
-                dtype=np.float32
+                low=spec['low'].astype(np.float32),
+                high=spec['high'].astype(np.float32),
+                dtype=np.float32,
             )
-        
-        # 观测空间占位符，由子类设置
+
         self.observation_space = None
 
     # ---------- 核心流程 ----------
@@ -213,9 +221,10 @@ class BaseAUVEnv(gym.Env, ABC):
     ) -> Tuple[np.ndarray, Dict[str, Any]]:
         """
         重置环境：
-        1) 设定随机种子，生成世界（地形、障碍、海流）
-        2) 重置载具、导航器、推力控制器
-        3) 调用任务特定初始化，返回首帧观测与元信息
+        1) 设定随机种子，生成世界（地形、海流、边界）
+        2) 调用任务特定初始化，生成任务场景
+        3) 初始化载具出生状态，并基于任务上下文统一生成障碍物
+        4) 重置传感器/观测，返回首帧观测与元信息
         """
         super().reset(seed=seed)
         if seed is not None:
@@ -231,7 +240,6 @@ class BaseAUVEnv(gym.Env, ABC):
         self._step_count = 0
         self._cumulative_reward = 0.0
         self._last_action = None
-        self._episode_count += 1
         self.current_time = 0.0
         
         # 重置终止追踪器（重要：必须在每个episode开始时重置）
@@ -243,11 +251,13 @@ class BaseAUVEnv(gym.Env, ABC):
         # 先执行任务特定初始化（设置目标位置、生成路径/轨迹等）
         task_info = self._task_reset()
         self._task_info = dict(task_info)
-        self._generate_obstacles()
 
         # 然后初始化 vehicle 状态（可以使用任务特定信息）
         initial_state = self._initialize_vehicle_state()
         self.vehicle.reset(initial_state)
+
+        # 在任务场景和出生点都确定后，统一生成障碍物
+        self._generate_obstacles(spawn_position=initial_state[:3])
 
         if self.energy_monitor:
             self.energy_monitor.reset()
@@ -262,23 +272,7 @@ class BaseAUVEnv(gym.Env, ABC):
         if self.renderer is not None:
             self.renderer.reset()
 
-        termination_info = self._build_termination_info(
-            terminated=False,
-            truncated=False,
-            collision_info=None,
-        )
-        info = self._build_info(
-            termination_info,
-            episode=self._build_episode_info(
-                terminated=False,
-                truncated=False,
-                termination_info=termination_info,
-            ),
-            safety_metrics=self._build_safety_metrics(
-                collision_info=None,
-                cost_terms=self._empty_cost_terms(),
-            ),
-        )
+        info = self._build_info()
         return self._get_observation(), info
 
     def _initialize_renderer(self) -> None:
@@ -312,31 +306,9 @@ class BaseAUVEnv(gym.Env, ABC):
         self.current_time += dt
 
         if not np.isfinite(self.vehicle.state).all():
-            observation = self._get_observation()
-            reward = -100.0
-            self._step_count += 1
-            self._cumulative_reward += reward
-
-            termination_info = self._build_termination_info(
-                terminated=False,
-                truncated=True,
-                collision_info=None,
-            )
-            return observation, reward, False, True, self._build_info(
-                termination_info,
-                episode=self._build_episode_info(
-                    terminated=False,
-                    truncated=True,
-                    termination_info=termination_info,
-                ),
-                cost_terms=self._empty_cost_terms(),
-                task_metrics={'progress': 0.0, 'time_progress': self.current_time},
-                safety_metrics=self._build_safety_metrics(
-                    collision_info=None,
-                    cost_terms=self._empty_cost_terms(),
-                ),
-                truncated_reason='numerical_instability',
-            )
+            nan_state = self.vehicle.state.copy()
+            self.vehicle.reset(np.zeros(12))
+            self.termination_tracker.check_numerical_stability(nan_state)
 
         collision_info = self.collision_detector.check_collisions(
             self.vehicle.state,
@@ -348,14 +320,13 @@ class BaseAUVEnv(gym.Env, ABC):
         progress, task_step_info = self._task_step(base_state)
 
         if self.energy_monitor is not None:
-            path_length = self.path.length if self.path is not None else 0.0
+            path_length = self._get_task_reference_length()
             self.energy_monitor.update(self.vehicle, progress, path_length)
 
         task_state = self._build_task_state(base_state, progress, task_step_info)
         state_dict = base_state
         state_dict.update(task_state)
 
-        # 计算奖励（子类实现）
         reward, reward_info = self._compute_reward(state_dict, action_for_reward)
 
         cost_total, raw_cost_info = self._compute_cost(state_dict, action_for_reward)
@@ -366,28 +337,21 @@ class BaseAUVEnv(gym.Env, ABC):
         self._cumulative_reward += reward
         self._last_action = full_action.copy()
 
-        # 使用子类实现的终止判断
+        self.termination_tracker.set_step_count(self._step_count)
         terminated = self._is_terminated(state_dict)
         truncated = self._is_truncated(state_dict)
-        termination_info = self._build_termination_info(
+
+        task_metrics = {'progress': progress, 'time_progress': self.current_time}
+        task_metrics.update(task_state)
+        task_metrics.update(task_step_info)
+
+        info = self._build_info(
             terminated=terminated,
             truncated=truncated,
             collision_info=collision_info,
-        )
-        if terminated or truncated and termination_info.get('success'):
-            self._success_count += 1
-
-        info = self._build_info(
-            termination_info,
-            episode=self._build_episode_info(
-                terminated=terminated,
-                truncated=truncated,
-                termination_info=termination_info,
-            ),
             reward_terms=reward_info,
             cost_terms=cost_terms,
-            task_metrics=self._build_task_metrics(progress, task_step_info, state_dict),
-            safety_metrics=self._build_safety_metrics(collision_info, cost_terms),
+            task_metrics=task_metrics,
         )
 
         return observation, reward, terminated, truncated, info
@@ -395,31 +359,48 @@ class BaseAUVEnv(gym.Env, ABC):
     # ---------- info 构造 ----------
     def _build_info(
         self,
-        termination_info: Dict[str, Any],
         *,
-        episode: Optional[Dict[str, Any]] = None,
+        terminated: bool = False,
+        truncated: bool = False,
+        collision_info: Optional[Dict[str, Any]] = None,
         reward_terms: Optional[Dict[str, Any]] = None,
         cost_terms: Optional[Dict[str, Any]] = None,
         task_metrics: Optional[Dict[str, Any]] = None,
-        safety_metrics: Optional[Dict[str, Any]] = None,
-        truncated_reason: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """统一构建 step/reset/info 字典。"""
+        """统一构建 step/reset info 字典。
+
+        内部调用所有子构建器（termination / episode / safety），调用方只需
+        传入仿真计算的原始结果。
+
+        'episode_summary' 始终存在；'episode' 键仅在 terminated/truncated 时
+        设置，避免与 SB3 Monitor 的 info['episode'] 冲突。
+        """
+        if cost_terms is None:
+            cost_terms = {
+                'components': {}, 'total': 0.0, 'any_violation': False,
+                'violation_count': 0, 'values': {}, 'thresholds': {}, 'violations': {},
+            }
+
+        termination_info = self._build_termination_info(terminated, truncated)
+        done = terminated or truncated
+        episode_info = self._build_episode_info(terminated, truncated, termination_info)
+        safety_metrics = self._build_safety_metrics(collision_info, cost_terms)
+
         info: Dict[str, Any] = {
             'task_name': self.task_name,
             'task': self._task_info.copy(),
             'bounds': self.bounds.to_dict() if self.bounds else None,
-            'episode': episode,
+            'episode_summary': episode_info,
             'termination': termination_info,
             'reward_terms': reward_terms if reward_terms is not None else {},
-            'cost_terms': cost_terms if cost_terms is not None else self._empty_cost_terms(),
+            'cost_terms': cost_terms,
             'task_metrics': task_metrics if task_metrics is not None else {},
-            'safety_metrics': safety_metrics if safety_metrics is not None else {},
+            'safety_metrics': safety_metrics,
         }
+        if done:
+            info['episode'] = info['episode_summary']
         if self.thrust_mode == ThrustControlMode.AUTO and self.thrust_controller is not None:
             info['thrust_controller'] = self.thrust_controller.get_info()
-        if truncated_reason is not None:
-            info['truncated_reason'] = truncated_reason
         return info
 
     # ---------- 通用子流程 ----------
@@ -459,10 +440,7 @@ class BaseAUVEnv(gym.Env, ABC):
     def _simulate_current(self) -> np.ndarray:
         """推进海流模型并返回当前位置的 6D 流速矢量。"""
         if self.current is not None:
-            if hasattr(self.current, 'simulate_step'):
-                self.current.simulate_step()
-            elif hasattr(self.current, 'sim'):
-                self.current.sim()
+            self.current.simulate_step()
             return self.current(self.vehicle.state)
         return np.zeros(6)
 
@@ -480,7 +458,7 @@ class BaseAUVEnv(gym.Env, ABC):
             'time_progress': self.current_time,
             'roll': self.vehicle.roll,
             'roll_rate': self.vehicle.angular_velocity[0],
-            'yaw_rate': self.vehicle.angular_velocity[2] if hasattr(self.vehicle, 'angular_velocity') else 0.0,
+            'yaw_rate': self.vehicle.angular_velocity[2],
             'dt': dt,
         }
 
@@ -497,39 +475,51 @@ class BaseAUVEnv(gym.Env, ABC):
 
         return state_dict
 
-    def _check_base_truncation(self, state_dict: Dict[str, Any] = None) -> bool:
+    def _check_base_truncation(
+        self,
+        state_dict: Dict[str, Any] = None,
+        *,
+        skip_collision: bool = False,
+        max_roll: Optional[float] = None,
+        max_pitch: Optional[float] = None,
+    ) -> bool:
         """基础截断条件：碰撞、步数超限、累积奖励过低、姿态超限。
-        
+
         Args:
-            state_dict: 状态字典，包含碰撞检测结果。如果提供，将检查碰撞终止。
+            state_dict: 状态字典，包含碰撞检测结果。
+            skip_collision: 为 True 时跳过碰撞检查（子类自行管理碰撞逻辑时使用）。
+            max_roll: 覆盖默认最大滚转角阈值（弧度）。
+            max_pitch: 覆盖默认最大俯仰角阈值（弧度）。
         """
         tracker = self.termination_tracker
-        
-        # 0. 碰撞检测（如果提供了 state_dict）
-        if state_dict is not None:
+
+        if tracker.is_truncated:
+            return True
+
+        if not skip_collision and state_dict is not None:
             if tracker.check_collision(state_dict):
                 return True
-        
-        # 1. 步数超限
+
         if self._step_count >= self._max_steps:
             tracker.check_step_limit(self._step_count, self._max_steps)
             return True
-        
-        # 2. 累积奖励过低
+
         if self._cumulative_reward < self._min_reward:
             tracker.check_reward_threshold(self._cumulative_reward, self._min_reward)
             return True
-        
-        # 3. 姿态超限检查（防止万向锁奇异性）
+
+        roll_limit = max_roll if max_roll is not None else self._max_roll
+        pitch_limit = max_pitch if max_pitch is not None else self._max_pitch
         roll = abs(self.vehicle.roll)
         pitch = abs(self.vehicle.pitch)
-        if roll > self._max_roll or pitch > self._max_pitch:
-            tracker.check_attitude(roll, pitch, self._max_roll, self._max_pitch)
+        if roll > roll_limit or pitch > pitch_limit:
+            tracker.check_attitude(roll, pitch, roll_limit, pitch_limit)
             return True
-        
+
         return False
 
 
+    @abstractmethod
     def _initialize_vehicle_state(self) -> np.ndarray:
         """
         初始化 vehicle 状态，由子类实现。
@@ -541,35 +531,40 @@ class BaseAUVEnv(gym.Env, ABC):
         - [9:12] 角速度 (p, q, r)
         """
 
-    def _generate_obstacles(self) -> None:
-        """在任务场景就绪后统一生成障碍物。"""
+    def _generate_obstacles(self, spawn_position: Optional[np.ndarray] = None) -> None:
+        """在任务场景和出生点确定后统一生成障碍物。"""
         self.obstacles = []
         obs_cfg = self._task_config.obstacles
         has_custom_obstacles = bool(getattr(obs_cfg, 'custom_obstacles', None))
         has_obstacle_count = obs_cfg.count is not None and obs_cfg.count > 0
         has_obstacle_preset = obs_cfg.preset != 'none'
 
-        if has_custom_obstacles or has_obstacle_count or has_obstacle_preset:
-            self.obstacles = self.obstacle_generator.generate(
-                obs_cfg,
-                path=self.path,
-                waypoints=self._resolve_obstacle_waypoints(),
-                bounds=self.bounds,
-                terrain=self.terrain,
-            )
+        if not (has_custom_obstacles or has_obstacle_count or has_obstacle_preset):
+            return
 
-    def _resolve_obstacle_waypoints(self) -> Optional[np.ndarray]:
-        """解析障碍物生成需要的参考航点。"""
-        waypoints = getattr(self, 'waypoints', None)
-        if waypoints is None:
-            waypoints = getattr(self, '_waypoints', None)
-        if waypoints is None and self.path is not None and hasattr(self.path, 'waypoints'):
-            waypoints = getattr(self.path, 'waypoints')
-        if waypoints is None:
-            return None
-        if isinstance(waypoints, list) and len(waypoints) == 0:
-            return None
-        return np.asarray(waypoints)
+        obstacle_context = self._get_obstacle_generation_context()
+        reference_points = obstacle_context.get('reference_points')
+        if reference_points is not None:
+            reference_points = np.asarray(reference_points)
+            if reference_points.size == 0:
+                reference_points = None
+
+        self.obstacles = self.obstacle_generator.generate(
+            obs_cfg,
+            bounds=self.bounds,
+            terrain=self.terrain,
+            spawn_position=spawn_position,
+            reference_path=obstacle_context.get('reference_path'),
+            reference_points=reference_points,
+        )
+
+    def _get_obstacle_generation_context(self) -> Dict[str, Any]:
+        """返回障碍物生成所需的任务场景上下文。子类可覆盖。"""
+        return {}
+
+    def _get_task_reference_length(self) -> float:
+        """返回任务参考长度，用于能耗统计。子类可覆盖。"""
+        return 0.0
 
     def _on_reset_complete(self) -> None:
         """reset 钩子：vehicle/sensors 就绪后、观测构建前调用。子类可覆盖。"""
@@ -591,6 +586,79 @@ class BaseAUVEnv(gym.Env, ABC):
         task_step_info: Dict[str, Any],
     ) -> Dict[str, Any]:
         """构建任务相关的状态字段供奖励和任务判定使用。"""
+
+    # ---------- 观测构建辅助 ----------
+    def _obs_vehicle(self) -> np.ndarray:
+        """载具状态观测（9D）：归一化速度 + 姿态 + 角速度。"""
+        return normalize_vehicle_state(self.vehicle)
+
+    def _obs_current(self) -> Optional[np.ndarray]:
+        """洋流速度观测（3D），未启用时返回 None。"""
+        if not self._env_config.observe_current:
+            return None
+        if self.current is not None:
+            current_velocity = self.current(self.vehicle.state)
+        else:
+            current_velocity = np.zeros(3)
+        return normalize_current_velocity(current_velocity)
+
+    def _obs_fls(self) -> Optional[np.ndarray]:
+        """FLS 前视声纳观测，未配置时返回 None。"""
+        if not hasattr(self, 'fls') or self.fls is None:
+            return None
+        if hasattr(self, '_sonar_ranges') and self._sonar_ranges is not None:
+            return self.fls.ranges_to_distances_normalized(self._sonar_ranges)
+        return np.ones(self.fls.n_beams, dtype=np.float32)
+
+    def _obs_dvl(self) -> Optional[np.ndarray]:
+        """DVL 底跟踪观测，未配置时返回 None。"""
+        if not hasattr(self, 'dvl') or self.dvl is None:
+            return None
+        return self.dvl.to_observation(self.vehicle, self.terrain)
+
+    def _obs_energy(self) -> Optional[np.ndarray]:
+        """能量状态观测（3D），未启用时返回 None。"""
+        if not (self._env_config.observe_energy and self._env_config.energy_enabled):
+            return None
+        return normalize_energy_state(self.energy_monitor)
+
+    def _common_obs_dim(self) -> int:
+        """根据 observe_components 计算通用观测维度。"""
+        dim = 0
+        for name in self._task_config.observe_components:
+            if name == 'vehicle':
+                dim += 9
+            elif name == 'current':
+                if self._env_config.observe_current:
+                    dim += 3
+            elif name == 'fls':
+                if hasattr(self, 'fls') and self.fls is not None:
+                    dim += self.fls.n_beams
+            elif name == 'dvl':
+                if hasattr(self, 'dvl') and self.dvl is not None:
+                    dim += self.dvl.observation_size
+            elif name == 'energy':
+                if self._env_config.observe_energy and self._env_config.energy_enabled:
+                    dim += 3
+        return dim
+
+    def _build_common_observation(self) -> list:
+        """根据 observe_components 构建通用观测片段列表。"""
+        _obs_dispatch = {
+            'vehicle': self._obs_vehicle,
+            'current': self._obs_current,
+            'fls': self._obs_fls,
+            'dvl': self._obs_dvl,
+            'energy': self._obs_energy,
+        }
+        parts = []
+        for name in self._task_config.observe_components:
+            fn = _obs_dispatch.get(name)
+            if fn is not None:
+                result = fn()
+                if result is not None:
+                    parts.append(result)
+        return parts
 
     @abstractmethod
     def _get_observation(self) -> np.ndarray:
@@ -658,53 +726,23 @@ class BaseAUVEnv(gym.Env, ABC):
         truncated: bool,
         termination_info: Dict[str, Any],
     ) -> Dict[str, Any]:
-        """构建统一的 episode 摘要。"""
+        """构建统一的 episode 摘要。
+
+        跨 episode 的累积统计（episode 编号、历史成功率等）
+        由训练循环（SB3 Monitor wrapper 等）管理，不在此处维护。
+        """
         done = terminated or truncated
+        success = bool(termination_info.get('success', False)) if done else False
         return {
-            'episode': 1,
             'steps': self._step_count,
             'reward': self._cumulative_reward,
             'done': done,
             'terminated': terminated,
             'truncated': truncated,
-            'success': termination_info.get('success') if done else None,
+            'success': success,
             'termination_reason': termination_info.get('reason', 'not_terminated'),
-            'success_rate': float(bool(termination_info.get('success', False))) if done else 0.0,
         }
 
-    def _build_task_metrics(
-        self,
-        progress: float,
-        task_step_info: Dict[str, Any],
-        state_dict: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        """构建统一的任务指标字典。"""
-        task_metrics: Dict[str, Any] = {
-            'progress': progress,
-            'time_progress': state_dict.get('time_progress', self.current_time),
-        }
-        excluded_keys = {
-            'position',
-            'velocity',
-            'attitude',
-            'collided',
-            'closest_obstacle_distance',
-            'seafloor_collision',
-            'seafloor_clearance',
-            'time_progress',
-            'roll',
-            'roll_rate',
-            'yaw_rate',
-            'dt',
-            'power',
-            'energy_step',
-            'energy_efficiency',
-        }
-        for key, value in state_dict.items():
-            if key not in excluded_keys:
-                task_metrics[key] = value
-        task_metrics.update(task_step_info)
-        return task_metrics
 
     def _build_safety_metrics(
         self,
@@ -744,76 +782,20 @@ class BaseAUVEnv(gym.Env, ABC):
             'violations': dict(cost_info.get('violations', {})),
         }
 
-    def _empty_cost_terms(self) -> Dict[str, Any]:
-        """返回空的标准化成本字典。"""
-        return {
-            'components': {},
-            'total': 0.0,
-            'any_violation': False,
-            'violation_count': 0,
-            'values': {},
-            'thresholds': {},
-            'violations': {},
-        }
-
     def _build_termination_info(
         self,
         terminated: bool,
         truncated: bool,
-        collision_info: Optional[Dict[str, Any]],
     ) -> Dict[str, Any]:
-        """构建统一的终止信息，优先复用环境已有终止追踪器。"""
-        # 优先从 tracker 读取，否则用空字典
-        if hasattr(self, 'get_termination_info'):
-            info = dict(self.get_termination_info())
-        elif hasattr(self, 'termination_tracker'):
-            info = dict(self.termination_tracker.get_termination_info().to_dict())
-        else:
-            info = {}
+        """从 termination_tracker 获取完整的终止信息。
 
-        if terminated or truncated:
-            # 从 tracker 取出的 reason 可能不完整，需要兜底推断
-            reason = info.get('reason', 'not_terminated')
-            if reason == 'not_terminated':
-                c = collision_info or {}
-                if terminated:
-                    reason = 'success'
-                elif c.get('seafloor_collision'):
-                    reason = 'collision_seafloor'
-                elif c.get('collided'):
-                    reason = 'collision_obstacle'
-                else:
-                    reason = 'unknown'
-
-            # reason_category 字典映射，消除冗长 if-elif 链
-            reason_category = info.get('reason_category') or {
-                'success': 'success',
-                'collision_seafloor': 'collision',
-                'collision_obstacle': 'collision',
-            }.get(reason, 'other' if reason.startswith('collision') or reason in {
-                'cross_track_exceeded', 'heading_deviation', 'altitude_exceeded',
-                'out_of_bounds', 'max_steps_exceeded', 'energy_depleted', 'low_reward',
-            } else 'other')
-
-            info.update(
-                reason=reason,
-                reason_category=reason_category,
-                terminated=terminated,
-                truncated=truncated,
-                success=bool(terminated and reason == 'success'),
-                step_count=self._step_count,
-            )
-        else:
-            info.update(
-                reason='not_terminated',
-                reason_category='other',
-                terminated=False,
-                truncated=False,
-                success=False,
-                step_count=self._step_count,
-            )
-
-        info.setdefault('details', {})
+        reason / reason_category / details 全部由 tracker 负责，
+        base_env 仅同步 step() 的 terminated/truncated 标志。
+        """
+        info = self.termination_tracker.get_termination_info().to_dict()
+        info['terminated'] = terminated
+        info['truncated'] = truncated
+        info['step_count'] = self._step_count
         return info
 
     # ---------- 工具 ----------

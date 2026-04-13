@@ -2,7 +2,7 @@
 title: 实验环境与设计
 version: 2.0.0
 created: 2026-03-01
-updated: 2026-03-01
+updated: 2026-04-13
 author: Wang Zihao
 status: draft
 ---
@@ -286,25 +286,38 @@ status: draft
 
 ### 6.2 可复现性
 
-- 所有实验使用固定随机种子 (seed=42)
+- 所有实验使用固定随机种子 (seed=42)，多 seed 使用 42/123/456
 - 评估使用独立种子 (seed=0, 1, 2, ...)
-- 配置文件版本化存储在 `residual_rl/configs/`
-- 实验脚本：`residual_rl/run_experiments.sh`
+- 环境配置预设存储在 `gym_ocean/config/residual_rl/`
+- 训练配置存储在 `algorithms/residual_rl/configs/`
+- 论文实验脚本：`algorithms/residual_rl/run_paper_experiments.py`
 
 ### 6.3 执行命令
 
 ```bash
-# 全流程执行
-./residual_rl/run_experiments.sh all
+# 论文全实验
+python algorithms/residual_rl/run_paper_experiments.py --all
 
-# 分步执行
-./residual_rl/run_experiments.sh collect     # Stage I: 数据收集
-./residual_rl/run_experiments.sh pretrain     # Stage II: BC 预训练
-./residual_rl/run_experiments.sh e1           # E1: 基础性能对比
-./residual_rl/run_experiments.sh e2           # E2: α 消融
-./residual_rl/run_experiments.sh e3           # E3: PID 失效场景
-./residual_rl/run_experiments.sh e4           # E4: 训练安全性
-./residual_rl/run_experiments.sh curriculum   # 课程学习全阶段
+# 指定任务和难度
+python algorithms/residual_rl/run_paper_experiments.py \
+    --task path_following hover --difficulty calm moderate
+
+# 指定方法
+python algorithms/residual_rl/run_paper_experiments.py --method pid res_ppo ar_ppo
+
+# 快速测试（缩短训练步数）
+python algorithms/residual_rl/run_paper_experiments.py --task path_following --quick
+
+# 综合评估
+python algorithms/residual_rl/evaluate.py \
+    --task path_following --config residual_rl/pf_calm --episodes 100
+
+# 消融实验
+python algorithms/residual_rl/run_ablation.py
+
+# 数据采集与 BC 预训练
+python algorithms/residual_rl/collect_pid_data.py
+python algorithms/residual_rl/pretrain_bc.py
 ```
 
 ### 6.4 实验进度追踪

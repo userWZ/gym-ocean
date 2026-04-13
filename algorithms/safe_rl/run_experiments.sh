@@ -152,7 +152,7 @@ run_cacrl() {
 run_ppo_rs() {
     log_info "开始 PPO Reward Shaping 对比训练..."
     
-    # 使用普通 PPO（通过 baselines/train.py）
+    # 使用普通 PPO（通过 algorithms/baseline/train.py）
     local exp_name="ppo_rs_${TIMESTAMP}"
     
     for stage in 1 2 3 4; do
@@ -167,13 +167,13 @@ run_ppo_rs() {
         
         log_info "PPO-RS Stage $stage: $scenario"
         
-        python baselines/train.py \
+        python algorithms/baseline/train.py \
             --scenario "$scenario" \
             --algo ppo \
             --timesteps 500000 \
             --n-envs "$N_ENVS" \
             --seed "$SEED" \
-            --output-dir "baselines/results/ppo_rs" \
+            --output-dir "algorithms/baseline/output/ppo_rs" \
             --exp-name "stage${stage}_${TIMESTAMP}" \
             --verbose 1 || log_warning "Stage $stage 训练可能有问题"
     done

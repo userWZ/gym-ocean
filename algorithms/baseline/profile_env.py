@@ -6,9 +6,9 @@
 为优化决策提供数据支撑。
 
 Usage:
-    python baselines/profile_env.py
-    python baselines/profile_env.py --scenario terrain_following/curriculum/stage1_basic
-    python baselines/profile_env.py --n-envs 8 --use-subproc
+    python algorithms/baseline/profile_env.py
+    python algorithms/baseline/profile_env.py --scenario terrain_following/curriculum/stage1_basic
+    python algorithms/baseline/profile_env.py --n-envs 8 --use-subproc
 """
 
 import argparse

@@ -5,10 +5,10 @@
 展示如何将 PID 控制器接入环境，实现逐步控制，并可视化结果。
 
 Usage:
-    python baselines/classical/terrain_following/demo.py
-    python baselines/classical/terrain_following/demo.py --render
-    python baselines/classical/terrain_following/demo.py --episodes 5 --verbose
-    python baselines/classical/terrain_following/demo.py --save-plots --output-dir ./results
+    python algorithms/baseline/classical/terrain_following/demo.py
+    python algorithms/baseline/classical/terrain_following/demo.py --render
+    python algorithms/baseline/classical/terrain_following/demo.py --episodes 5 --verbose
+    python algorithms/baseline/classical/terrain_following/demo.py --save-plots --output-dir ./results
 """
 
 import argparse

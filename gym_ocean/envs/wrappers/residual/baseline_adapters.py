@@ -48,7 +48,7 @@ class BaselineController(ABC):
 
 
 class PIDBaselineController(BaselineController):
-    """Adapter for ``baselines/classical/path_following/pid.py::PIDController``.
+    """Adapter for ``algorithms/baseline/classical/path_following/pid.py::PIDController``.
 
     Works with PathFollowingEnv. The underlying PID controller uses the
     environment's ``path_follower`` to read heading/pitch/speed errors
@@ -85,7 +85,7 @@ class PIDBaselineController(BaselineController):
 
 
 class LOSPIDBaselineController(BaselineController):
-    """Adapter wrapping ``baselines/classical/terrain_following/pid.py::PIDController``.
+    """Adapter wrapping ``algorithms/baseline/classical/terrain_following/pid.py::PIDController``.
 
     Works with TerrainFollowingEnv.  The underlying waypoint-navigation PID
     directly reads env state (vehicle, tracker, clearance) and outputs
@@ -137,7 +137,7 @@ class _QPMIPathAdapter:
 
 
 class HoverPIDBaselineController(BaselineController):
-    """Adapter for ``baselines/classical/hover/pid.py::PIDController``.
+    """Adapter for ``algorithms/baseline/classical/hover/pid.py::PIDController``.
 
     Works with HoverEnv.  Uses position + heading + depth PID to hold
     the AUV at its target hover position.
@@ -181,7 +181,7 @@ class HoverPIDBaselineController(BaselineController):
 
 
 class HoverLQRBaselineController(BaselineController):
-    """Adapter for ``baselines/classical/hover/lqr.py::LQRController``.
+    """Adapter for ``algorithms/baseline/classical/hover/lqr.py::LQRController``.
 
     Works with HoverEnv.  Uses an LQR feedback law around the hover
     equilibrium for optimal station-keeping.

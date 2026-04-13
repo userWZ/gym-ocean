@@ -3,11 +3,11 @@
 Baseline 模型评估器（加载 baseline/configs/ 配置）。
 
 用法：
-    python baseline/evaluate.py --env Hover
-    python baseline/evaluate.py --all
-    python baseline/evaluate.py --all --episodes 20
-    python baseline/evaluate.py --env PathFollowing --viz
-    python baseline/evaluate.py --all --viz
+    python algorithms/baseline/evaluate_single.py --env Hover
+    python algorithms/baseline/evaluate_single.py --all
+    python algorithms/baseline/evaluate_single.py --all --episodes 20
+    python algorithms/baseline/evaluate_single.py --env PathFollowing --viz
+    python algorithms/baseline/evaluate_single.py --all --viz
 """
 
 import argparse
@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-project_root = Path(__file__).resolve().parent.parent
+project_root = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(project_root))
 
 import matplotlib
@@ -29,7 +29,7 @@ from gym_ocean.config import Config
 from gym_ocean.visualization import AUVVisualizer
 
 BASELINE_DIR = Path(__file__).resolve().parent
-CONFIG_DIR = BASELINE_DIR / 'configs'
+CONFIG_DIR = BASELINE_DIR / 'configs' / 'envs'
 OUTPUT_DIR = BASELINE_DIR / 'output'
 RESULT_DIR = BASELINE_DIR / 'result'
 

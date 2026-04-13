@@ -11,24 +11,24 @@
 
 Usage:
     # 训练单个场景
-    python baselines/train.py --scenario path_following/tests/test_path
+    python algorithms/baseline/train.py --scenario path_following/tests/test_path
 
     # 训练场景组
-    python baselines/train.py --scenario-group tests
-    python baselines/train.py --scenario-group curriculum
+    python algorithms/baseline/train.py --scenario-group tests
+    python algorithms/baseline/train.py --scenario-group curriculum
 
     # 课程学习（带模型迁移）
-    python baselines/train.py --scenario-group curriculum --curriculum-transfer
+    python algorithms/baseline/train.py --scenario-group curriculum --curriculum-transfer
 
     # 使用配置文件
-    python baselines/train.py --scenario-group curriculum --config configs/ppo.yaml
+    python algorithms/baseline/train.py --scenario-group curriculum --config configs/ppo.yaml
 
     # 从预训练模型继续训练
-    python baselines/train.py --scenario path_following/curriculum/intermediate \\
+    python algorithms/baseline/train.py --scenario path_following/curriculum/intermediate \\
         --pretrained results/.../best_model.zip
 
     # 快速测试训练
-    python baselines/train.py --scenario path_following/tests/test_path \\
+    python algorithms/baseline/train.py --scenario path_following/tests/test_path \\
         --timesteps 10000 --n-envs 2
 """
 
@@ -541,7 +541,7 @@ def train_scenario_group(
             scenario_path = Path(scenario)
             eval_output = f"evaluation_plots/{scenario_path.parent}_{scenario_path.name}"
             print(f"\n# 评估 {scenario}")
-            print(f"python baselines/evaluate.py \\")
+            print(f"python algorithms/baseline/evaluate.py \\")
             print(f"    --model {model_path} \\")
             print(f"    --scenario {scenario} \\")
             print(f"    --n-episodes 5 --save-plots \\")
@@ -564,21 +564,21 @@ def main():
         epilog="""
 示例:
   # 训练单个场景
-  python baselines/train.py --scenario path_following/tests/test_path
+  python algorithms/baseline/train.py --scenario path_following/tests/test_path
 
   # 训练场景组
-  python baselines/train.py --scenario-group tests
+  python algorithms/baseline/train.py --scenario-group tests
 
   # 课程学习（带模型迁移，使用推荐步数）
-  python baselines/train.py --scenario-group curriculum \\
+  python algorithms/baseline/train.py --scenario-group curriculum \\
       --curriculum-transfer --use-recommended-timesteps
 
   # 地形跟踪课程学习
-  python baselines/train.py --scenario-group terrain_following \\
+  python algorithms/baseline/train.py --scenario-group terrain_following \\
       --curriculum-transfer --use-recommended-timesteps
 
   # 从预训练模型继续训练
-  python baselines/train.py --scenario path_following/curriculum/intermediate \\
+  python algorithms/baseline/train.py --scenario path_following/curriculum/intermediate \\
       --pretrained results/.../best_model.zip
 
 可用场景组:

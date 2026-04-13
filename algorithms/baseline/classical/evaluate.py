@@ -2,9 +2,9 @@
 Evaluation script for classical controllers.
 
 Usage:
-    python baselines/classical/evaluate.py --task path_following --controller pid
-    python baselines/classical/evaluate.py --task hover --controller pid --n_episodes 50
-    python baselines/classical/evaluate.py --task path_following --controller pid --render
+    python algorithms/baseline/classical/evaluate.py --task path_following --controller pid
+    python algorithms/baseline/classical/evaluate.py --task hover --controller pid --n_episodes 50
+    python algorithms/baseline/classical/evaluate.py --task path_following --controller pid --render
 """
 
 import argparse

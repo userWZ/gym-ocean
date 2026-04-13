@@ -61,6 +61,15 @@ TASKS = {
         'baseline': 'pid',
         'env_cls': 'PathFollowingEnv',
     },
+    'hover': {
+        'configs': {
+            'calm': 'residual_rl/hover_calm',
+            'moderate': 'residual_rl/hover_moderate',
+            'rough': 'residual_rl/hover_strong',
+        },
+        'baseline': 'hover_pid',
+        'env_cls': 'HoverEnv',
+    },
     'trajectory_tracking': {
         'configs': {
             'calm': 'residual_rl/tt_calm',
@@ -70,14 +79,13 @@ TASKS = {
         'baseline': 'trajectory_tracking',
         'env_cls': 'TrajectoryTrackingEnv',
     },
-    'docking': {
+    'terrain_following': {
         'configs': {
-            'calm': 'residual_rl/dock_calm',
-            'moderate': 'residual_rl/dock_moderate',
-            'rough': 'residual_rl/dock_rough',
+            'calm': 'residual_rl/tf_calm',
+            'moderate': 'residual_rl/tf_moderate',
         },
-        'baseline': 'docking_pid',
-        'env_cls': 'DockingEnv',
+        'baseline': 'los_pid',
+        'env_cls': 'TerrainFollowingEnv',
     },
 }
 
@@ -102,12 +110,14 @@ def evaluate_pid(task: str, config_name: str, baseline_name: str,
                  n_episodes: int, output_dir: Path) -> Dict:
     """Evaluate the PID baseline controller (no training needed)."""
     from gym_ocean.config import Config
-    from gym_ocean.envs import PathFollowingEnv, TrajectoryTrackingEnv, DockingEnv
+    from gym_ocean.envs import PathFollowingEnv, HoverEnv, TrajectoryTrackingEnv, DockingEnv, TerrainFollowingEnv
     from gym_ocean.envs.wrappers.residual.baseline_adapters import create_baseline_controller
 
     env_map = {
         'path_following': PathFollowingEnv,
+        'hover': HoverEnv,
         'trajectory_tracking': TrajectoryTrackingEnv,
+        'terrain_following': TerrainFollowingEnv,
         'docking': DockingEnv,
     }
 
@@ -172,7 +182,7 @@ def train_ppo(task: str, config_name: str, timesteps: int,
               output_dir: Path, seed: int = 42) -> Path:
     """Train pure PPO (no residual)."""
     from gym_ocean.config import Config
-    from gym_ocean.envs import PathFollowingEnv, TrajectoryTrackingEnv, DockingEnv
+    from gym_ocean.envs import PathFollowingEnv, HoverEnv, TrajectoryTrackingEnv, DockingEnv, TerrainFollowingEnv
     from stable_baselines3 import PPO
     from stable_baselines3.common.vec_env import SubprocVecEnv, DummyVecEnv
     from stable_baselines3.common.monitor import Monitor
@@ -181,7 +191,9 @@ def train_ppo(task: str, config_name: str, timesteps: int,
 
     env_map = {
         'path_following': PathFollowingEnv,
+        'hover': HoverEnv,
         'trajectory_tracking': TrajectoryTrackingEnv,
+        'terrain_following': TerrainFollowingEnv,
         'docking': DockingEnv,
     }
     env_cls = env_map[task]
@@ -256,7 +268,7 @@ def train_residual(task: str, config_name: str, baseline_name: str,
                    gate_init_beta: float = -2.0) -> Path:
     """Train residual PPO (additive or adaptive mode)."""
     from gym_ocean.config import Config
-    from gym_ocean.envs import PathFollowingEnv, TrajectoryTrackingEnv, DockingEnv
+    from gym_ocean.envs import PathFollowingEnv, HoverEnv, TrajectoryTrackingEnv, DockingEnv, TerrainFollowingEnv
     from gym_ocean.envs.wrappers.residual import wrap_residual_rl
     from gym_ocean.envs.wrappers.residual.gating import AdaptiveResidualExtractor
     from stable_baselines3 import PPO
@@ -267,7 +279,9 @@ def train_residual(task: str, config_name: str, baseline_name: str,
 
     env_map = {
         'path_following': PathFollowingEnv,
+        'hover': HoverEnv,
         'trajectory_tracking': TrajectoryTrackingEnv,
+        'terrain_following': TerrainFollowingEnv,
         'docking': DockingEnv,
     }
     env_cls = env_map[task]
@@ -365,13 +379,15 @@ def evaluate_trained_model(task: str, config_name: str, model_path: Path,
                            gate_init_beta: float = -2.0) -> Dict:
     """Evaluate a trained SB3 model."""
     from gym_ocean.config import Config
-    from gym_ocean.envs import PathFollowingEnv, TrajectoryTrackingEnv, DockingEnv
+    from gym_ocean.envs import PathFollowingEnv, HoverEnv, TrajectoryTrackingEnv, DockingEnv, TerrainFollowingEnv
     from gym_ocean.envs.wrappers.residual import wrap_residual_rl
     from stable_baselines3 import PPO
 
     env_map = {
         'path_following': PathFollowingEnv,
+        'hover': HoverEnv,
         'trajectory_tracking': TrajectoryTrackingEnv,
+        'terrain_following': TerrainFollowingEnv,
         'docking': DockingEnv,
     }
     env_cls = env_map[task]
@@ -532,12 +548,14 @@ def collect_pid_demos(task: str, config_name: str, baseline_name: str,
                       output_dir: Path, n_episodes: int = 100):
     """Collect PID demonstration trajectories for DA-PPO."""
     from gym_ocean.config import Config
-    from gym_ocean.envs import PathFollowingEnv, TrajectoryTrackingEnv, DockingEnv
+    from gym_ocean.envs import PathFollowingEnv, HoverEnv, TrajectoryTrackingEnv, DockingEnv, TerrainFollowingEnv
     from gym_ocean.envs.wrappers.residual.baseline_adapters import create_baseline_controller
 
     env_map = {
         'path_following': PathFollowingEnv,
+        'hover': HoverEnv,
         'trajectory_tracking': TrajectoryTrackingEnv,
+        'terrain_following': TerrainFollowingEnv,
         'docking': DockingEnv,
     }
     env_cls = env_map[task]
@@ -583,7 +601,7 @@ def train_da_ppo(task: str, config_name: str, demo_dir: Path,
     import torch
     import torch.nn as nn
     from gym_ocean.config import Config
-    from gym_ocean.envs import PathFollowingEnv, TrajectoryTrackingEnv, DockingEnv
+    from gym_ocean.envs import PathFollowingEnv, HoverEnv, TrajectoryTrackingEnv, DockingEnv, TerrainFollowingEnv
     from stable_baselines3 import PPO
     from stable_baselines3.common.vec_env import SubprocVecEnv, DummyVecEnv
     from stable_baselines3.common.monitor import Monitor
@@ -592,7 +610,9 @@ def train_da_ppo(task: str, config_name: str, demo_dir: Path,
 
     env_map = {
         'path_following': PathFollowingEnv,
+        'hover': HoverEnv,
         'trajectory_tracking': TrajectoryTrackingEnv,
+        'terrain_following': TerrainFollowingEnv,
         'docking': DockingEnv,
     }
     env_cls = env_map[task]

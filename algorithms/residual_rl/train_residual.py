@@ -205,6 +205,19 @@ def train(args):
     algo_cls = ALGORITHMS[args.algorithm]
 
     policy_kwargs = dict(net_arch=[256, 256])
+    if args.mode == 'adaptive':
+        from gym_ocean.envs.wrappers.residual.gating import AdaptiveResidualExtractor
+        action_dim = train_env.action_space.shape[0]
+        policy_kwargs = dict(
+            features_extractor_class=AdaptiveResidualExtractor,
+            features_extractor_kwargs=dict(
+                baseline_action_dim=action_dim,
+                hidden_dim=64,
+                feature_dim=64,
+                init_beta=args.gate_init_beta,
+            ),
+            net_arch=dict(pi=[256, 256], vf=[256, 256]),
+        )
 
     if args.pretrained:
         print(f"Loading pre-trained model: {args.pretrained}")

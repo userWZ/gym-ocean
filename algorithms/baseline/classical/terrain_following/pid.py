@@ -158,7 +158,8 @@ class PIDController:
             idx: 当前航点索引
             is_final: 是否是最终目标
         """
-        waypoints = env.path.waypoints
+        path = getattr(env, 'path', None) or getattr(env, '_path', None)
+        waypoints = path.waypoints
         num_waypoints = len(waypoints)
         pos = env.vehicle.position
         
@@ -217,7 +218,8 @@ class PIDController:
         
         # 获取目标航点和目标信息
         target, wp_idx, is_final = self._get_target_waypoint(env)
-        goal = env.path.waypoints[-1]
+        path = getattr(env, 'path', None) or getattr(env, '_path', None)
+        goal = path.waypoints[-1]
         dist_to_goal = np.linalg.norm(pos[:2] - goal[:2])
         dist_to_target = np.linalg.norm(pos[:2] - target[:2])
         

@@ -23,7 +23,7 @@ Safe RL 训练脚本 (Wrapper 模式)。
     # 从预训练模型开始
     python safe_rl/train.py \
         --scenario terrain_following/safe_rl/stage4_obstacles \
-        --pretrained baselines/results/terrain_following/curriculum/stage4_ppo.zip \
+        --pretrained algorithms/baseline/output/terrain_following/curriculum/stage4_ppo.zip \
         --timesteps 300000
     
     # CACRL 课程训练

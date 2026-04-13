@@ -36,7 +36,7 @@ echo "========================================"
 for ENV in "${ENVS[@]}"; do
     echo ""
     echo ">>> 训练 $ENV ..."
-    python baseline/train.py --env "$ENV" $TIMESTEPS_FLAG || {
+    python algorithms/baseline/train_single.py --env "$ENV" $TIMESTEPS_FLAG || {
         echo "  [WARN] $ENV 训练失败，继续下一个"
     }
 done
@@ -45,4 +45,4 @@ echo ""
 echo "========================================"
 echo "  全部训练完成，开始评估"
 echo "========================================"
-python baseline/evaluate.py --all
+python algorithms/baseline/evaluate_single.py --all

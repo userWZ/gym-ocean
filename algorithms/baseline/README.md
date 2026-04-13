@@ -222,13 +222,13 @@ tensorboard --logdir algorithms/baseline/output
 
 ```bash
 # 启动后台训练
-./baselines/start_training.sh
+./algorithms/baseline/start_training.sh
 
 # 查看日志
-tail -f baselines/results/train_main_*.log
+tail -f algorithms/baseline/output/train_main_*.log
 
 # 停止训练
-./baselines/stop_training.sh
+./algorithms/baseline/stop_training.sh
 ```
 
 ## 依赖

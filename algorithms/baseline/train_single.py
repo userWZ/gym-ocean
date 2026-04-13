@@ -2,16 +2,16 @@
 """
 Baseline PPO 单环境训练器。
 
-从 baseline/configs/<env>.yaml 加载配置（calm 无洋流），
+从 algorithms/baseline/configs/envs/<env>.yaml 加载配置（calm 无洋流），
 训练 PPO 并评估，验证环境是否能被简单算法完成。
 
 用法：
-    python baseline/train.py --env Hover
-    python baseline/train.py --env PathFollowing --timesteps 500000
-    python baseline/train.py --env DepthTracking --seed 0
+    python algorithms/baseline/train_single.py --env Hover
+    python algorithms/baseline/train_single.py --env PathFollowing --timesteps 500000
+    python algorithms/baseline/train_single.py --env DepthTracking --seed 0
 
     # 查看所有可用环境
-    python baseline/train.py --list
+    python algorithms/baseline/train_single.py --list
 """
 
 import argparse
@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-project_root = Path(__file__).resolve().parent.parent
+project_root = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(project_root))
 
 from stable_baselines3 import PPO
@@ -35,7 +35,7 @@ import gym_ocean
 from gym_ocean.config import Config
 
 BASELINE_DIR = Path(__file__).resolve().parent
-CONFIG_DIR = BASELINE_DIR / 'configs'
+CONFIG_DIR = BASELINE_DIR / 'configs' / 'envs'
 OUTPUT_DIR = BASELINE_DIR / 'output'
 
 # 环境名 -> 配置文件名（无后缀）+ 推荐步数

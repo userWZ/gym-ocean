@@ -2,7 +2,7 @@
 title: 残差强化学习方法详解
 version: 2.0.0
 created: 2026-03-01
-updated: 2026-03-01
+updated: 2026-04-13
 author: Wang Zihao
 status: draft
 ---
@@ -70,24 +70,24 @@ $$a_t = \text{clip}\Big(\pi_{\text{base}}(s_t) + \alpha \cdot (\mathbf{a}_{\text
 基线控制器通过统一的 `BaselineController` 接口封装，当前支持两种：
 
 **PIDBaselineController** — 用于 PathFollowing 任务：
-- 内部使用 `PIDController`（来自 `baselines/classical/path_following/pid.py`）
+- 内部使用 `PIDController`（来自 `algorithms/baseline/classical/path_following/pid.py`）
 - 通过环境的 `path_follower` 获取航向/俯仰/速度误差
 - 输出：`[thrust, rudder, elevator]`（manual 模式）或 `[rudder, elevator]`（auto 模式）
 
 **LOSPIDBaselineController** — 用于 TerrainFollowing 任务：
-- 内部使用 `LOSPIDController`（来自 `baselines/classical/terrain_following/los_pid.py`）
+- 内部使用 `PIDController`（来自 `algorithms/baseline/classical/terrain_following/pid.py`）
 - LOS 导引律计算期望航向，高度控制器计算期望俯仰，PID 跟踪两者
 - 从环境中提取：载具位置/速度/姿态、离底高度、路径对象、路径进度
 - 通过 `_QPMIPathAdapter` 桥接 QPMI 路径接口（`path(u)` / `calculate_gradient(u)`）与 LOSPIDController 期望的接口（`path.evaluate(u)` / `path.get_tangent(u)`）
 - 输出顺序统一为 `[rudder, elevator]`（auto 模式）
 
 **HoverPIDBaselineController** — 用于 Hover 任务：
-- 内部使用 `PIDController`（来自 `baselines/classical/hover/pid.py`）
+- 内部使用 `PIDController`（来自 `algorithms/baseline/classical/hover/pid.py`）
 - 位置 PID 控制水平距离 → thrust，航向 PID → rudder，深度 PID → elevator
 - 输出：`[thrust, rudder, elevator]`（manual 模式）或 `[rudder, elevator]`（auto 模式）
 
 **HoverLQRBaselineController** — 用于 Hover 任务（替代方案）：
-- 内部使用 `LQRController`（来自 `baselines/classical/hover/lqr.py`）
+- 内部使用 `LQRController`（来自 `algorithms/baseline/classical/hover/lqr.py`）
 - 基于离散时间 Riccati 方程的最优反馈增益
 - 8 维简化状态 → 3 维控制输出
 

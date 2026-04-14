@@ -9,7 +9,7 @@
 - 起点和目标点随机生成（支持课程学习）
 
 观测空间 (~18 维)：
-    [0:9]   normalize_vehicle_state    速度+姿态+角速度
+    [0:9]   vehicle_state              速度+姿态+角速度
     [9:11]  goal_dir_xy               归一化目标方向（NED x,y）
     [11]    goal_dist_norm            归一化目标距离
     [12:15] current_velocity_norm     洋流速度
@@ -25,12 +25,12 @@ import gymnasium as gym
 from ..base_env import BaseAUVEnv
 from .rewards import TidalNavReward
 from ..components.observation import (
-    normalize_current_velocity,
     FLS,
     FLSConfig,
     DVL,
     DVLConfig,
 )
+from ..components.observation import ObsBounds
 
 
 class TidalNavEnv(BaseAUVEnv):
@@ -94,15 +94,11 @@ class TidalNavEnv(BaseAUVEnv):
             max_distance=self._max_goal_distance,
         )
 
-        task_obs = 3  # goal dir_xy(2) + dist(1)
-        obs_dim = self._common_obs_dim() + task_obs
-
-        self.observation_space = gym.spaces.Box(
-            low=-1.0,
-            high=1.0,
-            shape=(obs_dim,),
-            dtype=np.float32,
+        task_bounds = ObsBounds(
+            low=np.array([-1.0, -1.0, 0.0], dtype=np.float32),
+            high=np.array([1.0, 1.0, self._max_goal_distance], dtype=np.float32),
         )
+        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
 
         # 内部任务状态
         self._goal_position: Optional[np.ndarray] = None
@@ -286,36 +282,19 @@ class TidalNavEnv(BaseAUVEnv):
     # 观测
     # ------------------------------------------------------------------
 
-    def _obs_current(self):
-        """潮流导航使用 NED 坐标系洋流速度。"""
-        if not self._env_config.observe_current:
-            return None
-        if self.current is not None:
-            current_velocity = self.current.get_velocity(self.vehicle.position)
-        else:
-            current_velocity = np.zeros(3)
-        return normalize_current_velocity(current_velocity)
-
     def _get_observation(self) -> np.ndarray:
-        obs_parts = [self._obs_vehicle()]
+        obs_parts = self._build_common_observation()
 
         pos = self.vehicle.position
         if self._goal_position is not None:
             delta = self._goal_position - pos
             dist = float(np.linalg.norm(delta))
             dir_xy = delta[:2] / max(dist, 1e-6) if dist > 1e-6 else np.zeros(2)
-            dist_norm = np.clip(dist / self._max_goal_distance, 0.0, 1.0)
         else:
             dir_xy = np.zeros(2)
-            dist_norm = 1.0
+            dist = float(self._max_goal_distance)
 
-        obs_parts.append(np.array([dir_xy[0], dir_xy[1], dist_norm], dtype=np.float32))
-
-        for part in (
-            self._obs_fls(), self._obs_dvl(), self._obs_current(), self._obs_energy(),
-        ):
-            if part is not None:
-                obs_parts.append(part)
+        obs_parts.append(np.array([dir_xy[0], dir_xy[1], dist], dtype=np.float32))
 
         return np.concatenate(obs_parts).astype(np.float32)
 

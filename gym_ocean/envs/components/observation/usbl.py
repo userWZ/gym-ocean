@@ -20,6 +20,7 @@ import numpy as np
 
 from ....config._core.sensor import USBLConfig
 from ....utils import ssa, Rzyx
+from .observation_utils import ObsBounds
 
 
 class USBL:
@@ -39,6 +40,14 @@ class USBL:
 
     def __init__(self, config: Optional[USBLConfig] = None):
         self.config = config or USBLConfig()
+
+    @property
+    def observation_bounds(self) -> ObsBounds:
+        """USBL 观测 4D 的物理范围：[range(m), azimuth(rad), elevation(rad), quality]。"""
+        return ObsBounds(
+            low=np.array([0.0, -np.pi, -np.pi / 2, 0.0], dtype=np.float32),
+            high=np.array([self.config.max_range, np.pi, np.pi / 2, 1.0], dtype=np.float32),
+        )
 
     @property
     def observation_size(self) -> int:
@@ -127,24 +136,20 @@ class USBL:
         vehicle_attitude: np.ndarray,
         beacon_position: np.ndarray,
         np_random: Optional[np.random.Generator] = None,
+        **_kwargs,
     ) -> np.ndarray:
         """
-        统一归一化接口：测量并返回扁平观测向量。
+        测量并返回原始物理值的扁平观测向量 (4,)。
 
         Returns:
-            (4,) array: [range_norm, azimuth_norm, elevation_norm, quality]
-            所有值在 [-1, 1] 内。
+            [range(m), azimuth(rad), elevation(rad), quality∈[0,1]]
         """
         m = self.measure(vehicle_position, vehicle_attitude, beacon_position, np_random)
+        raw_range = m['range'] * self.config.max_range
         return np.array([
-            m['range'] * 2 - 1,
-            np.clip(m['azimuth'] / np.pi, -1, 1),
-            np.clip(m['elevation'] / (np.pi / 2), -1, 1),
-            m['quality'] * 2 - 1,
+            raw_range, m['azimuth'], m['elevation'], m['quality'],
         ], dtype=np.float32)
 
-    # 向后兼容别名
-    measure_to_observation = to_observation
 
     def reset(self) -> None:
         """重置传感器状态（预留接口）。"""

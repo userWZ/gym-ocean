@@ -9,7 +9,7 @@
 - 更适合作为纯导航能力的 benchmark
 
 观测空间 (~17-20 维)：
-    [0:9]   normalize_vehicle_state    速度+姿态+角速度
+    [0:9]   vehicle_state              速度+姿态+角速度
     [9:11]  wp_dir_xy                 当前航点 NED 方向
     [11]    wp_dist_norm              当前航点归一化距离
     [12:13] waypoint_progress         (当前索引/总数, 剩余/总数)
@@ -27,12 +27,12 @@ import gymnasium as gym
 from ..base_env import BaseAUVEnv
 from .rewards import WaypointNavReward
 from ..components.observation import (
-    normalize_current_velocity,
     FLS,
     FLSConfig,
     DVL,
     DVLConfig,
 )
+from ..components.observation import ObsBounds
 
 
 class WaypointNavEnv(BaseAUVEnv):
@@ -89,12 +89,11 @@ class WaypointNavEnv(BaseAUVEnv):
             max_leg_distance=self._max_leg_distance,
         )
 
-        task_obs = 4 + 2  # wp_dir(3)+dist(1) + progress(2)
-        obs_dim = self._common_obs_dim() + task_obs
-
-        self.observation_space = gym.spaces.Box(
-            low=-1.0, high=1.0, shape=(obs_dim,), dtype=np.float32,
+        task_bounds = ObsBounds(
+            low=np.array([-1.0, -1.0, -1.0, 0.0, 0.0, 0.0], dtype=np.float32),
+            high=np.array([1.0, 1.0, 1.0, self._max_leg_distance, 1.0, 1.0], dtype=np.float32),
         )
+        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
 
         # 任务状态
         self._waypoints: List[np.ndarray] = []
@@ -312,18 +311,8 @@ class WaypointNavEnv(BaseAUVEnv):
             'reference_points': np.asarray(self._waypoints) if self._waypoints else None,
         }
 
-    def _obs_current(self):
-        """航点导航使用 NED 坐标系洋流速度。"""
-        if not self._env_config.observe_current:
-            return None
-        if self.current is not None:
-            current_velocity = self.current.get_velocity(self.vehicle.position)
-        else:
-            current_velocity = np.zeros(3)
-        return normalize_current_velocity(current_velocity)
-
     def _get_observation(self) -> np.ndarray:
-        obs_parts = [self._obs_vehicle()]
+        obs_parts = self._build_common_observation()
 
         pos = self.vehicle.position
         if not self._all_reached and self._current_wp_idx < len(self._waypoints):
@@ -331,22 +320,17 @@ class WaypointNavEnv(BaseAUVEnv):
             delta = target - pos
             dist = float(np.linalg.norm(delta))
             dir_3d = delta / dist if dist > 1e-6 else np.zeros(3)
-            dist_norm = np.clip(dist / self._max_leg_distance, 0.0, 1.0)
         else:
             dir_3d = np.zeros(3)
-            dist_norm = 0.0
+            dist = 0.0
 
-        obs_parts.append(np.array([dir_3d[0], dir_3d[1], dir_3d[2], dist_norm], dtype=np.float32))
+        obs_parts.append(np.array(
+            [dir_3d[0], dir_3d[1], dir_3d[2], dist], dtype=np.float32,
+        ))
 
         n = len(self._waypoints)
         completed = min(self._current_wp_idx, n) / max(n, 1)
         obs_parts.append(np.array([completed, 1.0 - completed], dtype=np.float32))
-
-        for part in (
-            self._obs_fls(), self._obs_dvl(), self._obs_current(), self._obs_energy(),
-        ):
-            if part is not None:
-                obs_parts.append(part)
 
         return np.concatenate(obs_parts).astype(np.float32)
 

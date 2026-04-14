@@ -27,12 +27,12 @@ from typing import Dict, TYPE_CHECKING, Optional
 import numpy as np
 
 from ....config._core.sensor import DVLConfig
+from .observation_utils import ObsBounds, DEFAULT_RANGES
 
 if TYPE_CHECKING:
     from ....environment.terrain import Terrain
 
-MAX_ALTITUDE_NORM = 60.0
-MAX_VELOCITY_NORM = 3.0
+MAX_ALTITUDE = 60.0
 
 
 class DVL:
@@ -53,6 +53,20 @@ class DVL:
     def observation_size(self) -> int:
         """DVL 输出的观测维度：velocity(3) [+ altitude(1)]。"""
         return 4 if self.config.include_altitude else 3
+
+    @property
+    def observation_bounds(self) -> ObsBounds:
+        """DVL 观测的物理范围。"""
+        r = DEFAULT_RANGES
+        vel_high = np.array([
+            r.surge_velocity_max, r.sway_velocity_max, r.heave_velocity_max,
+        ], dtype=np.float32)
+        if self.config.include_altitude:
+            return ObsBounds(
+                low=np.concatenate([-vel_high, [0.0]]).astype(np.float32),
+                high=np.concatenate([vel_high, [MAX_ALTITUDE]]).astype(np.float32),
+            )
+        return ObsBounds(low=-vel_high, high=vel_high)
 
     def reset(self, seed: int | None = None) -> None:
         """重置随机数生成器。"""
@@ -104,27 +118,18 @@ class DVL:
         altitude = self.measure_altitude(vessel, terrain) if self.config.include_altitude else 0.0
         return {"velocity": velocity, "altitude": float(altitude)}
 
-    def to_observation(
-        self,
-        vessel,
-        terrain: "Terrain" = None,
-    ) -> np.ndarray:
+    def to_observation(self, vessel, terrain: "Terrain" = None, **_kwargs) -> np.ndarray:
         """
-        返回归一化的扁平观测向量，维度 = observation_size。
+        返回原始物理值的扁平观测向量，维度 = observation_size。
 
-        velocity → clip(v / MAX_VELOCITY_NORM, -1, 1)
-        altitude → clip(alt / MAX_ALTITUDE_NORM, 0, 1)
+        velocity → body-frame water-track 速度 (m/s)
+        altitude → 离底高度 (m)
         """
         vel = self.measure_velocity(vessel)
-        vel_norm = np.clip(vel / MAX_VELOCITY_NORM, -1.0, 1.0)
-
         if self.config.include_altitude:
             alt = self.measure_altitude(vessel, terrain)
-            alt_norm = np.clip(alt / MAX_ALTITUDE_NORM, 0.0, 1.0)
-            return np.concatenate([vel_norm, [alt_norm]]).astype(np.float32)
-
-        return vel_norm.astype(np.float32)
+            return np.concatenate([vel, [alt]]).astype(np.float32)
+        return vel.astype(np.float32)
 
     def __repr__(self) -> str:
         return f"DVL(include_altitude={self.config.include_altitude})"
-

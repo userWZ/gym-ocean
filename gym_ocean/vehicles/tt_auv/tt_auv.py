@@ -198,7 +198,10 @@ class TTAUV(Vehicle):
 
     @property
     def velocity(self) -> np.ndarray:
-        return self._state[6:12].copy()
+        """NED 世界系 3D 绝对速度 [vx, vy, vz] (m/s)。"""
+        body_vel = self._state[6:9]
+        roll, pitch, yaw = self._state[3], self._state[4], self._state[5]
+        return geomutils.body_to_world_velocity(body_vel, roll, pitch, yaw)
 
     @property
     def attitude(self) -> np.ndarray:
@@ -214,11 +217,12 @@ class TTAUV(Vehicle):
 
     @property
     def relative_velocity(self) -> np.ndarray:
-        return self._state[6:12] - self._current_velocity
+        """体轴系相对水流线速度 [u_r, v_r, w_r] (m/s)，3D。"""
+        return (self._state[6:9] - self._current_velocity[:3]).copy()
 
     @property
     def relative_speed(self) -> float:
-        return float(np.linalg.norm(self.relative_velocity[0:3]))
+        return float(np.linalg.norm(self.relative_velocity))
 
     @property
     def roll(self) -> float:

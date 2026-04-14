@@ -267,7 +267,10 @@ class Remus100(Vehicle):
     
     @property
     def velocity(self) -> np.ndarray:
-        """Get velocity in world frame."""
+        """NED 世界系 3D 绝对速度 [vx, vy, vz] (m/s)。
+
+        Remus100 的 state[6:9] 是体轴绝对速度 ν，旋转到 NED 即可。
+        """
         body_vel = self._state[6:9]
         roll, pitch, yaw = self.attitude
         return geomutils.body_to_world_velocity(body_vel, roll, pitch, yaw)
@@ -279,12 +282,15 @@ class Remus100(Vehicle):
     
     @property
     def angular_velocity(self) -> np.ndarray:
-        """Get angular velocity [p, q, r] in body frame."""
+        """体轴系绝对角速度 [p, q, r] (rad/s)。"""
         return self._state[9:12]
     
     @property
     def relative_velocity(self) -> np.ndarray:
-        """Get velocity relative to water in body frame [u_r, v_r, w_r]."""
+        """体轴系相对水流线速度 [u_r, v_r, w_r] (m/s)，3D。
+
+        Remus100 的 state[6:9] 是绝对速度 ν，需要显式减去 ν_c。
+        """
         return self._state[6:9] - self._nu_c_body
     
     @property

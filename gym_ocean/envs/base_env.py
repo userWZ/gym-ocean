@@ -30,9 +30,11 @@ from .components import (
 from .components.safety import CollisionDetector
 from .components.obstacles import ObstacleGenerator
 from .components.observation import (
-    normalize_vehicle_state,
-    normalize_current_velocity,
-    normalize_energy_state,
+    ObsBounds,
+    DEFAULT_RANGES,
+    build_vehicle_state,
+    build_current_velocity,
+    build_energy_state,
 )
 from ..environment.environs_generator import EnvironsGenerator
 
@@ -588,39 +590,63 @@ class BaseAUVEnv(gym.Env, ABC):
         """构建任务相关的状态字段供奖励和任务判定使用。"""
 
     # ---------- 观测构建辅助 ----------
+
     def _obs_vehicle(self) -> np.ndarray:
-        """载具状态观测（9D）：归一化速度 + 姿态 + 角速度。"""
-        return normalize_vehicle_state(self.vehicle)
+        """载具状态观测（9D）：线速度 + 姿态角 + 角速度，原始物理值。"""
+        return build_vehicle_state(self.vehicle)
 
     def _obs_current(self) -> Optional[np.ndarray]:
-        """洋流速度观测（3D），未启用时返回 None。"""
+        """洋流速度观测（NED 世界系 3D, m/s），未启用时返回 None。"""
         if not self._env_config.observe_current:
             return None
         if self.current is not None:
-            current_velocity = self.current(self.vehicle.state)
-        else:
-            current_velocity = np.zeros(3)
-        return normalize_current_velocity(current_velocity)
+            return build_current_velocity(
+                self.current.get_velocity(self.vehicle.position),
+            )
+        return np.zeros(3, dtype=np.float32)
 
     def _obs_fls(self) -> Optional[np.ndarray]:
-        """FLS 前视声纳观测，未配置时返回 None。"""
+        """FLS 前视声纳观测（原始距离 m），未配置时返回 None。"""
         if not hasattr(self, 'fls') or self.fls is None:
             return None
         if hasattr(self, '_sonar_ranges') and self._sonar_ranges is not None:
-            return self.fls.ranges_to_distances_normalized(self._sonar_ranges)
-        return np.ones(self.fls.n_beams, dtype=np.float32)
+            return self.fls.to_observation(self._sonar_ranges)
+        return np.full(self.fls.n_beams, self.fls.config.max_range, dtype=np.float32)
 
     def _obs_dvl(self) -> Optional[np.ndarray]:
-        """DVL 底跟踪观测，未配置时返回 None。"""
+        """DVL 底跟踪观测（原始物理值），未配置时返回 None。"""
         if not hasattr(self, 'dvl') or self.dvl is None:
             return None
         return self.dvl.to_observation(self.vehicle, self.terrain)
 
     def _obs_energy(self) -> Optional[np.ndarray]:
-        """能量状态观测（3D），未启用时返回 None。"""
+        """能量状态观测（3D，原始物理值），未启用时返回 None。"""
         if not (self._env_config.observe_energy and self._env_config.energy_enabled):
             return None
-        return normalize_energy_state(self.energy_monitor)
+        return build_energy_state(self.energy_monitor)
+
+    def _obs_bounds_vehicle(self) -> ObsBounds:
+        return DEFAULT_RANGES.vehicle_state_bounds
+
+    def _obs_bounds_current(self) -> Optional[ObsBounds]:
+        if not self._env_config.observe_current:
+            return None
+        return DEFAULT_RANGES.current_velocity_bounds
+
+    def _obs_bounds_fls(self) -> Optional[ObsBounds]:
+        if not hasattr(self, 'fls') or self.fls is None:
+            return None
+        return self.fls.observation_bounds
+
+    def _obs_bounds_dvl(self) -> Optional[ObsBounds]:
+        if not hasattr(self, 'dvl') or self.dvl is None:
+            return None
+        return self.dvl.observation_bounds
+
+    def _obs_bounds_energy(self) -> Optional[ObsBounds]:
+        if not (self._env_config.observe_energy and self._env_config.energy_enabled):
+            return None
+        return DEFAULT_RANGES.energy_state_bounds
 
     def _common_obs_dim(self) -> int:
         """根据 observe_components 计算通用观测维度。"""
@@ -641,6 +667,39 @@ class BaseAUVEnv(gym.Env, ABC):
                 if self._env_config.observe_energy and self._env_config.energy_enabled:
                     dim += 3
         return dim
+
+    def _common_obs_bounds(self) -> ObsBounds:
+        """根据 observe_components 拼接通用观测的物理范围。"""
+        _bounds_dispatch = {
+            'vehicle': self._obs_bounds_vehicle,
+            'current': self._obs_bounds_current,
+            'fls': self._obs_bounds_fls,
+            'dvl': self._obs_bounds_dvl,
+            'energy': self._obs_bounds_energy,
+        }
+        lows, highs = [], []
+        for name in self._task_config.observe_components:
+            fn = _bounds_dispatch.get(name)
+            if fn is not None:
+                b = fn()
+                if b is not None:
+                    lows.append(b.low)
+                    highs.append(b.high)
+        if not lows:
+            return ObsBounds(
+                low=np.array([], dtype=np.float32),
+                high=np.array([], dtype=np.float32),
+            )
+        return ObsBounds(
+            low=np.concatenate(lows),
+            high=np.concatenate(highs),
+        )
+
+    def _build_obs_space(self, common_bounds: ObsBounds, task_bounds: ObsBounds) -> gym.spaces.Box:
+        """将通用观测 bounds 和任务 bounds 拼接为 observation_space。"""
+        low = np.concatenate([common_bounds.low, task_bounds.low]).astype(np.float32)
+        high = np.concatenate([common_bounds.high, task_bounds.high]).astype(np.float32)
+        return gym.spaces.Box(low=low, high=high, dtype=np.float32)
 
     def _build_common_observation(self) -> list:
         """根据 observe_components 构建通用观测片段列表。"""

@@ -65,8 +65,6 @@ class AutoThrustController:
         """通过 PI 控制器计算推力指令以维持巡航速度。"""
         if hasattr(vehicle, 'relative_velocity'):
             current_speed = vehicle.relative_velocity[0]
-        elif hasattr(vehicle, 'velocity'):
-            current_speed = vehicle.velocity[0]
         else:
             current_speed = 0.0
 

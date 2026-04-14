@@ -17,7 +17,7 @@ def test_ntnu_initialization():
     assert auv.state.shape == (12,)
     assert auv.position.shape == (3,)
     assert auv.attitude.shape == (3,)
-    assert auv.velocity.shape == (6,)
+    assert auv.velocity.shape == (3,)  # NED 世界系 3D 绝对速度
     assert auv.mass > 0
     assert auv.length > 0
 

@@ -24,6 +24,7 @@ from ..components.observation import (
     FLSConfig,
     DVL,
     DVLConfig,
+    ObsBounds,
     USBL,
     USBLConfig,
 )
@@ -95,14 +96,21 @@ class TargetTrackingEnv(BaseAUVEnv):
             max_distance=self._max_distance,
         )
 
-        task_obs = 3 + 1 + 1 + 1  # rel_velocity + dist_error + closing_speed + stable_progress
+        _ms = max(self._max_target_speed, 1.0)
+        _md = self._max_distance
+        task_lows = []
+        task_highs = []
         if self.usbl is not None:
-            task_obs += self.usbl.observation_size
-        obs_dim = self._common_obs_dim() + task_obs
-
-        self.observation_space = gym.spaces.Box(
-            low=-1.0, high=1.0, shape=(obs_dim,), dtype=np.float32,
+            ub = self.usbl.observation_bounds
+            task_lows.append(ub.low)
+            task_highs.append(ub.high)
+        task_lows.append(np.array([-_ms, -_ms, -_ms, -_md, -_ms, 0.0], dtype=np.float32))
+        task_highs.append(np.array([_ms, _ms, _ms, _md, _ms, float(self._hold_duration)], dtype=np.float32))
+        task_bounds = ObsBounds(
+            low=np.concatenate(task_lows),
+            high=np.concatenate(task_highs),
         )
+        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
 
         self._target_position = np.zeros(3, dtype=np.float64)
         self._target_velocity = np.zeros(3, dtype=np.float64)
@@ -251,41 +259,24 @@ class TargetTrackingEnv(BaseAUVEnv):
         }
 
     def _get_observation(self) -> np.ndarray:
-        obs_parts = [self._obs_vehicle()]
-
-        current_obs = self._obs_current()
-        if current_obs is not None:
-            obs_parts.append(current_obs)
+        obs_parts = self._build_common_observation()
 
         if self.usbl is not None:
-            if self._target_measurement is None:
-                obs_parts.append(np.array([-1.0, 0.0, 0.0, -1.0], dtype=np.float32))
-            else:
-                m = self._target_measurement
+            if self._target_measurement is None or self._target_position is None:
                 obs_parts.append(np.array([
-                    m['range'] * 2 - 1,
-                    np.clip(m['azimuth'] / np.pi, -1.0, 1.0),
-                    np.clip(m['elevation'] / (np.pi / 2), -1.0, 1.0),
-                    m['quality'] * 2 - 1,
+                    self.usbl.config.max_range, 0.0, 0.0, 0.0,
                 ], dtype=np.float32))
+            else:
+                obs_parts.append(self.usbl.to_observation(
+                    self.vehicle.position, self.vehicle.attitude,
+                    self._target_position, self.np_random,
+                ))
 
         rel_vel_body = self._compute_relative_velocity_body()
-        obs_parts.append(
-            np.clip(rel_vel_body / max(self._max_target_speed, 1e-6), -1.0, 1.0).astype(np.float32)
-        )
-        obs_parts.append(np.array([np.clip(
-            self._distance_error / max(self._distance_tolerance, 1e-6), -1.0, 1.0,
-        )], dtype=np.float32))
-        obs_parts.append(np.array([np.clip(
-            self._closing_speed / max(self._max_target_speed, 1e-6), -1.0, 1.0,
-        )], dtype=np.float32))
-        obs_parts.append(np.array([
-            min(self._tracking_stable_steps / max(self._hold_duration, 1), 1.0),
-        ], dtype=np.float32))
-
-        for part in (self._obs_fls(), self._obs_dvl(), self._obs_energy()):
-            if part is not None:
-                obs_parts.append(part)
+        obs_parts.append(rel_vel_body.astype(np.float32))
+        obs_parts.append(np.array([self._distance_error], dtype=np.float32))
+        obs_parts.append(np.array([self._closing_speed], dtype=np.float32))
+        obs_parts.append(np.array([float(self._tracking_stable_steps)], dtype=np.float32))
 
         return np.concatenate(obs_parts).astype(np.float32)
 

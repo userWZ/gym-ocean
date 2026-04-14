@@ -10,7 +10,7 @@
 - step:        阶跃深度变化（考验响应速度）
 
 观测空间 (~12-18 维)：
-    [0:9]   normalize_vehicle_state    速度+姿态+角速度
+    [0:9]   vehicle_state              速度+姿态+角速度
     [9]     depth_error_norm           归一化深度误差
     [10]    target_depth_rate_norm     目标深度变化速率
     [11:14] current_velocity           洋流速度（如启用）
@@ -28,7 +28,7 @@ from ..base_env import BaseAUVEnv
 from ..components import TerminationReason
 from .rewards import DepthTrackingReward
 from ..components.observation import (
-    normalize_current_velocity,
+    ObsBounds,
     FLS,
     FLSConfig,
     DVL,
@@ -88,12 +88,11 @@ class DepthTrackingEnv(BaseAUVEnv):
             max_depth_error=self._max_depth_error,
         )
 
-        task_obs = 2  # depth_error + target_rate
-        obs_dim = self._common_obs_dim() + task_obs
-
-        self.observation_space = gym.spaces.Box(
-            low=-1.0, high=1.0, shape=(obs_dim,), dtype=np.float32,
+        task_bounds = ObsBounds(
+            low=np.array([-self._max_depth_error, -2.0], dtype=np.float32),
+            high=np.array([self._max_depth_error, 2.0], dtype=np.float32),
         )
+        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
 
         # 任务状态
         self._target_depth: float = self._target_depth_const
@@ -227,32 +226,15 @@ class DepthTrackingEnv(BaseAUVEnv):
     # 观测
     # ------------------------------------------------------------------
 
-    def _obs_current(self):
-        """深度跟踪使用 NED 坐标系洋流速度（而非体坐标系）。"""
-        if not self._env_config.observe_current:
-            return None
-        if self.current is not None:
-            current_velocity = self.current.get_velocity(self.vehicle.position)
-        else:
-            current_velocity = np.zeros(3)
-        return normalize_current_velocity(current_velocity)
-
     def _get_observation(self) -> np.ndarray:
-        obs_parts = [self._obs_vehicle()]
+        obs_parts = self._build_common_observation()
 
-        depth_error = (self.vehicle.position[2] - self._target_depth) / self._max_depth_error
+        raw_depth_error = self.vehicle.position[2] - self._target_depth
         dt = self._env_config.step_size
         target_rate = (self._target_depth - self._prev_target_depth) / dt
         obs_parts.append(np.array([
-            float(np.clip(depth_error, -1.0, 1.0)),
-            float(np.clip(target_rate / 2.0, -1.0, 1.0)),
+            float(raw_depth_error), float(target_rate),
         ], dtype=np.float32))
-
-        for part in (
-            self._obs_fls(), self._obs_dvl(), self._obs_current(), self._obs_energy(),
-        ):
-            if part is not None:
-                obs_parts.append(part)
 
         return np.concatenate(obs_parts).astype(np.float32)
 

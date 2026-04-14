@@ -4,12 +4,13 @@ from .fls import FLS, FLSConfig
 from .usbl import USBL, USBLConfig
 from .dvl import DVL, DVLConfig
 from .observation_utils import (
-    NormalizationConfig,
-    DEFAULT_NORM,
-    normalize_vehicle_state,
-    normalize_current_velocity,
-    normalize_heading_errors,
-    normalize_energy_state,
+    ObsBounds,
+    PhysicalRanges,
+    DEFAULT_RANGES,
+    build_vehicle_state,
+    build_current_velocity,
+    build_heading_errors,
+    build_energy_state,
 )
 
 __all__ = [
@@ -19,10 +20,11 @@ __all__ = [
     'USBLConfig',
     'DVL',
     'DVLConfig',
-    'NormalizationConfig',
-    'DEFAULT_NORM',
-    'normalize_vehicle_state',
-    'normalize_current_velocity',
-    'normalize_heading_errors',
-    'normalize_energy_state',
+    'ObsBounds',
+    'PhysicalRanges',
+    'DEFAULT_RANGES',
+    'build_vehicle_state',
+    'build_current_velocity',
+    'build_heading_errors',
+    'build_energy_state',
 ]

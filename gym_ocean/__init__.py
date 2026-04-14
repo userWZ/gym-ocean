@@ -8,6 +8,7 @@ Gym-Ocean: 基于 Gymnasium 的水下航行器强化学习环境。
 - DockingEnv
 - DataCollectionEnv
 - TerrainFollowingEnv
+- TargetTrackingEnv
 
 环境创建方式（推荐）：
 1. 统一工厂函数: gym_ocean.make('path_following/curriculum/beginner')
@@ -25,7 +26,7 @@ Gym-Ocean: 基于 Gymnasium 的水下航行器强化学习环境。
     env = gym_ocean.make('path_following/default', max_steps=1000)
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 # Gymnasium environment plugin entrypoint.
 # 由于本包在模块导入时已完成环境注册，这里保持为 no-op，
@@ -48,6 +49,7 @@ from .envs import (
     TidalNavEnv,
     WaypointNavEnv,
     DepthTrackingEnv,
+    TargetTrackingEnv,
     AutoThrustController,
     ThrustControlMode,
 )
@@ -109,6 +111,7 @@ try:
         'tidal_nav': 'gym_ocean.envs:TidalNavEnv',
         'waypoint_nav': 'gym_ocean.envs:WaypointNavEnv',
         'depth_tracking': 'gym_ocean.envs:DepthTrackingEnv',
+        'target_tracking': 'gym_ocean.envs:TargetTrackingEnv',
     }
 
     for task_type, entry_point in ENTRY_POINTS.items():
@@ -137,6 +140,9 @@ __all__ = [
     'DataCollectionEnv',
     'TerrainFollowingEnv',
     'TidalNavEnv',
+    'WaypointNavEnv',
+    'DepthTrackingEnv',
+    'TargetTrackingEnv',
 
     # Configuration
     'Config',
@@ -205,6 +211,7 @@ _TASK_ENV_MAP = {
     'tidal_nav': TidalNavEnv,
     'waypoint_nav': WaypointNavEnv,
     'depth_tracking': DepthTrackingEnv,
+    'target_tracking': TargetTrackingEnv,
 }
 
 

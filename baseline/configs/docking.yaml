@@ -1,4 +1,4 @@
-# Baseline: Docking（无洋流）
+# Baseline: Docking（无洋流，easy 难度，近距起始）
 task: docking
 
 env:
@@ -11,9 +11,34 @@ env:
     y: [-150, 150]
 
 observe_current: false
+observe_energy: true
 
 task_config:
   obstacles:
     preset: none
+  difficulty: easy
+  max_contact_velocity: 0.5
+  max_distance: 30.0
+  docking_distance: 4.0
+  alignment_threshold: 30
+  cruise_speed: 1.5
 
-max_steps: 2000
+  randomization:
+    enabled: true
+    position:
+      x_range: [10, 25]
+      y_range: [-15, 15]
+      z_range: [-25, -10]
+    direction:
+      mode: fixed
+      fixed_direction: [1, 0, 0]
+
+reward_weights:
+  distance: 5.0
+  alignment: 1.0
+  speed: 0.2
+  corridor: 0.3
+  collision: 20.0
+  contact: 200.0
+
+max_steps: 3000

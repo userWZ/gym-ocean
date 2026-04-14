@@ -117,15 +117,21 @@ class DockingReward:
             or state_dict.get('seafloor_collision', False)
         )
 
-        # 1. Distance: potential-based shaping  φ(s) = -d / d_ref
-        d_ref = max(self.max_distance * 0.3, 5.0)
+        # 1. Distance: potential shaping + dense proximity reward
+        d_ref = max(self.max_distance * 0.1, 3.0)
         phi_now = -distance / d_ref
         if self._last_distance is not None:
             phi_last = -self._last_distance / d_ref
-            r_distance = w.get('distance', 1.0) * (self.gamma * phi_now - phi_last)
+            r_shaping = w.get('distance', 1.0) * (self.gamma * phi_now - phi_last)
         else:
-            r_distance = 0.0
+            r_shaping = 0.0
         self._last_distance = distance
+
+        r_proximity = w.get('distance', 1.0) * 0.1 * np.exp(-distance / 10.0)
+        r_close = 0.0
+        if distance < 5.0:
+            r_close = w.get('distance', 1.0) * 0.5 * (1.0 - distance / 5.0)
+        r_distance = r_shaping + r_proximity + r_close
         reward += r_distance
         info['r_distance'] = r_distance
 

@@ -29,7 +29,7 @@ def main():
             print(f'  观测维度: {obs.shape}, 单步奖励: {reward:.2f}')
             
             # 检查是否有 obstacle_avoidance 在加权奖励中
-            rewards = info.get('rewards', {})
+            rewards = info.get('reward_terms', {})
             has_obstacle = 'weighted_obstacle_avoidance' in rewards and rewards.get('weighted_obstacle_avoidance', 0) != 0
             if has_obstacle:
                 print(f'  警告: 仍有障碍物避障奖励!')

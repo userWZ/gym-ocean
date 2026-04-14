@@ -9,7 +9,7 @@
 - 起点和目标点随机生成（支持课程学习）
 
 观测空间 (~18 维)：
-    [0:9]   normalize_vehicle_state    速度+姿态+角速度
+    [0:9]   vehicle_state              速度+姿态+角速度
     [9:11]  goal_dir_xy               归一化目标方向（NED x,y）
     [11]    goal_dist_norm            归一化目标距离
     [12:15] current_velocity_norm     洋流速度
@@ -25,14 +25,12 @@ import gymnasium as gym
 from ..base_env import BaseAUVEnv
 from .rewards import TidalNavReward
 from ..components.observation import (
-    normalize_vehicle_state,
-    normalize_current_velocity,
-    normalize_energy_state,
     FLS,
     FLSConfig,
     DVL,
     DVLConfig,
 )
+from ..components.observation import ObsBounds
 
 
 
@@ -74,18 +72,15 @@ class TidalNavEnv(BaseAUVEnv):
         self._max_goal_distance = self._task_config.max_goal_distance
         self._spawn_distance_range = tuple(self._task_config.spawn_distance_range)
 
-        # FLS 声纳（可通过 task_config.enable_fls 控制）
-        self._enable_fls = getattr(self._task_config, 'enable_fls', False)
-        if self._enable_fls:
+        if self._task_config.enable_fls:
             self.fls = FLS(FLSConfig.obstacle_avoidance())
         else:
             self.fls = None
         self._sonar_ranges: Optional[np.ndarray] = None
 
         # DVL（可选）
-        self._enable_dvl = getattr(self._task_config, 'enable_dvl', False)
-        if self._enable_dvl:
-            dvl_raw = getattr(self._task_config, 'dvl', None) or {}
+        if self._task_config.enable_dvl:
+            dvl_raw = self._task_config.dvl or {}
             self.dvl = DVL(DVLConfig.from_dict(dvl_raw))
         else:
             self.dvl = None
@@ -100,24 +95,11 @@ class TidalNavEnv(BaseAUVEnv):
             max_distance=self._max_goal_distance,
         )
 
-        # 观测空间
-        # 9 (vehicle) + 3 (goal dir+dist) + 3 (current) [+ 3 energy]
-        obs_dim = 9 + 3
-        if cfg.observe_current:
-            obs_dim += 3
-        if self.fls is not None:
-            obs_dim += self.fls.n_beams
-        if self.dvl is not None:
-            obs_dim += self.dvl.observation_size
-        if cfg.energy_enabled:
-            obs_dim += 3
-
-        self.observation_space = gym.spaces.Box(
-            low=-1.0,
-            high=1.0,
-            shape=(obs_dim,),
-            dtype=np.float32,
+        task_bounds = ObsBounds(
+            low=np.array([-1.0, -1.0, 0.0], dtype=np.float32),
+            high=np.array([1.0, 1.0, self._max_goal_distance], dtype=np.float32),
         )
+        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
 
         # 内部任务状态
         self._goal_position: Optional[np.ndarray] = None
@@ -149,8 +131,6 @@ class TidalNavEnv(BaseAUVEnv):
 
     def _task_reset(self) -> Dict[str, Any]:
         """随机生成起点和目标点，确保合法（不穿地形、在边界内）。"""
-        self._generate_obstacles()
-
         # 生成合法的起点 & 目标点
         self._start_position, self._goal_position = self._sample_start_goal()
         self._reached_goal = False
@@ -304,59 +284,18 @@ class TidalNavEnv(BaseAUVEnv):
     # ------------------------------------------------------------------
 
     def _get_observation(self) -> np.ndarray:
-        """
-        构建观测向量。
+        obs_parts = self._build_common_observation()
 
-        格式：
-            [0:9]   vehicle state (速度+姿态+角速度)
-            [9:11]  goal direction xy (NED, 归一化)
-            [11]    goal distance (归一化)
-            [12:15] current velocity (如启用)
-            [...]   energy state (如启用)
-        """
-        obs_parts = []
-
-        # 1. 载具状态（9维）
-        obs_parts.append(normalize_vehicle_state(self.vehicle))
-
-        # 2. 目标方向和距离（3维）
         pos = self.vehicle.position
         if self._goal_position is not None:
             delta = self._goal_position - pos
             dist = float(np.linalg.norm(delta))
-            if dist > 1e-6:
-                dir_xy = delta[:2] / max(dist, 1e-6)  # 归一化 x,y 方向
-            else:
-                dir_xy = np.zeros(2)
-            dist_norm = np.clip(dist / self._max_goal_distance, 0.0, 1.0)
+            dir_xy = delta[:2] / max(dist, 1e-6) if dist > 1e-6 else np.zeros(2)
         else:
             dir_xy = np.zeros(2)
-            dist_norm = 1.0
+            dist = float(self._max_goal_distance)
 
-        obs_parts.append(np.array([dir_xy[0], dir_xy[1], dist_norm], dtype=np.float32))
-
-        # 3. FLS 声纳距离
-        if self.fls is not None:
-            if self._sonar_ranges is not None:
-                obs_parts.append(self.fls.ranges_to_distances_normalized(self._sonar_ranges))
-            else:
-                obs_parts.append(np.ones(self.fls.n_beams, dtype=np.float32))
-
-        # 3.5 DVL 速度（+ 可选 altitude）
-        if self.dvl is not None:
-            obs_parts.append(self.dvl.to_observation(self.vehicle, self.terrain))
-
-        # 4. 洋流速度（3维）
-        if self._env_config.observe_current:
-            if self.current is not None:
-                current_velocity = self.current.get_velocity(pos)
-            else:
-                current_velocity = np.zeros(3)
-            obs_parts.append(normalize_current_velocity(current_velocity))
-
-        # 5. 能量状态（3维，如启用）
-        if self._env_config.energy_enabled:
-            obs_parts.append(normalize_energy_state(self.energy_monitor))
+        obs_parts.append(np.array([dir_xy[0], dir_xy[1], dist], dtype=np.float32))
 
         return np.concatenate(obs_parts).astype(np.float32)
 
@@ -403,30 +342,16 @@ class TidalNavEnv(BaseAUVEnv):
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         """到达目标即成功终止。"""
-        return bool(state_dict.get('reached_goal', False))
+        if state_dict.get('reached_goal', False):
+            goal_dist = float(np.linalg.norm(
+                self.vehicle.position - self._goal_position
+            )) if self._goal_position is not None else 0.0
+            self.termination_tracker.set_success(
+                final_goal_distance=goal_dist,
+            )
+            return True
+        return False
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
         """超步、碰撞、姿态异常则截断。"""
         return self._check_base_truncation(state_dict)
-
-    def get_termination_info(self) -> Dict[str, Any]:
-        """回合结束时的终止信息（供 base_env.step 调用）。"""
-        if self._reached_goal:
-            reason = 'success'
-        elif self._step_count >= self._env_config.max_steps:
-            reason = 'max_steps'
-        else:
-            reason = 'truncated'
-
-        goal_dist = float('inf')
-        if self._goal_position is not None:
-            goal_dist = float(np.linalg.norm(
-                self.vehicle.position - self._goal_position
-            ))
-
-        return {
-            'reason': reason,
-            'reached_goal': self._reached_goal,
-            'final_goal_distance': goal_dist,
-            'steps': self._step_count,
-        }

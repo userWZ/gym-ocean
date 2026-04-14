@@ -22,6 +22,7 @@ from typing import List, Optional, TYPE_CHECKING
 import numpy as np
 
 from ....config import FLSConfig
+from .observation_utils import ObsBounds
 
 if TYPE_CHECKING:
     from ....environment.terrain import Terrain
@@ -50,7 +51,7 @@ class FLS:
     Usage:
         fls = FLS(FLSConfig.combined())
         ranges = fls.scan(vehicle_pos, vehicle_attitude, terrain, obstacles)
-        obs = fls.ranges_to_observation(ranges)
+        obs = fls.to_observation(ranges)
     """
 
     def __init__(self, config: Optional[FLSConfig] = None):
@@ -67,6 +68,14 @@ class FLS:
     @property
     def observation_size(self) -> int:
         return self.config.n_beams
+
+    @property
+    def observation_bounds(self) -> ObsBounds:
+        """FLS 观测的物理范围 (m)。"""
+        return ObsBounds(
+            low=np.full(self.n_beams, self.config.min_range, dtype=np.float32),
+            high=np.full(self.n_beams, self.config.max_range, dtype=np.float32),
+        )
 
     def _compute_beam_directions(self) -> np.ndarray:
         """
@@ -192,24 +201,8 @@ class FLS:
         return ranges
 
     def to_observation(self, ranges: np.ndarray) -> np.ndarray:
-        """
-        统一归一化接口：将原始 ranges 转为 [0, 1] 归一化距离向量。
-
-        0 = very close, 1 = max_range。
-        """
-        return np.clip(ranges / self.config.max_range, 0, 1).astype(np.float32)
-
-    # 向后兼容别名
-    ranges_to_distances_normalized = to_observation
-
-    def ranges_to_observation(self, ranges: np.ndarray) -> np.ndarray:
-        """
-        Convert raw ranges to "closeness" observation [0, 1].
-
-        0 = max_range (no obstacle), 1 = min_range (very close).
-        """
-        closeness = 1.0 - np.clip(ranges / self.config.max_range, 0, 1)
-        return closeness.astype(np.float32)
+        """返回原始距离 (m) 作为观测向量。"""
+        return ranges.astype(np.float32)
 
     def get_terrain_profile_from_ranges(
         self,

@@ -1,8 +1,8 @@
 ---
 title: 用户指南
-version: 1.1.0
+version: 1.2.0
 created: 2025-12-17
-updated: 2026-03-04
+updated: 2026-04-09
 author: Gym-Ocean Team
 status: published
 ---
@@ -10,7 +10,17 @@ status: published
 # Gym-Ocean 用户指南
 
 ## 1. 简介
-Gym-Ocean 是一个基于 Gymnasium 的水下航行器（AUV）强化学习环境库。它提供了多种任务场景、逼真的流体动力学模拟以及灵活的配置系统，旨在促进 AUV 智能控制算法的研究与开发。
+Gym-Ocean 是一个基于 Gymnasium 的水下航行器（AUV）强化学习环境库。它提供任务环境、海洋物理场、载具动力学和配置系统，旨在促进 AUV 智能控制算法的研究与开发。
+
+从 `v0.4.0` 开始，环境 `info` 返回值已统一升级为标准 schema。新代码应使用：
+- `task_name`
+- `task`
+- `episode`
+- `termination`
+- `reward_terms`
+- `cost_terms`
+- `task_metrics`
+- `safety_metrics`
 
 ## 2. 安装
 
@@ -32,6 +42,13 @@ pip install -e ".[dev]"
 
 **仅训练依赖：**
 ```bash
+pip install -e ".[training]"
+```
+
+**完整开发环境：**
+```bash
+pip install -e .
+pip install -e ".[dev]"
 pip install -e ".[training]"
 ```
 
@@ -99,6 +116,9 @@ Gym-Ocean 目前提供以下核心任务环境：
 | `Ocean-DataCollection-v0` | `DataCollectionEnv` | AUV 需遍历多个目标点进行数据收集。 |
 | `Ocean-TerrainFollowing-v0` | `TerrainFollowingEnv` | AUV 需与海底地形保持恒定高度航行。 |
 | `Ocean-TidalNav-v0` | `TidalNavEnv` | AUV 在潮汐洋流环境中导航至目标点。 |
+| `Ocean-WaypointNav-v0` | `WaypointNavEnv` | AUV 需依次通过多个航点。 |
+| `Ocean-DepthTracking-v0` | `DepthTrackingEnv` | AUV 需跟踪给定的深度剖面。 |
+| `Ocean-TargetTracking-v0` | `TargetTrackingEnv` | AUV 需持续跟踪动态目标。 |
 
 ## 5. 训练与评估
 
@@ -107,12 +127,12 @@ Gym-Ocean 目前提供以下核心任务环境：
 
 **训练单个场景：**
 ```bash
-python baselines/train.py --scenario path_following/tests/test_path
+python algorithms/baseline/train.py --scenario path_following/tests/test_path
 ```
 
 **课程学习训练：**
 ```bash
-python baselines/train.py --scenario-group curriculum --curriculum-transfer --use-recommended-timesteps
+python algorithms/baseline/train.py --scenario-group curriculum --curriculum-transfer --use-recommended-timesteps
 ```
 
 **自定义训练脚本示例：**
@@ -130,15 +150,30 @@ model.save("ppo_ocean_path_following")
 ### 5.2 验证环境配置
 在训练前，可以验证环境配置是否合理：
 ```bash
-python baselines/validate_env.py --config path_following/curriculum/beginner
+python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner
 ```
 
 ### 5.3 评估模型
 ```bash
-python baselines/evaluate.py --model results/.../best_model.zip --scenario-group curriculum
+python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip --scenario-group curriculum
 ```
 
-## 6. 常见问题
+## 6. `info` 使用示例
+
+```python
+obs, info = env.reset(seed=42)
+
+action = env.action_space.sample()
+obs, reward, terminated, truncated, info = env.step(action)
+
+progress = info["task_metrics"]["progress"]
+collided = info["safety_metrics"]["collided"]
+termination_reason = info["termination"]["reason"]
+success = info["episode"]["success"]
+reward_breakdown = info["reward_terms"]
+```
+
+## 7. 常见问题
 
 **Q: 如何开启渲染？**
 A: 在创建环境时指定 `render_mode='human'`：
@@ -148,3 +183,11 @@ env = gym.make('Ocean-PathFollowing-v0', render_mode='human')
 
 **Q: 如何修改环境配置？**
 A: 请参考《配置指南》了解如何通过 YAML 文件或代码覆盖默认配置。
+
+**Q: 升级到 `v0.4.0` 后旧代码报错怎么办？**
+A: 旧的 `info["rewards"]`、`info["collision"]`、`info["progress"]` 已移除。请改为读取：
+- `info["reward_terms"]`
+- `info["safety_metrics"]`
+- `info["task_metrics"]["progress"]`
+
+详细迁移说明见 `documents/guides/08_info_contract_migration.md`。

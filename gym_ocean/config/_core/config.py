@@ -29,6 +29,7 @@ class Config:
     max_steps: int = 4000
     min_reward: float = -1000.0
     observe_current: bool = True
+    observe_energy: bool = False
     energy_enabled: bool = True
 
     auto_thrust: Dict[str, float] = field(default_factory=lambda: {

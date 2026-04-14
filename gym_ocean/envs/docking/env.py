@@ -26,16 +26,17 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 
 from ..base_env import BaseAUVEnv
+from ..components import TerminationReason
 from ...utils import geomutils, Rzyx
 from .rewards import DockingReward
 from ..components.observation import (
     FLS,
     FLSConfig,
+    DVL,
+    DVLConfig,
+    ObsBounds,
     USBL,
     USBLConfig,
-    normalize_vehicle_state,
-    normalize_current_velocity,
-    normalize_energy_state,
 )
 
 
@@ -82,7 +83,6 @@ class DockingEnv(BaseAUVEnv):
         self._cruise_speed = tc.cruise_speed
         self._max_contact_velocity = getattr(tc, 'max_contact_velocity', 0.3)
         self._difficulty = getattr(tc, 'difficulty', 'medium')
-        self._enable_fls = getattr(tc, 'enable_fls', True)
 
         self._reward_weights = self._load_reward_weights()
 
@@ -109,32 +109,40 @@ class DockingEnv(BaseAUVEnv):
         self._approach_phase = 'approach'
 
         # Sensors
-        usbl_preset = getattr(tc, 'beacon_noise', 'no_noise')
-        usbl_cfg = USBLConfig.from_dict({'preset': usbl_preset})
-        self.usbl = USBL(usbl_cfg)
+        if tc.enable_usbl:
+            usbl_preset = getattr(tc, 'beacon_noise', 'no_noise')
+            usbl_cfg = USBLConfig.from_dict({'preset': usbl_preset})
+            self.usbl = USBL(usbl_cfg)
+        else:
+            self.usbl = None
 
-        if self._enable_fls:
+        if tc.enable_fls:
             self.fls = FLS(FLSConfig.obstacle_avoidance())
         else:
             self.fls = None
 
-        # Observation space
-        import gymnasium as gym
-        obs_dim = 9   # vehicle state
-        obs_dim += 4  # beacon (range, azimuth, elevation, quality)
-        obs_dim += 2  # approach speed (along, lateral)
-        obs_dim += 1  # cone deviation
-        obs_dim += 1  # normalized distance
-        if self._env_config.observe_current:
-            obs_dim += 3
-        if self.fls is not None:
-            obs_dim += self.fls.n_beams
-        if self._env_config.energy_enabled:
-            obs_dim += 3
+        if tc.enable_dvl:
+            dvl_raw = tc.dvl or {}
+            self.dvl = DVL(DVLConfig.from_dict(dvl_raw))
+        else:
+            self.dvl = None
 
-        self.observation_space = gym.spaces.Box(
-            low=-1.0, high=1.0, shape=(obs_dim,), dtype=np.float32,
+        # Observation space
+        _cs = max(self._cruise_speed, 0.1)
+        _md = max(self._max_distance, 1.0)
+        task_lows = []
+        task_highs = []
+        if self.usbl is not None:
+            ub = self.usbl.observation_bounds
+            task_lows.append(ub.low)
+            task_highs.append(ub.high)
+        task_lows.append(np.array([-_cs, -_cs, 0.0, 0.0], dtype=np.float32))
+        task_highs.append(np.array([_cs, _cs, float(np.pi), _md], dtype=np.float32))
+        task_bounds = ObsBounds(
+            low=np.concatenate(task_lows),
+            high=np.concatenate(task_highs),
         )
+        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
 
         self._sonar_ranges: Optional[np.ndarray] = None
         self._corridor_info: Dict[str, float] = {}
@@ -152,9 +160,9 @@ class DockingEnv(BaseAUVEnv):
 
         # Difficulty-dependent initialization
         if self._difficulty == 'easy':
-            distance = self.np_random.uniform(5, 12)
-            lateral_offset = self.np_random.uniform(-2, 2)
-            heading_offset = self.np_random.uniform(-np.pi / 6, np.pi / 6)
+            distance = self.np_random.uniform(3, 8)
+            lateral_offset = self.np_random.uniform(-1.5, 1.5)
+            heading_offset = self.np_random.uniform(-np.pi / 8, np.pi / 8)
         elif self._difficulty == 'hard':
             distance = self.np_random.uniform(20, 40)
             lateral_offset = self.np_random.uniform(-10, 10)
@@ -218,11 +226,14 @@ class DockingEnv(BaseAUVEnv):
         self._randomize_docking_station()
         self._approach_phase = 'approach'
         self.reward_model.reset()
-        self.usbl.reset()
+        if self.usbl is not None:
+            self.usbl.reset()
         self._corridor_info = {}
         self._sonar_ranges = None
         if self.fls is not None:
             self.fls.reset()
+        if self.dvl is not None:
+            self.dvl.reset()
 
         return {
             'task_name': self.task_name,
@@ -245,8 +256,6 @@ class DockingEnv(BaseAUVEnv):
             y = self.np_random.uniform(*pos_config.get('y_range', [-50, 50]))
             z = self.np_random.uniform(*pos_config.get('z_range', [-40, -15]))
             self._docking_position = np.array([x, y, z])
-        elif self.path is not None and hasattr(self.path, 'waypoints'):
-            self._docking_position = np.asarray(self.path.waypoints[-1])
         else:
             self._docking_position = np.zeros(3)
 
@@ -270,13 +279,20 @@ class DockingEnv(BaseAUVEnv):
         else:
             self.docking_station['approach_direction'] = np.array([1, 0, 0])
 
+    def _get_obstacle_generation_context(self) -> Dict[str, Any]:
+        if self._docking_position is None:
+            return {}
+        return {
+            'reference_points': np.asarray([self._docking_position]),
+        }
+
     def _on_reset_complete(self) -> None:
-        self._corridor_info = self._compute_approach_corridor_info()
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
                 self.vehicle.position, self.vehicle.attitude,
                 self.terrain, self.obstacles, self.np_random,
             )
+        self._corridor_info = self._compute_approach_corridor_info()
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
         distance = float(np.linalg.norm(self.vehicle.position - self._docking_position))
@@ -337,62 +353,30 @@ class DockingEnv(BaseAUVEnv):
         }
 
     def _get_observation(self) -> np.ndarray:
-        obs_parts = []
+        obs_parts = self._build_common_observation()
 
-        # 1. Vehicle state (9D)
-        obs_parts.append(normalize_vehicle_state(self.vehicle))
+        if self.usbl is not None:
+            if self._docking_position is not None:
+                usbl_obs = self.usbl.to_observation(
+                    self.vehicle.position, self.vehicle.attitude,
+                    self._docking_position, self.np_random,
+                )
+            else:
+                usbl_obs = np.zeros(self.usbl.observation_size, dtype=np.float32)
+            obs_parts.append(usbl_obs)
 
-        # 2. USBL measurement (4D): range, azimuth, elevation, quality
-        if self._docking_position is not None:
-            usbl_obs = self.usbl.to_observation(
-                self.vehicle.position,
-                self.vehicle.attitude,
-                self._docking_position,
-                self.np_random,
-            )
-        else:
-            usbl_obs = np.zeros(self.usbl.observation_size, dtype=np.float32)
-        obs_parts.append(usbl_obs)
-
-        # 3. Approach speed decomposition (2D)
         approach_speed = self._corridor_info.get('approach_speed', 0.0)
         lateral_speed = self._corridor_info.get('lateral_speed', 0.0)
-        obs_parts.append(np.array([
-            np.clip(approach_speed / max(self._cruise_speed, 0.1), -1, 1),
-            np.clip(lateral_speed / max(self._cruise_speed, 0.1), -1, 1),
-        ], dtype=np.float32))
-
-        # 4. Cone deviation (1D)
         cone_dev = self._corridor_info.get('cone_deviation', np.pi)
-        obs_parts.append(np.array([
-            np.clip(cone_dev / np.pi, -1, 1),
-        ], dtype=np.float32))
-
-        # 5. Normalized distance (1D)
         distance = float(np.linalg.norm(
             self._docking_position - self.vehicle.position
         )) if self._docking_position is not None else self._max_distance
+
         obs_parts.append(np.array([
-            np.clip(distance / max(self._max_distance, 1.0), 0, 1) * 2 - 1,
+            approach_speed, lateral_speed,
         ], dtype=np.float32))
-
-        # 6. Current velocity (3D, optional)
-        if self._env_config.observe_current:
-            current_velocity = np.zeros(3)
-            if self.current is not None:
-                current_velocity = self.current(self.vehicle.state)
-            obs_parts.append(normalize_current_velocity(current_velocity))
-
-        # 7. FLS sonar ranges (optional)
-        if self.fls is not None:
-            if self._sonar_ranges is not None:
-                obs_parts.append(self.fls.ranges_to_distances_normalized(self._sonar_ranges))
-            else:
-                obs_parts.append(np.ones(self.fls.n_beams, dtype=np.float32))
-
-        # 8. Energy state (3D, optional)
-        if self._env_config.energy_enabled:
-            obs_parts.append(normalize_energy_state(self.energy_monitor))
+        obs_parts.append(np.array([cone_dev], dtype=np.float32))
+        obs_parts.append(np.array([distance], dtype=np.float32))
 
         return np.concatenate(obs_parts).astype(np.float32)
 
@@ -475,50 +459,38 @@ class DockingEnv(BaseAUVEnv):
             distance <= self._docking_distance_threshold
             and alignment <= self._alignment_threshold
         )
-        if not in_dock_zone:
-            return False
-
-        return contact_speed <= self._max_contact_velocity
+        if in_dock_zone and contact_speed <= self._max_contact_velocity:
+            self.termination_tracker.set_success(
+                contact_speed=contact_speed,
+                docking_distance=distance,
+                alignment_error=alignment,
+            )
+            return True
+        return False
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
-        if state_dict.get('docking_distance', 0.0) > self._max_distance:
-            return True
-
         distance = state_dict.get('docking_distance', float('inf'))
         alignment = state_dict.get('docking_alignment', float('inf'))
         contact_speed = state_dict.get('contact_speed', float('inf'))
+
+        if distance > self._max_distance:
+            self.termination_tracker.set_truncated(
+                TerminationReason.OUT_OF_BOUNDS,
+                docking_distance=distance,
+                max_distance=self._max_distance,
+            )
+            return True
+
         in_dock_zone = (
             distance <= self._docking_distance_threshold
             and alignment <= self._alignment_threshold
         )
         if in_dock_zone and contact_speed > self._max_contact_velocity:
+            self.termination_tracker.set_truncated(
+                TerminationReason.CONTACT_OVERSPEED,
+                contact_speed=contact_speed,
+                max_contact_velocity=self._max_contact_velocity,
+            )
             return True
 
         return self._check_base_truncation(state_dict)
-
-    def get_termination_info(self) -> Dict[str, Any]:
-        """返回终止/截断的详细原因（无参，从实例状态推导）。"""
-        if self._docking_position is None:
-            return {'reason': 'unknown', 'success': False}
-
-        distance = float(np.linalg.norm(self.vehicle.position - self._docking_position))
-        alignment = self._compute_alignment_error()
-        contact_speed = float(np.linalg.norm(self.vehicle.relative_velocity[:3]))
-
-        in_dock_zone = (
-            distance <= self._docking_distance_threshold
-            and alignment <= self._alignment_threshold
-        )
-
-        if in_dock_zone and contact_speed <= self._max_contact_velocity:
-            return {'reason': 'docked', 'success': True, 'contact_speed': contact_speed}
-        if in_dock_zone and contact_speed > self._max_contact_velocity:
-            return {
-                'reason': 'overspeed_contact',
-                'success': False,
-                'contact_speed': contact_speed,
-                'max_contact_velocity': self._max_contact_velocity,
-            }
-        if distance > self._max_distance:
-            return {'reason': 'max_distance_exceeded', 'success': False}
-        return {'reason': 'max_steps', 'success': False}

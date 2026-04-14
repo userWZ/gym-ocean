@@ -198,18 +198,12 @@ def evaluate_model(
         all_rewards.append(episode_reward)
         all_lengths.append(episode_length)
 
-        # 获取终止原因
-        termination_reason = "unknown"
-        termination_details = {}
-        if hasattr(env, 'get_termination_reason'):
-            termination_reason = str(env.get_termination_reason().value)
-        if hasattr(env, 'get_termination_info'):
-            term_info = env.get_termination_info()
-            termination_details = term_info.get('details', {})
-        
-        # 检查是否成功（优先使用终止原因判断）
-        task_info = info.get('task', {})
-        is_success = termination_reason == "success" or task_info.get('success', False)
+        termination = info.get('termination', {})
+        termination_reason = termination.get('reason', 'unknown')
+        termination_details = termination.get('details', {})
+
+        # 检查是否成功
+        is_success = info.get('episode', {}).get('success', False)
         if is_success:
             successes += 1
 

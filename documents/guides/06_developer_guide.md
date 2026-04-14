@@ -1,8 +1,8 @@
 ---
 title: 开发者指南
-version: 1.1.0
+version: 1.2.0
 created: 2025-12-17
-updated: 2026-03-04
+updated: 2026-04-09
 author: Gym-Ocean Team
 status: published
 ---
@@ -15,9 +15,9 @@ Gym-Ocean 采用模块化设计，核心组件位于 `gym_ocean/` 目录下：
 
 - **`gym_ocean/config/`**: 配置系统。实现在 `_core/` 子目录（`Config`, `EnvironsConfig`, `BaseTaskConfig` 及子类），YAML 预设按任务分目录存放。
 - **`gym_ocean/environment/`**: 物理环境生成。包含 `current/`（多尺度洋流模型）和 `terrain/`（地形生成与查询），由 `EnvironsGenerator` 统一协调。
-- **`gym_ocean/envs/`**: Gymnasium 环境封装。`BaseAUVEnv` 基类 + 7 种任务环境。`components/` 含共享组件（障碍物、传感器、路径、导航等），`wrappers/` 含 SafeRL/ResidualRL/PINN 包装器。
+- **`gym_ocean/envs/`**: Gymnasium 环境封装。`BaseAUVEnv` 基类 + 10 种任务环境。`components/` 含共享组件（障碍物、传感器、路径、导航等），`wrappers/` 含 SafeRL/ResidualRL 包装器。
 - **`gym_ocean/vehicles/`**: AUV 动力学模型。`NTNU`（轻量，RK4 积分），`Remus100`（高保真），`TT-AUV`。
-- **`gym_ocean/pinn/`**: PINN 洋流观测器，用于数据驱动的洋流预测。
+- **`algorithms/`**: 训练、评估和研究脚本。按 `baseline/`、`safe_rl/`、`residual_rl/`、`pinn/` 组织。
 
 ## 2. 核心类说明
 
@@ -28,23 +28,38 @@ Gym-Ocean 采用模块化设计，核心组件位于 `gym_ocean/` 目录下：
 - `_dynamics()`: 计算受力。
 
 ### 2.2 Task (任务)
-位于 `gym_ocean/tasks/`。
-每个环境对应一个 Task 类（如 `PathFollowingTask`）。
-- `compute_reward(obs, info)`: 计算当前步的奖励。
-- `is_done(obs, info)`: 判断回合是否结束。
-- `reset()`: 重置任务状态（如生成新路径）。
+位于 `gym_ocean/envs/` 内部。
+当前架构不再维护独立的 `gym_ocean/tasks/` 目录；任务逻辑由具体环境类与共享组件共同完成。
+- `_task_reset()`: 生成路径、轨迹、目标、障碍物等任务场景
+- `_task_step()`: 更新任务相关状态
+- `_compute_reward()`: 计算奖励分解
+- `_is_terminated()` / `_is_truncated()`: 判定任务结束
 
 ### 2.3 Environment (环境)
 位于 `gym_ocean/envs/base_env.py` (基类) 和具体环境文件。
-将 Vehicle, Task 和 Ocean 组合在一起，提供标准的 RL 接口。
+将 Vehicle、任务逻辑和 Ocean 组合在一起，提供标准的 RL 接口。
+
+### 2.4 统一 `info` Contract
+`BaseAUVEnv` 统一组织 `reset()` / `step()` 返回的 `info` 字段，研究代码应优先消费以下键：
+- `task_name`
+- `task`
+- `episode`
+- `termination`
+- `reward_terms`
+- `cost_terms`
+- `task_metrics`
+- `safety_metrics`
+
+自 `v0.4.0` 起，不再保留旧版顶层字段；新代码应直接使用统一 contract。
 
 ## 3. 扩展指南
 
 ### 3.1 添加新任务
 1. 在 `gym_ocean/envs/` 下创建新任务目录（如 `my_task/env.py`）。
 2. 继承 `BaseAUVEnv` 类，实现 `_task_reset()`, `_task_step()`, `_get_observation()`, `_is_terminated()`, `_is_truncated()` 等扩展点。
-3. 在 `gym_ocean/config/_core/task_config.py` 中添加对应的 `MyTaskConfig` 并注册到 `TASK_CONFIG_REGISTRY`。
+3. 在配置系统中添加对应任务配置，并确保 `gym_ocean.make()` 能正确解析到该任务。
 4. 在 `gym_ocean/__init__.py` 中注册新环境。
+5. 为新环境补充统一 contract 测试，至少覆盖 reset/step/termination/info schema。
 
 ### 3.2 添加新载具
 1. 在 `gym_ocean/vehicles/` 下创建新载具文件。
@@ -62,7 +77,7 @@ pytest
 
 **运行单元测试：**
 ```bash
-pytest -m unit
+pytest tests/unit/
 ```
 
 **运行集成测试：**
@@ -79,4 +94,5 @@ pytest --cov=. --cov-report=term-missing
 - 遵循 PEP 8 规范。
 - 使用 `black` 格式化代码。
 - 使用 `flake8` 进行代码检查。
+- 优先保持文档、实现、测试三者同步。
 - 提交前请运行测试确保无回归。

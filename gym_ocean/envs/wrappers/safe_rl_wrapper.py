@@ -270,7 +270,7 @@ class SafeRLWrapper(gym.Wrapper):
             if violated:
                 self._violation_counts[name] = self._violation_counts.get(name, 0) + 1
         
-        if info.get('collision', {}).get('collided', False):
+        if info.get('safety_metrics', {}).get('collided', False):
             self._collision_count += 1
 
         # Check if cost limit exceeded
@@ -344,9 +344,9 @@ class SafeRLWrapper(gym.Wrapper):
 
         # 1. Collision constraint
         if 'collision' in cfg.enabled_constraints:
-            collision_info = info.get('collision', {})
-            collided = collision_info.get('collided', False)
-            closest_distance = collision_info.get('closest_distance', float('inf'))
+            safety_metrics = info.get('safety_metrics', {})
+            collided = safety_metrics.get('collided', False)
+            closest_distance = safety_metrics.get('closest_obstacle_distance', float('inf'))
             
             if collided:
                 collision_cost = cfg.collision_cost
@@ -452,13 +452,13 @@ class SafeRLWrapper(gym.Wrapper):
         state_dict = {}
 
         # From collision info
-        collision_info = info.get('collision', {})
-        state_dict['collided'] = collision_info.get('collided', False)
-        state_dict['closest_obstacle_distance'] = collision_info.get('closest_distance', float('inf'))
-        state_dict['seafloor_collision'] = collision_info.get('seafloor_collision', False)
+        safety_metrics = info.get('safety_metrics', {})
+        state_dict['collided'] = safety_metrics.get('collided', False)
+        state_dict['closest_obstacle_distance'] = safety_metrics.get('closest_obstacle_distance', float('inf'))
+        state_dict['seafloor_collision'] = safety_metrics.get('seafloor_collision', False)
 
         # From waypoint info
-        waypoint_info = info.get('waypoints', {})
+        waypoint_info = info.get('task_metrics', {}).get('waypoints', {})
         state_dict['goal_distance'] = waypoint_info.get('goal_distance', 0.0)
 
         # Vehicle state
@@ -485,9 +485,9 @@ class SafeRLWrapper(gym.Wrapper):
         }
         
         # Add collision info if available
-        collision_info = info.get('collision', {})
+        safety_metrics = info.get('safety_metrics', {})
         if 'collision' not in constraint_info['values']:
-            constraint_info['values']['collision'] = collision_info.get('closest_distance', float('inf'))
+            constraint_info['values']['collision'] = safety_metrics.get('closest_obstacle_distance', float('inf'))
         
         return constraint_info
 

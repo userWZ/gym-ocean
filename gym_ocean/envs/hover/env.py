@@ -13,9 +13,10 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 
 from ..base_env import BaseAUVEnv
-from .rewards import HoverReward
+from ..components import TerminationReason
 from ..components.generation import PathGenerator
-from ..components.observation import FLS, FLSConfig
+from ..components.observation import FLS, FLSConfig, DVL, DVLConfig, ObsBounds
+from .rewards import HoverReward
 
 
 class HoverEnv(BaseAUVEnv):
@@ -54,20 +55,23 @@ class HoverEnv(BaseAUVEnv):
             max_position_error=self._max_position_error,
         )
 
-        self.fls = FLS(FLSConfig.obstacle_avoidance())
+        if self._task_config.enable_fls:
+            self.fls = FLS(FLSConfig.obstacle_avoidance())
+        else:
+            self.fls = None
 
-        import gymnasium as gym
-        base_obs = 9  # 载具状态
-        base_obs += 3  # 目标相对位置
-        if cfg.observe_current:
-            base_obs += 3
-        base_obs += self.fls.n_beams
-        if cfg.energy_enabled:
-            base_obs += 3
+        if self._task_config.enable_dvl:
+            dvl_raw = self._task_config.dvl or {}
+            self.dvl = DVL(DVLConfig.from_dict(dvl_raw))
+        else:
+            self.dvl = None
 
-        self.observation_space = gym.spaces.Box(
-            low=-1.0, high=1.0, shape=(base_obs,), dtype=np.float32,
+        _mpe = self._max_position_error
+        task_bounds = ObsBounds(
+            low=np.array([-_mpe, -_mpe, -_mpe], dtype=np.float32),
+            high=np.array([_mpe, _mpe, _mpe], dtype=np.float32),
         )
+        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
 
         self._target_position: Optional[np.ndarray] = None
         self._consecutive_stable_steps = 0
@@ -82,9 +86,6 @@ class HoverEnv(BaseAUVEnv):
         return state
 
     def _task_reset(self) -> Dict[str, Any]:
-        self.path, self.waypoints = None, None
-        self._generate_obstacles()
-
         spawn_center = self._task_config.spawn_center
         if spawn_center is not None:
             center = np.array(spawn_center, dtype=float)
@@ -113,7 +114,10 @@ class HoverEnv(BaseAUVEnv):
         self._target_position = target_pos
         self._consecutive_stable_steps = 0
         self.reward_model.reset()
-        self.fls.reset()
+        if self.fls is not None:
+            self.fls.reset()
+        if self.dvl is not None:
+            self.dvl.reset()
         self._sonar_ranges = None
 
         return {
@@ -123,11 +127,19 @@ class HoverEnv(BaseAUVEnv):
             'hold_duration': self._hold_duration,
         }
 
+    def _get_obstacle_generation_context(self) -> Dict[str, Any]:
+        if self._target_position is None:
+            return {}
+        return {
+            'reference_points': np.asarray([self._target_position]),
+        }
+
     def _on_reset_complete(self) -> None:
-        self._sonar_ranges = self.fls.scan(
-            self.vehicle.position, self.vehicle.attitude,
-            self.terrain, self.obstacles, self.np_random,
-        )
+        if self.fls is not None:
+            self._sonar_ranges = self.fls.scan(
+                self.vehicle.position, self.vehicle.attitude,
+                self.terrain, self.obstacles, self.np_random,
+            )
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
         position_error = 0.0
@@ -139,10 +151,11 @@ class HoverEnv(BaseAUVEnv):
         else:
             self._consecutive_stable_steps = 0
 
-        self._sonar_ranges = self.fls.scan(
-            self.vehicle.position, self.vehicle.attitude,
-            self.terrain, self.obstacles, self.np_random,
-        )
+        if self.fls is not None:
+            self._sonar_ranges = self.fls.scan(
+                self.vehicle.position, self.vehicle.attitude,
+                self.terrain, self.obstacles, self.np_random,
+            )
 
         return self.current_time, {
             'target_position': self._target_position,
@@ -165,35 +178,13 @@ class HoverEnv(BaseAUVEnv):
         }
 
     def _get_observation(self) -> np.ndarray:
-        from ..components.observation import (
-            normalize_vehicle_state,
-            normalize_current_velocity,
-            normalize_energy_state,
-        )
-
-        obs_parts = []
-
-        obs_parts.append(normalize_vehicle_state(self.vehicle))
+        obs_parts = self._build_common_observation()
 
         if self._target_position is not None:
             relative_pos = self._target_position - self.vehicle.position
-            obs_parts.append(np.clip(relative_pos / 50.0, -1, 1))
+            obs_parts.append(relative_pos.astype(np.float32))
         else:
-            obs_parts.append(np.zeros(3))
-
-        if self._env_config.observe_current:
-            current_velocity = np.zeros(3)
-            if self.current is not None:
-                current_velocity = self.current(self.vehicle.state)
-            obs_parts.append(normalize_current_velocity(current_velocity))
-
-        if self._sonar_ranges is not None:
-            obs_parts.append(self.fls.ranges_to_distances_normalized(self._sonar_ranges))
-        else:
-            obs_parts.append(np.ones(self.fls.n_beams, dtype=np.float32))
-
-        if self._env_config.energy_enabled:
-            obs_parts.append(normalize_energy_state(self.energy_monitor))
+            obs_parts.append(np.zeros(3, dtype=np.float32))
 
         return np.concatenate(obs_parts).astype(np.float32)
 
@@ -229,9 +220,20 @@ class HoverEnv(BaseAUVEnv):
         return np.linalg.norm(self.vehicle.position - self._target_position) <= self._position_tolerance
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
-        return self._consecutive_stable_steps >= self._hold_duration
+        if self._consecutive_stable_steps >= self._hold_duration:
+            self.termination_tracker.set_success(
+                stable_steps=self._consecutive_stable_steps,
+                position_error=state_dict.get('position_error', 0.0),
+            )
+            return True
+        return False
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
         if self._target_position is not None and state_dict.get('position_error', 0.0) > self._max_position_error:
+            self.termination_tracker.set_truncated(
+                TerminationReason.OUT_OF_BOUNDS,
+                position_error=state_dict.get('position_error', 0.0),
+                max_position_error=self._max_position_error,
+            )
             return True
         return self._check_base_truncation(state_dict)

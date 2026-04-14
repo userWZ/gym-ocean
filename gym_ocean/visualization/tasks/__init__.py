@@ -60,6 +60,8 @@ from .docking import DockingVisualizer
 from .data_collection import DataCollectionVisualizer
 from .trajectory_tracking import TrajectoryTrackingVisualizer
 from .terrain_following import TerrainFollowingVisualizer
+from .waypoint_nav import WaypointNavVisualizer
+from .depth_tracking import DepthTrackingVisualizer
 
 
 __all__ = [
@@ -73,4 +75,6 @@ __all__ = [
     'DataCollectionVisualizer',
     'TrajectoryTrackingVisualizer',
     'TerrainFollowingVisualizer',
+    'WaypointNavVisualizer',
+    'DepthTrackingVisualizer',
 ]

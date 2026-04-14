@@ -1,3 +1,4 @@
+
 """
 PyVista-based 3D renderer for AUV environments.
 
@@ -13,6 +14,7 @@ Uses TaskVisualizer plugin system for task-specific visualization.
 
 from typing import Optional, Dict, Any, List, TYPE_CHECKING
 from pathlib import Path
+import os
 import numpy as np
 
 if TYPE_CHECKING:
@@ -70,6 +72,11 @@ class PyVistaRenderer:
         """
         if not HAS_PYVISTA:
             raise ImportError("PyVista is required. Install with: pip install pyvista")
+
+        if render_mode == 'human' and not off_screen:
+            has_display = bool(os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'))
+            if not has_display:
+                raise RuntimeError("DISPLAY unavailable for human rendering")
 
         self.render_mode = render_mode
         self.window_size = window_size

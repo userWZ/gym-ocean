@@ -1,21 +1,21 @@
 ---
 title: 任务环境模块
-version: 5.1.0
+version: 5.2.0
 created: 2025-12-17
-updated: 2026-03-24
+updated: 2026-04-08
 status: published
 ---
 
 # 任务环境模块
 
-`envs/` 模块定义了 9 种 AUV 任务环境，所有环境继承自 `BaseAUVEnv`。
+`envs/` 模块定义了 10 种 AUV 任务环境，所有环境继承自 `BaseAUVEnv`。
 
 ## 模块结构
 
 ```
 envs/
 ├── base_env.py             # BaseAUVEnv 基类
-├── path_following/         # 路径跟踪 (v2: ~14 维观测)
+├── path_following/         # 路径跟踪 (v2: ~38 维观测)
 ├── trajectory_tracking/    # 轨迹跟踪 (v2: ~24 维观测, LOS 制导)
 ├── terrain_following/      # 地形跟随 (v2: ~28 维观测)
 ├── hover/                  # 定点悬停
@@ -24,6 +24,7 @@ envs/
 ├── tidal_nav/              # 潮汐导航
 ├── waypoint_nav/           # 航点导航
 ├── depth_tracking/         # 深度跟踪
+├── target_tracking/        # 动态目标追踪
 ├── components/             # 共享组件（按功能分子包）
 │   ├── navigation/         # 运行时导航
 │   │   ├── path_follower.py          # PathFollower (路径跟踪 LOS)
@@ -63,6 +64,23 @@ envs/
 
 > **注意**：声纳感知（FLS）由各子环境自行初始化和管理，不在 BaseAUVEnv 中统一处理。
 
+### 统一 `info` Contract
+
+`BaseAUVEnv` 统一组织 `reset()` / `step()` 的 `info`，研究代码应优先消费以下顶层键：
+
+| 键 | 含义 |
+|----|------|
+| `task_name` | 当前任务名 |
+| `task` | reset 阶段生成的任务元信息 |
+| `episode` | 回合摘要 |
+| `termination` | 统一终止原因与详细信息 |
+| `reward_terms` | 奖励分解 |
+| `cost_terms` | 约束成本分解 |
+| `task_metrics` | 任务过程指标 |
+| `safety_metrics` | 安全相关指标 |
+
+自 `v0.4.0` 起，不再保留旧版顶层字段；研究代码应直接使用以上统一 contract。
+
 ### 状态向量
 
 ```python
@@ -87,9 +105,10 @@ state = [x, y, z, φ, θ, ψ, u, v, w, p, q, r]  # 12D
 class BaseAUVEnv:
     def reset(self, seed=None, options=None):
         # 1. 生成世界（地形、洋流）
-        # 2. 重置载具状态
-        # 3. _task_reset()（子环境生成路径/轨迹/障碍物）
-        # 4. 返回首帧观测
+        # 2. _task_reset()（子环境生成路径/轨迹/目标等任务场景）
+        # 3. 基类统一生成障碍物
+        # 4. 重置载具状态
+        # 5. 返回首帧观测
         
     def step(self, action):
         # 1. 处理动作
@@ -106,7 +125,7 @@ class BaseAUVEnv:
 | 方法 | 职责 |
 |------|------|
 | `_initialize_vehicle_state()` | 初始化载具状态 |
-| `_task_reset()` | 任务特定的 reset 逻辑（生成路径/轨迹、障碍物） |
+| `_task_reset()` | 任务特定的 reset 逻辑（生成路径/轨迹、目标等任务场景） |
 | `_task_step()` | 任务特定的 step 逻辑（更新导航组件） |
 | `_build_task_state()` | 构建任务状态字典 |
 | `_get_observation()` | 构建观测向量 |
@@ -130,10 +149,12 @@ class BaseAUVEnv:
 
 障碍物完全由 `BaseAUVEnv` 统管：
 
-1. **生成**：子环境在 `_task_reset()` 中调用 `self._generate_obstacles()`，根据 `task_config.obstacles` 用 `ObstacleGenerator` 生成
+1. **生成**：子环境先在 `_task_reset()` 中准备路径、航点、目标等任务场景；随后基类 `reset()` 统一调用 `self._generate_obstacles()`，根据 `task_config.obstacles` 用 `ObstacleGenerator` 生成
 2. **更新**：每步 `step()` 中 `_update_moving_obstacles()` 驱动动态障碍物
 3. **碰撞检测**：`CollisionDetector.check_collisions()` 检查球-球碰撞和海床碰撞
 4. **结果传播**：`state_dict['collided']` → 奖励惩罚 + 终止判定
+
+`_generate_obstacles()` 会优先读取 `waypoints`，其次回退到 `_waypoints`，最后再尝试 `path.waypoints`，以兼容不同任务环境的场景表示。
 
 默认 `obstacles.count = 0`，即无障碍物，碰撞检测仅检查海床。
 
@@ -291,6 +312,32 @@ class BaseAUVEnv:
 | `funnel.half_length` | 2.0 m | 漏斗纵深半长 |
 | `funnel.half_width` | 0.5 m | 漏斗入口半宽 |
 | `difficulty` | medium | easy/medium/hard 影响初始化距离和角度 |
+
+---
+
+### TargetTrackingEnv（动态目标追踪）
+
+追踪一个独立运动的动态目标，而不是跟踪预先给定的路径或时间参数化轨迹。目标状态由环境内部更新，默认使用 `USBL` 提供相对距离/方位/俯仰测量，可选叠加 `FLS` 进行障碍物感知。
+
+**观测** (~49 维，FLS 关闭时约 25 维):
+
+| 部分 | 维度 | 说明 |
+|------|------|------|
+| 载具状态 | 9 | 归一化的位姿与速度 |
+| 洋流速度 | 3 | (若 `observe_current`) |
+| USBL 测量 | 4 | `range`, `azimuth`, `elevation`, `quality` |
+| 相对速度 | 3 | 目标相对载具的 body-frame 速度 |
+| 距离误差 | 1 | `(distance - target_distance) / tolerance` |
+| 闭合速度 | 1 | 目标相对径向速度 |
+| 稳定追踪进度 | 1 | `stable_steps / hold_duration` |
+| FLS 距离 | 24 | FLS 归一化距离读数（若 `enable_fls`） |
+| 能量状态 | 3 | (若 `energy_enabled`) |
+
+**奖励组件** (8 个): `range_tracking`, `bearing_alignment`, `speed_matching`, `visibility`, `smoothness`, `energy`, `collision`, `success`
+
+**终止条件**:
+- 成功：连续稳定追踪 `stable_steps >= hold_duration`
+- 失败：目标距离超出 `max_distance`、目标丢失步数超限、与目标/障碍物/海底碰撞、通用截断
 
 ---
 

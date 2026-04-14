@@ -184,7 +184,7 @@ def demo_pid_controller():
         
         # 打印进度
         if step % 100 == 0:
-            progress = info.get('progress', 0.0)
+            progress = info.get('task_metrics', {}).get('progress', 0.0)
             print(f"  Step {step}: Progress={progress:.2f}, Reward={total_reward:.2f}")
         
         if terminated or truncated:
@@ -193,7 +193,7 @@ def demo_pid_controller():
     print(f"\n✓ Episode finished:")
     print(f"  Total steps: {steps}")
     print(f"  Total reward: {total_reward:.2f}")
-    print(f"  Success: {terminated and not info.get('collision', {}).get('collided', False)}")
+    print(f"  Success: {info.get('episode', {}).get('success', False)}")
     
     env.close()
 
@@ -227,7 +227,7 @@ def demo_los_controller():
         
         # 打印进度
         if step % 100 == 0:
-            progress = info.get('progress', 0.0)
+            progress = info.get('task_metrics', {}).get('progress', 0.0)
             cte = env.unwrapped.path_follower.cross_track_error
             print(f"  Step {step}: Progress={progress:.2f}, CTE={cte:.2f}m, Reward={total_reward:.2f}")
         
@@ -525,5 +525,4 @@ if __name__ == "__main__":
         demo_rl_evaluation()
     else:
         main()
-
 

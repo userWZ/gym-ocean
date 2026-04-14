@@ -230,7 +230,11 @@ class TestObstacleGeneratorMovingObstacles:
         )
         
         generator = ObstacleGenerator()
-        obstacles = generator.generate(obs_config, path=None, waypoints=None, bounds=bounds, terrain=terrain)
+        obstacles = generator.generate(
+            obs_config,
+            bounds=bounds,
+            terrain=terrain,
+        )
         
         # 检查是否有障碍物
         assert len(obstacles) > 0
@@ -263,7 +267,11 @@ class TestObstacleGeneratorMovingObstacles:
         )
         
         generator = ObstacleGenerator()
-        obstacles = generator.generate(obs_config, path=None, waypoints=None, bounds=bounds, terrain=terrain)
+        obstacles = generator.generate(
+            obs_config,
+            bounds=bounds,
+            terrain=terrain,
+        )
         
         # 统计运动模式
         patterns = {}

@@ -52,7 +52,7 @@ env = PathFollowingEnv(env_config=config)
 Config (顶层)
 ├── task, thrust_mode, vehicle_type
 ├── step_size, max_steps, min_reward
-├── observe_current, energy_enabled
+├── observe_current, observe_energy, energy_enabled
 ├── auto_thrust: {Kp, Ki}
 ├── fls: FLSConfig
 ├── env: EnvironsConfig

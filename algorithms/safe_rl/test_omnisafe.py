@@ -50,7 +50,7 @@ def test_environment():
     # 测试成本计算
     print(f"\n成本计算测试:")
     print(f"  clearance: {info.get('clearance', 'N/A'):.2f}m" if 'clearance' in info else "  clearance: N/A")
-    print(f"  collision: {info.get('collision', False)}")
+    print(f"  collision: {info.get('safety_metrics', {}).get('collided', False)}")
     
     env.close()
     print(f"\n✓ 环境包装器测试通过\n")

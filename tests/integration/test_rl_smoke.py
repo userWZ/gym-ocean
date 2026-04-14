@@ -36,6 +36,7 @@ ALL_ENV_IDS = [
     "Ocean-TidalNav-v0",
     "Ocean-WaypointNav-v0",
     "Ocean-DepthTracking-v0",
+    "Ocean-TargetTracking-v0",
 ]
 
 TRAIN_TOTAL_TIMESTEPS = 2048

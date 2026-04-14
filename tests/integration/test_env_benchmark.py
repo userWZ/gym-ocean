@@ -1,7 +1,7 @@
 """
 环境 Benchmark 集成测试。
 
-对全部 7 个已注册的 Gym-Ocean 环境执行系统级验证：
+对全部已注册的 Gym-Ocean 环境执行系统级验证：
 1. Gymnasium check_env 合规性
 2. 种子可复现性
 3. 观测空间合规性
@@ -30,6 +30,7 @@ ALL_ENV_IDS = [
     "Ocean-TidalNav-v0",
     "Ocean-WaypointNav-v0",
     "Ocean-DepthTracking-v0",
+    "Ocean-TargetTracking-v0",
 ]
 
 
@@ -203,7 +204,7 @@ class TestRewardQuality:
         _, _, _, _, info = env.step(action)
 
         assert isinstance(info, dict)
-        assert 'rewards' in info, "info 应包含 'rewards' 键以提供奖励分解"
+        assert 'reward_terms' in info, "info 应包含 'reward_terms' 键以提供奖励分解"
 
 
 # ============================================================================

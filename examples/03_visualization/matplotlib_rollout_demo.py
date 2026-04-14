@@ -74,8 +74,8 @@ def run_rollout_analysis(task: str, max_steps: int, output_dir: Path, save: bool
         viz.update(env, action)
         
         if terminated or truncated:
-            termination_reason = step_info.get('termination_reason', 'unknown')
-            is_success = step_info.get('is_success', False)
+            termination_reason = step_info.get('termination', {}).get('reason', 'unknown')
+            is_success = step_info.get('episode', {}).get('success', False)
             print(f"  终止于步 {step + 1}: {termination_reason}")
             break
     else:

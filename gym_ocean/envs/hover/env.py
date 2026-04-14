@@ -15,7 +15,7 @@ import numpy as np
 from ..base_env import BaseAUVEnv
 from ..components import TerminationReason
 from ..components.generation import PathGenerator
-from ..components.observation import FLS, FLSConfig, DVL, DVLConfig
+from ..components.observation import FLS, FLSConfig, DVL, DVLConfig, ObsBounds
 from .rewards import HoverReward
 
 
@@ -66,13 +66,12 @@ class HoverEnv(BaseAUVEnv):
         else:
             self.dvl = None
 
-        import gymnasium as gym
-        task_obs = 3  # 目标相对位置
-        obs_dim = self._common_obs_dim() + task_obs
-
-        self.observation_space = gym.spaces.Box(
-            low=-1.0, high=1.0, shape=(obs_dim,), dtype=np.float32,
+        _mpe = self._max_position_error
+        task_bounds = ObsBounds(
+            low=np.array([-_mpe, -_mpe, -_mpe], dtype=np.float32),
+            high=np.array([_mpe, _mpe, _mpe], dtype=np.float32),
         )
+        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
 
         self._target_position: Optional[np.ndarray] = None
         self._consecutive_stable_steps = 0
@@ -179,17 +178,13 @@ class HoverEnv(BaseAUVEnv):
         }
 
     def _get_observation(self) -> np.ndarray:
-        obs_parts = [self._obs_vehicle()]
+        obs_parts = self._build_common_observation()
 
         if self._target_position is not None:
             relative_pos = self._target_position - self.vehicle.position
-            obs_parts.append(np.clip(relative_pos / 50.0, -1, 1))
+            obs_parts.append(relative_pos.astype(np.float32))
         else:
-            obs_parts.append(np.zeros(3))
-
-        for part in (self._obs_current(), self._obs_fls(), self._obs_dvl(), self._obs_energy()):
-            if part is not None:
-                obs_parts.append(part)
+            obs_parts.append(np.zeros(3, dtype=np.float32))
 
         return np.concatenate(obs_parts).astype(np.float32)
 

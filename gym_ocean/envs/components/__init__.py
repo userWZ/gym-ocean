@@ -53,12 +53,13 @@ from .obstacles import (
 from .observation import (
     FLS,
     FLSConfig,
-    NormalizationConfig,
-    DEFAULT_NORM,
-    normalize_vehicle_state,
-    normalize_current_velocity,
-    normalize_heading_errors,
-    normalize_energy_state,
+    ObsBounds,
+    PhysicalRanges,
+    DEFAULT_RANGES,
+    build_vehicle_state,
+    build_current_velocity,
+    build_heading_errors,
+    build_energy_state,
 )
 
 # --- safety/ ---
@@ -98,12 +99,13 @@ __all__ = [
     # Observation
     'FLS',
     'FLSConfig',
-    'NormalizationConfig',
-    'DEFAULT_NORM',
-    'normalize_vehicle_state',
-    'normalize_current_velocity',
-    'normalize_heading_errors',
-    'normalize_energy_state',
+    'ObsBounds',
+    'PhysicalRanges',
+    'DEFAULT_RANGES',
+    'build_vehicle_state',
+    'build_current_velocity',
+    'build_heading_errors',
+    'build_energy_state',
     # Safety
     'CollisionDetector',
     'TerminationTracker',

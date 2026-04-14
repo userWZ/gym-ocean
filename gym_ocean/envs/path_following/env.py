@@ -22,7 +22,8 @@ from ..base_env import BaseAUVEnv
 from ..components.navigation import PathProgressTracker
 from ..components.generation import PathGenerator
 from ..components.observation import (
-    normalize_heading_errors,
+    build_heading_errors,
+    ObsBounds,
     FLS,
     FLSConfig,
     DVL,
@@ -90,12 +91,12 @@ class PathFollowingEnv(BaseAUVEnv):
         else:
             self.dvl = None
 
-        task_obs = 2  # heading/pitch error
-        obs_dim = self._common_obs_dim() + task_obs
-
-        self.observation_space = gym.spaces.Box(
-            low=-1.0, high=1.0, shape=(obs_dim,), dtype=np.float32,
+        _PI = float(np.pi)
+        task_bounds = ObsBounds(
+            low=np.array([-_PI, -_PI], dtype=np.float32),
+            high=np.array([_PI, _PI], dtype=np.float32),
         )
+        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
 
         self._sonar_ranges: Optional[np.ndarray] = None
 
@@ -215,20 +216,12 @@ class PathFollowingEnv(BaseAUVEnv):
         }
 
     def _get_observation(self) -> np.ndarray:
-        """构建观测向量：载具状态 + 洋流 + 航向误差 + 声纳 + 能量。"""
-        obs_parts = [self._obs_vehicle()]
-
-        current_obs = self._obs_current()
-        if current_obs is not None:
-            obs_parts.append(current_obs)
+        """构建观测向量：common(载具+洋流+声纳+DVL+能量) + task(航向误差)。"""
+        obs_parts = self._build_common_observation()
 
         chi_error = self.tracker.heading_error if self.tracker else 0.0
         upsilon_error = self.tracker.pitch_error if self.tracker else 0.0
-        obs_parts.append(normalize_heading_errors(chi_error, upsilon_error))
-
-        for part in (self._obs_fls(), self._obs_dvl(), self._obs_energy()):
-            if part is not None:
-                obs_parts.append(part)
+        obs_parts.append(build_heading_errors(chi_error, upsilon_error))
 
         return np.concatenate(obs_parts).astype(np.float32)
 

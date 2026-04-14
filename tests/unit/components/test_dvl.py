@@ -168,7 +168,10 @@ def test_dvl_to_observation():
     assert obs.shape == (4,)
     assert obs.dtype == np.float32
     assert np.all(np.isfinite(obs))
-    assert np.all(obs >= -1.0) and np.all(obs <= 1.0)
+    assert np.isclose(obs[0], 1.5, atol=0.01)
+    assert np.isclose(obs[1], -0.6, atol=0.01)
+    assert np.isclose(obs[2], 0.3, atol=0.01)
+    assert obs[3] >= 0.0  # altitude
 
     dvl_vel = DVL(DVLConfig.velocity_only())
     dvl_vel.reset(seed=0)
@@ -237,21 +240,20 @@ def test_usbl_from_dict_preset():
 
 @pytest.mark.unit
 def test_fls_to_observation():
-    """FLS.to_observation 与 ranges_to_distances_normalized 一致。"""
+    """FLS.to_observation 返回原始距离。"""
     from gym_ocean.envs.components.observation import FLS, FLSConfig
 
     fls = FLS(FLSConfig.obstacle_avoidance())
     ranges = np.array([10.0, 20.0, 30.0] * 8, dtype=np.float64)
 
-    obs_new = fls.to_observation(ranges)
-    obs_old = fls.ranges_to_distances_normalized(ranges)
-    np.testing.assert_array_equal(obs_new, obs_old)
-    assert obs_new.dtype == np.float32
+    obs = fls.to_observation(ranges)
+    np.testing.assert_array_almost_equal(obs, ranges.astype(np.float32))
+    assert obs.dtype == np.float32
 
 
 @pytest.mark.unit
 def test_usbl_to_observation():
-    """USBL.to_observation 与 measure_to_observation 一致。"""
+    """USBL.to_observation 返回原始物理值。"""
     from gym_ocean.envs.components.observation import USBL, USBLConfig
 
     usbl = USBL(USBLConfig.no_noise())
@@ -259,11 +261,10 @@ def test_usbl_to_observation():
     att = np.array([0.0, 0.0, 0.0])
     target = np.array([20.0, 0.0, -10.0])
 
-    obs_new = usbl.to_observation(pos, att, target)
-    obs_old = usbl.measure_to_observation(pos, att, target)
-    np.testing.assert_array_equal(obs_new, obs_old)
-    assert obs_new.shape == (4,)
-    assert obs_new.dtype == np.float32
+    obs = usbl.to_observation(pos, att, target)
+    assert obs.shape == (4,)
+    assert obs.dtype == np.float32
+    assert obs[0] > 0.0  # range in meters
 
 
 @pytest.mark.unit

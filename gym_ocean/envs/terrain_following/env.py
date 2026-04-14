@@ -22,7 +22,8 @@ from ..base_env import BaseAUVEnv
 from ..components.navigation import PathProgressTracker
 from ..components.generation import generate_terrain_following_waypoints
 from ..components.observation import (
-    normalize_heading_errors,
+    build_heading_errors,
+    ObsBounds,
     FLS,
     FLSConfig,
     DVL,
@@ -117,12 +118,13 @@ class TerrainFollowingEnv(BaseAUVEnv):
         else:
             self.dvl = None
 
-        task_obs = 2 + 1 + 1  # heading/pitch error + clearance error + absolute clearance
-        obs_dim = self._common_obs_dim() + task_obs
-
-        self.observation_space = gym.spaces.Box(
-            low=-1.0, high=1.0, shape=(obs_dim,), dtype=np.float32,
+        _PI = float(np.pi)
+        MAX_C = self.MAX_CLEARANCE_NORM
+        task_bounds = ObsBounds(
+            low=np.array([-_PI, -_PI, -MAX_C, 0.0], dtype=np.float32),
+            high=np.array([_PI, _PI, MAX_C, MAX_C], dtype=np.float32),
         )
+        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
 
         self._sonar_ranges: Optional[np.ndarray] = None
 
@@ -261,30 +263,16 @@ class TerrainFollowingEnv(BaseAUVEnv):
         }
 
     def _get_observation(self) -> np.ndarray:
-        obs_parts = [self._obs_vehicle()]
-
-        current_obs = self._obs_current()
-        if current_obs is not None:
-            obs_parts.append(current_obs)
+        obs_parts = self._build_common_observation()
 
         chi_error = self.tracker.heading_error if self.tracker else 0.0
         upsilon_error = self.tracker.pitch_error if self.tracker else 0.0
-        obs_parts.append(normalize_heading_errors(chi_error, upsilon_error))
-
-        fls = self._obs_fls()
-        if fls is not None:
-            obs_parts.append(fls)
+        obs_parts.append(build_heading_errors(chi_error, upsilon_error))
 
         clearance = self._compute_clearance()
-        clearance_error = (clearance - self._target_clearance) / self._target_clearance
-        obs_parts.append(np.array([np.clip(clearance_error, -1.0, 1.0)], dtype=np.float32))
-
-        clearance_norm = clearance / self.MAX_CLEARANCE_NORM
-        obs_parts.append(np.array([np.clip(clearance_norm, -1.0, 1.0)], dtype=np.float32))
-
-        for part in (self._obs_dvl(), self._obs_energy()):
-            if part is not None:
-                obs_parts.append(part)
+        clearance_error = clearance - self._target_clearance
+        obs_parts.append(np.array([clearance_error], dtype=np.float32))
+        obs_parts.append(np.array([clearance], dtype=np.float32))
 
         return np.concatenate(obs_parts).astype(np.float32)
 

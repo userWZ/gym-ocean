@@ -16,7 +16,8 @@ import numpy as np
 
 from ..base_env import BaseAUVEnv
 from ..components import TerminationReason
-from ..components.observation import FLS, FLSConfig, DVL, DVLConfig
+from ..components.observation import FLS, FLSConfig, DVL, DVLConfig, ObsBounds
+from ...utils import ssa
 from .rewards import DataCollectionReward
 
 
@@ -132,19 +133,31 @@ class DataCollectionEnv(BaseAUVEnv):
         else:
             self.dvl = None
 
-        import gymnasium as gym
-        task_obs = self._task_observation_space_size()
-        obs_dim = self._common_obs_dim() + task_obs
-        self.observation_space = gym.spaces.Box(
-            low=-1.0, high=1.0,
-            shape=(obs_dim,),
-            dtype=np.float32,
+        _PI = float(np.pi)
+        _INF = 500.0  # reasonable spatial bound
+        task_bounds = ObsBounds(
+            low=np.array([
+                -_INF, -_INF, -_INF,   # rel_to_target (m)
+                -_INF, -_INF, -_INF,   # position (m)
+                0.0,                    # terrain_clearance (m)
+                0.0, 0.0,              # collection_progress, overflow_ratio [0,1]
+                0.0,                    # buffer_ratio [0,1]
+                -_PI,                   # heading_error (rad)
+                0.0,                    # remaining [0,1]
+            ], dtype=np.float32),
+            high=np.array([
+                _INF, _INF, _INF,
+                _INF, _INF, _INF,
+                200.0,
+                1.0, 1.0,
+                1.0,
+                _PI,
+                1.0,
+            ], dtype=np.float32),
         )
+        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
 
         self._sonar_ranges: Optional[np.ndarray] = None
-
-    def _task_observation_space_size(self) -> int:
-        return 12
 
     def _load_reward_weights(self) -> Dict[str, float]:
         config_weights = self._env_config.reward_weights or {}
@@ -350,38 +363,36 @@ class DataCollectionEnv(BaseAUVEnv):
         }
 
     def _get_observation(self) -> np.ndarray:
-        obs_parts = [self._obs_vehicle()]
-
-        for part in (self._obs_current(), self._obs_fls(), self._obs_dvl(), self._obs_energy()):
-            if part is not None:
-                obs_parts.append(part)
+        obs_parts = self._build_common_observation()
 
         position = self.vehicle.position
         target_node = self._sensor_nodes[self._target_node_idx]
         target_position = target_node.position
 
         task_obs = []
-        task_obs.extend(np.clip((target_position - position) / self._border, -1.0, 1.0).tolist())
-        task_obs.extend(np.clip(position / self._border, -1.0, 1.0).tolist())
+        rel_to_target = target_position - position
+        task_obs.extend(rel_to_target.tolist())
+        task_obs.extend(position.tolist())
 
         if self.terrain is not None:
             terrain_z = self.terrain.get_seafloor_z(position[0], position[1])
-            terrain_dist = np.clip((position[2] - terrain_z) / self._border_z, -1.0, 1.0)
+            terrain_clearance = position[2] - terrain_z
         else:
-            terrain_dist = 1.0
-        task_obs.append(float(terrain_dist))
+            terrain_clearance = 50.0
+
+        task_obs.append(float(terrain_clearance))
 
         collection_progress = self._collection_count / self._max_collections
         overflow_ratio = self._overflow_count / self._n_nodes
         task_obs.extend([collection_progress, overflow_ratio])
         task_obs.append(target_node.buffer_ratio)
 
-        heading = self.vehicle.attitude[2]
-        dx = target_position[0] - position[0]
-        dy = target_position[1] - position[1]
-        heading_error = np.arctan2(dy, dx) - heading
-        heading_error = np.arctan2(np.sin(heading_error), np.cos(heading_error))
-        task_obs.append(float(heading_error / np.pi))
+        desired_heading = np.arctan2(
+            target_position[1] - position[1],
+            target_position[0] - position[0],
+        )
+        heading_error = ssa(desired_heading - self.vehicle.attitude[2])
+        task_obs.append(float(heading_error))
 
         task_obs.append(max(0.0, 1.0 - collection_progress))
 

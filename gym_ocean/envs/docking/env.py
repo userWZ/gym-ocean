@@ -34,6 +34,7 @@ from ..components.observation import (
     FLSConfig,
     DVL,
     DVLConfig,
+    ObsBounds,
     USBL,
     USBLConfig,
 )
@@ -127,15 +128,21 @@ class DockingEnv(BaseAUVEnv):
             self.dvl = None
 
         # Observation space
-        import gymnasium as gym
-        task_obs = 2 + 1 + 1  # approach speed + cone deviation + normalized distance
+        _cs = max(self._cruise_speed, 0.1)
+        _md = max(self._max_distance, 1.0)
+        task_lows = []
+        task_highs = []
         if self.usbl is not None:
-            task_obs += self.usbl.observation_size
-        obs_dim = self._common_obs_dim() + task_obs
-
-        self.observation_space = gym.spaces.Box(
-            low=-1.0, high=1.0, shape=(obs_dim,), dtype=np.float32,
+            ub = self.usbl.observation_bounds
+            task_lows.append(ub.low)
+            task_highs.append(ub.high)
+        task_lows.append(np.array([-_cs, -_cs, 0.0, 0.0], dtype=np.float32))
+        task_highs.append(np.array([_cs, _cs, float(np.pi), _md], dtype=np.float32))
+        task_bounds = ObsBounds(
+            low=np.concatenate(task_lows),
+            high=np.concatenate(task_highs),
         )
+        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
 
         self._sonar_ranges: Optional[np.ndarray] = None
         self._corridor_info: Dict[str, float] = {}
@@ -346,7 +353,7 @@ class DockingEnv(BaseAUVEnv):
         }
 
     def _get_observation(self) -> np.ndarray:
-        obs_parts = [self._obs_vehicle()]
+        obs_parts = self._build_common_observation()
 
         if self.usbl is not None:
             if self._docking_position is not None:
@@ -360,24 +367,16 @@ class DockingEnv(BaseAUVEnv):
 
         approach_speed = self._corridor_info.get('approach_speed', 0.0)
         lateral_speed = self._corridor_info.get('lateral_speed', 0.0)
-        obs_parts.append(np.array([
-            np.clip(approach_speed / max(self._cruise_speed, 0.1), -1, 1),
-            np.clip(lateral_speed / max(self._cruise_speed, 0.1), -1, 1),
-        ], dtype=np.float32))
-
         cone_dev = self._corridor_info.get('cone_deviation', np.pi)
-        obs_parts.append(np.array([np.clip(cone_dev / np.pi, -1, 1)], dtype=np.float32))
-
         distance = float(np.linalg.norm(
             self._docking_position - self.vehicle.position
         )) if self._docking_position is not None else self._max_distance
-        obs_parts.append(np.array([
-            np.clip(distance / max(self._max_distance, 1.0), 0, 1) * 2 - 1,
-        ], dtype=np.float32))
 
-        for part in (self._obs_current(), self._obs_fls(), self._obs_dvl(), self._obs_energy()):
-            if part is not None:
-                obs_parts.append(part)
+        obs_parts.append(np.array([
+            approach_speed, lateral_speed,
+        ], dtype=np.float32))
+        obs_parts.append(np.array([cone_dev], dtype=np.float32))
+        obs_parts.append(np.array([distance], dtype=np.float32))
 
         return np.concatenate(obs_parts).astype(np.float32)
 

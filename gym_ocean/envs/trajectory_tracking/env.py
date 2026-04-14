@@ -25,7 +25,8 @@ from ..components.generation.trajectory_generator import Trajectory
 from ..components.navigation.trajectory_tracker import TrajectoryTracker
 from ..components.generation.trajectory_generator import generate_trajectory, TrajectoryConfig
 from ..components.observation import (
-    normalize_heading_errors,
+    build_heading_errors,
+    ObsBounds,
     FLS,
     FLSConfig,
     DVL,
@@ -97,12 +98,46 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         else:
             self.dvl = None
 
-        task_obs = 3 + 3 + 2 + 1 + 2 + 1  # pos_err + vel_err + heading + time + curvature + goal
-        obs_dim = self._common_obs_dim() + task_obs
-
-        self.observation_space = gym.spaces.Box(
-            low=-1.0, high=1.0, shape=(obs_dim,), dtype=np.float32,
+        _PI = float(np.pi)
+        _PE = self.MAX_POS_ERROR_NORM  # 20.0
+        _VE = self.MAX_VEL_ERROR_NORM  # 5.0
+        task_bounds = ObsBounds(
+            low=np.array(
+                [
+                    -_PE,
+                    -_PE,
+                    -_PE,  # position_error 3D (m)
+                    -_VE,
+                    -_VE,
+                    -_VE,  # velocity_error 3D (m/s)
+                    -_PI,
+                    -_PI,  # heading/pitch error (rad)
+                    0.0,  # time_progress [0,1]
+                    -_PI,
+                    -_PI,  # curvature (rad)
+                    0.0,  # goal_distance (m)
+                ],
+                dtype=np.float32,
+            ),
+            high=np.array(
+                [
+                    _PE,
+                    _PE,
+                    _PE,
+                    _VE,
+                    _VE,
+                    _VE,
+                    _PI,
+                    _PI,
+                    1.0,
+                    _PI,
+                    _PI,
+                    500.0,  # reasonable upper bound for goal dist
+                ],
+                dtype=np.float32,
+            ),
         )
+        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
 
         self._sonar_ranges: Optional[np.ndarray] = None
 
@@ -256,36 +291,24 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         return self._trajectory.length if self._trajectory is not None else 0.0
 
     def _get_observation(self) -> np.ndarray:
-        """构建观测向量（~24 维）。"""
+        """构建观测向量（~24 维）：common + task。"""
         f = self.tracker
-        obs_parts = [self._obs_vehicle()]
+        obs_parts = self._build_common_observation()
 
-        current_obs = self._obs_current()
-        if current_obs is not None:
-            obs_parts.append(current_obs)
-
-        obs_parts.append(np.clip(
-            f.position_error / self.MAX_POS_ERROR_NORM, -1, 1,
-        ).astype(np.float32))
-        obs_parts.append(np.clip(
-            f.velocity_error / self.MAX_VEL_ERROR_NORM, -1, 1,
-        ).astype(np.float32))
-        obs_parts.append(normalize_heading_errors(f.heading_error, f.pitch_error))
+        obs_parts.append(np.asarray(f.position_error, dtype=np.float32))
+        obs_parts.append(np.asarray(f.velocity_error, dtype=np.float32))
+        obs_parts.append(build_heading_errors(f.heading_error, f.pitch_error))
 
         duration = self._trajectory.duration
         time_prog = min(self.current_time / duration, 1.0) if duration > 0 else 0.0
-        obs_parts.append(np.array([time_prog * 2 - 1], dtype=np.float32))
+        obs_parts.append(np.array([time_prog], dtype=np.float32))
+
         obs_parts.append(self._get_trajectory_curvature())
 
-        goal_dist = np.linalg.norm(
+        goal_dist = float(np.linalg.norm(
             self.vehicle.position - self._trajectory.position(self._trajectory.end_time)
-        )
-        goal_norm = np.clip(goal_dist / max(self._trajectory.length, 1.0), 0, 1)
-        obs_parts.append(np.array([goal_norm * 2 - 1], dtype=np.float32))
-
-        for part in (self._obs_fls(), self._obs_dvl(), self._obs_energy()):
-            if part is not None:
-                obs_parts.append(part)
+        ))
+        obs_parts.append(np.array([goal_dist], dtype=np.float32))
 
         return np.concatenate(obs_parts).astype(np.float32)
 
@@ -304,10 +327,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         az_far, _ = self._trajectory.get_direction_angles(t_far)
         delta_far = ssa(az_far - az_now)
 
-        return np.array([
-            np.clip(delta_near / np.pi, -1, 1),
-            np.clip(delta_far / np.pi, -1, 1),
-        ], dtype=np.float32)
+        return np.array([delta_near, delta_far], dtype=np.float32)
 
     def _compute_reward(
         self,

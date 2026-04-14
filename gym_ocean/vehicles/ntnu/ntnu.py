@@ -58,9 +58,11 @@ class NTNU:
         self.actuators = NTNUActuators(self.config)
         self.energy_model = NTNUEnergyModel(self.config)
 
-        # State: [x, y, z, φ, θ, ψ, u, v, w, p, q, r]
+        # State: [x, y, z, φ, θ, ψ, u_r, v_r, w_r, p_r, q_r, r_r]
+        # 注意：NTNU 以相对水流速度 ν_r 作为状态变量（区别于 Remus 的绝对速度 ν）
         self._state = np.zeros(12)
         self._position_dot = np.zeros(3)
+        self._nu_c = np.zeros(6)  # 上一步的体轴系洋流速度，用于还原绝对速度
 
         # Initialize from config
         self.reset()
@@ -97,6 +99,7 @@ class NTNU:
             self._state = np.hstack([init_eta, init_nu])
 
         self._position_dot = np.zeros(3)
+        self._nu_c = np.zeros(6)
 
         # Reset components
         self.actuators.reset()
@@ -127,6 +130,8 @@ class NTNU:
 
         if nu_c is None:
             nu_c = np.zeros(6)
+
+        self._nu_c = nu_c.copy()
 
         # Compute actuator commands
         commands = self.actuators.compute_commands(action, dt)
@@ -215,22 +220,40 @@ class NTNU:
 
     @property
     def velocity(self) -> np.ndarray:
-        """Full velocity [u, v, w, p, q, r] in body frame."""
-        return self._state[6:12].copy()
+        """NED 世界系 3D 绝对速度 [vx, vy, vz] (m/s)。
+
+        NTNU 的 state[6:12] 存储的是 ν_r（体轴相对水流速度），
+        需要加上 ν_c 还原绝对速度后再旋转到 NED 系。
+        """
+        nu_r = self._state[6:12]
+        nu_abs = nu_r + self._nu_c
+        eta = self._state[:6]
+        eta_dot = J(eta) @ nu_abs
+        return eta_dot[:3].copy()
 
     @property
     def linear_velocity(self) -> np.ndarray:
-        """Linear velocity [u, v, w] in body frame."""
+        """体轴系相对水流线速度 [u_r, v_r, w_r] (m/s)。
+
+        注意：NTNU 以 ν_r 为状态变量，state[6:9] 即为相对水流速度，
+        与 Remus100 的 state[6:9]（绝对速度 ν）含义不同。
+        """
         return self._state[6:9].copy()
 
     @property
     def angular_velocity(self) -> np.ndarray:
-        """Angular velocity [p, q, r] in body frame."""
+        """体轴系相对角速度 [p_r, q_r, r_r] (rad/s)。
+
+        NTNU 以 ν_r 为状态变量，state[9:12] 是相对角速度。
+        """
         return self._state[9:12].copy()
 
     @property
     def relative_velocity(self) -> np.ndarray:
-        """Relative velocity (same as linear_velocity for now)."""
+        """体轴系相对水流线速度 [u_r, v_r, w_r] (m/s)，3D。
+
+        NTNU 以 ν_r 为状态变量，所以 linear_velocity 本身就是相对速度。
+        """
         return self.linear_velocity
 
     @property

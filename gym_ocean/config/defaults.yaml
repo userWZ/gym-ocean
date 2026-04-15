@@ -32,7 +32,6 @@ min_reward: -1000           # Minimum reward threshold (for early termination)
 # Observation Space Configuration (flattened)
 # =============================================================================
 observe_current: true       # Include current velocity in observation
-observe_energy: false      # Include energy state (power, energy, efficiency) in observation
 
 # =============================================================================
 # Energy Configuration

@@ -279,7 +279,7 @@ def _evaluate_episode(
         final_progress = task_metrics.get('progress', 0.0)
         
         # 碰撞检测
-        if info.get('safety_metrics', {}).get('collided', False):
+        if info.get('collision', {}).get('collided', False):
             collided = True
         
         # Episode 结束

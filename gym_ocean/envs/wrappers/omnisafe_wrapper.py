@@ -204,12 +204,11 @@ class OmniSafeWrapper(gym.Wrapper):
             'attitude': getattr(unwrapped.vehicle, 'attitude', np.zeros(3)),
         }
         
-        # 从 collision info 提取
-        safety_metrics = info.get('safety_metrics', {})
-        state_dict['collided'] = safety_metrics.get('collided', False)
-        state_dict['seafloor_collision'] = safety_metrics.get('seafloor_collision', False)
-        state_dict['closest_obstacle_distance'] = safety_metrics.get('closest_obstacle_distance', float('inf'))
-        state_dict['seafloor_clearance'] = safety_metrics.get('seafloor_clearance', float('inf'))
+        collision = info.get('collision', {})
+        state_dict['collided'] = collision.get('collided', False)
+        state_dict['seafloor_collision'] = collision.get('seafloor_collision', False)
+        state_dict['closest_obstacle_distance'] = collision.get('closest_distance', float('inf'))
+        state_dict['seafloor_clearance'] = collision.get('seafloor_clearance', float('inf'))
         
         return state_dict
     
@@ -225,16 +224,14 @@ class OmniSafeWrapper(gym.Wrapper):
         cost_info = {}
         total_cost = 0.0
         
-        # 1. 碰撞检测
-        safety_metrics = info.get('safety_metrics', {})
-        if safety_metrics.get('collided', False) or safety_metrics.get('seafloor_collision', False):
+        collision = info.get('collision', {})
+        if collision.get('collided', False) or collision.get('seafloor_collision', False):
             cost_info['collision'] = 1.0
             total_cost += 1.0
         else:
             cost_info['collision'] = 0.0
         
-        # 2. 间隙警告
-        clearance = safety_metrics.get('seafloor_clearance', float('inf'))
+        clearance = collision.get('seafloor_clearance', float('inf'))
         safety_margin = 5.0  # 可配置
         if clearance < safety_margin:
             low_clearance_cost = max(0.0, (safety_margin - clearance) / safety_margin)

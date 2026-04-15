@@ -6,6 +6,8 @@ Baseline 模型评估器（加载 baseline/configs/ 配置）。
     python baseline/evaluate.py --env Hover
     python baseline/evaluate.py --all
     python baseline/evaluate.py --all --episodes 20
+    python baseline/evaluate.py --env PathFollowing --viz
+    python baseline/evaluate.py --all --viz
 """
 
 import argparse
@@ -18,9 +20,13 @@ import yaml
 project_root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(project_root))
 
+import matplotlib
+matplotlib.use('Agg')
+
 from stable_baselines3 import PPO
 import gym_ocean
 from gym_ocean.config import Config
+from gym_ocean.visualization import AUVVisualizer
 
 BASELINE_DIR = Path(__file__).resolve().parent
 CONFIG_DIR = BASELINE_DIR / 'configs'
@@ -74,13 +80,7 @@ def run_policy(env, model, n_episodes):
             steps += 1
             if term or trunc:
                 ep_info = info.get('episode', {})
-                ti = info.get('termination', {})
-                reason = ti.get('reason', '')
                 if ep_info.get('success', False):
-                    successes += 1
-                elif term and not info.get('collision', {}).get('collided', False):
-                    successes += 1
-                elif reason == 'max_steps':
                     successes += 1
                 break
         returns.append(r_sum)
@@ -88,7 +88,45 @@ def run_policy(env, model, n_episodes):
     return returns, lengths, successes
 
 
-def evaluate_one(env_name: str, n_episodes: int = 10):
+def visualize_one(env_name: str, model, cfg: Config):
+    """用 AUVVisualizer 对单个环境跑一个 episode 并生成完整分析图表。"""
+    env = gym_ocean.make(cfg)
+    viz = AUVVisualizer()
+
+    obs, _ = env.reset(seed=42)
+
+    save_dir = str(RESULT_DIR / 'figures' / env_name)
+    Path(save_dir).mkdir(parents=True, exist_ok=True)
+    fig = viz.plot_initial_state(env, save_path=f'{save_dir}/initial_state.png')
+    import matplotlib.pyplot as plt
+    plt.close(fig)
+
+    term, trunc, info = False, False, {}
+    for step in range(5000):
+        a, _ = model.predict(obs, deterministic=True)
+        obs, r, term, trunc, info = env.step(a)
+        viz.update(env, a)
+        if term or trunc:
+            break
+
+    termination_info = info.get('termination', {})
+    ep_info = info.get('episode', {})
+    figures = viz.plot_rollout_results(
+        save_dir=save_dir,
+        show=False,
+        termination_reason=termination_info.get('reason', 'max_steps' if trunc else 'unknown'),
+        termination_details=termination_info,
+        is_success=ep_info.get('success', False),
+    )
+
+    for fig in figures.values():
+        plt.close(fig)
+
+    env.close()
+    print(f"    可视化完成 → {save_dir}/ ({len(figures)} 张图表)")
+
+
+def evaluate_one(env_name: str, n_episodes: int = 10, viz: bool = False):
     config_name = ENVS[env_name]
     best = OUTPUT_DIR / env_name / 'best_model.zip'
     final = OUTPUT_DIR / env_name / 'final_model.zip'
@@ -101,6 +139,14 @@ def evaluate_one(env_name: str, n_episodes: int = 10):
     model = PPO.load(str(model_path))
     cfg = load_cfg(config_name)
     env = gym_ocean.make(cfg)
+
+    model_obs = model.observation_space.shape
+    env_obs = env.observation_space.shape
+    if model_obs != env_obs:
+        print(f"  {env_name}: 观测空间不匹配！模型={model_obs}, 环境={env_obs}")
+        print(f"    请检查 baseline/configs/{config_name}.yaml 的传感器/观测配置")
+        env.close()
+        return None
 
     ppo_ret, ppo_len, ppo_succ = run_policy(env, model, n_episodes)
     rand_ret, _, _ = run_policy(env, None, n_episodes)
@@ -120,6 +166,10 @@ def evaluate_one(env_name: str, n_episodes: int = 10):
     print(f"  [{tag}] {env_name:<22} success={result['ppo_success']:.0%}  "
           f"PPO={result['ppo_return']:>8.1f}  Random={result['random_return']:>8.1f}  "
           f"Delta={result['improvement']:>+8.1f}  steps={result['ppo_length']:.0f}")
+
+    if viz:
+        visualize_one(env_name, model, cfg)
+
     return result
 
 
@@ -128,6 +178,8 @@ def main():
     parser.add_argument('--env', type=str)
     parser.add_argument('--all', action='store_true')
     parser.add_argument('--episodes', type=int, default=10)
+    parser.add_argument('--viz', action='store_true',
+                        help='使用 AUVVisualizer 生成 rollout 分析图表')
     args = parser.parse_args()
 
     if not args.env and not args.all:
@@ -138,11 +190,16 @@ def main():
     keys = list(ENVS) if args.all else [args.env]
     print(f"\n{'='*75}")
     print(f"  Baseline PPO 评估（{args.episodes} episodes, calm 无洋流）")
+    if args.viz:
+        print(f"  📊 可视化模式：将生成 rollout 分析图表")
     print(f"{'='*75}")
 
     results = []
     for k in keys:
-        r = evaluate_one(k, args.episodes)
+        if ENVS.get(k) is None:
+            print(f"  未知环境: {k}，可选: {', '.join(ENVS)}")
+            continue
+        r = evaluate_one(k, args.episodes, viz=args.viz)
         if r:
             results.append(r)
 

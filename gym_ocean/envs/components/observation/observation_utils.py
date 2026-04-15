@@ -1,7 +1,12 @@
 """
-观测构建工具函数。
+观测构建工具。
 
-提供归一化和常用观测构建的辅助函数，供任务环境使用。
+提供：
+- 各组件的观测值提取函数（build_*）
+- 各组件的物理范围定义（ObsBounds / PhysicalRanges）
+- 组件级 bounds 查询（component_bounds）
+
+环境只返回原始物理值，归一化由训练侧（VecNormalize / FixedScaleWrapper）负责。
 """
 
 from __future__ import annotations
@@ -15,119 +20,163 @@ _PI = float(np.pi)
 _HALF_PI = float(np.pi / 2)
 
 
-@dataclass
-class NormalizationConfig:
-    """
-    观测归一化配置。
+# ================================================================
+#  数据结构
+# ================================================================
 
-    默认值兼顾 NTNU (U_max=2.0 m/s) 和 Remus100 (U_max=2.5 m/s, angular clip=2.0 rad/s)。
-    如需为特定载具微调，可通过构造参数覆盖。
+@dataclass
+class ObsBounds:
+    """一段观测的物理范围。"""
+    low: np.ndarray
+    high: np.ndarray
+
+    @property
+    def dim(self) -> int:
+        return len(self.low)
+
+
+@dataclass
+class PhysicalRanges:
+    """各观测量的默认物理范围常量。
+
+    兼顾 NTNU (U_max=2.0 m/s) 和 Remus100 (U_max=2.5 m/s)。
     """
-    # 速度归一化系数 (m/s)
+
     surge_velocity_max: float = 2.5
     sway_velocity_max: float = 0.5
     heave_velocity_max: float = 0.5
 
-    # 姿态角归一化系数 (rad)
-    # roll/yaw 的物理范围为 [-π, π]；pitch 正常运行范围为 [-π/2, π/2]
     roll_angle_max: float = _PI
     pitch_angle_max: float = _HALF_PI
     yaw_angle_max: float = _PI
 
-    # 角速度归一化系数 (rad/s)
     roll_rate_max: float = 2.0
-    pitch_rate_max: float = 1.0
-    yaw_rate_max: float = 1.0
+    pitch_rate_max: float = 2.0
+    yaw_rate_max: float = 2.0
 
-    # 海流速度归一化系数 (m/s)
     current_velocity_max: float = 1.0
 
-    # 能量归一化系数
     power_max: float = 100.0
     energy_max: float = 10000.0
     efficiency_max: float = 2.0
 
+    @property
+    def vehicle_state_bounds(self) -> ObsBounds:
+        """载具状态 9D 范围。"""
+        high = np.array([
+            self.surge_velocity_max, self.sway_velocity_max,
+            self.heave_velocity_max,
+            self.roll_angle_max, self.pitch_angle_max, self.yaw_angle_max,
+            self.roll_rate_max, self.pitch_rate_max, self.yaw_rate_max,
+        ], dtype=np.float32)
+        return ObsBounds(low=-high, high=high)
 
-# 默认归一化配置
-DEFAULT_NORM = NormalizationConfig()
+    @property
+    def current_velocity_bounds(self) -> ObsBounds:
+        """海流速度 3D 范围。"""
+        high = np.full(3, self.current_velocity_max, dtype=np.float32)
+        return ObsBounds(low=-high, high=high)
 
+    @property
+    def heading_errors_bounds(self) -> ObsBounds:
+        """航向误差 2D 范围 (rad)。"""
+        high = np.array([_PI, _PI], dtype=np.float32)
+        return ObsBounds(low=-high, high=high)
 
-def normalize_vehicle_state(vessel, norm: NormalizationConfig = DEFAULT_NORM) -> np.ndarray:
-    """
-    归一化载具状态观测 (9维)。
-
-    包含: 线速度(3) + 姿态角(3) + 角速度(3)
-
-    Returns:
-        9维归一化观测向量，各分量 ∈ [-1, 1]
-    """
-    obs = np.zeros(9, dtype=np.float32)
-
-    # 线速度 (体坐标系，相对于水)
-    obs[0] = np.clip(vessel.relative_velocity[0] / norm.surge_velocity_max, -1, 1)
-    obs[1] = np.clip(vessel.relative_velocity[1] / norm.sway_velocity_max, -1, 1)
-    obs[2] = np.clip(vessel.relative_velocity[2] / norm.heave_velocity_max, -1, 1)
-
-    # 姿态角
-    obs[3] = np.clip(vessel.roll / norm.roll_angle_max, -1, 1)
-    obs[4] = np.clip(vessel.pitch / norm.pitch_angle_max, -1, 1)
-    obs[5] = np.clip(vessel.heading / norm.yaw_angle_max, -1, 1)
-
-    # 角速度
-    obs[6] = np.clip(vessel.angular_velocity[0] / norm.roll_rate_max, -1, 1)
-    obs[7] = np.clip(vessel.angular_velocity[1] / norm.pitch_rate_max, -1, 1)
-    obs[8] = np.clip(vessel.angular_velocity[2] / norm.yaw_rate_max, -1, 1)
-
-    return obs
-
-
-def normalize_current_velocity(
-    current_velocity: np.ndarray,
-    norm: NormalizationConfig = DEFAULT_NORM
-) -> np.ndarray:
-    """
-    归一化海流速度观测 (3维)。
-
-    Returns:
-        3维归一化观测向量
-    """
-    return np.clip(current_velocity[:3] / norm.current_velocity_max, -1, 1).astype(np.float32)
+    @property
+    def energy_state_bounds(self) -> ObsBounds:
+        """能量状态 3D 范围。"""
+        return ObsBounds(
+            low=np.zeros(3, dtype=np.float32),
+            high=np.array([
+                self.power_max, self.energy_max, self.efficiency_max,
+            ], dtype=np.float32),
+        )
 
 
-def normalize_heading_errors(chi_error: float, upsilon_error: float) -> np.ndarray:
-    """
-    归一化航向误差观测 (2维)。
+DEFAULT_RANGES = PhysicalRanges()
 
-    Args:
-        chi_error: 航向误差 (rad, 由 ssa 包裹到 [-π, π])
-        upsilon_error: 俯仰误差 (rad, 由 ssa 包裹到 [-π, π])
 
-    Returns:
-        2维归一化观测向量，各分量 ∈ [-1, 1]
-    """
+# ================================================================
+#  观测值构建函数
+# ================================================================
+
+def build_vehicle_state(vessel) -> np.ndarray:
+    """载具状态 (9D)：体坐标系速度(3) + 姿态角(3) + 角速度(3)。"""
     return np.array([
-        np.clip(chi_error / np.pi, -1, 1),
-        np.clip(upsilon_error / np.pi, -1, 1),
+        vessel.relative_velocity[0],
+        vessel.relative_velocity[1],
+        vessel.relative_velocity[2],
+        vessel.roll,
+        vessel.pitch,
+        vessel.heading,
+        vessel.angular_velocity[0],
+        vessel.angular_velocity[1],
+        vessel.angular_velocity[2],
     ], dtype=np.float32)
 
 
-def normalize_energy_state(
-    energy_monitor,
-    norm: NormalizationConfig = DEFAULT_NORM
-) -> np.ndarray:
-    """
-    归一化能量状态观测 (3维)。
+def build_current_observation(current, vehicle_position) -> np.ndarray:
+    """海流速度 (3D, NED m/s)；无海流时返回零向量。"""
+    if current is not None:
+        return np.asarray(
+            current.get_velocity(vehicle_position)[:3], dtype=np.float32)
+    return np.zeros(3, dtype=np.float32)
 
-    Returns:
-        3维归一化观测向量 (power, energy, efficiency)，各分量 ∈ [0, 1]
-    """
+
+def build_fls_observation(fls, sonar_ranges) -> np.ndarray:
+    """FLS 前视声纳观测；无回波数据时返回最大量程。"""
+    if sonar_ranges is not None:
+        return fls.to_observation(sonar_ranges)
+    return np.full(fls.n_beams, fls.config.max_range, dtype=np.float32)
+
+
+def build_dvl_observation(dvl, vehicle, terrain) -> np.ndarray:
+    """DVL 底跟踪观测。"""
+    return dvl.to_observation(vehicle, terrain)
+
+
+def build_heading_errors(chi_error: float, upsilon_error: float) -> np.ndarray:
+    """航向误差 (2D, rad)。"""
+    return np.array([chi_error, upsilon_error], dtype=np.float32)
+
+
+def build_energy_state(energy_monitor) -> np.ndarray:
+    """能量状态 (3D)：power(W) + energy(J) + efficiency。"""
     if energy_monitor is None:
         return np.zeros(3, dtype=np.float32)
-
     return np.array([
-        np.clip(energy_monitor.get_current_power() / norm.power_max, 0, 1),
-        np.clip(energy_monitor.get_total_energy() / norm.energy_max, 0, 1),
-        np.clip(energy_monitor.get_energy_efficiency() / norm.efficiency_max, 0, 1),
+        energy_monitor.get_current_power(),
+        energy_monitor.get_total_energy(),
+        energy_monitor.get_energy_efficiency(),
     ], dtype=np.float32)
+
+
+# ================================================================
+#  组件 bounds 查询
+# ================================================================
+
+def component_bounds(
+    component: str,
+    *,
+    fls=None,
+    dvl=None,
+) -> Optional[ObsBounds]:
+    """按组件名返回物理范围。
+
+    静态组件（vehicle / current / energy）直接返回 DEFAULT_RANGES，
+    传感器组件（fls / dvl）从传感器实例获取。
+    """
+    if component == 'vehicle':
+        return DEFAULT_RANGES.vehicle_state_bounds
+    elif component == 'current':
+        return DEFAULT_RANGES.current_velocity_bounds
+    elif component == 'fls' and fls is not None:
+        return fls.observation_bounds
+    elif component == 'dvl' and dvl is not None:
+        return dvl.observation_bounds
+    elif component == 'energy':
+        return DEFAULT_RANGES.energy_state_bounds
+    return None
 
 

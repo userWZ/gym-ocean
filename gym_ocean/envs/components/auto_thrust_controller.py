@@ -1,51 +1,41 @@
 """
 Auto thrust controller component.
 
-Provides automatic thrust control using a PI controller,
-matching gym_auv's approach where thrust is controlled automatically
-while the agent only learns rudder and elevator control.
+在 AUTO 推力模式下，根据 vehicle.action_spec 中声明的 auto_channels
+自动计算对应通道值（当前仅支持 surge/thrust 通道的 PI 巡航速度控制），
+并将 agent 输出的低维动作扩展为完整动作向量。
 
-This allows using a 2D action space [rudder, elevator] instead of
-3D [thrust, rudder, elevator], which significantly simplifies learning.
+支持任意 action_dim 的 vehicle（鱼雷型 3D、全驱动 6D 等）。
 """
 
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional
 import numpy as np
 
 from ...utils.controllers import PI
 
 
 class AutoThrustController:
-    """
-    Automatic thrust controller using PI control.
+    """基于 PI 控制的自动推力控制器。
 
-    This controller maintains cruise speed automatically using a PI controller,
-    matching the approach used in gym_auv. The agent only needs to learn
-    rudder and elevator control, reducing the action space from 3D to 2D.
+    使用 vehicle.action_spec['auto_channels'] 确定哪些通道由控制器管理，
+    agent 只需输出剩余通道的动作。
 
     Usage:
-        controller = AutoThrustController(cruise_speed=1.5)
-
-        # In environment step:
-        thrust = controller.compute_thrust(vehicle)
-        full_action = controller.augment_action(action_2d, vehicle)
-
-    Configuration:
-        cruise_speed: Target speed to maintain (default: 1.5 m/s)
-        Kp: Proportional gain (default: 2.0)
-        Ki: Integral gain (default: 1.5)
+        controller = AutoThrustController(config, auto_channels=[0], full_dim=3)
+        full_action = controller.augment_action(agent_action_2d, vehicle)
     """
 
-    def __init__(self, config: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self,
+        config: Optional[Dict[str, Any]] = None,
+        auto_channels: Optional[List[int]] = None,
+        full_dim: int = 3,
+    ):
         """
-        Initialize the auto thrust controller.
-
         Args:
-            config: Configuration dictionary with optional keys:
-                - cruise_speed: Target cruise speed (m/s)
-                - Kp: Proportional gain for PI controller
-                - Ki: Integral gain for PI controller
-                - step_size: Time step for controller integration
+            config: 控制器参数 (cruise_speed, Kp, Ki, step_size)
+            auto_channels: 自动管理的通道索引列表，默认 [0]（推力通道）
+            full_dim: vehicle 完整动作维度，默认 3
         """
         config = config or {}
 
@@ -54,10 +44,14 @@ class AutoThrustController:
         self.Ki = config.get('Ki', 1.5)
         self.step_size = config.get('step_size', 0.1)
 
-        # Initialize PI controller
+        self._auto_channels: List[int] = auto_channels if auto_channels is not None else [0]
+        self._full_dim = full_dim
+        self._agent_channels: List[int] = [
+            i for i in range(full_dim) if i not in self._auto_channels
+        ]
+
         self._pi_controller = PI(Kp=self.Kp, Ki=self.Ki)
 
-        # For tracking
         self._last_thrust = 0.0
         self._last_u_error = 0.0
 
@@ -68,31 +62,16 @@ class AutoThrustController:
         self._last_u_error = 0.0
 
     def compute_thrust(self, vehicle: Any) -> float:
-        """
-        Compute thrust command to maintain cruise speed.
-
-        Args:
-            vehicle: Vehicle object with relative_velocity attribute
-
-        Returns:
-            Thrust command in range [0, 1]
-        """
-        # Get current forward velocity (surge velocity in body frame)
+        """通过 PI 控制器计算推力指令以维持巡航速度。"""
         if hasattr(vehicle, 'relative_velocity'):
             current_speed = vehicle.relative_velocity[0]
-        elif hasattr(vehicle, 'velocity'):
-            current_speed = vehicle.velocity[0]
         else:
             current_speed = 0.0
 
-        # Compute speed error (normalized to [-1, 1] as in gym_auv)
         u_error = np.clip((self.cruise_speed - current_speed) / 2.0, -1.0, 1.0)
         self._last_u_error = u_error
 
-        # Compute thrust using PI controller
         thrust = self._pi_controller.u(u_error)
-
-        # Clip thrust to valid range
         thrust = np.clip(thrust, 0.0, 1.0)
         self._last_thrust = thrust
 
@@ -101,29 +80,34 @@ class AutoThrustController:
     def augment_action(
         self,
         action: np.ndarray,
-        vehicle: Any
+        vehicle: Any,
     ) -> np.ndarray:
-        """
-        Augment 2D action with computed thrust.
+        """将 agent 低维动作扩展为 vehicle 完整动作。
+
+        根据 auto_channels 将自动计算值插入对应位置，
+        agent 输出的值填入剩余通道。
 
         Args:
-            action: 2D action array [rudder, elevator]
-            vehicle: Vehicle object for speed computation
+            action: agent 输出的低维动作（长度 = full_dim - len(auto_channels)）
+            vehicle: Vehicle 实例，用于速度反馈
 
         Returns:
-            3D action array [thrust, rudder, elevator]
+            完整动作向量（长度 = full_dim）
         """
-        action = np.asarray(action)
+        action = np.asarray(action, dtype=np.float32)
+        expected_agent_dim = len(self._agent_channels)
+        if len(action) != expected_agent_dim:
+            raise ValueError(
+                f"Expected {expected_agent_dim}D agent action, got {len(action)}D"
+            )
 
-        # Ensure action is 2D
-        if len(action) != 2:
-            raise ValueError(f"Expected 2D action [rudder, elevator], got {len(action)}D")
-
-        # Compute thrust
         thrust = self.compute_thrust(vehicle)
 
-        # Create full action
-        full_action = np.array([thrust, action[0], action[1]], dtype=np.float32)
+        full_action = np.zeros(self._full_dim, dtype=np.float32)
+        for ch in self._auto_channels:
+            full_action[ch] = thrust
+        for dst, src in zip(self._agent_channels, range(expected_agent_dim)):
+            full_action[dst] = action[src]
 
         return full_action
 
@@ -137,8 +121,8 @@ class AutoThrustController:
 
     @property
     def action_space_size(self) -> int:
-        """Return the action space size for external use (2D)."""
-        return 2
+        """Agent 需要输出的动作维度。"""
+        return len(self._agent_channels)
 
 
 class ThrustControlMode:

@@ -15,8 +15,10 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from ..base_env import BaseAUVEnv
+from ..components import TerminationReason
+from ..components.observation import ObsBounds
+from ...utils import ssa
 from .rewards import DataCollectionReward
-from ..components.observation import FLS, FLSConfig
 
 
 @dataclass
@@ -99,17 +101,16 @@ class DataCollectionEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        tc = self._task_config
-        self._safe_dist = tc.safe_dist
-        self._n_nodes = tc.n_nodes
-        self._lambda_options = tc.lambda_options
-        self._buffer_capacity = tc.buffer_capacity
-        self._collection_radius = tc.collection_radius
-        self._freq_khz = tc.frequency_khz
-        self._bandwidth = tc.bandwidth
-        self._transmit_power = tc.transmit_power
-        self._max_collections = tc.max_collections
-        self._target_selection_lambda = tc.target_selection_lambda
+        self._safe_dist = self.task_config.safe_dist
+        self._n_nodes = self.task_config.n_nodes
+        self._lambda_options = self.task_config.lambda_options
+        self._buffer_capacity = self.task_config.buffer_capacity
+        self._collection_radius = self.task_config.collection_radius
+        self._freq_khz = self.task_config.frequency_khz
+        self._bandwidth = self.task_config.bandwidth
+        self._transmit_power = self.task_config.transmit_power
+        self._max_collections = self.task_config.max_collections
+        self._target_selection_lambda = self.task_config.target_selection_lambda
 
         self._reward_weights = self._load_reward_weights()
         self.reward_model = None
@@ -120,30 +121,35 @@ class DataCollectionEnv(BaseAUVEnv):
         self._overflow_count: int = 0
         self._current_velocity_h: np.ndarray = np.zeros(2)
 
-        self.fls = FLS(FLSConfig.obstacle_avoidance())
+        self._init_fls()
+        self._init_dvl()
 
-        import gymnasium as gym
-        base_obs = 9
-        if self._env_config.observe_current:
-            base_obs += 3
-        base_obs += self.fls.n_beams
-        if self._env_config.energy_enabled:
-            base_obs += 3
-
-        task_obs = self._task_observation_space_size()
-        self.observation_space = gym.spaces.Box(
-            low=-1.0, high=1.0,
-            shape=(base_obs + task_obs,),
-            dtype=np.float32,
+        _PI = float(np.pi)
+        _INF = 500.0  # reasonable spatial bound
+        task_bounds = ObsBounds(
+            low=np.array([
+                -_INF, -_INF, -_INF,   # rel_to_target (m)
+                -_INF, -_INF, -_INF,   # position (m)
+                0.0,                    # terrain_clearance (m)
+                0.0, 0.0,              # collection_progress, overflow_ratio [0,1]
+                0.0,                    # buffer_ratio [0,1]
+                -_PI,                   # heading_error (rad)
+                0.0,                    # remaining [0,1]
+            ], dtype=np.float32),
+            high=np.array([
+                _INF, _INF, _INF,
+                _INF, _INF, _INF,
+                200.0,
+                1.0, 1.0,
+                1.0,
+                _PI,
+                1.0,
+            ], dtype=np.float32),
         )
-
-        self._sonar_ranges: Optional[np.ndarray] = None
-
-    def _task_observation_space_size(self) -> int:
-        return 12
+        self.observation_space = self._build_obs_space(task_bounds)
 
     def _load_reward_weights(self) -> Dict[str, float]:
-        config_weights = self._env_config.reward_weights or {}
+        config_weights = self.env_config.reward_weights or {}
         weights = {}
         for name, (default, is_penalty) in self.REWARD_SCHEMA.items():
             value = config_weights.get(name, default)
@@ -219,7 +225,10 @@ class DataCollectionEnv(BaseAUVEnv):
         self._overflow_count = 0
         self._current_velocity_h = np.zeros(2)
         self.reward_model.reset()
-        self.fls.reset()
+        if self.fls is not None:
+            self.fls.reset()
+        if self.dvl is not None:
+            self.dvl.reset()
         self._sonar_ranges = None
 
         self._sensor_nodes = self._generate_sensor_nodes()
@@ -233,11 +242,12 @@ class DataCollectionEnv(BaseAUVEnv):
         }
 
     def _on_reset_complete(self) -> None:
+        if self.fls is not None:
+            self._sonar_ranges = self.fls.scan(
+                self.vehicle.position, self.vehicle.attitude,
+                self.terrain, self.obstacles, self.np_random,
+            )
         self._target_node_idx = self._select_target_node()
-        self._sonar_ranges = self.fls.scan(
-            self.vehicle.position, self.vehicle.attitude,
-            self.terrain, self.obstacles, self.np_random,
-        )
 
     def _generate_sensor_nodes(self) -> List[SensorNode]:
         nodes = []
@@ -299,10 +309,11 @@ class DataCollectionEnv(BaseAUVEnv):
             current_vel = self.current(self.vehicle.state)
             self._current_velocity_h = current_vel[:2]
 
-        self._sonar_ranges = self.fls.scan(
-            self.vehicle.position, self.vehicle.attitude,
-            self.terrain, self.obstacles, self.np_random,
-        )
+        if self.fls is not None:
+            self._sonar_ranges = self.fls.scan(
+                self.vehicle.position, self.vehicle.attitude,
+                self.terrain, self.obstacles, self.np_random,
+            )
 
         progress = self._collection_count / self._max_collections
 
@@ -340,73 +351,39 @@ class DataCollectionEnv(BaseAUVEnv):
             'progress': progress,
         }
 
-    def _get_observation(self) -> np.ndarray:
-        from ..components.observation import (
-            normalize_vehicle_state,
-            normalize_current_velocity,
-            normalize_energy_state,
-        )
-
-        obs_parts = []
-
-        obs_parts.append(normalize_vehicle_state(self.vehicle))
-
-        if self._env_config.observe_current:
-            current_velocity = np.zeros(3)
-            if self.current is not None:
-                current_velocity = self.current(self.vehicle.state)
-            obs_parts.append(normalize_current_velocity(current_velocity))
-
-        if self._sonar_ranges is not None:
-            obs_parts.append(self.fls.ranges_to_distances_normalized(self._sonar_ranges))
-        else:
-            obs_parts.append(np.ones(self.fls.n_beams, dtype=np.float32))
-
-        if self._env_config.energy_enabled:
-            obs_parts.append(normalize_energy_state(self.energy_monitor))
-
-        # Task-specific observations (12 dim)
+    def _build_task_observation(self) -> list:
         position = self.vehicle.position
         target_node = self._sensor_nodes[self._target_node_idx]
         target_position = target_node.position
 
         task_obs = []
-        rel_pos = (target_position - position) / self._border
-        task_obs.extend(np.clip(rel_pos, -1.0, 1.0).tolist())
-
-        norm_pos = position / self._border
-        task_obs.extend(np.clip(norm_pos, -1.0, 1.0).tolist())
+        rel_to_target = target_position - position
+        task_obs.extend(rel_to_target.tolist())
+        task_obs.extend(position.tolist())
 
         if self.terrain is not None:
             terrain_z = self.terrain.get_seafloor_z(position[0], position[1])
-            terrain_dist = np.clip((position[2] - terrain_z) / self._border_z, -1.0, 1.0)
+            terrain_clearance = position[2] - terrain_z
         else:
-            terrain_dist = 1.0
-        task_obs.append(float(terrain_dist))
+            terrain_clearance = 50.0
+
+        task_obs.append(float(terrain_clearance))
 
         collection_progress = self._collection_count / self._max_collections
         overflow_ratio = self._overflow_count / self._n_nodes
         task_obs.extend([collection_progress, overflow_ratio])
-
-        # 目标节点缓冲率（采集紧迫度）
         task_obs.append(target_node.buffer_ratio)
 
-        # 到目标的航向偏差（归一化到 [-1, 1]）
-        heading = self.vehicle.attitude[2]
-        dx = target_position[0] - position[0]
-        dy = target_position[1] - position[1]
-        desired_heading = np.arctan2(dy, dx)
-        heading_error = desired_heading - heading
-        heading_error = np.arctan2(np.sin(heading_error), np.cos(heading_error))
-        task_obs.append(float(heading_error / np.pi))
+        desired_heading = np.arctan2(
+            target_position[1] - position[1],
+            target_position[0] - position[0],
+        )
+        heading_error = ssa(desired_heading - self.vehicle.attitude[2])
+        task_obs.append(float(heading_error))
 
-        # 剩余采集比例
-        remaining = max(0.0, 1.0 - collection_progress)
-        task_obs.append(remaining)
+        task_obs.append(max(0.0, 1.0 - collection_progress))
 
-        obs_parts.append(np.array(task_obs, dtype=np.float32))
-
-        return np.concatenate(obs_parts).astype(np.float32)
+        return [np.array(task_obs, dtype=np.float32)]
 
     def _compute_reward(
         self,
@@ -440,11 +417,21 @@ class DataCollectionEnv(BaseAUVEnv):
         return max(rate, 0.0)
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
-        return self._collection_count >= self._max_collections
+        if self._collection_count >= self._max_collections:
+            self.termination_tracker.set_success(
+                collection_count=self._collection_count,
+                max_collections=self._max_collections,
+            )
+            return True
+        return False
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
         position = state_dict.get('position', np.zeros(3))
         if self._is_out_of_bounds(position):
+            self.termination_tracker.set_truncated(
+                TerminationReason.OUT_OF_BOUNDS,
+                position=list(position),
+            )
             return True
         return self._check_base_truncation(state_dict)
 

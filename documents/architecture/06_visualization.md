@@ -1,8 +1,8 @@
 ---
 title: 可视化模块
-version: 2.0.1
+version: 2.1.0
 created: 2025-12-17
-updated: 2026-03-04
+updated: 2026-03-26
 author: Claude Code
 status: published
 ---
@@ -27,7 +27,9 @@ visualization/
     ├── terrain_following.py        # TerrainFollowingVisualizer
     ├── docking.py                  # DockingVisualizer
     ├── data_collection.py          # DataCollectionVisualizer
-    └── trajectory_tracking.py      # TrajectoryTrackingVisualizer
+    ├── trajectory_tracking.py      # TrajectoryTrackingVisualizer
+    ├── waypoint_nav.py             # WaypointNavVisualizer
+    └── depth_tracking.py           # DepthTrackingVisualizer
 ```
 
 ---
@@ -193,6 +195,26 @@ for name, viz_class in list_visualizers().items():
 | 3D 元素 | 参考轨迹 (紫色虚线), 起点 (绿), 终点 (红) |
 | PyVista 元素 | 参考轨迹线, 起点球体, 终点球体 |
 
+### WaypointNav (航点导航)
+
+**文件**: `tasks/waypoint_nav.py`
+
+| 项目 | 内容 |
+|------|------|
+| 自定义图表 | 无 |
+| 误差指标 | `distance_to_wp`, `heading_error`, `reserved` |
+| 3D 元素 | 航点 (三角形), 航点连线 (虚线) |
+
+### DepthTracking (深度跟踪)
+
+**文件**: `tasks/depth_tracking.py`
+
+| 项目 | 内容 |
+|------|------|
+| 自定义图表 | `depth_profile` — 实际深度 vs 目标深度 (含±1m 容差带) |
+| 误差指标 | `depth_error`, `pitch`, `speed` |
+| 3D 元素 | 目标深度平面 (虚线) |
+
 ---
 
 ## 如何添加/修改自定义图表
@@ -335,8 +357,8 @@ for step in range(100):
 figures = viz.plot_rollout_results(
     save_dir='./output',
     show=False,
-    termination_reason=info.get('termination_reason'),
-    is_success=info.get('is_success', False)
+    termination_reason=info.get('termination', {}).get('reason'),
+    is_success=info.get('episode', {}).get('success', False)
 )
 ```
 

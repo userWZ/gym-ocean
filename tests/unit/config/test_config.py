@@ -23,6 +23,7 @@ class TestConfig:
         assert config.step_size == 0.1
         assert config.max_steps == 4000
         assert config.vehicle_type == 'ntnu'
+        assert config.energy_enabled is True
 
     @pytest.mark.unit
     def test_custom_config(self):
@@ -46,12 +47,14 @@ class TestConfig:
             'step_size': 0.2,
             'max_steps': 3000,
             'observe_current': False,
+            'energy_enabled': False,
         }
         config = Config.from_dict(data)
         assert config.task == 'trajectory_tracking'
         assert config.step_size == 0.2
         assert config.max_steps == 3000
         assert config.observe_current is False
+        assert config.energy_enabled is False
 
     @pytest.mark.unit
     def test_config_with_environs(self):

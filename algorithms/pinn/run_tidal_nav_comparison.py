@@ -228,7 +228,7 @@ def evaluate_agent(
             obs, r, term, trunc, info = env.step(action)
             ep_r += r
             ep_steps += 1
-            ep_assist += float(info.get('rewards', {}).get('current_assist', 0.0))
+            ep_assist += float(info.get('reward_terms', {}).get('current_assist', 0.0))
 
             if term or trunc:
                 terminated = term

@@ -1,34 +1,23 @@
 """
-地形跟踪环境 v2。
+地形跟踪环境。
 
 目标：在复杂海底地形上方保持目标高度并跟踪路径。
-成功：到达最后一个航路点。
-失败：碰撞海底或路径偏离过大。
-
-v2 改进：
-- 移除 225 维声纳，新增前视地形剖面 + 地形梯度观测（243→28 维）
-- 新增碰撞缓冲机制（3 次碰撞机会，而非立即终止）
-- 放宽终止条件
+成功：到达最后一个航路点 / 距离终点 < goal_threshold。
+失败：碰撞海底、路径偏离过大、姿态异常。
 """
 
 from __future__ import annotations
 
 from typing import Any, Dict, Optional, Tuple
 
-import gymnasium as gym
 import numpy as np
 
 from ..base_env import BaseAUVEnv
 from ..components.navigation import PathProgressTracker
 from ..components.generation import generate_terrain_following_waypoints
 from ..components.observation import (
-    normalize_vehicle_state,
-    normalize_current_velocity,
-    normalize_heading_errors,
-    FLS,
-    FLSConfig,
-    DVL,
-    DVLConfig,
+    build_heading_errors,
+    ObsBounds,
 )
 from ..components import TerminationReason
 from .rewards import TerrainFollowingReward
@@ -36,25 +25,16 @@ from ...utils.QPMI import QPMI
 
 
 class TerrainFollowingEnv(BaseAUVEnv):
-    """
-    地形跟踪环境 v2 - 继承 BaseAUVEnv。
+    """地形跟踪任务环境。
 
-    v2 改进:
-    - 观测空间从 243 维降至 ~28 维
-    - 移除声纳，新增前视地形剖面 + 地形梯度
-    - 碰撞缓冲机制（可配置碰撞容忍次数）
-    - 航点通过即时奖励
-
-    观测空间 (28维):
+    观测空间 (~16 维):
         - 载具状态 (9维): 线速度 + 姿态 + 角速度
         - 海流速度 (3维, 可选)
         - 航向/俯仰误差 (2维)
-        - 前视地形剖面 (10维): 前方 5-50m 的地形高度差
-        - 地形梯度 (2维): 当前位置 + 前方梯度
-        - 净空误差 (1维)
+        - 净空误差 (1维): clearance - target_clearance
         - 绝对净空高度 (1维)
 
-    奖励组件 (v2):
+    奖励组件:
         - tracking: 路径跟踪（cross_track + heading + progress）
         - clearance: 高度保持（连续势能场）
         - waypoint_bonus: 航点通过即时奖励
@@ -68,29 +48,20 @@ class TerrainFollowingEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        cfg = self._env_config
-        tc = self._task_config
-        self._max_cross_track_error = tc.max_cross_track_error
-        self._goal_threshold = tc.goal_threshold
-        self._acceptance_radius = tc.waypoint_acceptance
+        self._max_cross_track_error = self.task_config.max_cross_track_error
+        self._goal_threshold = self.task_config.goal_threshold
+        self._acceptance_radius = self.task_config.waypoint_acceptance
 
-        self._path_length = tc.path.spread
-        self._clearance_range = tc.clearance_range
+        self.path_length = self.task_config.path.spread
+        self._clearance_range = self.task_config.clearance_range
         self._target_clearance = np.mean(self._clearance_range)
-        self._n_waypoints = tc.path.n_waypoints
+        self._n_waypoints = self.task_config.path.n_waypoints
 
-        extra = getattr(tc, 'extra', {}) or {}
-        if isinstance(extra, dict):
-            self._max_collisions = extra.get('max_collisions', 3)
-            self._collision_penalty = extra.get('collision_penalty', -20.0)
-        else:
-            self._max_collisions = getattr(extra, 'max_collisions', 3)
-            self._collision_penalty = getattr(extra, 'collision_penalty', -20.0)
-        self._collision_count = 0
-
+        self.path = None
+        self.waypoints = None
         self.tracker: Optional[PathProgressTracker] = None
 
-        reward_configs = cfg.reward_configs
+        reward_configs = self.env_config.reward_configs
         self.reward_model = TerrainFollowingReward(
             tracking_cfg=reward_configs.get('tracking', {}),
             clearance_cfg=reward_configs.get('clearance', {}),
@@ -99,45 +70,24 @@ class TerrainFollowingEnv(BaseAUVEnv):
             accept_rad=self._acceptance_radius,
         )
 
-        self._lookahead_distance = tc.lookahead_distance
-        self._cruise_speed = tc.cruise_speed
+        self._lookahead_distance = self.task_config.lookahead_distance
+        self._cruise_speed = self.task_config.cruise_speed
 
-        # Forward-Looking Sonar (replaces direct terrain profile lookup)
-        fls_cfg_data = getattr(tc, 'fls', None) or {}
-        if isinstance(fls_cfg_data, dict) and fls_cfg_data:
-            self.fls = FLS(FLSConfig.from_dict(fls_cfg_data))
-        else:
-            self.fls = FLS(FLSConfig.terrain_profile())
+        self._init_fls('terrain_profile')
+        self._init_dvl()
 
-        # DVL（可选：提供带噪声的速度和 altitude 测量）
-        self._enable_dvl = getattr(tc, 'enable_dvl', False)
-        if self._enable_dvl:
-            dvl_raw = getattr(tc, 'dvl', None) or {}
-            self.dvl = DVL(DVLConfig.from_dict(dvl_raw))
-        else:
-            self.dvl = None
-
-        # Observation space
-        base_obs = 9
-        if cfg.observe_current:
-            base_obs += 3
-        base_obs += 2                   # heading/pitch error
-        base_obs += self.fls.n_beams    # FLS
-        base_obs += 1                   # clearance error
-        base_obs += 1                   # absolute clearance
-        if self.dvl is not None:
-            base_obs += self.dvl.observation_size
-
-        self.observation_space = gym.spaces.Box(
-            low=-1.0, high=1.0, shape=(base_obs,), dtype=np.float32,
+        _PI = float(np.pi)
+        MAX_C = self.MAX_CLEARANCE_NORM
+        task_bounds = ObsBounds(
+            low=np.array([-_PI, -_PI, -MAX_C, 0.0], dtype=np.float32),
+            high=np.array([_PI, _PI, MAX_C, MAX_C], dtype=np.float32),
         )
-
-        self._sonar_ranges: Optional[np.ndarray] = None
+        self.observation_space = self._build_obs_space(task_bounds)
 
     def _initialize_vehicle_state(self) -> np.ndarray:
         """在第一个航点附近随机化位置和朝向。"""
         state = np.zeros(12)
-        waypoints = self.path.waypoints
+        waypoints = self.waypoints
 
         base_pos = waypoints[0].copy()
         base_pos[0] += self.np_random.uniform(-3.0, 3.0)
@@ -157,19 +107,17 @@ class TerrainFollowingEnv(BaseAUVEnv):
     def _task_reset(self) -> Dict[str, Any]:
         """生成贴地路径和障碍物。"""
         waypoints = generate_terrain_following_waypoints(
+            self.np_random,
             terrain=self.terrain,
             n_waypoints=self._n_waypoints,
-            spread=self._path_length,
+            spread=self.path_length,
             clearance_range=self._clearance_range,
-            y_amplitude=self._task_config.y_amplitude,
-            randomness=self._task_config.randomness,
-            seed=None,
+            y_amplitude=self.task_config.y_amplitude,
+            randomness=self.task_config.randomness,
             current=self.current,
         )
         self.path = QPMI(waypoints)
-
         self.waypoints = waypoints
-        self._generate_obstacles()
 
         self.tracker = PathProgressTracker(
             path=self.path,
@@ -179,8 +127,8 @@ class TerrainFollowingEnv(BaseAUVEnv):
         )
 
         self.reward_model.reset()
-        self._collision_count = 0
-        self.fls.reset()
+        if self.fls is not None:
+            self.fls.reset()
         if self.dvl is not None:
             self.dvl.reset()
         self._sonar_ranges = None
@@ -193,15 +141,15 @@ class TerrainFollowingEnv(BaseAUVEnv):
         }
 
     def _on_reset_complete(self) -> None:
-        """Vehicle/sensors 就绪后做一次初始 tracker update + sonar scan。"""
+        if self.fls is not None:
+            self._sonar_ranges = self.fls.scan(
+                self.vehicle.position, self.vehicle.attitude,
+                self.terrain, self.obstacles, self.np_random,
+            )
         self.tracker.update(
             self.vehicle.position,
             self.vehicle.relative_velocity,
             self.vehicle.attitude,
-        )
-        self._sonar_ranges = self.fls.scan(
-            self.vehicle.position, self.vehicle.attitude,
-            self.terrain, self.obstacles, self.np_random,
         )
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
@@ -211,10 +159,11 @@ class TerrainFollowingEnv(BaseAUVEnv):
             self.vehicle.relative_velocity,
             self.vehicle.attitude,
         )
-        self._sonar_ranges = self.fls.scan(
-            self.vehicle.position, self.vehicle.attitude,
-            self.terrain, self.obstacles, self.np_random,
-        )
+        if self.fls is not None:
+            self._sonar_ranges = self.fls.scan(
+                self.vehicle.position, self.vehicle.attitude,
+                self.terrain, self.obstacles, self.np_random,
+            )
         progress = self.tracker.progress
         clearance = self._compute_clearance()
 
@@ -268,48 +217,16 @@ class TerrainFollowingEnv(BaseAUVEnv):
             'clearance_error': abs(clearance - self._target_clearance),
         }
 
-    def _get_observation(self) -> np.ndarray:
-        """
-        构建观测向量，使用 FLS 替代直接地形查询。
-
-        组成：
-            - 载具状态 (9 dim)
-            - 海流速度 (3 dim, optional)
-            - 航向/俯仰误差 (2 dim)
-            - 声纳距离 (n_beams dim) — 统一检测地形 + 障碍物
-            - 净空误差 (1 dim)
-            - 绝对净空高度 (1 dim)
-        """
-        obs_parts = []
-
-        obs_parts.append(normalize_vehicle_state(self.vehicle))
-
-        if self._env_config.observe_current:
-            current_velocity = np.zeros(3)
-            if self.current is not None:
-                current_velocity = self.current(self.vehicle.state)
-            obs_parts.append(normalize_current_velocity(current_velocity))
-
-        chi_error = self.tracker.heading_error if self.tracker else 0.0
-        upsilon_error = self.tracker.pitch_error if self.tracker else 0.0
-        obs_parts.append(normalize_heading_errors(chi_error, upsilon_error))
-
-        if self._sonar_ranges is not None:
-            obs_parts.append(self.fls.ranges_to_distances_normalized(self._sonar_ranges))
-        else:
-            obs_parts.append(np.ones(self.fls.n_beams, dtype=np.float32))
-
+    def _build_task_observation(self) -> list:
+        chi_error = self.tracker.heading_error
+        upsilon_error = self.tracker.pitch_error
         clearance = self._compute_clearance()
-        clearance_error = (clearance - self._target_clearance) / self._target_clearance
-        obs_parts.append(np.array([np.clip(clearance_error, -1.0, 1.0)], dtype=np.float32))
-
-        clearance_norm = clearance / self.MAX_CLEARANCE_NORM
-        obs_parts.append(np.array([np.clip(clearance_norm, -1.0, 1.0)], dtype=np.float32))
-
-        if self.dvl is not None:
-            obs_parts.append(self.dvl.to_observation(self.vehicle, self.terrain))
-
-        return np.concatenate(obs_parts).astype(np.float32)
+        clearance_error = clearance - self._target_clearance
+        return [
+            build_heading_errors(chi_error, upsilon_error),
+            np.array([clearance_error], dtype=np.float32),
+            np.array([clearance], dtype=np.float32),
+        ]
 
     def _compute_reward(
         self,
@@ -328,9 +245,9 @@ class TerrainFollowingEnv(BaseAUVEnv):
             state_dict, action, energy_monitor=self.energy_monitor
         )
 
-        cfg = self._env_config
-        enabled = cfg.rewards if cfg.rewards is not None else list(components.keys())
-        weights = cfg.reward_weights or {}
+        enabled = (self.env_config.rewards if self.env_config.rewards is not None
+                   else list(components.keys()))
+        weights = self.env_config.reward_weights or {}
 
         reward = 0.0
         info: Dict[str, float] = {}
@@ -346,10 +263,17 @@ class TerrainFollowingEnv(BaseAUVEnv):
         info['total'] = reward
         return reward, info
 
+    def _get_obstacle_generation_context(self) -> Dict[str, Any]:
+        return {
+            'reference_path': self.path,
+            'reference_points': self.waypoints,
+        }
+
+    def _get_task_reference_length(self) -> float:
+        return self.path.length if self.path is not None else 0.0
+
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         """检查是否成功完成任务。"""
-        self.termination_tracker.set_step_count(self._step_count)
-
         if state_dict.get('reached_goal', False):
             self.termination_tracker.set_success(
                 progress=state_dict.get('progress', 0),
@@ -370,74 +294,21 @@ class TerrainFollowingEnv(BaseAUVEnv):
         return False
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
-        """
-        检查是否失败截断 (v2: 碰撞缓冲 + 放宽条件)。
-        """
-        self.termination_tracker.set_step_count(self._step_count)
-
-        # 1. 路径偏离过大
+        """路径偏离 / 航向异常 / 碰撞 / 步数用尽 / 姿态超限。"""
         if self.termination_tracker.check_path_deviation(
-            state_dict, max_cross_track_error=self._max_cross_track_error
+            state_dict, max_cross_track_error=self._max_cross_track_error,
         ):
             return True
 
-        # 2. 航向误差过大（v2: 放宽到 135°）
         heading_error = abs(state_dict.get('heading_error', 0.0))
-        if self._step_count > 200 and heading_error > np.pi * 0.75:
-            self.termination_tracker._set_truncated(
+        if self.step_count > 200 and heading_error > np.pi * 0.75:
+            self.termination_tracker.set_truncated(
                 TerminationReason.HEADING_DEVIATION,
                 heading_error=np.degrees(heading_error),
             )
             return True
 
-        # 3. v2 碰撞缓冲
-        obstacle_collision = state_dict.get('collided', False)
-        seafloor_collision = state_dict.get('seafloor_collision', False)
-        if obstacle_collision or seafloor_collision:
-            self._collision_count += 1
-            if self._collision_count > self._max_collisions:
-                reason = (TerminationReason.COLLISION_OBSTACLE
-                         if obstacle_collision
-                         else TerminationReason.COLLISION_SEAFLOOR)
-                self.termination_tracker._set_truncated(
-                    reason,
-                    collision_count=self._collision_count
-                )
-                return True
-
-        # 4. 基础截断（步数、奖励、姿态），跳过碰撞检查（已在上面处理）
-        return self._check_base_truncation_v2(state_dict)
-
-    def _check_base_truncation_v2(self, state_dict: Dict[str, Any]) -> bool:
-        """v2 基础截断：不检查碰撞（已在上面处理），放宽姿态限制。"""
-        tracker = self.termination_tracker
-
-        if self._step_count >= self._max_steps:
-            tracker.check_step_limit(self._step_count, self._max_steps)
-            return True
-
-        if self._cumulative_reward < self._min_reward:
-            tracker.check_reward_threshold(self._cumulative_reward, self._min_reward)
-            return True
-
-        # v2: 放宽到 roll 75°, pitch 85°
-        max_roll = 1.31   # ~75°
-        max_pitch = 1.48  # ~85°
-        extra = getattr(self._task_config, 'extra', {}) or {}
-        if isinstance(extra, dict):
-            max_roll = extra.get('max_roll', max_roll)
-            max_pitch = extra.get('max_pitch', max_pitch)
-
-        roll = abs(self.vehicle.roll)
-        pitch = abs(self.vehicle.pitch)
-        if roll > max_roll or pitch > max_pitch:
-            tracker.check_attitude(roll, pitch, max_roll, max_pitch)
-            return True
-
-        return False
+        return self._check_base_truncation(state_dict)
 
     def get_termination_reason(self) -> 'TerminationReason':
         return self.termination_tracker.reason
-
-    def get_termination_info(self) -> Dict[str, Any]:
-        return self.termination_tracker.get_termination_info().to_dict()

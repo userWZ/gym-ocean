@@ -28,7 +28,7 @@ class DepthTrackingReward:
         depth_cfg = depth_cfg or {}
         pitch_cfg = pitch_cfg or {}
 
-        self.sigma_depth = depth_cfg.get('sigma', 3.0)
+        self.sigma_depth = depth_cfg.get('sigma', 2.0)
         self.sigma_pitch = pitch_cfg.get('sigma', 0.3)
         self.max_depth_error = max_depth_error
 
@@ -56,7 +56,7 @@ class DepthTrackingReward:
 
         # 2. 俯仰稳定：小俯仰角得高分
         r_pitch = float(np.exp(-pitch ** 2 / (2 * self.sigma_pitch ** 2)))
-        reward_components['pitch_stability'] = r_pitch - 0.5  # 中心化到 [-0.5, 0.5]
+        reward_components['pitch_stability'] = r_pitch
         info['pitch'] = pitch
 
         # 3. 动作平滑度

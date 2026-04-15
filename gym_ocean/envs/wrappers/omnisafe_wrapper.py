@@ -214,12 +214,11 @@ class OmniSafeWrapper(gym.Wrapper):
             'attitude': getattr(unwrapped.vehicle, 'attitude', np.zeros(3)),
         }
         
-        # 从 collision info 提取
-        collision_info = info.get('collision', {})
-        state_dict['collided'] = collision_info.get('collided', False)
-        state_dict['seafloor_collision'] = collision_info.get('seafloor_collision', False)
-        state_dict['closest_obstacle_distance'] = collision_info.get('closest_distance', float('inf'))
-        state_dict['seafloor_clearance'] = collision_info.get('seafloor_clearance', float('inf'))
+        collision = info.get('collision', {})
+        state_dict['collided'] = collision.get('collided', False)
+        state_dict['seafloor_collision'] = collision.get('seafloor_collision', False)
+        state_dict['closest_obstacle_distance'] = collision.get('closest_distance', float('inf'))
+        state_dict['seafloor_clearance'] = collision.get('seafloor_clearance', float('inf'))
         
         return state_dict
     
@@ -235,16 +234,14 @@ class OmniSafeWrapper(gym.Wrapper):
         cost_info = {}
         total_cost = 0.0
         
-        # 1. 碰撞检测
-        collision_info = info.get('collision', {})
-        if collision_info.get('collided', False) or collision_info.get('seafloor_collision', False):
+        collision = info.get('collision', {})
+        if collision.get('collided', False) or collision.get('seafloor_collision', False):
             cost_info['collision'] = 1.0
             total_cost += 1.0
         else:
             cost_info['collision'] = 0.0
         
-        # 2. 间隙警告
-        clearance = collision_info.get('seafloor_clearance', float('inf'))
+        clearance = collision.get('seafloor_clearance', float('inf'))
         safety_margin = 5.0  # 可配置
         if clearance < safety_margin:
             low_clearance_cost = max(0.0, (safety_margin - clearance) / safety_margin)
@@ -254,7 +251,13 @@ class OmniSafeWrapper(gym.Wrapper):
             cost_info['low_clearance'] = 0.0
         
         # 3. 出界检测
-        if info.get('out_of_bounds', False):
+        task_metrics = info.get('task_metrics', {})
+        termination = info.get('termination', {})
+        out_of_bounds = (
+            task_metrics.get('out_of_bounds', False)
+            or termination.get('reason') == 'out_of_bounds'
+        )
+        if out_of_bounds:
             cost_info['out_of_bounds'] = 1.0
             total_cost += 1.0
         else:

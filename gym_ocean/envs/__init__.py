@@ -10,6 +10,7 @@ Gym-Ocean 环境模块
 - TerrainFollowingEnv: 地形跟踪任务
 - WaypointNavEnv: 航点导航任务（依次到达多个随机航点）
 - DepthTrackingEnv: 深度跟踪任务（跟踪时变深度剖面）
+- TargetTrackingEnv: 动态目标追踪任务
 
 环境创建方式（推荐）：
 1. Gymnasium 标准: gym.make('Ocean-PathFollowing-v0')
@@ -28,6 +29,7 @@ from .terrain_following import TerrainFollowingEnv
 from .tidal_nav import TidalNavEnv
 from .waypoint_nav import WaypointNavEnv
 from .depth_tracking import DepthTrackingEnv
+from .target_tracking import TargetTrackingEnv
 
 # 导航组件
 from .components.navigation import (
@@ -35,7 +37,11 @@ from .components.navigation import (
     TrajectoryTracker,
 )
 # 生成组件
-from .components.generation import Trajectory, generate_waypoints, WaypointConfig
+from .components.generation import (
+    Trajectory,
+    generate_waypoints,
+    generate_chain_waypoints,
+)
 
 __all__ = [
     # 基类
@@ -50,6 +56,7 @@ __all__ = [
     'TidalNavEnv',
     'WaypointNavEnv',
     'DepthTrackingEnv',
+    'TargetTrackingEnv',
     # 推力控制
     'AutoThrustController',
     'ThrustControlMode',
@@ -59,7 +66,7 @@ __all__ = [
     # 生成组件
     'Trajectory',
     'generate_waypoints',
-    'WaypointConfig',
+    'generate_chain_waypoints',
     # 数据采集
     'SensorNode',
     'SensorNodeConfig',

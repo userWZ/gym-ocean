@@ -46,6 +46,7 @@ from ._core.task_config import (
     TidalNavTaskConfig,
     WaypointNavTaskConfig,
     DepthTrackingTaskConfig,
+    TargetTrackingTaskConfig,
     TASK_CONFIG_REGISTRY,
     resolve_task_config,
 )
@@ -90,4 +91,7 @@ __all__ = [
     'load_config',
     'list_configs',
     'list_tasks',
+    'WaypointNavTaskConfig',
+    'DepthTrackingTaskConfig',
+    'TargetTrackingTaskConfig',
 ]

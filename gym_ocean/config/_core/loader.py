@@ -19,6 +19,7 @@ CONFIG_DIR = Path(__file__).resolve().parent.parent
 TASKS = [
     'path_following', 'hover', 'trajectory_tracking',
     'docking', 'data_collection', 'terrain_following', 'tidal_nav',
+    'waypoint_nav', 'depth_tracking', 'target_tracking',
 ]
 
 

@@ -272,14 +272,14 @@ def _evaluate_episode(
         clearances.append(constraint_info.get('clearance', 0.0))
         
         # 跟踪信息
-        cross_track_errors.append(abs(info.get('cross_track_error', 0.0)))
-        heading_errors.append(abs(info.get('heading_error', 0.0)))
-        clearance_errors.append(abs(info.get('clearance_error', 0.0)))
-        final_progress = info.get('progress', 0.0)
+        task_metrics = info.get('task_metrics', {})
+        cross_track_errors.append(abs(task_metrics.get('cross_track_error', 0.0)))
+        heading_errors.append(abs(task_metrics.get('heading_error', 0.0)))
+        clearance_errors.append(abs(task_metrics.get('clearance_error', 0.0)))
+        final_progress = task_metrics.get('progress', 0.0)
         
         # 碰撞检测
-        collision_info = info.get('collision', {})
-        if collision_info.get('collided', False):
+        if info.get('collision', {}).get('collided', False):
             collided = True
         
         # Episode 结束

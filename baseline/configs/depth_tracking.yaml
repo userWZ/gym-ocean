@@ -1,4 +1,4 @@
-# Baseline: DepthTracking（无洋流）
+# Baseline: DepthTracking（无洋流，恒定深度）
 task: depth_tracking
 
 env:
@@ -15,10 +15,27 @@ observe_current: false
 task_config:
   obstacles:
     preset: none
-  profile: sinusoidal
+  profile: constant
+  target_depth: -20.0
   depth_range: [-40.0, -5.0]
-  amplitude: 10.0
-  period_steps: 800
-  max_depth_error: 8.0
+  max_depth_error: 15.0
+  hold_duration: 80
 
-max_steps: 3000
+rewards:
+  - depth_tracking
+  - pitch_stability
+
+reward_weights:
+  depth_tracking: 8.0
+  pitch_stability: 0.5
+  smoothness: 0.0
+  collision: 3.0
+  success: 2.0
+
+reward_configs:
+  depth_tracking:
+    sigma: 2.0
+  pitch_stability:
+    sigma: 0.3
+
+max_steps: 2000

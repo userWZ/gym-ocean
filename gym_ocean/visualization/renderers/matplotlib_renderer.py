@@ -57,6 +57,11 @@ class AUVVisualizer:
                 self.history.set_task_visualizer(self._task_visualizer)
             return self._task_visualizer
 
+    def update(self, env, action: np.ndarray) -> None:
+            """收集当前步数据（DataHistory.update 的便捷方法）。"""
+            self._get_task_visualizer(env)
+            self.history.update(env, action)
+
     def plot_initial_state(
             self,
             env,
@@ -231,7 +236,7 @@ class AUVVisualizer:
                 os.makedirs(save_dir, exist_ok=True)
             
             # 标准图表
-            fig = plot_trajectory_3d(data)
+            fig = plot_trajectory_3d(data, self._task_visualizer, self.config)
             figures['trajectory'] = fig
             if save_dir:
                 fig.savefig(os.path.join(save_dir, 'trajectory_3d.png'), dpi=150)

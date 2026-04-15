@@ -58,7 +58,7 @@ class DataHistory:
             env: 环境实例
             action: 当前动作
         """
-        step_size = env.config.get('step_size', 0.1) if hasattr(env, 'config') else 0.1
+        step_size = env.env_config.step_size if hasattr(env, 'env_config') else 0.1
         self.time.append(len(self.time) * step_size)
 
         # 记录任务类型
@@ -67,11 +67,16 @@ class DataHistory:
             self.task_name = task_name
 
         # 记录路径信息
-        if task_name not in ('hover', 'docking') and self.reference_path is None:
+        if task_name not in ('hover', 'docking', 'depth_tracking') and self.reference_path is None:
             if hasattr(env, 'path') and env.path is not None:
                 self.reference_path = env.path
                 if hasattr(env.path, 'waypoints'):
                     self.path_waypoints = np.asarray(env.path.waypoints).copy()
+
+        if task_name == 'waypoint_nav' and self.path_waypoints is None:
+            wps = getattr(env, '_waypoints', None)
+            if wps:
+                self.path_waypoints = np.asarray(wps).copy()
 
         # 记录环境信息（仅第一次）
         if self.terrain is None and hasattr(env, 'terrain'):

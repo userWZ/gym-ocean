@@ -87,7 +87,7 @@ def run_pid_episodes(env, controller, n_episodes: int, seed: int) -> List[Dict]:
             'return': ep_return,
             'length': ep_len,
             'collisions': collisions,
-            'completed': info.get('episode', {}).get('is_success', False),
+            'completed': info.get('episode', {}).get('success', False),
         })
     return results
 
@@ -120,7 +120,7 @@ def run_rl_episodes(
             'return': ep_return,
             'length': ep_len,
             'collisions': collisions,
-            'completed': info.get('episode', {}).get('is_success', False),
+            'completed': info.get('episode', {}).get('success', False),
             'mean_residual_norm': float(np.mean(residual_norms)) if residual_norms else None,
             'residual_active_ratio': float(np.mean([n > 0.05 for n in residual_norms]))
             if residual_norms else None,

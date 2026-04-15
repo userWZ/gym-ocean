@@ -106,4 +106,4 @@ def test_random_eddy_generation():
   pytest -m "not slow"
   ```
 
-> 请注意，本项目的测试完全不再考虑废弃组建（legacy代码和向后兼容层）。所有新发现的 `Component API` 测试必须符合 v0.3.0 以后的架构标准。
+> 请注意，本项目的测试完全不再考虑废弃组建（legacy代码和向后兼容层）。所有新发现的 `Component API` 测试必须符合 v0.4.0 及之后的架构标准。

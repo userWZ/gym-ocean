@@ -18,7 +18,7 @@ Standard State Representation (12D):
 """
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 
@@ -161,6 +161,24 @@ class Vehicle(ABC):
         """
         pass
     
+    @property
+    def action_spec(self) -> Dict[str, Any]:
+        """返回动作空间元数据，供环境动态构建 action_space。
+
+        子类必须覆盖此属性以描述自身执行器配置。
+
+        Returns:
+            dict 包含以下键：
+            - dim (int): 总动作维度
+            - low (np.ndarray): 各通道下界
+            - high (np.ndarray): 各通道上界
+            - channels (List[str]): 通道语义名
+            - auto_channels (List[int]): AUTO 模式下由控制器自动管理的通道索引
+        """
+        raise NotImplementedError(
+            f"{type(self).__name__} 必须实现 action_spec 属性"
+        )
+
     @abstractmethod
     def validate_action(self, action: np.ndarray) -> np.ndarray:
         """

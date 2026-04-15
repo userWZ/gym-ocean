@@ -7,7 +7,7 @@
 
 v2 改进（以 TerrainFollowingEnv 为基准）：
 - PathFollower + WaypointManager → PathProgressTracker
-- 移除声纳 + 能量观测，精简到 ~14 维
+- 保留 FLS 障碍感知，统一到共享 observation 组件
 - 精简奖励组件
 """
 
@@ -22,11 +22,8 @@ from ..base_env import BaseAUVEnv
 from ..components.navigation import PathProgressTracker
 from ..components.generation import PathGenerator
 from ..components.observation import (
-    normalize_vehicle_state,
-    normalize_current_velocity,
-    normalize_heading_errors,
-    FLS,
-    FLSConfig,
+    build_heading_errors,
+    ObsBounds,
 )
 from ..components import TerminationReason
 from .rewards import PathFollowingReward
@@ -36,10 +33,11 @@ class PathFollowingEnv(BaseAUVEnv):
     """
     路径跟踪环境 v2。
 
-    观测空间 (~14 维):
+    观测空间 (~38 维):
         - 载具状态 (9维): 线速度 + 姿态 + 角速度
         - 海流速度 (3维, 可选)
         - 航向/俯仰误差 (2维)
+        - FLS 距离 (默认 24 维)
 
     奖励组件 (v2):
         - tracking: 路径跟踪（cross_track + heading + progress）
@@ -53,47 +51,38 @@ class PathFollowingEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        cfg = self._env_config
-        tc = self._task_config
-        self._max_cross_track_error = tc.max_cross_track_error
-        self._goal_threshold = tc.goal_threshold
-        self._acceptance_radius = tc.waypoint_acceptance
-
-        self._lookahead_distance = tc.lookahead_distance
-        self._cruise_speed = tc.cruise_speed
+        self._max_cross_track_error = self.task_config.max_cross_track_error
+        self._goal_threshold = self.task_config.goal_threshold
+        self._acceptance_radius = self.task_config.waypoint_acceptance
+        self._lookahead_distance = self.task_config.lookahead_distance
+        self._cruise_speed = self.task_config.cruise_speed
 
         self.path_generator = PathGenerator()
+        self.path = None
+        self.waypoints = None
         self.tracker: Optional[PathProgressTracker] = None
 
-        reward_configs = cfg.reward_configs
+        reward_configs = self.env_config.reward_configs
         self.reward_model = PathFollowingReward(
             tracking_cfg=reward_configs.get('tracking', {}),
             obstacle_cfg=reward_configs.get('obstacle_avoidance', {}),
             accept_rad=self._acceptance_radius,
         )
 
-        fls_cfg_data = getattr(tc, 'fls', None) or {}
-        if isinstance(fls_cfg_data, dict) and fls_cfg_data:
-            self.fls = FLS(FLSConfig.from_dict(fls_cfg_data))
-        else:
-            self.fls = FLS(FLSConfig.obstacle_avoidance())
+        self._init_fls()
+        self._init_dvl()
 
-        base_obs = 9
-        if cfg.observe_current:
-            base_obs += 3
-        base_obs += 2  # heading/pitch error
-        base_obs += self.fls.n_beams
-
-        self.observation_space = gym.spaces.Box(
-            low=-1.0, high=1.0, shape=(base_obs,), dtype=np.float32,
+        _PI = float(np.pi)
+        task_bounds = ObsBounds(
+            low=np.array([-_PI, -_PI], dtype=np.float32),
+            high=np.array([_PI, _PI], dtype=np.float32),
         )
-
-        self._sonar_ranges: Optional[np.ndarray] = None
+        self.observation_space = self._build_obs_space(task_bounds)
 
     def _initialize_vehicle_state(self) -> np.ndarray:
         """在路径起点附近随机化位置和朝向。"""
         state = np.zeros(12)
-        waypoints = self.path.waypoints if self.path is not None else None
+        waypoints = self.waypoints
 
         if waypoints is None or len(waypoints) == 0:
             state[0:3] = [0, 0, -10]
@@ -117,16 +106,16 @@ class PathFollowingEnv(BaseAUVEnv):
 
     def _task_reset(self) -> Dict[str, Any]:
         """生成路径并初始化 PathProgressTracker。"""
-        path_cfg = self._task_config.path
+        path_cfg = self.task_config.path
         if path_cfg.type != 'none':
             self.path, self.waypoints = self.path_generator.generate(
-                path_cfg, self.terrain, self.bounds, current=self.current,
+                path_cfg, self.terrain, self.bounds,
+                current=self.current, rng=self.np_random,
             )
         else:
             raise ValueError("PathFollowingEnv requires path.type != 'none'")
 
         self._validate_task_setup()
-        self._generate_obstacles()
 
         self.tracker = PathProgressTracker(
             path=self.path,
@@ -136,7 +125,10 @@ class PathFollowingEnv(BaseAUVEnv):
         )
 
         self.reward_model.reset()
-        self.fls.reset()
+        if self.fls is not None:
+            self.fls.reset()
+        if self.dvl is not None:
+            self.dvl.reset()
         self._sonar_ranges = None
 
         return {
@@ -147,15 +139,15 @@ class PathFollowingEnv(BaseAUVEnv):
         }
 
     def _on_reset_complete(self) -> None:
-        """Vehicle/sensors 就绪后做一次初始 tracker update + sonar scan。"""
+        if self.fls is not None:
+            self._sonar_ranges = self.fls.scan(
+                self.vehicle.position, self.vehicle.attitude,
+                self.terrain, self.obstacles, self.np_random,
+            )
         self.tracker.update(
             self.vehicle.position,
             self.vehicle.relative_velocity,
             self.vehicle.attitude,
-        )
-        self._sonar_ranges = self.fls.scan(
-            self.vehicle.position, self.vehicle.attitude,
-            self.terrain, self.obstacles, self.np_random,
         )
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
@@ -165,10 +157,11 @@ class PathFollowingEnv(BaseAUVEnv):
             self.vehicle.relative_velocity,
             self.vehicle.attitude,
         )
-        self._sonar_ranges = self.fls.scan(
-            self.vehicle.position, self.vehicle.attitude,
-            self.terrain, self.obstacles, self.np_random,
-        )
+        if self.fls is not None:
+            self._sonar_ranges = self.fls.scan(
+                self.vehicle.position, self.vehicle.attitude,
+                self.terrain, self.obstacles, self.np_random,
+            )
         progress = self.tracker.progress
 
         waypoint_info = {
@@ -202,28 +195,9 @@ class PathFollowingEnv(BaseAUVEnv):
             'goal_distance': waypoint_info.get('goal_distance', 0.0),
         }
 
-    def _get_observation(self) -> np.ndarray:
-        """构建观测向量：载具状态 + 航向误差 + 声纳距离。"""
-        obs_parts = []
-
-        obs_parts.append(normalize_vehicle_state(self.vehicle))
-
-        if self._env_config.observe_current:
-            current_velocity = np.zeros(3)
-            if self.current is not None:
-                current_velocity = self.current(self.vehicle.state)
-            obs_parts.append(normalize_current_velocity(current_velocity))
-
-        chi_error = self.tracker.heading_error if self.tracker else 0.0
-        upsilon_error = self.tracker.pitch_error if self.tracker else 0.0
-        obs_parts.append(normalize_heading_errors(chi_error, upsilon_error))
-
-        if self._sonar_ranges is not None:
-            obs_parts.append(self.fls.ranges_to_distances_normalized(self._sonar_ranges))
-        else:
-            obs_parts.append(np.ones(self.fls.n_beams, dtype=np.float32))
-
-        return np.concatenate(obs_parts).astype(np.float32)
+    def _build_task_observation(self) -> list:
+        return [build_heading_errors(
+            self.tracker.heading_error, self.tracker.pitch_error)]
 
     def _compute_reward(
         self,
@@ -242,9 +216,9 @@ class PathFollowingEnv(BaseAUVEnv):
             state_dict, action, energy_monitor=self.energy_monitor,
         )
 
-        cfg = self._env_config
-        enabled = cfg.rewards if cfg.rewards is not None else list(components.keys())
-        weights = cfg.reward_weights or {}
+        enabled = (self.env_config.rewards if self.env_config.rewards is not None
+                   else list(components.keys()))
+        weights = self.env_config.reward_weights or {}
 
         reward = 0.0
         info: Dict[str, float] = {}
@@ -260,10 +234,17 @@ class PathFollowingEnv(BaseAUVEnv):
         info['total'] = reward
         return reward, info
 
+    def _get_obstacle_generation_context(self) -> Dict[str, Any]:
+        return {
+            'reference_path': self.path,
+            'reference_points': self.waypoints,
+        }
+
+    def _get_task_reference_length(self) -> float:
+        return self.path.length if self.path is not None else 0.0
+
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         """成功：到达终点。"""
-        self.termination_tracker.set_step_count(self._step_count)
-
         if state_dict.get('reached_goal', False):
             self.termination_tracker.set_success(
                 progress=state_dict.get('progress', 0),
@@ -285,16 +266,14 @@ class PathFollowingEnv(BaseAUVEnv):
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
         """失败：路径偏离 / 航向异常 / 碰撞 / 步数用尽。"""
-        self.termination_tracker.set_step_count(self._step_count)
-
         if self.termination_tracker.check_path_deviation(
             state_dict, max_cross_track_error=self._max_cross_track_error,
         ):
             return True
 
         heading_error = abs(state_dict.get('heading_error', 0.0))
-        if self._step_count > 200 and heading_error > np.pi * 0.75:
-            self.termination_tracker._set_truncated(
+        if self.step_count > 200 and heading_error > np.pi * 0.75:
+            self.termination_tracker.set_truncated(
                 TerminationReason.HEADING_DEVIATION,
                 heading_error=np.degrees(heading_error),
             )
@@ -304,9 +283,6 @@ class PathFollowingEnv(BaseAUVEnv):
 
     def get_termination_reason(self) -> 'TerminationReason':
         return self.termination_tracker.reason
-
-    def get_termination_info(self) -> Dict[str, Any]:
-        return self.termination_tracker.get_termination_info().to_dict()
 
     def _validate_task_setup(self) -> None:
         """校验路径约束。"""

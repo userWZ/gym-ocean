@@ -116,17 +116,17 @@ def _compute_cost(info) -> float:
     cost = 0.0
     
     # 1. 地形碰撞
-    if info.get('collision', False):
+    if info.get('safety_metrics', {}).get('collided', False):
         cost += 1.0
-    
+
     # 2. 低于安全高度
-    clearance = info.get('clearance', inf)
+    clearance = info.get('task_metrics', {}).get('clearance', inf)
     safety_margin = 5.0  # 默认安全高度
     if clearance < safety_margin:
         cost += (safety_margin - clearance) / safety_margin
     
     # 3. 出界
-    if info.get('out_of_bounds', False):
+    if info.get('task_metrics', {}).get('out_of_bounds', False) or info.get('termination', {}).get('reason') == 'out_of_bounds':
         cost += 1.0
     
     return cost

@@ -58,7 +58,7 @@ class DataHistory:
             env: 环境实例
             action: 当前动作
         """
-        step_size = env.config.get('step_size', 0.1) if hasattr(env, 'config') else 0.1
+        step_size = env.env_config.step_size if hasattr(env, 'env_config') else 0.1
         self.time.append(len(self.time) * step_size)
 
         # 记录任务类型

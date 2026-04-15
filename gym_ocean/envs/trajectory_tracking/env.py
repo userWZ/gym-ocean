@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional, Tuple
 
-import gymnasium as gym
 import numpy as np
 
 from ..base_env import BaseAUVEnv
@@ -27,10 +26,6 @@ from ..components.generation.trajectory_generator import generate_trajectory, Tr
 from ..components.observation import (
     build_heading_errors,
     ObsBounds,
-    FLS,
-    FLSConfig,
-    DVL,
-    DVLConfig,
 )
 from ..components import TerminationReason
 from .rewards import TrajectoryTrackingReward
@@ -42,14 +37,14 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
     时间参数化轨迹跟踪环境 v2。
 
     观测空间 (~24 维):
-        - 载具状态 (9维): 线速度 + 姿态 + 角速度
-        - 海流速度 (3维, 可选)
-        - 位置误差 (3维): 归一化的 3D 误差向量
-        - 速度误差 (3维): 归一化的 3D 速度误差
-        - 航向/俯仰误差 (2维): 相对于 LOS 制导方向（不是轨迹切线）
-        - 时间进度 (1维): t / T
-        - 前方轨迹曲率 (2维): 当前和前方航向变化
-        - 到终点距离 (1维): 归一化
+        - 载具状态 (9维): 线速度 + 姿态 + 角速度 (m/s, rad, rad/s)
+        - 海流速度 (3维, 可选): NED (m/s)
+        - 位置误差 (3维): NED 3D 误差 (m)
+        - 速度误差 (3维): NED 3D 速度误差 (m/s)
+        - 航向/俯仰误差 (2维): 相对于 LOS 制导方向 (rad)
+        - 时间进度 (1维): t / T ∈ [0, 1]
+        - 前方轨迹曲率 (2维): 当前和前方航向变化 (rad)
+        - 到终点距离 (1维): 欧氏距离 (m)
     """
 
     task_name = 'trajectory_tracking'
@@ -62,41 +57,27 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         self._external_trajectory = trajectory
         super().__init__(*args, **kwargs)
 
-        cfg = self._env_config
-        tc = self._task_config
-        self._max_position_error = tc.max_position_error
-        self._trajectory_duration = tc.trajectory_duration
-        self._cruise_speed = tc.cruise_speed
+        self._max_position_error = self.task_config.max_position_error
+        self._trajectory_duration = self.task_config.trajectory_duration
+        self._cruise_speed = self.task_config.cruise_speed
 
         self._trajectory: Optional[Trajectory] = None
         self._trajectory_samples: Optional[np.ndarray] = None
         self.tracker = TrajectoryTracker(
-            lookahead_distance=tc.lookahead_distance,
-            cruise_speed=tc.cruise_speed,
+            lookahead_distance=self.task_config.lookahead_distance,
+            cruise_speed=self.task_config.cruise_speed,
             enable_speed_control=True,
         )
 
-        reward_configs = cfg.reward_configs
+        reward_configs = self.env_config.reward_configs
         self.reward_model = TrajectoryTrackingReward(
             tracking_cfg=reward_configs.get('tracking', {}),
             attitude_cfg=reward_configs.get('attitude', {}),
             max_position_error=self._max_position_error,
         )
 
-        if tc.enable_fls:
-            fls_cfg_data = tc.fls or {}
-            if isinstance(fls_cfg_data, dict) and fls_cfg_data:
-                self.fls = FLS(FLSConfig.from_dict(fls_cfg_data))
-            else:
-                self.fls = FLS(FLSConfig.obstacle_avoidance())
-        else:
-            self.fls = None
-
-        if tc.enable_dvl:
-            dvl_raw = tc.dvl or {}
-            self.dvl = DVL(DVLConfig.from_dict(dvl_raw))
-        else:
-            self.dvl = None
+        self._init_fls()
+        self._init_dvl()
 
         _PI = float(np.pi)
         _PE = self.MAX_POS_ERROR_NORM  # 20.0
@@ -137,9 +118,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
                 dtype=np.float32,
             ),
         )
-        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
-
-        self._sonar_ranges: Optional[np.ndarray] = None
+        self.observation_space = self._build_obs_space(task_bounds)
 
     def _initialize_vehicle_state(self) -> np.ndarray:
         """在轨迹起点附近初始化，朝向对齐轨迹方向。"""
@@ -198,20 +177,15 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
 
     def _get_trajectory_config(self) -> TrajectoryConfig:
         """从 task_config 构建 TrajectoryConfig。"""
-        tc = self._task_config
-        extra = getattr(tc, 'extra', {}) or {}
-        if not isinstance(extra, dict):
-            extra = {}
-
         return TrajectoryConfig(
-            type=extra.get('trajectory_type', 'sinusoidal'),
-            cruise_speed=tc.cruise_speed,
-            duration=tc.trajectory_duration,
-            depth_range=getattr(tc, 'depth_range', (-15.0, -5.0)),
-            spread=getattr(tc, 'spread', 100.0),
-            n_laps=extra.get('n_laps', 1),
-            amplitude=extra.get('amplitude', 30.0),
-            randomness=extra.get('randomness', 0.2),
+            type=self.task_config.trajectory_type,
+            cruise_speed=self.task_config.cruise_speed,
+            duration=self.task_config.trajectory_duration,
+            depth_range=self.task_config.depth_range,
+            spread=self.task_config.spread,
+            n_laps=self.task_config.n_laps,
+            amplitude=self.task_config.amplitude,
+            randomness=self.task_config.randomness,
         )
 
     def _on_reset_complete(self) -> None:
@@ -256,9 +230,8 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         task_step_info: Dict[str, Any],
     ) -> Dict[str, Any]:
         """构建完整的 state_dict。"""
-        f = self.tracker
-        pos_err_norm = float(np.linalg.norm(f.position_error))
-        vel_err_norm = float(np.linalg.norm(f.velocity_error))
+        pos_err_norm = float(np.linalg.norm(self.tracker.position_error))
+        vel_err_norm = float(np.linalg.norm(self.tracker.velocity_error))
 
         duration = self._trajectory.duration
         time_progress = min(self.current_time / duration, 1.0) if duration > 0 else 0.0
@@ -266,13 +239,13 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         return {
             'progress': progress,
             'time_progress': time_progress,
-            'cross_track_error': f.cross_track_error,
-            'position_error': f.position_error,
-            'velocity_error': f.velocity_error,
+            'cross_track_error': self.tracker.cross_track_error,
+            'position_error': self.tracker.position_error,
+            'velocity_error': self.tracker.velocity_error,
             'position_error_norm': pos_err_norm,
             'velocity_error_norm': vel_err_norm,
-            'heading_error': f.heading_error,
-            'pitch_error': f.pitch_error,
+            'heading_error': self.tracker.heading_error,
+            'pitch_error': self.tracker.pitch_error,
             'roll': self.vehicle.roll,
             'pitch': self.vehicle.pitch,
             'trajectory_complete': self._trajectory.is_complete(self.current_time),
@@ -290,27 +263,20 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
     def _get_task_reference_length(self) -> float:
         return self._trajectory.length if self._trajectory is not None else 0.0
 
-    def _get_observation(self) -> np.ndarray:
-        """构建观测向量（~24 维）：common + task。"""
-        f = self.tracker
-        obs_parts = self._build_common_observation()
-
-        obs_parts.append(np.asarray(f.position_error, dtype=np.float32))
-        obs_parts.append(np.asarray(f.velocity_error, dtype=np.float32))
-        obs_parts.append(build_heading_errors(f.heading_error, f.pitch_error))
-
+    def _build_task_observation(self) -> list:
         duration = self._trajectory.duration
         time_prog = min(self.current_time / duration, 1.0) if duration > 0 else 0.0
-        obs_parts.append(np.array([time_prog], dtype=np.float32))
-
-        obs_parts.append(self._get_trajectory_curvature())
-
         goal_dist = float(np.linalg.norm(
             self.vehicle.position - self._trajectory.position(self._trajectory.end_time)
         ))
-        obs_parts.append(np.array([goal_dist], dtype=np.float32))
-
-        return np.concatenate(obs_parts).astype(np.float32)
+        return [
+            np.asarray(self.tracker.position_error, dtype=np.float32),
+            np.asarray(self.tracker.velocity_error, dtype=np.float32),
+            build_heading_errors(self.tracker.heading_error, self.tracker.pitch_error),
+            np.array([time_prog], dtype=np.float32),
+            self._get_trajectory_curvature(),
+            np.array([goal_dist], dtype=np.float32),
+        ]
 
     def _get_trajectory_curvature(self) -> np.ndarray:
         """前方轨迹航向变化（2 维）。"""
@@ -339,9 +305,9 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             state_dict, action, energy_monitor=self.energy_monitor,
         )
 
-        cfg = self._env_config
-        enabled = cfg.rewards if cfg.rewards is not None else list(components.keys())
-        weights = cfg.reward_weights or {}
+        enabled = (self.env_config.rewards if self.env_config.rewards is not None
+                   else list(components.keys()))
+        weights = self.env_config.reward_weights or {}
 
         reward = 0.0
         info: Dict[str, float] = {}
@@ -379,7 +345,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             return True
 
         heading_err = abs(state_dict.get('heading_error', 0.0))
-        if self._step_count > 200 and heading_err > np.pi * 0.75:
+        if self.step_count > 200 and heading_err > np.pi * 0.75:
             self.termination_tracker.set_truncated(
                 TerminationReason.HEADING_DEVIATION,
                 heading_error=np.degrees(heading_err),

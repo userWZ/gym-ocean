@@ -171,6 +171,8 @@ class TerrainFollowingTaskConfig(BaseTaskConfig):
     y_amplitude: float = 30.0
     randomness: float = 0.3
     enable_fls: bool = True
+    max_roll: float = 1.31
+    max_pitch: float = 1.48
     observe_components: List[str] = field(
         default_factory=lambda: ['vehicle', 'current', 'fls', 'dvl', 'energy']
     )
@@ -185,6 +187,10 @@ class TrajectoryTrackingTaskConfig(BaseTaskConfig):
     max_position_error: float = 10.0
     depth_range: tuple = (-15.0, -5.0)
     spread: float = 100.0
+    trajectory_type: str = 'sinusoidal'
+    n_laps: int = 1
+    amplitude: float = 30.0
+    randomness: float = 0.2
     enable_fls: bool = True
     observe_components: List[str] = field(
         default_factory=lambda: ['vehicle', 'current', 'fls', 'dvl', 'energy']

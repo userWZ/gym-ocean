@@ -31,8 +31,8 @@ RESET_KEYS = {
     'termination',
     'reward_terms',
     'cost_terms',
+    'collision',
     'task_metrics',
-    'safety_metrics',
 }
 
 STEP_KEYS = RESET_KEYS
@@ -40,7 +40,7 @@ STEP_KEYS = RESET_KEYS
 
 def _assert_episode_schema(episode):
     assert isinstance(episode, dict)
-    for key in ['steps', 'reward', 'done', 'terminated', 'truncated', 'termination_reason']:
+    for key in ['steps', 'reward', 'success']:
         assert key in episode, f"episode 缺少字段: {key}"
 
 
@@ -68,14 +68,13 @@ def test_reset_info_contract(env_id):
         assert isinstance(info['task'], dict)
         assert isinstance(info['reward_terms'], dict)
         assert isinstance(info['task_metrics'], dict)
-        assert isinstance(info['safety_metrics'], dict)
+        assert isinstance(info['collision'], dict)
 
         _assert_episode_schema(info['episode_summary'])
         _assert_termination_schema(info['termination'])
         _assert_cost_terms_schema(info['cost_terms'])
 
         assert info['episode_summary']['steps'] == 0
-        assert info['episode_summary']['done'] is False
         assert 'episode' not in info, "reset info 不应包含 'episode' 键（仅终止时由 step 设置）"
         assert info['termination']['reason'] == 'not_terminated'
         assert info['cost_terms']['total'] == 0.0
@@ -97,14 +96,13 @@ def test_step_info_contract(env_id):
         assert isinstance(info['task'], dict)
         assert isinstance(info['reward_terms'], dict)
         assert isinstance(info['task_metrics'], dict)
-        assert isinstance(info['safety_metrics'], dict)
+        assert isinstance(info['collision'], dict)
 
         _assert_episode_schema(info['episode_summary'])
         _assert_termination_schema(info['termination'])
         _assert_cost_terms_schema(info['cost_terms'])
 
         assert info['episode_summary']['steps'] >= 1
-        assert info['episode_summary']['done'] == (terminated or truncated)
         if terminated or truncated:
             assert 'episode' in info, "终止步应包含 'episode' 键供 SB3 Monitor 使用"
         else:
@@ -112,6 +110,5 @@ def test_step_info_contract(env_id):
         assert info['termination']['terminated'] == terminated
         assert info['termination']['truncated'] == truncated
         assert 'progress' in info['task_metrics']
-        assert info['safety_metrics']['total_cost'] == info['cost_terms']['total']
     finally:
         env.close()

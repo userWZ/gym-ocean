@@ -1,112 +1,100 @@
 """
-Collision detection utilities for the environment.
+碰撞检测工具。
 
-Provides simple geometric collision detection for vehicles, obstacles, and terrain.
+提供载具与障碍物 / 海底之间的几何碰撞检测和距离测量。
+输出的 collision_info 是 step 中碰撞相关数据的唯一来源，
+供 state_dict、ConstraintEvaluator、TerminationTracker 等消费。
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 import numpy as np
 
 
 class CollisionDetector:
+    """基于球体几何的碰撞检测器。
+
+    每步调用 check_collisions 返回完整的碰撞与距离信息字典。
     """
-    Collision detection utility.
-    
-    Uses simple sphere-sphere collision detection for obstacles,
-    and depth check for seafloor collision.
-    """
-    
+
     def __init__(self, vehicle_radius: float = 1.0):
         """
-        Initialize collision detector.
-        
         Args:
-            vehicle_radius: Safety radius for vehicle collision detection (m)
+            vehicle_radius: 载具安全半径 (m)。
         """
         self.vehicle_radius = vehicle_radius
-    
+
     def check_collisions(
         self,
         vehicle_state: np.ndarray,
         obstacles: List[Any],
-        terrain: Any = None
+        terrain: Any = None,
     ) -> Dict[str, Any]:
-        """
-        Check for collisions with obstacles and seafloor.
-
-        Args:
-            vehicle_state: Current vehicle state (first 3 elements are position)
-            obstacles: List of obstacle objects with 'position' and 'radius' attributes
-            terrain: Terrain object with get_clearance() method (optional)
+        """检测载具与障碍物 / 海底的碰撞并返回距离信息。
 
         Returns:
-            Collision information dictionary containing:
-                - collided: bool - Whether any collision occurred
-                - obstacle_id: int or None - ID of collided obstacle
-                - contact_point: np.ndarray or None - Point of contact
-                - penetration_depth: float - Maximum penetration depth
-                - closest_distance: float - Closest distance to any obstacle
-                - seafloor_collision: bool - Whether seafloor collision occurred
-                - seafloor_clearance: float - Distance to seafloor
+            collision_info 字典，包含：
+                collided             - 是否发生碰撞
+                obstacle_id          - 碰撞障碍物索引（无碰撞为 None）
+                contact_point        - 碰撞接触点（无碰撞为 None）
+                penetration_depth    - 最大穿透深度
+                closest_distance     - 到最近障碍物的中心距离
+                min_obstacle_clearance - 载具中心到最近障碍物**表面**的距离
+                seafloor_collision   - 是否撞击海底
+                seafloor_clearance   - 载具到海底的净空距离
         """
-        # Extract vehicle position (first 3 elements of state)
         vehicle_position = vehicle_state[:3]
 
-        collision_info = {
+        info: Dict[str, Any] = {
             'collided': False,
             'obstacle_id': None,
             'contact_point': None,
             'penetration_depth': 0.0,
             'closest_distance': float('inf'),
+            'min_obstacle_clearance': float('inf'),
             'seafloor_collision': False,
             'seafloor_clearance': float('inf'),
         }
 
-        # Check seafloor collision
+        # 海底碰撞
         if terrain is not None:
             x, y, z = vehicle_position
-            seafloor_clearance = terrain.get_clearance(x, y, z)
-            collision_info['seafloor_clearance'] = seafloor_clearance
+            clearance = terrain.get_clearance(x, y, z)
+            info['seafloor_clearance'] = clearance
+            if clearance < self.vehicle_radius:
+                info['collided'] = True
+                info['seafloor_collision'] = True
+                info['penetration_depth'] = self.vehicle_radius - clearance
 
-            if seafloor_clearance < self.vehicle_radius:
-                collision_info['collided'] = True
-                collision_info['seafloor_collision'] = True
-                collision_info['penetration_depth'] = self.vehicle_radius - seafloor_clearance
-
-        # Check each obstacle
+        # 障碍物碰撞与距离
         for idx, obstacle in enumerate(obstacles):
-            # Skip obstacles without position attribute
             if not hasattr(obstacle, 'position'):
                 continue
 
-            obstacle_position = obstacle.position
             obstacle_radius = getattr(obstacle, 'radius', 1.0)
+            dist_vec = vehicle_position - obstacle.position
+            center_dist = float(np.linalg.norm(dist_vec))
+            surface_dist = center_dist - obstacle_radius
 
-            # Compute distance
-            distance_vec = vehicle_position - obstacle_position
-            distance = np.linalg.norm(distance_vec)
+            if center_dist < info['closest_distance']:
+                info['closest_distance'] = center_dist
+            if surface_dist < info['min_obstacle_clearance']:
+                info['min_obstacle_clearance'] = surface_dist
 
-            # Update closest distance
-            if distance < collision_info['closest_distance']:
-                collision_info['closest_distance'] = distance
-
-            # Check collision
             collision_threshold = self.vehicle_radius + obstacle_radius
-            if distance < collision_threshold:
-                collision_info['collided'] = True
-                collision_info['obstacle_id'] = idx
-                collision_info['penetration_depth'] = max(
-                    collision_info['penetration_depth'],
-                    collision_threshold - distance
+            if center_dist < collision_threshold:
+                info['collided'] = True
+                info['obstacle_id'] = idx
+                info['penetration_depth'] = max(
+                    info['penetration_depth'],
+                    collision_threshold - center_dist,
                 )
-                # Contact point (on the line between centers)
-                if distance > 0:
-                    direction = distance_vec / distance
-                    collision_info['contact_point'] = vehicle_position - direction * self.vehicle_radius
+                if center_dist > 0:
+                    direction = dist_vec / center_dist
+                    info['contact_point'] = (
+                        vehicle_position - direction * self.vehicle_radius)
                 else:
-                    collision_info['contact_point'] = vehicle_position
+                    info['contact_point'] = vehicle_position.copy()
                 break
 
-        return collision_info
-
+        return info

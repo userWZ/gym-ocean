@@ -37,7 +37,11 @@ from .components.navigation import (
     TrajectoryTracker,
 )
 # 生成组件
-from .components.generation import Trajectory, generate_waypoints, WaypointConfig
+from .components.generation import (
+    Trajectory,
+    generate_waypoints,
+    generate_chain_waypoints,
+)
 
 __all__ = [
     # 基类
@@ -62,7 +66,7 @@ __all__ = [
     # 生成组件
     'Trajectory',
     'generate_waypoints',
-    'WaypointConfig',
+    'generate_chain_waypoints',
     # 数据采集
     'SensorNode',
     'SensorNodeConfig',

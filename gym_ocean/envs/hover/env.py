@@ -15,7 +15,7 @@ import numpy as np
 from ..base_env import BaseAUVEnv
 from ..components import TerminationReason
 from ..components.generation import PathGenerator
-from ..components.observation import FLS, FLSConfig, DVL, DVLConfig, ObsBounds
+from ..components.observation import ObsBounds
 from .rewards import HoverReward
 
 
@@ -38,14 +38,13 @@ class HoverEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        cfg = self._env_config
-        self._position_tolerance = self._task_config.position_tolerance
-        self._hold_duration = self._task_config.hold_duration
-        self._max_position_error = self._task_config.max_position_error
+        self._position_tolerance = self.task_config.position_tolerance
+        self._hold_duration = self.task_config.hold_duration
+        self._max_position_error = self.task_config.max_position_error
 
         self.path_generator = PathGenerator()
 
-        reward_configs = cfg.reward_configs
+        reward_configs = self.env_config.reward_configs
         self.reward_model = HoverReward(
             position_tracking_cfg=reward_configs.get('position_tracking', {}),
             attitude_cfg=reward_configs.get('attitude_stability', {}),
@@ -55,27 +54,18 @@ class HoverEnv(BaseAUVEnv):
             max_position_error=self._max_position_error,
         )
 
-        if self._task_config.enable_fls:
-            self.fls = FLS(FLSConfig.obstacle_avoidance())
-        else:
-            self.fls = None
-
-        if self._task_config.enable_dvl:
-            dvl_raw = self._task_config.dvl or {}
-            self.dvl = DVL(DVLConfig.from_dict(dvl_raw))
-        else:
-            self.dvl = None
+        self._init_fls()
+        self._init_dvl()
 
         _mpe = self._max_position_error
         task_bounds = ObsBounds(
             low=np.array([-_mpe, -_mpe, -_mpe], dtype=np.float32),
             high=np.array([_mpe, _mpe, _mpe], dtype=np.float32),
         )
-        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
+        self.observation_space = self._build_obs_space(task_bounds)
 
         self._target_position: Optional[np.ndarray] = None
         self._consecutive_stable_steps = 0
-        self._sonar_ranges: Optional[np.ndarray] = None
 
     def _initialize_vehicle_state(self) -> np.ndarray:
         state = np.zeros(12)
@@ -86,13 +76,13 @@ class HoverEnv(BaseAUVEnv):
         return state
 
     def _task_reset(self) -> Dict[str, Any]:
-        spawn_center = self._task_config.spawn_center
+        spawn_center = self.task_config.spawn_center
         if spawn_center is not None:
             center = np.array(spawn_center, dtype=float)
         else:
             center = np.array([0.0, 0.0, -10.0])
 
-        spawn_radius = self._task_config.spawn_radius
+        spawn_radius = self.task_config.spawn_radius
         if spawn_radius is not None and spawn_radius > 0:
             direction = self.np_random.standard_normal(3)
             direction = direction / np.linalg.norm(direction)
@@ -177,16 +167,11 @@ class HoverEnv(BaseAUVEnv):
             'stability_progress': min(self._consecutive_stable_steps / self._hold_duration, 1.0),
         }
 
-    def _get_observation(self) -> np.ndarray:
-        obs_parts = self._build_common_observation()
-
+    def _build_task_observation(self) -> list:
         if self._target_position is not None:
             relative_pos = self._target_position - self.vehicle.position
-            obs_parts.append(relative_pos.astype(np.float32))
-        else:
-            obs_parts.append(np.zeros(3, dtype=np.float32))
-
-        return np.concatenate(obs_parts).astype(np.float32)
+            return [relative_pos.astype(np.float32)]
+        return [np.zeros(3, dtype=np.float32)]
 
     def _compute_reward(
         self,
@@ -197,7 +182,7 @@ class HoverEnv(BaseAUVEnv):
             state_dict, action, energy_monitor=self.energy_monitor,
         )
 
-        reward_weights = self._env_config.reward_weights or {}
+        reward_weights = self.env_config.reward_weights or {}
 
         total_reward = 0.0
         reward_info = {}

@@ -9,30 +9,24 @@
 - 更适合作为纯导航能力的 benchmark
 
 观测空间 (~17-20 维)：
-    [0:9]   vehicle_state              速度+姿态+角速度
-    [9:11]  wp_dir_xy                 当前航点 NED 方向
-    [11]    wp_dist_norm              当前航点归一化距离
-    [12:13] waypoint_progress         (当前索引/总数, 剩余/总数)
-    [14:17] current_velocity          洋流速度（如启用）
-    [17:20] energy_state              能量状态（如启用）
+    [0:9]   vehicle_state              速度+姿态+角速度 (m/s, rad, rad/s)
+    [9:12]  wp_direction               当前航点 3D 单位方向向量
+    [12]    wp_distance                当前航点距离 (m)
+    [13:14] waypoint_progress          (当前索引/总数, 剩余/总数)
+    [...]   current_velocity           洋流速度 (m/s, 如启用)
+    [...]   energy_state               能量状态 (W, J, ratio, 如启用)
 """
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 import numpy as np
-import gymnasium as gym
 
 from ..base_env import BaseAUVEnv
 from .rewards import WaypointNavReward
-from ..components.observation import (
-    FLS,
-    FLSConfig,
-    DVL,
-    DVLConfig,
-)
 from ..components.observation import ObsBounds
+from ..components.generation import generate_chain_waypoints
 
 
 class WaypointNavEnv(BaseAUVEnv):
@@ -57,29 +51,16 @@ class WaypointNavEnv(BaseAUVEnv):
 
         super().__init__(env_config=env_config, *args, **kwargs)
 
-        cfg = self._env_config
-        tc = self._task_config
+        self._n_waypoints = self.task_config.n_waypoints
+        self._wp_threshold = self.task_config.waypoint_threshold
+        self._max_leg_distance = self.task_config.max_leg_distance
+        self._leg_distance_range = tuple(self.task_config.leg_distance_range)
+        self._depth_range = tuple(self.task_config.depth_range)
 
-        self._n_waypoints = tc.n_waypoints
-        self._wp_threshold = tc.waypoint_threshold
-        self._max_leg_distance = tc.max_leg_distance
-        self._leg_distance_range = tuple(tc.leg_distance_range)
-        self._depth_range = tuple(tc.depth_range)
+        self._init_fls()
+        self._init_dvl()
 
-        reward_configs = cfg.reward_configs
-        if tc.enable_fls:
-            self.fls = FLS(FLSConfig.obstacle_avoidance())
-        else:
-            self.fls = None
-        self._sonar_ranges: Optional[np.ndarray] = None
-
-        # DVL（可选）
-        if tc.enable_dvl:
-            dvl_raw = tc.dvl or {}
-            self.dvl = DVL(DVLConfig.from_dict(dvl_raw))
-        else:
-            self.dvl = None
-
+        reward_configs = self.env_config.reward_configs
         self.reward_model = WaypointNavReward(
             progress_cfg=reward_configs.get('progress', {}),
             waypoint_cfg=reward_configs.get('waypoint_bonus', {}),
@@ -91,12 +72,12 @@ class WaypointNavEnv(BaseAUVEnv):
 
         task_bounds = ObsBounds(
             low=np.array([-1.0, -1.0, -1.0, 0.0, 0.0, 0.0], dtype=np.float32),
-            high=np.array([1.0, 1.0, 1.0, self._max_leg_distance, 1.0, 1.0], dtype=np.float32),
+            high=np.array([1.0, 1.0, 1.0, self._max_leg_distance, 1.0, 1.0],
+                          dtype=np.float32),
         )
-        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
+        self.observation_space = self._build_obs_space(task_bounds)
 
-        # 任务状态
-        self._waypoints: List[np.ndarray] = []
+        self.waypoints: List[np.ndarray] = []
         self._current_wp_idx: int = 0
         self._all_reached: bool = False
 
@@ -114,10 +95,10 @@ class WaypointNavEnv(BaseAUVEnv):
     def _initialize_vehicle_state(self) -> np.ndarray:
         """从第一个航点附近出发，朝向第二个航点。"""
         state = np.zeros(12)
-        if self._waypoints:
-            state[0:3] = self._waypoints[0].copy()
-            if len(self._waypoints) > 1:
-                delta = self._waypoints[1] - self._waypoints[0]
+        if self.waypoints:
+            state[0:3] = self.waypoints[0].copy()
+            if len(self.waypoints) > 1:
+                delta = self.waypoints[1] - self.waypoints[0]
                 if np.linalg.norm(delta[:2]) > 1e-3:
                     state[5] = float(np.arctan2(delta[1], delta[0]))
         else:
@@ -129,7 +110,21 @@ class WaypointNavEnv(BaseAUVEnv):
     # ------------------------------------------------------------------
 
     def _task_reset(self) -> Dict[str, Any]:
-        self._waypoints = self._generate_waypoints()
+        x_bounds = (-200.0, 200.0)
+        y_bounds = (-200.0, 200.0)
+        if self.bounds is not None:
+            x_bounds = self.bounds.x_bounds
+            y_bounds = self.bounds.y_bounds
+
+        self.waypoints = generate_chain_waypoints(
+            self.np_random,
+            n_waypoints=self._n_waypoints,
+            leg_distance_range=self._leg_distance_range,
+            depth_range=self._depth_range,
+            x_bounds=x_bounds,
+            y_bounds=y_bounds,
+            terrain=self.terrain,
+        )
         self._current_wp_idx = 1
         self._all_reached = False
         self._sonar_ranges = None
@@ -141,96 +136,10 @@ class WaypointNavEnv(BaseAUVEnv):
 
         return {
             'task_name': self.task_name,
-            'n_waypoints': len(self._waypoints),
-            'waypoints': [wp.tolist() for wp in self._waypoints],
+            'n_waypoints': len(self.waypoints),
+            'waypoints': [wp.tolist() for wp in self.waypoints],
             'waypoint_threshold': self._wp_threshold,
         }
-
-    def _generate_waypoints(self) -> List[np.ndarray]:
-        """链式随机生成 N 个航点，每个在前一个的指定距离范围内。"""
-        if self.bounds is not None:
-            x_min, x_max = self.bounds.x_bounds
-            y_min, y_max = self.bounds.y_bounds
-        else:
-            x_min, x_max = -200.0, 200.0
-            y_min, y_max = -200.0, 200.0
-
-        z_min, z_max = self._depth_range
-        margin = 30.0
-        waypoints = []
-
-        # 起点
-        start = np.array([
-            self.np_random.uniform(x_min + margin, x_max - margin),
-            self.np_random.uniform(y_min + margin, y_max - margin),
-            self.np_random.uniform(z_min, z_max),
-        ])
-        if self.terrain is not None:
-            seafloor_z = self.terrain.get_seafloor_z(start[0], start[1])
-            start[2] = max(start[2], seafloor_z + 5.0)
-        start[2] = np.clip(start[2], z_min, z_max)
-        waypoints.append(start)
-
-        # 追踪上一段腿的方位角，用于限制相邻转角
-        incoming_azimuth: Optional[float] = None
-
-        for _ in range(self._n_waypoints - 1):
-            prev = waypoints[-1]
-            wp = self._sample_next_waypoint(
-                prev, x_min, x_max, y_min, y_max, z_min, z_max, margin,
-                incoming_azimuth=incoming_azimuth,
-            )
-            waypoints.append(wp)
-            # 更新本段腿方位角
-            delta_xy = wp[:2] - prev[:2]
-            if np.linalg.norm(delta_xy) > 1e-3:
-                incoming_azimuth = float(np.arctan2(delta_xy[1], delta_xy[0]))
-
-        return waypoints
-
-    def _sample_next_waypoint(
-        self, prev, x_min, x_max, y_min, y_max, z_min, z_max, margin,
-        incoming_azimuth: Optional[float] = None,
-    ) -> np.ndarray:
-        """在 prev 附近的合法位置采样下一个航点。
-        若提供 incoming_azimuth，则将转角限制在 ±120° 以内，避免近 180° 掉头。
-        """
-        lo, hi = self._leg_distance_range
-        for _ in range(50):
-            dist = self.np_random.uniform(lo, hi)
-            if incoming_azimuth is not None:
-                # 限制相对转角 ≤ 120°，排除后方扇区
-                delta_az = self.np_random.uniform(-2 * np.pi / 3, 2 * np.pi / 3)
-                azimuth = incoming_azimuth + delta_az
-            else:
-                azimuth = self.np_random.uniform(0, 2 * np.pi)
-            pitch = self.np_random.uniform(-0.3, 0.3)
-
-            dx = dist * np.cos(pitch) * np.cos(azimuth)
-            dy = dist * np.cos(pitch) * np.sin(azimuth)
-            dz = dist * np.sin(pitch)
-
-            x = np.clip(prev[0] + dx, x_min + margin, x_max - margin)
-            y = np.clip(prev[1] + dy, y_min + margin, y_max - margin)
-            z = prev[2] + dz
-
-            if self.terrain is not None:
-                seafloor_z = self.terrain.get_seafloor_z(x, y)
-                if z < seafloor_z + 5.0:
-                    z = seafloor_z + 5.0
-                if z > z_max:
-                    continue
-            z = np.clip(z, z_min, z_max)
-
-            if x_min + margin <= x <= x_max - margin and y_min + margin <= y <= y_max - margin:
-                return np.array([x, y, z])
-
-        # 兜底
-        return np.array([
-            np.clip(prev[0], x_min + margin, x_max - margin),
-            np.clip(prev[1], y_min + margin, y_max - margin),
-            np.clip(prev[2], z_min, z_max),
-        ])
 
     # ------------------------------------------------------------------
     # Step 逻辑
@@ -238,7 +147,7 @@ class WaypointNavEnv(BaseAUVEnv):
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
         """检查是否到达当前目标航点，到达则推进索引。"""
-        if self._all_reached or self._current_wp_idx >= len(self._waypoints):
+        if self._all_reached or self._current_wp_idx >= len(self.waypoints):
             return 0.0, {
                 'wp_distance': 0.0,
                 'wp_just_reached': False,
@@ -252,13 +161,13 @@ class WaypointNavEnv(BaseAUVEnv):
                 self.terrain, self.obstacles, self.np_random,
             )
 
-        target = self._waypoints[self._current_wp_idx]
+        target = self.waypoints[self._current_wp_idx]
         wp_distance = float(np.linalg.norm(self.vehicle.position - target))
 
         wp_just_reached = wp_distance <= self._wp_threshold
         if wp_just_reached:
             self._current_wp_idx += 1
-            if self._current_wp_idx >= len(self._waypoints):
+            if self._current_wp_idx >= len(self.waypoints):
                 self._all_reached = True
 
         return wp_distance, {
@@ -276,29 +185,18 @@ class WaypointNavEnv(BaseAUVEnv):
     ) -> Dict[str, Any]:
         pos = self.vehicle.position
 
-        if not self._all_reached and self._current_wp_idx < len(self._waypoints):
-            target = self._waypoints[self._current_wp_idx]
+        if not self._all_reached and self._current_wp_idx < len(self.waypoints):
+            target = self.waypoints[self._current_wp_idx]
             delta = target - pos
             dist = float(np.linalg.norm(delta))
             wp_dir = delta / dist if dist > 1e-6 else np.zeros(3)
         else:
-            dist = 0.0
             wp_dir = np.zeros(3)
-
-        current_vel_ned = np.zeros(3)
-        if self.current is not None:
-            current_vel_ned = self.current.get_velocity(pos)
-
-        vehicle_vel_ned = np.zeros(3)
-        if hasattr(self.vehicle, 'velocity'):
-            vehicle_vel_ned = np.array(self.vehicle.velocity[:3], dtype=float)
 
         return {
             **base_state,
             **task_step_info,
             'wp_direction': wp_dir,
-            'current_velocity_ned': current_vel_ned,
-            'vehicle_velocity_ned': vehicle_vel_ned,
             'progress': progress,
         }
 
@@ -308,15 +206,13 @@ class WaypointNavEnv(BaseAUVEnv):
 
     def _get_obstacle_generation_context(self) -> Dict[str, Any]:
         return {
-            'reference_points': np.asarray(self._waypoints) if self._waypoints else None,
+            'reference_points': np.asarray(self.waypoints) if self.waypoints else None,
         }
 
-    def _get_observation(self) -> np.ndarray:
-        obs_parts = self._build_common_observation()
-
+    def _build_task_observation(self) -> list:
         pos = self.vehicle.position
-        if not self._all_reached and self._current_wp_idx < len(self._waypoints):
-            target = self._waypoints[self._current_wp_idx]
+        if not self._all_reached and self._current_wp_idx < len(self.waypoints):
+            target = self.waypoints[self._current_wp_idx]
             delta = target - pos
             dist = float(np.linalg.norm(delta))
             dir_3d = delta / dist if dist > 1e-6 else np.zeros(3)
@@ -324,15 +220,12 @@ class WaypointNavEnv(BaseAUVEnv):
             dir_3d = np.zeros(3)
             dist = 0.0
 
-        obs_parts.append(np.array(
-            [dir_3d[0], dir_3d[1], dir_3d[2], dist], dtype=np.float32,
-        ))
-
-        n = len(self._waypoints)
+        n = len(self.waypoints)
         completed = min(self._current_wp_idx, n) / max(n, 1)
-        obs_parts.append(np.array([completed, 1.0 - completed], dtype=np.float32))
-
-        return np.concatenate(obs_parts).astype(np.float32)
+        return [
+            np.array([dir_3d[0], dir_3d[1], dir_3d[2], dist], dtype=np.float32),
+            np.array([completed, 1.0 - completed], dtype=np.float32),
+        ]
 
     # ------------------------------------------------------------------
     # 奖励
@@ -347,8 +240,8 @@ class WaypointNavEnv(BaseAUVEnv):
             state_dict, action, energy_monitor=self.energy_monitor,
         )
 
-        reward_weights = self._env_config.reward_weights or {}
-        enabled_rewards = set(self._env_config.rewards or [])
+        reward_weights = self.env_config.reward_weights or {}
+        enabled_rewards = set(self.env_config.rewards or [])
 
         total_reward = 0.0
         reward_info = {}
@@ -376,11 +269,10 @@ class WaypointNavEnv(BaseAUVEnv):
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         if self._all_reached:
-            wp_dist = 0.0
             self.termination_tracker.set_success(
-                waypoints_reached=len(self._waypoints),
-                total_waypoints=len(self._waypoints),
-                current_wp_distance=wp_dist,
+                waypoints_reached=len(self.waypoints),
+                total_waypoints=len(self.waypoints),
+                current_wp_distance=0.0,
             )
             return True
         return False

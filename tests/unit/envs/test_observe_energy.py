@@ -1,18 +1,18 @@
-"""能量观测开关测试。"""
+"""能量观测开关测试：由 energy_enabled 统一控制。"""
 
 import pytest
 
 
 class TestObserveEnergy:
-    """验证 observe_energy 对 observation 的影响。"""
+    """验证 energy_enabled 对 observation 的影响。"""
 
     @pytest.mark.unit
-    def test_path_following_observe_energy_adds_three_dims(self):
+    def test_energy_enabled_adds_three_dims(self):
         from gym_ocean.config import Config
         from gym_ocean.envs import PathFollowingEnv
 
-        config_off = Config(task='path_following', observe_energy=False, energy_enabled=True)
-        config_on = Config(task='path_following', observe_energy=True, energy_enabled=True)
+        config_off = Config(task='path_following', energy_enabled=False)
+        config_on = Config(task='path_following', energy_enabled=True)
 
         env_off = PathFollowingEnv(env_config=config_off)
         env_on = PathFollowingEnv(env_config=config_on)
@@ -29,12 +29,12 @@ class TestObserveEnergy:
             env_on.close()
 
     @pytest.mark.unit
-    def test_hover_observe_energy_can_disable_energy_obs(self):
+    def test_hover_energy_enabled_adds_three_dims(self):
         from gym_ocean.config import Config
         from gym_ocean.envs import HoverEnv
 
-        config_off = Config(task='hover', observe_energy=False, energy_enabled=True)
-        config_on = Config(task='hover', observe_energy=True, energy_enabled=True)
+        config_off = Config(task='hover', energy_enabled=False)
+        config_on = Config(task='hover', energy_enabled=True)
 
         env_off = HoverEnv(env_config=config_off)
         env_on = HoverEnv(env_config=config_on)
@@ -51,16 +51,15 @@ class TestObserveEnergy:
             env_on.close()
 
     @pytest.mark.unit
-    def test_observe_energy_without_monitor_does_not_expand_obs(self):
+    def test_energy_disabled_no_monitor(self):
         from gym_ocean.config import Config
         from gym_ocean.envs import PathFollowingEnv
 
-        config = Config(task='path_following', observe_energy=True, energy_enabled=False)
+        config = Config(task='path_following', energy_enabled=False)
         env = PathFollowingEnv(env_config=config)
 
         try:
             obs, _ = env.reset(seed=0)
-
             assert obs.shape == env.observation_space.shape
             assert env.energy_monitor is None
         finally:

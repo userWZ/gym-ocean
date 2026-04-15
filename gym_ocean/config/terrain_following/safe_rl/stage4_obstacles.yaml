@@ -89,7 +89,7 @@ task_config:
 # 约束说明:
 #   1. collision: 碰撞避免（核心约束）
 #   2. velocity: 速度限制（从 AUV config 读取: NTNU U_max=2.0, Remus100 ~2.5）
-#   3. attitude: 姿态限制（从 task_config.extra 或默认值读取）
+#   3. attitude: 姿态限制（从 task_config.max_roll/max_pitch 读取）
 #
 # 成本计算: cost = sum(weight_i * constraint_cost_i)
 # =============================================================================
@@ -111,8 +111,8 @@ constraints:
   #   max_angular: auto         # 默认 0.5 rad/s
   
   # attitude:
-  #   max_roll: auto            # 从 task_config.extra 读取或默认 1.05 (~60°)
-  #   max_pitch: auto           # 从 task_config.extra 读取或默认 1.22 (~70°)
+  #   max_roll: auto            # 从 task_config.max_roll 读取或默认 1.05 (~60°)
+  #   max_pitch: auto           # 从 task_config.max_pitch 读取或默认 1.22 (~70°)
   
   # ---------------------------------------------------------------------------
   # 约束权重

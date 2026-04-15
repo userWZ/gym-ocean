@@ -10,11 +10,11 @@
 - step:        阶跃深度变化（考验响应速度）
 
 观测空间 (~12-18 维)：
-    [0:9]   vehicle_state              速度+姿态+角速度
-    [9]     depth_error_norm           归一化深度误差
-    [10]    target_depth_rate_norm     目标深度变化速率
-    [11:14] current_velocity           洋流速度（如启用）
-    [14:17] energy_state               能量状态（如启用）
+    [0:9]   vehicle_state              速度+姿态+角速度 (m/s, rad, rad/s)
+    [9]     depth_error                深度误差 (m)
+    [10]    target_depth_rate          目标深度变化速率 (m/step)
+    [11:14] current_velocity           洋流速度 (NED m/s, 如启用)
+    [14:17] energy_state               能量状态 (W, J, ratio, 如启用)
 """
 
 from __future__ import annotations
@@ -22,18 +22,10 @@ from __future__ import annotations
 from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
-import gymnasium as gym
-
 from ..base_env import BaseAUVEnv
 from ..components import TerminationReason
 from .rewards import DepthTrackingReward
-from ..components.observation import (
-    ObsBounds,
-    FLS,
-    FLSConfig,
-    DVL,
-    DVLConfig,
-)
+from ..components.observation import ObsBounds
 
 
 class DepthTrackingEnv(BaseAUVEnv):
@@ -56,32 +48,20 @@ class DepthTrackingEnv(BaseAUVEnv):
 
         super().__init__(env_config=env_config, *args, **kwargs)
 
-        cfg = self._env_config
-        tc = self._task_config
+        self._profile = self.task_config.profile
+        self._target_depth_const = self.task_config.target_depth
+        self._depth_range = tuple(self.task_config.depth_range)
+        self._amplitude = self.task_config.amplitude
+        self._period_steps = self.task_config.period_steps
+        self._step_interval = self.task_config.step_interval
+        self._max_depth_error = self.task_config.max_depth_error
+        self._hold_duration = self.task_config.hold_duration
+        self._spawn_x_range = tuple(self.task_config.spawn_x_range)
 
-        self._profile = tc.profile
-        self._target_depth_const = tc.target_depth
-        self._depth_range = tuple(tc.depth_range)
-        self._amplitude = tc.amplitude
-        self._period_steps = tc.period_steps
-        self._step_interval = tc.step_interval
-        self._max_depth_error = tc.max_depth_error
-        self._hold_duration = tc.hold_duration
-        self._spawn_x_range = tuple(tc.spawn_x_range)
+        self._init_fls()
+        self._init_dvl()
 
-        if self._task_config.enable_fls:
-            self.fls = FLS(FLSConfig.obstacle_avoidance())
-        else:
-            self.fls = None
-        self._sonar_ranges: Optional[np.ndarray] = None
-
-        if self._task_config.enable_dvl:
-            dvl_raw = self._task_config.dvl or {}
-            self.dvl = DVL(DVLConfig.from_dict(dvl_raw))
-        else:
-            self.dvl = None
-
-        reward_configs = cfg.reward_configs
+        reward_configs = self.env_config.reward_configs
         self.reward_model = DepthTrackingReward(
             depth_cfg=reward_configs.get('depth_tracking', {}),
             pitch_cfg=reward_configs.get('pitch_stability', {}),
@@ -92,7 +72,7 @@ class DepthTrackingEnv(BaseAUVEnv):
             low=np.array([-self._max_depth_error, -2.0], dtype=np.float32),
             high=np.array([self._max_depth_error, 2.0], dtype=np.float32),
         )
-        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
+        self.observation_space = self._build_obs_space(task_bounds)
 
         # 任务状态
         self._target_depth: float = self._target_depth_const
@@ -127,7 +107,7 @@ class DepthTrackingEnv(BaseAUVEnv):
     def _generate_step_depths(self) -> list:
         """为 step 模式生成一系列随机深度阶跃。"""
         z_lo, z_hi = self._depth_range
-        max_steps = self._env_config.max_steps
+        max_steps = self.env_config.max_steps
         n_steps = max_steps // self._step_interval + 1
         return [
             float(self.np_random.uniform(z_lo, z_hi))
@@ -185,7 +165,7 @@ class DepthTrackingEnv(BaseAUVEnv):
             )
 
         self._prev_target_depth = self._target_depth
-        self._target_depth = self._get_target_depth(self._step_count)
+        self._target_depth = self._get_target_depth(self.step_count)
 
         current_z = self.vehicle.position[2]
         depth_error = abs(current_z - self._target_depth)
@@ -208,17 +188,10 @@ class DepthTrackingEnv(BaseAUVEnv):
         progress: float,
         task_step_info: Dict[str, Any],
     ) -> Dict[str, Any]:
-        pitch = float(self.vehicle.attitude[1]) if hasattr(self.vehicle, 'attitude') else 0.0
-
-        current_vel_ned = np.zeros(3)
-        if self.current is not None:
-            current_vel_ned = self.current.get_velocity(self.vehicle.position)
-
         return {
             **base_state,
             **task_step_info,
-            'pitch': pitch,
-            'current_velocity_ned': current_vel_ned,
+            'pitch': float(self.vehicle.attitude[1]),
             'progress': progress,
         }
 
@@ -226,17 +199,13 @@ class DepthTrackingEnv(BaseAUVEnv):
     # 观测
     # ------------------------------------------------------------------
 
-    def _get_observation(self) -> np.ndarray:
-        obs_parts = self._build_common_observation()
-
+    def _build_task_observation(self) -> list:
         raw_depth_error = self.vehicle.position[2] - self._target_depth
-        dt = self._env_config.step_size
+        dt = self.env_config.step_size
         target_rate = (self._target_depth - self._prev_target_depth) / dt
-        obs_parts.append(np.array([
+        return [np.array([
             float(raw_depth_error), float(target_rate),
-        ], dtype=np.float32))
-
-        return np.concatenate(obs_parts).astype(np.float32)
+        ], dtype=np.float32)]
 
     # ------------------------------------------------------------------
     # 奖励
@@ -251,8 +220,8 @@ class DepthTrackingEnv(BaseAUVEnv):
             state_dict, action, energy_monitor=self.energy_monitor,
         )
 
-        reward_weights = self._env_config.reward_weights or {}
-        enabled_rewards = set(self._env_config.rewards or [])
+        reward_weights = self.env_config.reward_weights or {}
+        enabled_rewards = set(self.env_config.rewards or [])
 
         total_reward = 0.0
         reward_info = {}

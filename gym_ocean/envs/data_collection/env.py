@@ -16,7 +16,7 @@ import numpy as np
 
 from ..base_env import BaseAUVEnv
 from ..components import TerminationReason
-from ..components.observation import FLS, FLSConfig, DVL, DVLConfig, ObsBounds
+from ..components.observation import ObsBounds
 from ...utils import ssa
 from .rewards import DataCollectionReward
 
@@ -101,17 +101,16 @@ class DataCollectionEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        tc = self._task_config
-        self._safe_dist = tc.safe_dist
-        self._n_nodes = tc.n_nodes
-        self._lambda_options = tc.lambda_options
-        self._buffer_capacity = tc.buffer_capacity
-        self._collection_radius = tc.collection_radius
-        self._freq_khz = tc.frequency_khz
-        self._bandwidth = tc.bandwidth
-        self._transmit_power = tc.transmit_power
-        self._max_collections = tc.max_collections
-        self._target_selection_lambda = tc.target_selection_lambda
+        self._safe_dist = self.task_config.safe_dist
+        self._n_nodes = self.task_config.n_nodes
+        self._lambda_options = self.task_config.lambda_options
+        self._buffer_capacity = self.task_config.buffer_capacity
+        self._collection_radius = self.task_config.collection_radius
+        self._freq_khz = self.task_config.frequency_khz
+        self._bandwidth = self.task_config.bandwidth
+        self._transmit_power = self.task_config.transmit_power
+        self._max_collections = self.task_config.max_collections
+        self._target_selection_lambda = self.task_config.target_selection_lambda
 
         self._reward_weights = self._load_reward_weights()
         self.reward_model = None
@@ -122,16 +121,8 @@ class DataCollectionEnv(BaseAUVEnv):
         self._overflow_count: int = 0
         self._current_velocity_h: np.ndarray = np.zeros(2)
 
-        if tc.enable_fls:
-            self.fls = FLS(FLSConfig.obstacle_avoidance())
-        else:
-            self.fls = None
-
-        if tc.enable_dvl:
-            dvl_raw = tc.dvl or {}
-            self.dvl = DVL(DVLConfig.from_dict(dvl_raw))
-        else:
-            self.dvl = None
+        self._init_fls()
+        self._init_dvl()
 
         _PI = float(np.pi)
         _INF = 500.0  # reasonable spatial bound
@@ -155,12 +146,10 @@ class DataCollectionEnv(BaseAUVEnv):
                 1.0,
             ], dtype=np.float32),
         )
-        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
-
-        self._sonar_ranges: Optional[np.ndarray] = None
+        self.observation_space = self._build_obs_space(task_bounds)
 
     def _load_reward_weights(self) -> Dict[str, float]:
-        config_weights = self._env_config.reward_weights or {}
+        config_weights = self.env_config.reward_weights or {}
         weights = {}
         for name, (default, is_penalty) in self.REWARD_SCHEMA.items():
             value = config_weights.get(name, default)
@@ -362,9 +351,7 @@ class DataCollectionEnv(BaseAUVEnv):
             'progress': progress,
         }
 
-    def _get_observation(self) -> np.ndarray:
-        obs_parts = self._build_common_observation()
-
+    def _build_task_observation(self) -> list:
         position = self.vehicle.position
         target_node = self._sensor_nodes[self._target_node_idx]
         target_position = target_node.position
@@ -396,9 +383,7 @@ class DataCollectionEnv(BaseAUVEnv):
 
         task_obs.append(max(0.0, 1.0 - collection_progress))
 
-        obs_parts.append(np.array(task_obs, dtype=np.float32))
-
-        return np.concatenate(obs_parts).astype(np.float32)
+        return [np.array(task_obs, dtype=np.float32)]
 
     def _compute_reward(
         self,

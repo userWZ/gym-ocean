@@ -34,7 +34,7 @@ from .generation import (
 from .generation.waypoint_generator import (
     generate_waypoints,
     generate_terrain_following_waypoints,
-    WaypointConfig,
+    generate_chain_waypoints,
 )
 
 # --- obstacles/ ---
@@ -57,9 +57,12 @@ from .observation import (
     PhysicalRanges,
     DEFAULT_RANGES,
     build_vehicle_state,
-    build_current_velocity,
+    build_current_observation,
+    build_fls_observation,
+    build_dvl_observation,
     build_heading_errors,
     build_energy_state,
+    component_bounds,
 )
 
 # --- safety/ ---
@@ -86,7 +89,7 @@ __all__ = [
     'PathGenerator',
     'generate_waypoints',
     'generate_terrain_following_waypoints',
-    'WaypointConfig',
+    'generate_chain_waypoints',
     # Obstacles
     'Obstacle',
     'MovingObstacle',
@@ -103,9 +106,12 @@ __all__ = [
     'PhysicalRanges',
     'DEFAULT_RANGES',
     'build_vehicle_state',
-    'build_current_velocity',
+    'build_current_observation',
+    'build_fls_observation',
+    'build_dvl_observation',
     'build_heading_errors',
     'build_energy_state',
+    'component_bounds',
     # Safety
     'CollisionDetector',
     'TerminationTracker',

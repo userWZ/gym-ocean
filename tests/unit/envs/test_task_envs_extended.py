@@ -294,10 +294,9 @@ class TestDockingEnv:
 
     @pytest.mark.unit
     def test_get_termination_info(self, env):
-        """测试 get_termination_info 方法存在且可调用。"""
+        """测试 termination_tracker 可获取终止信息。"""
         env.reset(seed=42)
-        assert hasattr(env, 'get_termination_info')
-        result = env.get_termination_info()
+        result = env.termination_tracker.get_termination_info().to_dict()
         assert isinstance(result, dict)
         assert 'reason' in result
         assert 'success' in result
@@ -306,7 +305,7 @@ class TestDockingEnv:
     def test_termination_info_returns_dict(self, env):
         """测试初始状态下终止信息为非成功。"""
         env.reset(seed=42)
-        result = env.get_termination_info()
+        result = env.termination_tracker.get_termination_info().to_dict()
         assert isinstance(result, dict)
         assert result['success'] is False or result['reason'] == 'docked'
 

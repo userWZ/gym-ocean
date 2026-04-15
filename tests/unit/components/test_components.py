@@ -171,20 +171,22 @@ class TestConstraintEvaluator:
         assert evaluator.max_speed > 0
 
     @pytest.mark.unit
-    def test_evaluate_collision_constraint(self, evaluator):
-        """测试碰撞约束评估。"""
-        # 模拟载具
-        class MockVessel:
-            position = np.array([0, 0, -10])
-        
-        vessel = MockVessel()
-        
-        # 无障碍物
-        result = evaluator.evaluate_collision_constraint(vessel, [])
-        
+    def test_collision_cost_no_obstacle(self, evaluator):
+        """测试无障碍物时碰撞约束成本为零。"""
+        result = evaluator._collision_cost(float('inf'))
+
         assert 'cost' in result
         assert 'violation' in result
-        assert result['cost'] >= 0
+        assert result['cost'] == 0.0
+        assert result['violation'] is False
+
+    @pytest.mark.unit
+    def test_collision_cost_near_obstacle(self, evaluator):
+        """测试靠近障碍物时碰撞约束有成本。"""
+        result = evaluator._collision_cost(1.0)
+
+        assert result['cost'] > 0.0
+        assert result['violation'] is True
 
 
 class TestPathGenerator:

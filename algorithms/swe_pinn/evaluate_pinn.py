@@ -21,6 +21,7 @@ evaluate_pinn.py - PINN 潮流场重建精度评估脚本（带公平时序分�
 import argparse
 import os
 import sys
+import warnings
 from typing import Dict, List, Optional, Tuple
 from pathlib import Path
 
@@ -30,18 +31,20 @@ import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
 import numpy as np
 from scipy.interpolate import LinearNDInterpolator
+from sklearn.gaussian_process import GaussianProcessRegressor
+from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel
 
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 OUTPUT_ROOT = Path(__file__).parent / 'output'
 RESULT_ROOT = Path(__file__).parent / 'result'
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from gym_ocean.pinn import (
+from algorithms.swe_pinn import (
     TidalPredictor,
     TidalCurrentGenerator,
     TidalRegionConfig,
-    SparseBuoySampler,
 )
+from algorithms.swe_pinn.data.tidal_generator import OMEGA
 
 
 # -----------------------------------------------------------------------
@@ -125,6 +128,137 @@ def baseline_linear_interp_fair(
     return interp_u(x_flat, y_flat), interp_v(x_flat, y_flat)
 
 
+def build_training_observations(
+    generator: TidalCurrentGenerator,
+    train_hours: float,
+    total_hours: float,
+    noise_std: float = 0.03,
+) -> np.ndarray:
+    """按训练脚本同口径重建训练窗口内的浮标观测。"""
+    n_train_samples = max(12, int(48 * train_hours / total_hours))
+    t_array = np.linspace(0.0, train_hours, n_train_samples)
+    return generator.sample_buoys(t_array, noise_std=noise_std)
+
+
+def _safe_linear_interp(
+    buoy_positions: np.ndarray,
+    values: np.ndarray,
+    x_flat: np.ndarray,
+    y_flat: np.ndarray,
+) -> np.ndarray:
+    """凸包内线性插值，凸包外退化为最近浮标值。"""
+    interp = LinearNDInterpolator(buoy_positions, values, fill_value=np.nan)
+    pred = interp(x_flat, y_flat)
+    if np.isnan(pred).any():
+        query = np.column_stack([x_flat, y_flat])
+        deltas = buoy_positions[:, None, :] - query[None, :, :]
+        nearest = np.argmin(np.sum(deltas ** 2, axis=-1), axis=0)
+        pred = np.where(np.isnan(pred), values[nearest], pred)
+    return pred
+
+
+def prepare_harmonic_baseline(
+    train_obs: np.ndarray,
+    buoy_positions: np.ndarray,
+    constituents: List[str],
+) -> Dict[str, np.ndarray]:
+    """在每个浮标点分别拟合分潮谐波系数。"""
+    unique_times = np.unique(train_obs[:, 2])
+    basis_cols = [np.ones_like(unique_times)]
+    for c in constituents:
+        omega = OMEGA[c]
+        basis_cols.append(np.sin(omega * unique_times))
+        basis_cols.append(np.cos(omega * unique_times))
+    basis = np.column_stack(basis_cols)
+
+    coeff_u = []
+    coeff_v = []
+    for bx, by in buoy_positions:
+        mask = np.isclose(train_obs[:, 0], bx) & np.isclose(train_obs[:, 1], by)
+        obs = train_obs[mask]
+        obs = obs[np.argsort(obs[:, 2])]
+        coeff_u.append(np.linalg.lstsq(basis, obs[:, 3], rcond=None)[0])
+        coeff_v.append(np.linalg.lstsq(basis, obs[:, 4], rcond=None)[0])
+
+    return {
+        "coeff_u": np.stack(coeff_u),
+        "coeff_v": np.stack(coeff_v),
+        "constituents": np.array(constituents),
+    }
+
+
+def baseline_harmonic_interp(
+    harmonic_model: Dict[str, np.ndarray],
+    buoy_positions: np.ndarray,
+    x_flat: np.ndarray,
+    y_flat: np.ndarray,
+    t_eval: float,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """先调和拟合每个浮标时间序列，再做空间插值。"""
+    basis = [1.0]
+    for c in harmonic_model["constituents"]:
+        omega = OMEGA[str(c)]
+        basis.extend([np.sin(omega * t_eval), np.cos(omega * t_eval)])
+    basis_vec = np.asarray(basis, dtype=np.float64)
+
+    u_buoy = harmonic_model["coeff_u"] @ basis_vec
+    v_buoy = harmonic_model["coeff_v"] @ basis_vec
+    u_pred = _safe_linear_interp(buoy_positions, u_buoy, x_flat, y_flat)
+    v_pred = _safe_linear_interp(buoy_positions, v_buoy, x_flat, y_flat)
+    return u_pred, v_pred
+
+
+def prepare_gp_baseline(
+    train_obs: np.ndarray,
+    x_scale: float,
+    y_scale: float,
+    t_scale: float,
+) -> Dict[str, object]:
+    """拟合只使用训练窗口观测的时空 GP 基线。"""
+    x_train = np.column_stack(
+        [train_obs[:, 0] / x_scale, train_obs[:, 1] / y_scale, train_obs[:, 2] / t_scale]
+    )
+    kernel = (
+        ConstantKernel(1.0, constant_value_bounds="fixed")
+        * RBF(length_scale=[0.25, 0.25, 0.2], length_scale_bounds="fixed")
+        + WhiteKernel(noise_level=0.001, noise_level_bounds="fixed")
+    )
+    gp_u = GaussianProcessRegressor(kernel=kernel, alpha=1e-6, normalize_y=True, optimizer=None)
+    gp_v = GaussianProcessRegressor(kernel=kernel, alpha=1e-6, normalize_y=True, optimizer=None)
+    gp_u.fit(x_train, train_obs[:, 3])
+    gp_v.fit(x_train, train_obs[:, 4])
+    return {
+        "gp_u": gp_u,
+        "gp_v": gp_v,
+        "x_scale": x_scale,
+        "y_scale": y_scale,
+        "t_scale": t_scale,
+    }
+
+
+def baseline_gp_spatiotemporal(
+    gp_model: Dict[str, object],
+    x_flat: np.ndarray,
+    y_flat: np.ndarray,
+    t_eval: float,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """时空 GP/Kriging 风格基线，仅使用训练窗口观测。"""
+    x_query = np.column_stack(
+        [
+            x_flat / gp_model["x_scale"],
+            y_flat / gp_model["y_scale"],
+            np.full_like(x_flat, t_eval / gp_model["t_scale"], dtype=np.float64),
+        ]
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        u_pred = gp_model["gp_u"].predict(x_query)
+        v_pred = gp_model["gp_v"].predict(x_query)
+    u_pred = np.nan_to_num(u_pred, nan=0.0, posinf=0.0, neginf=0.0)
+    v_pred = np.nan_to_num(v_pred, nan=0.0, posinf=0.0, neginf=0.0)
+    return u_pred, v_pred
+
+
 # -----------------------------------------------------------------------
 # 主评估函数
 # -----------------------------------------------------------------------
@@ -134,12 +268,21 @@ def run_evaluation(
     generator: TidalCurrentGenerator,
     t_eval_list: List[float],
     train_hours: float,
+    total_hours: float,
     nx: int = 40,
     ny: int = 20,
 ) -> Dict[str, List[Dict]]:
     """评估 PINN 和基线方法在给定时刻列表上的性能"""
     config = generator.config
     buoy_positions = np.array(config.buoy_positions)
+    train_obs = build_training_observations(generator, train_hours, total_hours)
+    harmonic_model = prepare_harmonic_baseline(train_obs, buoy_positions, config.constituents)
+    gp_model = prepare_gp_baseline(
+        train_obs,
+        x_scale=config.x_max,
+        y_scale=config.y_max,
+        t_scale=total_hours,
+    )
 
     xs = np.linspace(config.x_min, config.x_max, nx)
     ys = np.linspace(config.y_min, config.y_max, ny)
@@ -147,7 +290,14 @@ def run_evaluation(
     x_flat = x_grid.ravel()
     y_flat = y_grid.ravel()
 
-    results = {"pinn": [], "climatology": [], "linear_interp": [], "zero": []}
+    results = {
+        "pinn": [],
+        "harmonic_interp": [],
+        "gp_spatiotemporal": [],
+        "climatology": [],
+        "linear_interp": [],
+        "zero": [],
+    }
 
     for t_eval in t_eval_list:
         true_field = generator.get_field(t_eval, nx=nx, ny=ny)
@@ -182,9 +332,25 @@ def run_evaluation(
         ml["t"] = t_eval
         results["linear_interp"].append(ml)
 
+        # Harmonic + Spatial Interp
+        u_h, v_h = baseline_harmonic_interp(
+            harmonic_model, buoy_positions, x_flat, y_flat, t_eval
+        )
+        mh = compute_metrics(u_h, v_h, u_true, v_true)
+        mh["t"] = t_eval
+        results["harmonic_interp"].append(mh)
+
+        # GP / Kriging 风格时空统计基线
+        u_gp, v_gp = baseline_gp_spatiotemporal(gp_model, x_flat, y_flat, t_eval)
+        mg = compute_metrics(u_gp, v_gp, u_true, v_true)
+        mg["t"] = t_eval
+        results["gp_spatiotemporal"].append(mg)
+
         print(
             f"t={t_eval:5.1f}h [{tag}]  "
             f"PINN={m['rmse_ms']:.3f}  "
+            f"Harm={mh['rmse_ms']:.3f}  "
+            f"GP={mg['rmse_ms']:.3f}  "
             f"LinInterp={ml['rmse_ms']:.3f}  "
             f"Clim={mc['rmse_ms']:.3f}  "
             f"Zero={mz['rmse_ms']:.3f}  [RMSE m/s]"
@@ -205,8 +371,14 @@ def print_summary(results: Dict[str, List[Dict]], train_hours: float) -> None:
         print(f"{'='*60}")
         print(f"{'方法':>18s}  {'RMSE(m/s)':>10s}  {'Rel L2%':>8s}")
         print(f"{'-'*60}")
-        for key, name in [("pinn", "PINN (ours)"), ("linear_interp", "Linear Interp(fair)"),
-                          ("climatology", "Climatology"), ("zero", "Zero Baseline")]:
+        for key, name in [
+            ("pinn", "PINN (ours)"),
+            ("harmonic_interp", "Harmonic+Interp"),
+            ("gp_spatiotemporal", "GP (spatiotemp)"),
+            ("linear_interp", "Linear Interp(fair)"),
+            ("climatology", "Climatology"),
+            ("zero", "Zero Baseline"),
+        ]:
             d = subset[key]
             if not d:
                 continue
@@ -225,6 +397,8 @@ def plot_results(
 
     styles = {
         "pinn": ("PINN (ours)", "C0", "-", 2.5),
+        "harmonic_interp": ("Harmonic+Interp", "C3", "-", 1.8),
+        "gp_spatiotemporal": ("GP (spatiotemp)", "C4", "-", 1.8),
         "linear_interp": ("Linear Interp (fair)", "C1", "--", 1.8),
         "climatology": ("Climatology", "C2", "-.", 1.5),
         "zero": ("Zero Baseline", "gray", ":", 1.2),
@@ -327,6 +501,8 @@ def parse_args():
     parser.add_argument("--model", type=str, default=str(OUTPUT_ROOT / 'checkpoints' / 'tidal_pinn_final.pt'))
     parser.add_argument("--n_buoys", type=int, default=5)
     parser.add_argument("--max_velocity", type=float, default=1.2)
+    parser.add_argument("--generator_seed", type=int, default=42,
+                        help="评估所用潮流生成器随机种子，需与模型训练场景一致")
     parser.add_argument("--train_hours", type=float, default=40.0,
                         help="训练数据截止时间（h），需与训练时一致")
     parser.add_argument("--total_hours", type=float, default=50.0,
@@ -342,11 +518,12 @@ def main():
     args = parse_args()
 
     config = TidalRegionConfig.make_strait_scenario(
-        max_velocity=args.max_velocity, n_buoys=args.n_buoys
+        max_velocity=args.max_velocity, n_buoys=args.n_buoys, seed=args.generator_seed
     )
-    generator = TidalCurrentGenerator(config, spatial_variation=True, seed=42)
+    generator = TidalCurrentGenerator(config, spatial_variation=True, seed=args.generator_seed)
 
     print(f"\n加载模型: {args.model}")
+    print(f"评估 generator seed: {args.generator_seed}")
     predictor = TidalPredictor.load(args.model, device=args.device)
     predictor.model.eval()
 
@@ -364,6 +541,7 @@ def main():
     results = run_evaluation(
         predictor, generator, t_all,
         train_hours=args.train_hours,
+        total_hours=args.total_hours,
         nx=args.nx, ny=args.ny,
     )
 

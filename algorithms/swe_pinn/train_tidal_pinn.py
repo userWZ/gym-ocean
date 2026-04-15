@@ -23,11 +23,12 @@ import matplotlib
 matplotlib.use("Agg")  # 无 GUI 环境下使用非交互后端
 import matplotlib.pyplot as plt
 import numpy as np
+import torch
 
 # 确保项目根目录在路径中
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from gym_ocean.pinn import (
+from algorithms.swe_pinn import (
     TidalPINN,
     TidalPredictor,
     TidalPINNTrainer,
@@ -51,6 +52,8 @@ def parse_args():
                         help="M2 分潮最大流速 m/s（默认 1.2）")
     parser.add_argument("--n_buoys", type=int, default=5,
                         help="浮标数量（默认 5）")
+    parser.add_argument("--generator_seed", type=int, default=42,
+                        help="潮流生成器与浮标布局随机种子（默认 42）")
     parser.add_argument("--save_path", type=str, default="pinn/checkpoints/tidal_pinn",
                         help="模型保存路径前缀")
     parser.add_argument("--quick_test", action="store_true",
@@ -66,6 +69,16 @@ def parse_args():
                         help="PINN 隐藏层宽度（默认 128，较大网络用 256）")
     parser.add_argument("--num_layers", type=int, default=4,
                         help="PINN 融合 MLP 层数（默认 4，较大网络用 6）")
+    parser.add_argument("--alpha_swe", type=float, default=1.0,
+                        help="SWE 残差损失权重（Pure NN 可设 0）")
+    parser.add_argument("--alpha_data", type=float, default=10.0,
+                        help="数据拟合损失权重")
+    parser.add_argument("--alpha_bc", type=float, default=0.0,
+                        help="边界损失权重（第一阶段默认关闭）")
+    parser.add_argument("--n_boundary_samples", type=int, default=256,
+                        help="开边界采样点数（每侧），0 则关闭边界采样")
+    parser.add_argument("--pure_nn", action="store_true",
+                        help="Pure NN 消融：关闭 PDE 与边界物理损失，只保留数据拟合")
     return parser.parse_args()
 
 
@@ -89,6 +102,50 @@ def build_training_data(
     sampler.add_buoy_data(buoy_data)
     print(f"已添加浮标数据: {sampler.n_observations} 个观测点 "
           f"（{len(t_array)} 个时间步 × {sampler.n_buoy_obs // len(t_array)} 个浮标）")
+
+
+def build_open_boundary_tensors(
+    generator: TidalCurrentGenerator,
+    sampler: SparseBuoySampler,
+    train_hours: float,
+    n_samples_per_side: int = 256,
+) -> dict:
+    """
+    构建第一阶段可用的开边界弱监督张量。
+
+    当前解析潮流生成器并未严格满足岸线无穿透条件，因此第三轮机制实验
+    先只启用左右开边界的真值弱监督，不强行加入与生成器不一致的 coast loss。
+    """
+    if n_samples_per_side <= 0:
+        return {}
+
+    cfg = generator.config
+    rng = np.random.RandomState(123)
+
+    y_left = rng.uniform(cfg.y_min, cfg.y_max, n_samples_per_side)
+    y_right = rng.uniform(cfg.y_min, cfg.y_max, n_samples_per_side)
+    t_left = rng.uniform(0.0, train_hours, n_samples_per_side)
+    t_right = rng.uniform(0.0, train_hours, n_samples_per_side)
+
+    x_left = np.full(n_samples_per_side, cfg.x_min, dtype=np.float32)
+    x_right = np.full(n_samples_per_side, cfg.x_max, dtype=np.float32)
+
+    u_left, v_left = generator.get_velocity(x_left, y_left, t_left)
+    u_right, v_right = generator.get_velocity(x_right, y_right, t_right)
+
+    x = np.concatenate([x_left, x_right]).astype(np.float32)
+    y = np.concatenate([y_left, y_right]).astype(np.float32)
+    t = np.concatenate([t_left, t_right]).astype(np.float32)
+    u = np.concatenate([u_left, u_right]).astype(np.float32)
+    v = np.concatenate([v_left, v_right]).astype(np.float32)
+
+    return {
+        "open_x": torch.tensor(x / sampler.x_scale, dtype=torch.float32, device=sampler.device),
+        "open_y": torch.tensor(y / sampler.y_scale, dtype=torch.float32, device=sampler.device),
+        "open_t": torch.tensor(t / sampler.t_scale, dtype=torch.float32, device=sampler.device),
+        "open_u": torch.tensor(u, dtype=torch.float32, device=sampler.device),
+        "open_v": torch.tensor(v, dtype=torch.float32, device=sampler.device),
+    }
 
 
 def evaluate_reconstruction(
@@ -222,20 +279,27 @@ def main():
         args.n_epochs_lbfgs = 0
         print("=== 快速测试模式（100 轮 Adam）===")
 
+    if args.pure_nn:
+        args.alpha_swe = 0.0
+        args.alpha_bc = 0.0
+        print("=== Pure NN 模式：关闭 SWE 残差与边界损失 ===")
+
     # -------------------------------------------------------
     # 1. 创建潮流生成器（地面真值，PINN 训练时不直接访问完整流场）
     # -------------------------------------------------------
     config = TidalRegionConfig.make_strait_scenario(
         max_velocity=args.max_velocity,
         n_buoys=args.n_buoys,
+        seed=args.generator_seed,
     )
-    generator = TidalCurrentGenerator(config, spatial_variation=True, seed=42)
+    generator = TidalCurrentGenerator(config, spatial_variation=True, seed=args.generator_seed)
 
     print(f"\n=== 潮流仿真配置 ===")
     print(f"  区域: {config.x_max/1000:.0f} km × {config.y_max/1000:.0f} km")
     print(f"  分潮数: {len(config.constituents)}")
     print(f"  M2 最大流速: {args.max_velocity} m/s")
     print(f"  浮标数量: {args.n_buoys}")
+    print(f"  generator seed: {args.generator_seed}")
 
     # -------------------------------------------------------
     # 2. 从浮标稀疏采样训练数据（仅给 PINN 稀疏测量！）
@@ -258,17 +322,32 @@ def main():
     print(f"  训练窗口: 0 ~ {args.train_hours:.0f} h  "
           f"预测窗口（测试集）: {args.train_hours:.0f} ~ {args.total_hours:.0f} h")
 
+    boundary_tensors = {}
+    if args.alpha_bc > 0 and not args.pure_nn:
+        boundary_tensors = build_open_boundary_tensors(
+            generator=generator,
+            sampler=sampler,
+            train_hours=args.train_hours,
+            n_samples_per_side=args.n_boundary_samples,
+        )
+        print(f"  开边界监督点: {boundary_tensors['open_x'].numel()}")
+
     # -------------------------------------------------------
     # 3. 构建 PINN 和训练器
     # -------------------------------------------------------
-    model = TidalPINN(hidden_dim=args.hidden_dim, num_layers=args.num_layers)
+    model = TidalPINN(
+        hidden_dim=args.hidden_dim,
+        num_layers=args.num_layers,
+        t_scale=t_scale,
+        constituents=config.constituents,
+    )
     print(f"\n=== TidalPINN 模型 ===")
     print(f"  {model}")
 
     loss_fn = SWECompositeLoss(
-        alpha_swe=1.0,
-        alpha_data=10.0,
-        alpha_bc=0.0,
+        alpha_swe=args.alpha_swe,
+        alpha_data=args.alpha_data,
+        alpha_bc=args.alpha_bc,
         H=config.H_mean,
         x_scale=config.x_max,
         t_unit=3600.0 * t_scale,  # t 归一化 [0,1] 对应 total_hours × 3600 秒
@@ -279,6 +358,7 @@ def main():
         loss_fn=loss_fn,
         sampler=sampler,
         n_collocation=2000 if not args.quick_test else 500,
+        boundary_tensors=boundary_tensors,
         device=args.device,
     )
 

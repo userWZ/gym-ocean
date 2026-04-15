@@ -1,5 +1,8 @@
 """
-ConstraintEvaluator - Handles safety constraint evaluation for PathColav3d
+Safe-RL 约束评估器。
+
+评估碰撞、能量、速度、姿态四类安全约束，输出标准化成本字典。
+碰撞距离由 CollisionDetector 预计算后传入，不重复遍历障碍物。
 """
 
 from __future__ import annotations
@@ -13,24 +16,12 @@ if TYPE_CHECKING:
 
 
 class ConstraintEvaluator:
-    """
-    管理安全约束的评估（Safe RL框架）
+    """管理 Safe-RL 安全约束的评估。
 
-    负责:
-    - 碰撞避免约束
-    - 能量约束
-    - 速度约束
-    - 姿态约束
+    四类约束：碰撞避免、能量消耗、速度限制、姿态限制。
     """
 
     def __init__(self, config: 'Config', task_config=None):
-        """
-        初始化约束评估器。
-
-        Args:
-            config: Config 实例
-            task_config: BaseTaskConfig 实例（可选）
-        """
         tc = task_config or getattr(config, 'task_config', None)
 
         self.safety_distance = getattr(tc, 'safety_distance', 3.0)
@@ -43,203 +34,147 @@ class ConstraintEvaluator:
         self.max_pitch = getattr(tc, 'max_pitch', np.pi / 4)
         self.enable_energy_constraint = config.energy_enabled
 
-    def evaluate_all_constraints(self, vessel, nearby_obstacles, action, energy_monitor=None):
-        """
-        评估所有安全约束
+    def evaluate_all_constraints(
+        self,
+        vessel,
+        action,
+        *,
+        min_obstacle_clearance: float = float('inf'),
+        energy_monitor=None,
+    ) -> dict:
+        """评估所有安全约束。
 
         Args:
-            vessel: AUV对象
-            nearby_obstacles: 附近障碍物列表
-            action: 当前动作
-            energy_monitor: 能量监控器（可选）
+            vessel: AUV 对象（提供速度、姿态）。
+            action: 当前动作。
+            min_obstacle_clearance: 载具中心到最近障碍物表面的距离
+                                    （由 CollisionDetector 预计算）。
+            energy_monitor: 能量监控器（可选）。
 
         Returns:
-            constraint_info: 约束信息字典
+            constraint_info 字典，包含 costs / violations / values /
+            thresholds / total_cost / any_violation / violation_count。
         """
-        constraint_info = {
+        info = {
             'costs': {},
             'violations': {},
             'values': {},
-            'thresholds': {}
+            'thresholds': {},
         }
 
-        # 1. 碰撞避免约束
-        collision_result = self.evaluate_collision_constraint(vessel, nearby_obstacles)
-        constraint_info['costs']['collision'] = collision_result['cost']
-        constraint_info['violations']['collision'] = collision_result['violation']
-        constraint_info['values']['collision'] = collision_result['value']
-        constraint_info['thresholds']['collision'] = collision_result['threshold']
+        # 1. 碰撞避免
+        col = self._collision_cost(min_obstacle_clearance)
+        info['costs']['collision'] = col['cost']
+        info['violations']['collision'] = col['violation']
+        info['values']['collision'] = col['value']
+        info['thresholds']['collision'] = col['threshold']
 
-        # 2. 能量约束（可选）
+        # 2. 能量
         if self.enable_energy_constraint and energy_monitor is not None:
-            energy_result = self.evaluate_energy_constraint(action, energy_monitor)
-            constraint_info['costs']['energy'] = energy_result['cost']
-            constraint_info['violations']['energy'] = energy_result['violation']
-            constraint_info['values']['energy'] = energy_result['value']
-            constraint_info['thresholds']['energy'] = energy_result['threshold']
+            eng = self._energy_cost(action, energy_monitor)
+            info['costs']['energy'] = eng['cost']
+            info['violations']['energy'] = eng['violation']
+            info['values']['energy'] = eng['value']
+            info['thresholds']['energy'] = eng['threshold']
         else:
-            constraint_info['costs']['energy'] = 0.0
-            constraint_info['violations']['energy'] = False
-            constraint_info['values']['energy'] = {'current_power': 0.0, 'total_energy': 0.0}
-            constraint_info['thresholds']['energy'] = {
-                'max_power': float('inf'),
-                'energy_budget': float('inf')
-            }
+            info['costs']['energy'] = 0.0
+            info['violations']['energy'] = False
+            info['values']['energy'] = {
+                'current_power': 0.0, 'total_energy': 0.0}
+            info['thresholds']['energy'] = {
+                'max_power': float('inf'), 'energy_budget': float('inf')}
 
-        # 3. 速度约束
-        velocity_result = self.evaluate_velocity_constraint(vessel)
-        constraint_info['costs']['velocity'] = velocity_result['cost']
-        constraint_info['violations']['velocity'] = velocity_result['violation']
-        constraint_info['values']['velocity'] = velocity_result['value']
-        constraint_info['thresholds']['velocity'] = velocity_result['threshold']
+        # 3. 速度
+        vel = self._velocity_cost(vessel)
+        info['costs']['velocity'] = vel['cost']
+        info['violations']['velocity'] = vel['violation']
+        info['values']['velocity'] = vel['value']
+        info['thresholds']['velocity'] = vel['threshold']
 
-        # 4. 姿态约束
-        attitude_result = self.evaluate_attitude_constraint(vessel)
-        constraint_info['costs']['attitude'] = attitude_result['cost']
-        constraint_info['violations']['attitude'] = attitude_result['violation']
-        constraint_info['values']['attitude'] = attitude_result['value']
-        constraint_info['thresholds']['attitude'] = attitude_result['threshold']
+        # 4. 姿态
+        att = self._attitude_cost(vessel)
+        info['costs']['attitude'] = att['cost']
+        info['violations']['attitude'] = att['violation']
+        info['values']['attitude'] = att['value']
+        info['thresholds']['attitude'] = att['threshold']
 
-        # 计算总体约束信息
-        constraint_info['total_cost'] = sum(constraint_info['costs'].values())
-        constraint_info['any_violation'] = any(constraint_info['violations'].values())
-        constraint_info['violation_count'] = sum(constraint_info['violations'].values())
+        # 汇总
+        info['total_cost'] = sum(info['costs'].values())
+        info['any_violation'] = any(info['violations'].values())
+        info['violation_count'] = sum(info['violations'].values())
 
-        return constraint_info
+        return info
 
-    def evaluate_collision_constraint(self, vessel, nearby_obstacles):
-        """
-        评估碰撞避免约束
+    # ----------------------------------------------------------------
+    #  各约束的成本计算
+    # ----------------------------------------------------------------
 
-        Args:
-            vessel: AUV对象
-            nearby_obstacles: 附近障碍物列表
-
-        Returns:
-            dict: 约束评估结果
-        """
-        if not nearby_obstacles:
-            return {
-                'cost': 0.0,
-                'violation': False,
-                'value': float('inf'),
-                'threshold': self.safety_distance
-            }
-
-        # 计算到最近障碍物的距离
-        min_distance = float('inf')
-        for obstacle in nearby_obstacles:
-            distance = (np.linalg.norm(obstacle.position - vessel.position) -
-                       obstacle.radius)
-            min_distance = min(min_distance, distance)
-
-        # 约束函数: 距离应大于安全距离
-        constraint_value = self.safety_distance - min_distance
-
-        if min_distance >= self.safety_distance:
+    def _collision_cost(self, min_clearance: float) -> dict:
+        """碰撞避免约束：基于到最近障碍物表面的距离。"""
+        if min_clearance >= self.safety_distance:
             cost = 0.0
-        elif min_distance >= self.critical_distance:
-            cost = constraint_value
+        elif min_clearance >= self.critical_distance:
+            cost = self.safety_distance - min_clearance
         else:
-            cost = constraint_value + 10.0 * np.exp(-min_distance)
-
-        violation = min_distance < self.safety_distance
+            cost = (self.safety_distance - min_clearance
+                    + 10.0 * np.exp(-min_clearance))
 
         return {
             'cost': cost,
-            'violation': violation,
-            'value': min_distance,
-            'threshold': self.safety_distance
+            'violation': min_clearance < self.safety_distance,
+            'value': min_clearance,
+            'threshold': self.safety_distance,
         }
 
-    def evaluate_energy_constraint(self, action, energy_monitor):
-        """
-        评估能量约束
-
-        Args:
-            action: 当前动作
-            energy_monitor: 能量监控器
-
-        Returns:
-            dict: 约束评估结果
-        """
-        # 计算当前功率消耗
+    def _energy_cost(self, action, energy_monitor) -> dict:
+        """能量约束：瞬时功率 + 总能量预算。"""
         current_power = energy_monitor.compute_power_consumption(action)
-
-        # 瞬时功率约束
-        power_constraint = current_power - self.max_power
-        power_violation = current_power > self.max_power
-
-        # 总能量约束
         total_energy = energy_monitor.get_total_energy()
-        energy_constraint = total_energy - self.energy_budget
-        energy_violation = total_energy > self.energy_budget
 
-        # 组合cost
-        total_cost = (max(0, power_constraint) * 1.0 +
-                     max(0, energy_constraint) * 0.01)
-
-        total_violation = power_violation or energy_violation
-
-        return {
-            'cost': total_cost,
-            'violation': total_violation,
-            'value': {'current_power': current_power, 'total_energy': total_energy},
-            'threshold': {'max_power': self.max_power, 'energy_budget': self.energy_budget}
-        }
-
-    def evaluate_velocity_constraint(self, vessel):
-        """
-        评估速度约束
-
-        Args:
-            vessel: AUV对象
-
-        Returns:
-            dict: 约束评估结果
-        """
-        # 线速度
-        linear_velocity = np.linalg.norm(vessel.relative_velocity)
-        speed_constraint = linear_velocity - self.max_speed
-        speed_violation = linear_velocity > self.max_speed
-
-        # 角速度
-        angular_velocity = np.linalg.norm(vessel.angular_velocity)
-        angular_constraint = angular_velocity - self.max_angular_velocity
-        angular_violation = angular_velocity > self.max_angular_velocity
-
-        cost = max(0, speed_constraint) + max(0, angular_constraint)
-        violation = speed_violation or angular_violation
+        power_over = max(0.0, current_power - self.max_power)
+        energy_over = max(0.0, total_energy - self.energy_budget)
+        cost = power_over * 1.0 + energy_over * 0.01
 
         return {
             'cost': cost,
-            'violation': violation,
-            'value': {'linear_velocity': linear_velocity, 'angular_velocity': angular_velocity},
-            'threshold': {'max_speed': self.max_speed, 'max_angular_velocity': self.max_angular_velocity}
+            'violation': (current_power > self.max_power
+                          or total_energy > self.energy_budget),
+            'value': {'current_power': current_power,
+                      'total_energy': total_energy},
+            'threshold': {'max_power': self.max_power,
+                          'energy_budget': self.energy_budget},
         }
 
-    def evaluate_attitude_constraint(self, vessel):
-        """
-        评估姿态约束
+    def _velocity_cost(self, vessel) -> dict:
+        """速度约束：线速度 + 角速度。"""
+        linear = float(np.linalg.norm(vessel.relative_velocity))
+        angular = float(np.linalg.norm(vessel.angular_velocity))
 
-        Args:
-            vessel: AUV对象
+        cost = max(0.0, linear - self.max_speed) + max(
+            0.0, angular - self.max_angular_velocity)
 
-        Returns:
-            dict: 约束评估结果
-        """
+        return {
+            'cost': cost,
+            'violation': (linear > self.max_speed
+                          or angular > self.max_angular_velocity),
+            'value': {'linear_velocity': linear,
+                      'angular_velocity': angular},
+            'threshold': {'max_speed': self.max_speed,
+                          'max_angular_velocity': self.max_angular_velocity},
+        }
+
+    def _attitude_cost(self, vessel) -> dict:
+        """姿态约束：滚转角 + 俯仰角。"""
         roll = abs(vessel.roll)
         pitch = abs(vessel.pitch)
 
-        roll_constraint = roll - self.max_roll
-        pitch_constraint = pitch - self.max_pitch
-
-        cost = max(0, roll_constraint) + max(0, pitch_constraint)
-        violation = (roll > self.max_roll) or (pitch > self.max_pitch)
+        cost = max(0.0, roll - self.max_roll) + max(
+            0.0, pitch - self.max_pitch)
 
         return {
             'cost': cost,
-            'violation': violation,
+            'violation': roll > self.max_roll or pitch > self.max_pitch,
             'value': {'roll': roll, 'pitch': pitch},
-            'threshold': {'max_roll': self.max_roll, 'max_pitch': self.max_pitch}
+            'threshold': {'max_roll': self.max_roll,
+                          'max_pitch': self.max_pitch},
         }

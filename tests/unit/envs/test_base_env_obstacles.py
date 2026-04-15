@@ -11,6 +11,7 @@ from gym_ocean.config import Config
 from gym_ocean.config._core.environs_config import BoundsConfig
 from gym_ocean.config._core.task_config import HoverTaskConfig, ObstacleConfig
 from gym_ocean.envs.base_env import BaseAUVEnv
+from gym_ocean.envs.components.observation import ObsBounds
 
 
 class _DummyVehicle:
@@ -26,6 +27,7 @@ class _DummyVehicle:
         self.angular_velocity = self.state[9:12]
         self.roll = 0.0
         self.pitch = 0.0
+        self.heading = 0.0
 
     def reset(self, state: np.ndarray) -> None:
         self.state = np.asarray(state, dtype=float).copy()
@@ -36,6 +38,7 @@ class _DummyVehicle:
         self.angular_velocity = self.state[9:12]
         self.roll = float(self.attitude[0])
         self.pitch = float(self.attitude[1])
+        self.heading = float(self.attitude[2])
 
     def validate_action(self, action: np.ndarray) -> np.ndarray:
         return np.asarray(action, dtype=np.float32)
@@ -63,7 +66,7 @@ class _DummyTerminationTracker:
 class _DummyConstraintEvaluator:
     """提供 BaseAUVEnv 所需最小接口。"""
 
-    def evaluate_all_constraints(self, **kwargs):
+    def evaluate_all_constraints(self, vessel, action, **kwargs):
         return {
             'costs': {},
             'total_cost': 0.0,
@@ -98,17 +101,18 @@ class _DummyResetEnv(BaseAUVEnv):
         self.vehicle = _DummyVehicle()
 
     def _initialize_episode_state(self) -> None:
-        self._max_steps = 10
-        self._min_reward = -100.0
-        self._step_count = 0
-        self._cumulative_reward = 0.0
-        self._last_action = None
+        self.max_steps = 10
+        self.min_reward = -100.0
+        self.step_count = 0
+        self.cumulative_reward = 0.0
+        self.last_action = None
 
     def _initialize_safety(self) -> None:
         self.collision_detector = SimpleNamespace(
             check_collisions=lambda *args, **kwargs: {
                 'collided': False,
                 'closest_distance': float('inf'),
+                'min_obstacle_clearance': float('inf'),
                 'seafloor_collision': False,
                 'seafloor_clearance': float('inf'),
             }
@@ -126,7 +130,11 @@ class _DummyResetEnv(BaseAUVEnv):
 
     def _setup_spaces(self) -> None:
         self.action_space = gym.spaces.Box(low=-1.0, high=1.0, shape=(3,), dtype=np.float32)
-        self.observation_space = gym.spaces.Box(low=-1.0, high=1.0, shape=(1,), dtype=np.float32)
+        task_bounds = ObsBounds(
+            low=np.array([-1.0], dtype=np.float32),
+            high=np.array([1.0], dtype=np.float32),
+        )
+        self.observation_space = self._build_obs_space(task_bounds)
 
     def _task_reset(self) -> Dict[str, Any]:
         self.task_reset_called = True
@@ -151,8 +159,8 @@ class _DummyResetEnv(BaseAUVEnv):
     ) -> Dict[str, Any]:
         return {}
 
-    def _get_observation(self) -> np.ndarray:
-        return np.zeros(1, dtype=np.float32)
+    def _build_task_observation(self) -> list:
+        return [np.zeros(1, dtype=np.float32)]
 
     def _compute_reward(
         self,

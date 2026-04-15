@@ -9,10 +9,10 @@
 - 起点和目标点随机生成（支持课程学习）
 
 观测空间 (~18 维)：
-    [0:9]   vehicle_state              速度+姿态+角速度
-    [9:11]  goal_dir_xy               归一化目标方向（NED x,y）
-    [11]    goal_dist_norm            归一化目标距离
-    [12:15] current_velocity_norm     洋流速度
+    [0:9]   vehicle_state              速度+姿态+角速度 (m/s, rad, rad/s)
+    [9:11]  goal_dir_xy               目标水平方向单位向量
+    [11]    goal_distance              目标距离 (m)
+    [12:15] current_velocity           洋流速度 (NED m/s)
 """
 
 from __future__ import annotations
@@ -20,16 +20,9 @@ from __future__ import annotations
 from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
-import gymnasium as gym
 
 from ..base_env import BaseAUVEnv
 from .rewards import TidalNavReward
-from ..components.observation import (
-    FLS,
-    FLSConfig,
-    DVL,
-    DVLConfig,
-)
 from ..components.observation import ObsBounds
 
 
@@ -64,28 +57,14 @@ class TidalNavEnv(BaseAUVEnv):
 
         super().__init__(env_config=env_config, *args, **kwargs)
 
-        cfg = self._env_config
+        self._goal_threshold = self.task_config.goal_threshold
+        self._max_goal_distance = self.task_config.max_goal_distance
+        self._spawn_distance_range = tuple(self.task_config.spawn_distance_range)
 
-        # 任务参数（从 TidalNavTaskConfig 获取）
-        self._goal_threshold = self._task_config.goal_threshold
-        self._max_goal_distance = self._task_config.max_goal_distance
-        self._spawn_distance_range = tuple(self._task_config.spawn_distance_range)
+        self._init_fls()
+        self._init_dvl()
 
-        if self._task_config.enable_fls:
-            self.fls = FLS(FLSConfig.obstacle_avoidance())
-        else:
-            self.fls = None
-        self._sonar_ranges: Optional[np.ndarray] = None
-
-        # DVL（可选）
-        if self._task_config.enable_dvl:
-            dvl_raw = self._task_config.dvl or {}
-            self.dvl = DVL(DVLConfig.from_dict(dvl_raw))
-        else:
-            self.dvl = None
-
-        # 奖励模型
-        reward_configs = cfg.reward_configs
+        reward_configs = self.env_config.reward_configs
         self.reward_model = TidalNavReward(
             progress_cfg=reward_configs.get('progress', {}),
             energy_cfg=reward_configs.get('energy_efficiency', {}),
@@ -98,7 +77,7 @@ class TidalNavEnv(BaseAUVEnv):
             low=np.array([-1.0, -1.0, 0.0], dtype=np.float32),
             high=np.array([1.0, 1.0, self._max_goal_distance], dtype=np.float32),
         )
-        self.observation_space = self._build_obs_space(self._common_obs_bounds(), task_bounds)
+        self.observation_space = self._build_obs_space(task_bounds)
 
         # 内部任务状态
         self._goal_position: Optional[np.ndarray] = None
@@ -263,18 +242,13 @@ class TidalNavEnv(BaseAUVEnv):
         if self.current is not None:
             current_vel_ned = self.current.get_velocity(pos)
 
-        # 载具 NED 速度（Vehicle.velocity 接口约定返回 world frame）
-        vehicle_vel_ned = np.zeros(3)
-        if hasattr(self.vehicle, 'velocity'):
-            vehicle_vel_ned = np.array(self.vehicle.velocity[:3], dtype=float)
-
         return {
             **base_state,
             'goal_distance': task_step_info.get('goal_distance', dist),
             'goal_direction': goal_dir,
             'reached_goal': task_step_info.get('reached_goal', False),
             'current_velocity_ned': current_vel_ned,
-            'vehicle_velocity_ned': vehicle_vel_ned,
+            'vehicle_velocity_ned': self.vehicle.velocity[:3],
             'progress': progress,
         }
 
@@ -282,9 +256,7 @@ class TidalNavEnv(BaseAUVEnv):
     # 观测
     # ------------------------------------------------------------------
 
-    def _get_observation(self) -> np.ndarray:
-        obs_parts = self._build_common_observation()
-
+    def _build_task_observation(self) -> list:
         pos = self.vehicle.position
         if self._goal_position is not None:
             delta = self._goal_position - pos
@@ -294,9 +266,7 @@ class TidalNavEnv(BaseAUVEnv):
             dir_xy = np.zeros(2)
             dist = float(self._max_goal_distance)
 
-        obs_parts.append(np.array([dir_xy[0], dir_xy[1], dist], dtype=np.float32))
-
-        return np.concatenate(obs_parts).astype(np.float32)
+        return [np.array([dir_xy[0], dir_xy[1], dist], dtype=np.float32)]
 
     # ------------------------------------------------------------------
     # 奖励
@@ -312,8 +282,8 @@ class TidalNavEnv(BaseAUVEnv):
             state_dict, action, energy_monitor=self.energy_monitor,
         )
 
-        reward_weights = self._env_config.reward_weights or {}
-        enabled_rewards = set(self._env_config.rewards or [])
+        reward_weights = self.env_config.reward_weights or {}
+        enabled_rewards = set(self.env_config.rewards or [])
 
         total_reward = 0.0
         reward_info = {}

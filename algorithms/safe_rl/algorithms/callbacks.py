@@ -157,7 +157,7 @@ class SafeRLLogger(BaseCallback):
                     )
             
             # 碰撞统计
-            if info.get('safety_metrics', {}).get('collided', False):
+            if info.get('collision', {}).get('collided', False):
                 self._episode_collisions += 1
         
         # 定期输出

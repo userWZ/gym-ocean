@@ -22,11 +22,10 @@ task_config:
   max_position_error: 10.0
   depth_range: [-15.0, -5.0]
   spread: 100.0
-  extra:
-    trajectory_type: sinusoidal
-    n_laps: 1
-    amplitude: 30.0
-    randomness: 0.2
+  trajectory_type: sinusoidal
+  n_laps: 1
+  amplitude: 30.0
+  randomness: 0.2
 
 # 奖励组件（启用列表）
 rewards:

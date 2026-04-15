@@ -1,10 +1,52 @@
+---
+title: PINN AUV 实施指南（历史参考与当前主线说明）
+version: 1.1.0
+created: 2026-03-01
+updated: 2026-04-08
+author: Codex
+status: review
+---
+
 # 基于PINN的AUV洋流重建实施指南
+
+> 说明：本文档保留为历史实施参考。当前主线已切换到 SWE-PINN + Time-Expanded A*，与 N-S / 3D 涡旋相关的内容仅供对照，不作为第一阶段实现目标。
+
+## 当前主线先看这里
+
+### 当前方案
+
+- 感知端：`SWE-PINN` 重建二维深度平均潮流场
+- 规划端：`Time-Expanded A*`
+- 第一阶段数据：解析潮流场生成的稀疏浮标观测
+- 第一阶段目标：先跑通 `Pure NN` vs `SWE-PINN`，再接最小规划闭环
+
+### 当前仓库现实
+
+- `algorithms/swe_pinn/` 下已有训练、评估与对比入口脚本
+- 当前目录已完成可维护源码重构，不再依赖缺失的 `gym_ocean.pinn` 源码
+- 但当前仍是“部分闭环”：
+  - 已有 `SWE-PINN` 训练/推理/公平评估链路
+  - 已有 `Baseline-Straight`、`Oracle + A*` 和 `mock PINN + A*`
+  - 尚未补齐 `Harmonic`、`GP/Kriging`、`Pure NN`、真实 `SWE-PINN + A*`、`DVL-Reactive`
+
+### 第一阶段推荐执行顺序
+
+1. 用 `algorithms/swe_pinn/train_tidal_pinn.py` 和 `evaluate_pinn.py` 固化当前结果
+2. 在解析潮流场上补 `Pure NN` 与 `SWE-PINN`
+3. 补 `Harmonic Fitting` 与 `GP/Kriging`
+4. 将真实 `TidalPredictor` 接入 `TimeExpandedAStar`
+5. 再补 `DVL-Reactive` 与边界/傅里叶消融
+
+### 本文档剩余部分如何使用
+
+- 下文涉及 `CMEMS`、`ADCP`、`HF 雷达`、`3D 流场`、`N-S` 的内容，主要作为第二阶段后续扩展或历史参考
+- 若与 `02_pinn_architecture.md`、`03_experiment_design.md`、`08_execution_roadmap.md` 冲突，以后三者为准
 
 ## 一、问题定义与数据源
 
 ### 1.1 应用场景
-- **目标**：利用PINN重建AUV周围的强洋流/潮流场景（近场到大范围）
-- **核心思想**：结合物理方程约束 + 可用观测数据，让神经网络学会预测任意时空点的流场速度和压力
+- **目标**：利用 PINN 重建 AUV 所处海峡的深度平均潮流场，并为上层规划提供时空预报
+- **核心思想**：结合物理方程约束 + 可用观测数据，让神经网络学会预测任意时空点的流速和潮位
 
 ### 1.2 推荐数据源
 

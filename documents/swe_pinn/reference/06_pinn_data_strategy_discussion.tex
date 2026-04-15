@@ -1,0 +1,576 @@
+% ---
+% title: PINN 方案技术讨论：流场建模与数据策略
+% version: 1.0.0
+% created: 2026-03-25
+% updated: 2026-03-25
+% status: draft
+% ---
+\documentclass[12pt,a4paper,fontset=fandol]{ctexart}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{longtable}
+\usepackage{setspace}
+\usepackage{tabularx}
+\usepackage{titlesec}
+\usepackage{xcolor}
+
+\definecolor{titleblue}{RGB}{24,77,120}
+\definecolor{rulegray}{RGB}{210,215,223}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=titleblue,
+  urlcolor=titleblue,
+  pdftitle={PINN 方案技术讨论：流场建模与数据策略}
+}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.45em}
+\renewcommand{\arraystretch}{1.25}
+\captionsetup{font=small, labelfont=bf}
+\setlist[itemize]{leftmargin=2.2em}
+\setlist[enumerate]{leftmargin=2.4em}
+
+\titleformat{\section}{\Large\bfseries\color{titleblue}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{titleblue}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{0.6em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{PINN 方案技术讨论}
+\fancyhead[R]{流场建模与数据策略}
+\fancyfoot[C]{\thepage}
+\setlength{\headheight}{15pt}
+
+\title{\bfseries PINN 方案技术讨论：流场建模与数据策略}
+\author{}
+\date{2026年3月25日}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+本文围绕 AUV 流场感知与控制场景，对两类 PINN 技术路线进行系统比较：其一是面向局部障碍物诱导涡旋的 N-S 方程约束 PINN，其二是面向近海强潮流海域的浅水方程（SWE）约束 PINN。文中首先澄清了环境流场与近体流场的物理区别，说明当前研究重点应放在环境流场重建，而非近体流场建模。
+
+在此基础上，本文从任务尺度、物理适配性、Ground Truth 来源、实测数据可得性、PINN 收敛性和机载实时部署可行性等方面展开分析。结论是：SWE 约束的潮流重建方案在物理设定、工程落地和论文论证链条上均明显优于 N-S 涡旋方案，更适合作为后续 PINN 研究的主线方向。
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{近体流场与环境流场}
+
+\subsection{两类流场的定义}
+
+在 AUV 流场感知与控制问题中，需要严格区分两个尺度完全不同的流场概念。
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.18\textwidth}P{0.16\textwidth}Y Y}
+\toprule
+概念 & 空间尺度 & 物理内容 & 核心方程 \\
+\midrule
+环境流场（Far-field） & km 级 & 潮流、洋流、涡旋等大尺度水流 & 浅水方程 / 原始方程 \\
+近体流场（Near-body） & AUV 体长级（约 $1\sim2$ m） & AUV 表面的附着层、尾涡、螺旋桨感应流 & N-S / RANS \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+两者之间是单向耦合关系。环境流场作为远场来流，与 AUV 自身运动速度共同决定相对来流
+\[
+V_r = V_{\text{body}} - V_c,
+\]
+而相对来流又进一步决定近体流场中的表面压力分布、边界层和尾涡结构，并最终通过表面积分形成总水动力和力矩。近体流场会受到环境流场影响，但不会反向改变 km 级尺度的环境流场。
+
+\subsection{对 AUV 导航控制的影响对比}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.18\textwidth}Y Y}
+\toprule
+影响维度 & 环境流场 & 近体流场 \\
+\midrule
+路径与能耗 & 决定性影响。潮流速度可达到 AUV 速度的 $50\%\sim100\%$，逆流时能耗可增加 $200\%\sim300\%$。 & 次要影响。主要体现为阻力系数变化，量级通常约为 $5\%\sim20\%$。 \\
+轨迹偏差 & 直接改变对地速度，是轨迹偏移的主要来源。 & 以操纵性变化的形式间接影响轨迹。 \\
+姿态稳定 & 流场梯度可能产生扰动力矩。 & 对恢复力矩与阻尼特性影响更显著。 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{为什么本研究只需考虑环境流场}
+
+Fossen 六自由度模型已经以参数化形式隐式处理了近体流场效应。其水动力项，例如附加质量矩阵 $M_A$ 和阻力项 $D(v_r)$，本质上来源于近体流场 CFD 分析或水池试验结果：
+\[
+\begin{aligned}
+\text{近体流场}
+&\rightarrow \text{表面压力与摩擦应力}
+\rightarrow \text{面积分} \\
+&\rightarrow \text{总力与总力矩}
+\rightarrow \text{参数化为 } M_A, D \text{ 等模型系数。}
+\end{aligned}
+\]
+
+对于标准 AUV（如 NTNU AUV、Remus100），上述参数通常已经在文献中完成标定。因此，在采用 Fossen 模型后，控制器只需显式感知环境流速 $V_c$；近体流场的影响会通过相对速度 $V_r = V_{\text{body}} - V_c$ 自动进入动力学计算。
+
+因此，本文研究中的 PINN 目标应明确限定为：\textbf{重建环境流场（潮流场），为路径规划与控制提供前瞻性流场预测。} 本研究不涉及近体流场的直接建模或仿真。
+
+\section{方案一：N-S 方程约束的 PINN（涡旋环境）}
+
+\subsection{方案设想与预期效果}
+
+\textbf{场景设定：} AUV 在一个约 $1\,\text{km} \times 1\,\text{km}$ 的中小尺度区域内执行轨迹跟踪任务，环境中存在障碍物诱导涡旋。
+
+\textbf{PINN 目标：}
+\begin{itemize}
+\item 输入 $(x, y, z, t)$，输出 $(u, v, w, p)$。
+\item 使用三维不可压缩 N-S 方程作为物理约束，包括动量守恒和连续性方程。
+\item 基于 AUV 的 DVL 稀疏测量重建局部涡旋流场。
+\item 提取 15 维流场特征（流速、梯度和涡度）供 DRL 策略使用。
+\item 支持在线自适应，即 AUV 运行过程中持续微调 PINN。
+\end{itemize}
+
+\textbf{预期创新点：} 仿生流梯度感知、在线自适应 PINN，以及面向涡度感知的 DRL 结合。
+
+\subsubsection{该尺度下涡旋与湍流对 AUV 的影响分析}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.22\textwidth}P{0.17\textwidth}P{0.20\textwidth}Y}
+\toprule
+流动类型 & 典型速度量级 & 相对于均流（$1.0$ m/s） & 对 AUV 路径的影响 \\
+\midrule
+潮流均流 & $0.5\sim2.0$ m/s & $100\%$ & 决定性影响 \\
+海洋湍流脉动 & $0.01\sim0.05$ m/s & $1\%\sim5\%$ & 通常可忽略 \\
+亚中尺度涡旋（$1\sim10$ km） & $0.1\sim0.3$ m/s & $10\%\sim30\%$ & 在 $1$ km 范围内通常表现为近似均匀背景场 \\
+障碍物尾涡（岛屿/礁石后方） & $0.1\sim0.5$ m/s & $10\%\sim50\%$ & 不可忽略，但仅在特定地形条件下出现 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+AUV 以 $1.5$ m/s 的速度穿越 $1$ km 水域仅需约 $11$ 分钟。对于这样一个时间和空间尺度，可以得到以下判断：
+\begin{itemize}
+\item 海洋湍流脉动仅占均流的 $1\%\sim5\%$，且正负脉动具有较强抵消效应，总体可忽略。
+\item 亚中尺度涡旋的空间梯度在 $1$ km 范围内通常接近常值背景流。
+\item 在开阔水域中，一般不存在必须依赖 N-S 方程解析的有组织涡旋结构。
+\end{itemize}
+
+因此，N-S 方案只有在任务区域中存在岛屿、礁石、桥墩等障碍物，并由此产生尺度约为 $100\sim500$ m 的尾涡和分离流时才具备明确意义。若不存在这类障碍物，环境流动通常仍由潮流或洋流主导，用 SWE 甚至解析模型就足以描述。
+
+\subsection{数据来源分析}
+
+\subsubsection{为什么现有数值模型不适用}
+
+在 $1\,\text{km} \times 1\,\text{km}$ 尺度下，常见海洋数值模式会面临明显的逻辑矛盾。
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.16\textwidth}P{0.16\textwidth}Y}
+\toprule
+模型 & 典型分辨率 & 不适用原因 \\
+\midrule
+ROMS & $1\sim10$ km & 分辨率与任务区域相当甚至更大，无法解析障碍物诱导的局部涡旋。 \\
+FVCOM & $100$ m $\sim 10$ km & 理论上可加密到 $100$ m，但本质仍是在数值求解 PDE，与 PINN 的目标高度重叠。 \\
+NEMO & $1\sim10$ km & 面向全球或区域模式，尺度与任务目标不匹配。 \\
+MITgcm & $10$ m $\sim 10$ km & 功能很强，但若已有完整高质量求解结果，PINN 从稀疏观测重建流场的意义会被削弱。 \\
+MaCOM & $1\sim10$ km & 与 ROMS 同类，存在相同问题。 \\
+SOMAR & $10$ m $\sim 1$ km & AMR 能力越强，越容易被质疑 PINN 的必要性。 \\
+REEF3D & 米级至百米级 & 更偏近岸工程 CFD，任务场景并不匹配。 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+核心问题在于：这些数值模式给出的都是完整的网格化流场解。如果已经掌握了完整解，再让 PINN 从稀疏观测中“重建流场”，论文论证就会遭遇直接质疑：“为什么不直接使用数值模型输出？”
+
+同样，TPXO、FES2014 等全球潮汐产品描述的是 km 级潮流背景，无法提供障碍物诱导的百米尺度局部涡旋信息。
+
+\subsubsection{什么情况下需要 CFD}
+
+在 N-S 方案下，CFD 是唯一合理的 Ground Truth 来源，但它的定位应是“生成验证用真值数据”，而不是替代 PINN。
+
+\begin{itemize}
+\item \textbf{场景设定：} 在 $1\,\text{km} \times 1\,\text{km}$ 区域内部署水下障碍物（岛屿、礁石群等），使来流与障碍物相互作用并形成尾涡与分离流。
+\item \textbf{工具：} OpenFOAM（开源）或 Fluent。
+\item \textbf{方法：} 二维或三维 URANS / LES。
+\item \textbf{输出：} 全域 $(u, v, w, p)$ 时空数据，作为 Ground Truth。
+\item \textbf{PINN 使用方式：} 只使用其中的稀疏采样点进行训练，完整流场保留为评估参考。
+\end{itemize}
+
+\subsubsection{如果使用实采数据}
+
+对于 N-S 涡旋方案，实采数据路径非常困难，主要体现在以下方面：
+\begin{itemize}
+\item 障碍物诱导涡旋通常位于岛屿、桥墩或礁石附近，需要布放多个 ADV 或高频 ADCP。
+\item 为了捕捉涡旋结构，需要同步观测多点瞬时流速。
+\item 空间分辨率要求较高，点间距通常需控制在约 $10\sim50$ m。
+\item 时间分辨率也较高，通常需要约 $1\sim10$ Hz 的采样频率，数据量很大。
+\end{itemize}
+
+\subsection{N-S PINN 的收敛性问题}
+
+\textbf{这是 N-S 方案最核心的技术风险。} N-S 方程约束的 PINN 难以稳定收敛，已经是学术界较为公认的问题。相关代表性工作包括 Wang 等人在 2021 年关于 PINN 失效机制的分析，以及 Krishnapriyan 等人在 2021 年对 PINN 失败模式的刻画。
+
+N-S PINN 的典型总损失可写为
+\[
+\mathcal{L}
+= \alpha_1 \mathcal{L}_{NS}
++ \alpha_2 \mathcal{L}_{cont}
++ \alpha_3 \mathcal{L}_{data}
++ \alpha_4 \mathcal{L}_{BC}.
+\]
+
+主要困难体现在以下几个方面。
+
+\paragraph{（1）多目标损失函数的梯度冲突}
+N-S PINN 的损失函数由 PDE 残差、连续性约束、数据拟合和边界条件等多部分组成。不同损失项的梯度方向经常相互矛盾：降低 PDE 残差的更新方向可能会增大数据拟合误差，优化过程容易陷入“拔河”状态，难以同时满足所有约束。
+
+\paragraph{（2）二阶导数带来的梯度病态}
+N-S 方程中的粘性项 $\nu \nabla^2 u$ 需要计算二阶空间导数。每个二阶导数都需要自动微分对网络进行两次回传，因此会导致：
+\begin{itemize}
+\item 计算图显著加深，梯度容易放大或消失；
+\item 显存消耗明显增加；
+\item Hessian 条件数变差，优化器步长难以稳定选择。
+\end{itemize}
+
+\paragraph{（3）高 Reynolds 数下的系统性失败}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.18\textwidth}P{0.22\textwidth}Y}
+\toprule
+$Re$ 范围 & 流动特征 & PINN 表现 \\
+\midrule
+$Re < 10$ & 蠕动流，扩散主导 & 基本可以收敛 \\
+$Re \approx 100$ & 层流分离 & 难度较大，需要较多调参技巧 \\
+$Re > 1000$ & 湍流 & 标准 PINN 通常已不可行 \\
+$Re \approx 10^4 \sim 10^6$ & 真实海洋环境 & 基本不可行 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+PINN 常用的 Tanh 等激活函数本质上是全局光滑近似器，难以刻画对流主导偏微分方程中的锐利梯度与间歇性湍流结构。真实海洋环境的 Reynolds 数通常达到 $10^4 \sim 10^6$，远高于标准 PINN 的适用区间。
+
+\paragraph{（4）压力场缺乏直接监督}
+N-S 方程输出中包含压力 $p$，但观测数据通常只有流速分量。压力场只能依赖 PDE 残差进行间接约束，自由度过大，训练中容易发散。
+
+\section{方案二：浅水方程约束的 PINN（潮流环境）}
+
+\subsection{方案设想与预期效果}
+
+\textbf{场景设定：} AUV 在近海强潮流海峡内执行过境任务，研究区域尺度约为 $20\,\text{km} \times 10\,\text{km}$，潮流速度约为 $0.5\sim2.0$ m/s，与 AUV 巡航速度同量级。
+
+\textbf{PINN 目标：}
+\begin{itemize}
+\item 输入 $(x, y, t)$，输出 $(u, v, \eta)$，即水平流速两分量与水面高程。
+\item 以线性化浅水方程为物理约束，并纳入科里奥利力项。
+\item 基于 $3\sim8$ 个固定浮标的历史时序数据与 AUV 的 DVL 实时测量，重建整个海峡的时变潮流场。
+\item 结合傅里叶时间编码，引入已知分潮频率（如 M2、S2、K1）作为先验信息。
+\item 支持在线数据同化，即在 AUV 航行过程中持续利用新 DVL 数据更新 PINN。
+\end{itemize}
+
+\textbf{预期应用：} 将 PINN 生成的时空流场预报输入时变 A* 或 FMM 规划器，以实现能量最优的过境路径与出发时机规划。
+
+\textbf{核心创新点：}
+\begin{enumerate}
+\item 基于 SWE 约束的潮流重建 PINN，相比 N-S 约束更符合该场景物理规律；
+\item PINN 流场预测与数学最优寻路的白盒耦合框架；
+\item 在线数据同化机制。
+\end{enumerate}
+
+\subsection{数据来源分析}
+
+\subsubsection{为什么数值海洋模式不适合作为 Ground Truth}
+
+与 N-S 方案类似，SWE 方案同样不适合直接以数值模式输出作为 Ground Truth，但这里的逻辑矛盾更为明确。
+
+数值海洋模式的工作流程通常是：
+\[
+\begin{aligned}
+\text{完整输入（初始条件、边界条件、地形、强迫场）}
+&\rightarrow \text{数值求解 PDE} \\
+&\rightarrow \text{完整网格化流场。}
+\end{aligned}
+\]
+
+而 PINN 的工作流程是：
+\[
+\begin{aligned}
+\text{稀疏输入（少量浮标与 DVL）}
++ \text{PDE 约束}
+&\rightarrow \text{神经网络近似求解} \\
+&\rightarrow \text{流场重建。}
+\end{aligned}
+\]
+
+如果以前者的输出来验证后者，论文很容易被质疑：既然已经掌握完整初始与边界条件，并能够运行数值模式得到完整流场，为什么还要用 PINN 从稀疏数据重建？
+
+进一步地，PINN 这里使用的是二维线性化 SWE，而数值模式通常求解更完整的三维原始方程。无论从方程完备性还是数值精度来看，PINN 都不可能在同等输入信息下超越成熟海洋模式。因此，把成熟数值模式作为 Ground Truth，会让论文论证链条天然处于弱势。
+
+\subsubsection{推荐的 Ground Truth 来源}
+
+SWE 方案的一个重要优势是：\textbf{完全不需要 CFD，也不需要自行运行海洋数值模式。}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.12\textwidth}P{0.22\textwidth}P{0.16\textwidth}P{0.18\textwidth}Y}
+\toprule
+优先级 & 数据来源 & 性质 & 空间覆盖 & 获取方式 \\
+\midrule
+最高 & 解析潮汐模型 & 调和函数 & 任意 & 自行构造（已实现） \\
+高 & TPXO9 / FES2014 & 观测产品 & 全球，约 $3.7$ km / 约 $7$ km & 免费下载 \\
+高 & HF 雷达表面流 & 直接观测 & 区域，约 $1\sim6$ km & 课题组合作 \\
+中 & CMEMS 再分析 & 同化产品 & 全球，约 $9$ km & 免费注册 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+这里的关键区别在于：TPXO 和 FES2014 并不是简单意义上的“数值模式输出”，而是基于全球验潮站与卫星高度计数据进行调和分析后得到的观测产品。用这类观测产品作为 Ground Truth，不会形成明显的循环论证问题。
+
+\subsubsection{实采数据方案}
+
+\paragraph{（1）如果能够开展海试}
+
+\begin{quote}
+\small
+选址可优先考虑强潮流海峡或湾口，研究区域尺度约为 $5\sim20$ km。\\
+固定站的角色是提供 PINN 稀疏训练输入，并保留部分站点作为验证数据。\\
+建议布放锚系或底装 ADCP 共 $5$ 站，海域两端各 $2$ 站，中部 $1$ 站。\\
+若连续观测 $30$ 天、每 $10$ 分钟记录一次分层流速 $(u, v)$，则数据规模约为 $5 \times 4320 \approx 21600$ 个 $(x, y, t, u, v)$ 数据点。\\
+AUV 搭载 DVL 沿轨迹记录流速，建议完成 $3\sim5$ 次穿越，每次约 $4\sim8$ 小时；按每 $5$ 分钟采样一次估算，每次约得到 $50\sim100$ 个观测点。\\
+Ground Truth 最理想的来源是同区域 HF 雷达表面流网格；如果没有 HF 雷达，可留出 $2$ 个 ADCP 站点不参与训练，用作独立验证；若条件仍不足，可退化为使用该区域 TPXO 或 FES2014 的调和常数作为参考。
+\end{quote}
+
+\paragraph{（2）如果需要寻找已有数据}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.12\textwidth}P{0.28\textwidth}Y Y}
+\toprule
+优先级 & 数据类型 & 价值 & 最低数据规格要求 \\
+\midrule
+最高 & 同一海域的 HF 雷达与 ADCP 数据 & 一份数据同时提供稀疏输入（ADCP）与全域 Ground Truth（HF 雷达）。 & HF 雷达空间分辨率不高于 $6$ km、时间分辨率不高于 $1$ h；ADCP 至少 $3$ 站。 \\
+最高 & 多站 ADCP 同步观测（不少于 $5$ 站） & 可进行 leave-one-out 交叉验证：取部分站训练，留部分站验证。 & 同步运行不少于 $15$ 天，站间距约为 $1\sim10$ km，包含 $(u, v)$ 分量。 \\
+高 & ADCP 定点观测（$3\sim4$ 站）与 TPXO/FES2014 同区域调和常数 & ADCP 提供稀疏训练输入，调和产品提供 Ground Truth 参考。 & ADCP 站位须位于 TPXO/FES2014 的有效覆盖范围内。 \\
+中 & 含 DVL 流速记录的 AUV 海试数据 & 直接验证在线同化能力，证明机载 PINN 的工程可行性。 & 航行时间不少于 $4$ 小时，DVL 采样间隔不高于 $5$ 分钟，且具有位置与时间戳。 \\
+中 & 海洋站或验潮站潮流常规观测 & 可用于预训练，验证长期外推能力。 & 时间跨度不少于 $30$ 天，并包含流速分量。 \\
+较低 & 漂流浮标拉格朗日轨迹 & 覆盖广，但需先从轨迹反算欧拉流速。 & 同一区域内不少于 $5$ 条轨迹。 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{寻找数据时需确认的关键信息}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.20\textwidth}P{0.26\textwidth}Y}
+\toprule
+确认项 & 具体要求 & 原因 \\
+\midrule
+流速数据格式 & 必须包含流速分量 $(u, v)$，而非仅有流速大小和方向角。 & PINN 训练与 SWE 约束都基于分量形式。 \\
+时间分辨率 & 至少逐小时，理想情况下每 $10\sim30$ 分钟一次。 & 需要解析半日潮（M2 周期约 $12.42$ h），每个潮周期至少需要足够采样点。 \\
+观测持续时间 & 不少于 $15$ 天，理想为 $30$ 天。 & $15$ 天可覆盖一个春秋汛周期，$30$ 天可捕捉 M2/S2 拍频。 \\
+空间覆盖 & 目标海域内至少 $3$ 个站点。 & 少于 $3$ 个站点时，PINN 很难得到足够空间约束。 \\
+坐标系与参考框架 & 明确采用 ENU 还是其他坐标系。 & 需与 PINN 输入输出坐标定义一致。 \\
+深度信息 & 明确为分层剖面还是深度平均。 & SWE 使用深度平均流速；若为分层数据，则需先做垂向平均。 \\
+测量设备型号 & 明确 ADCP 型号、频率与精度指标。 & 用于估计观测噪声标准差，从而设置 PINN 噪声模型参数。 \\
+数据质量控制 & 明确是否经过 QC 处理，以及是否提供缺测标记。 & 原始数据可能含异常值，需要确认是否已预处理。 \\
+数据授权 & 明确是否允许在论文中使用与发表。 & 部分数据可能存在保密或共享限制。 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{国内可能拥有相关数据的机构与平台}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.34\textwidth}P{0.30\textwidth}Y}
+\toprule
+机构/平台 & 可能持有的数据类型 & 覆盖海域 \\
+\midrule
+厦门大学近海海洋环境科学国家重点实验室 & HF 雷达表面流、ADCP 定点观测 & 台湾海峡 \\
+中国海洋大学物理海洋教育部重点实验室 & ADCP 阵列、潮流观测 & 黄海、渤海、青岛近海 \\
+中科院海洋研究所 & ADCP、漂流浮标、海洋调查航次数据 & 中国近海 \\
+自然资源部国家海洋信息中心 & 海洋站潮流常规观测 & 全国沿海海洋站 \\
+国家海洋科学数据中心（\url{marine.csdb.cn}） & 历史航次数据、海洋站资料 & 全国 \\
+各省海洋与渔业厅/自然资源厅 & 海洋站潮流监测 & 省管海域 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{国际公开数据平台}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.26\textwidth}P{0.28\textwidth}Y}
+\toprule
+平台 & 数据类型 & 网址或来源 \\
+\midrule
+TPXO9 全球潮汐模型 & 潮汐调和常数，可直接作为 Ground Truth 参考 & \url{https://tpxo.net} \\
+FES2014 & 潮汐调和常数 & AVISO / CNES \\
+CMEMS（Copernicus） & 全球海流再分析（含流速） & \url{https://marine.copernicus.eu} \\
+NOAA CO-OPS & 美国沿海潮流观测站 & \url{https://tidesandcurrents.noaa.gov} \\
+HFR-Net（美国） & HF 雷达表面流数据 & \url{https://hfrnet.ucsd.edu} \\
+GDP 漂流浮标 & 全球拉格朗日轨迹 & \url{https://www.aoml.noaa.gov/phod/gdp/} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{推荐的国内强潮流海域}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.26\textwidth}P{0.18\textwidth}Y}
+\toprule
+海域 & 最大潮流流速 & 特点 \\
+\midrule
+舟山群岛周边 & $2\sim3$ m/s & 岛屿众多，潮流强，航运密集。 \\
+琼州海峡 & $1.5\sim2.5$ m/s & 典型强潮流海峡，航线约束明显。 \\
+渤海海峡 & $1\sim2$ m/s & 连接渤海与黄海，水深适中。 \\
+台湾海峡 & $1\sim2$ m/s & 具有 HF 雷达覆盖潜力。 \\
+杭州湾 & $2\sim3$ m/s & 喇叭口地形明显，潮差较大。 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{SWE-PINN 的收敛性优势}
+
+与 N-S 方案相比，SWE 约束 PINN 在方程结构和优化性质上都更友好。
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.18\textwidth}Y Y}
+\toprule
+对比维度 & N-S PINN & SWE PINN \\
+\midrule
+导数阶数 & 二阶导数（粘性项 $\nu\nabla^2 u$） & 仅需一阶导数 \\
+非线性程度 & 对流项强非线性 & 线性化后无强非线性项 \\
+输出变量 & $4$ 个：$(u, v, w, p)$ & $3$ 个：$(u, v, \eta)$ \\
+压力/自由面耦合 & 压力隐式耦合，训练中易发散 & $\eta$ 显式出现，约束更直接 \\
+Reynolds 数依赖 & 依赖强，高 $Re$ 下容易失败 & 无典型 Reynolds 数问题 \\
+时间先验 & 缺乏显式时间先验 & 分潮频率已知，可用傅里叶编码 \\
+autograd 计算量 & 二阶导数数量多，计算开销高 & 一阶导数为主，计算开销较低 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+总体来看，SWE-PINN 在导数阶数、变量规模、先验信息和优化稳定性上均优于 N-S PINN，更适合作为可收敛、可部署的研究路线。
+
+\section{AUV 机载 PINN 实时流场重建的可行性}
+
+PINN 的重要工程价值在于：\textbf{它可以部署在 AUV 机载处理器上实时运行，而传统数值海洋模式通常无法满足这一约束。}
+
+\subsection{工作模式}
+
+\begin{quote}
+\small
+岸基服务器（GPU）利用历史浮标数据和 SWE 约束完成完整训练，输出预训练权重，模型规模约为 $1$ MB。\\
+AUV 机载端加载预训练权重后，可以完成任意位置的流速推理，并在航行过程中使用新的 DVL 观测进行小步长在线微调。
+\end{quote}
+
+\subsection{计算需求分析}
+
+\paragraph{PINN 推理：完全可行}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.28\textwidth}Y}
+\toprule
+指标 & 数值 \\
+\midrule
+模型参数量 & 约 $20$ 万（SWE-PINN） \\
+单次推理 & 五层全连接网络前向传播，CPU 上通常小于 $1$ ms \\
+批量推理（$100 \times 100$ 网格） & 约 $10$ ms \\
+AUV 控制周期 & 通常约为 $100$ ms 至 $1$ s \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{PINN 在线微调：可行，但需要节制设计}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.28\textwidth}Y}
+\toprule
+指标 & 数值 \\
+\midrule
+每次微调步数 & 约 $5\sim20$ 步梯度下降 \\
+微调频率 & 约每 $5$ 分钟一次 \\
+单次微调耗时 & CPU 上约 $50\sim200$ ms \\
+autograd 需求 & 仅需一阶导数，远低于 N-S 方程约束的计算代价 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+SWE-PINN 之所以具备在线微调的可行性，是因为其方程仅涉及一阶导数、微调步数少、微调频率低，而且可以只更新最后几层参数，不会阻塞 AUV 主控制回路。
+
+\subsection{与传统方案的对比}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.24\textwidth}P{0.21\textwidth}P{0.21\textwidth}Y}
+\toprule
+替代方案 & 能在 AUV 上实时运行 & 能预测前方流场 & 能适应未知环境 \\
+\midrule
+ROMS / FVCOM & 否，通常需要集群计算 & 是 & 是 \\
+预计算流场查表 & 是 & 是，但流场固定不变 & 否 \\
+纯 DVL 当前点测量 & 是 & 否，只能得到当前位置流速 & 否 \\
+PINN 推理与在线微调 & 是 & 是 & 是 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+从工程系统角度看，PINN 是少数能够同时满足“机载实时运行”“前方流场预测”和“环境自适应”三个条件的方案，因此具有明确的应用价值。
+
+\section{两种方案的对比总结}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{P{0.18\textwidth}Y Y}
+\toprule
+维度 & N-S 涡旋方案 & SWE 潮流方案 \\
+\midrule
+任务尺度 & $1\,\text{km} \times 1\,\text{km}$ & $20\,\text{km} \times 10\,\text{km}$ \\
+物理方程 & 三维不可压缩 N-S & 二维线性化 SWE \\
+PINN 收敛性 & 困难，高 $Re$ 下基本不可行 & 良好，且具备分潮先验 \\
+Ground Truth & 需要 CFD（OpenFOAM） & TPXO / FES2014 或 HF 雷达即可 \\
+实采数据方案 & 难度较高，需要密集 ADV 阵列 & 可行，可采用 ADCP 站加 DVL 方案 \\
+数值模式替代 & 不适用，存在逻辑矛盾且尺度不匹配 & 同样不适用，存在逻辑矛盾 \\
+AUV 实际场景对应 & 障碍物区域的局部导航 & 海峡过境的能量最优导航 \\
+涡旋/湍流影响 & 只有在存在障碍物时才有明显意义，开阔水域通常可忽略 & 不作为主要研究对象，重点在潮流宏观分布 \\
+工程价值 & 适用范围较窄，需特定地形条件 & 更贴近真实 AUV 长航程任务 \\
+审稿人接受度 & 需要额外论证 Reynolds 数设定与障碍物场景必要性 & 物理设定更自洽，论证链条更完整 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+综合比较后，可以得到清晰结论：如果研究目标是面向真实 AUV 任务构建一个\textbf{可训练、可验证、可部署、可说服审稿人}的 PINN 方案，那么 SWE 约束的潮流重建路线明显优于 N-S 涡旋路线。后者并非完全没有研究价值，但它依赖特定障碍物场景、Ground Truth 成本高、收敛性风险大，作为主线选题的综合收益较低。
+
+\end{document}

@@ -1,7 +1,10 @@
 ---
 title: PINN 技术方案：浅水方程潮流重建
-version: 1.0
+version: 1.2.0
 created: 2026-02-27
+updated: 2026-04-08
+author: Codex
+status: review
 ---
 
 # PINN 技术方案：浅水方程约束的潮流场重建
@@ -18,7 +21,7 @@ created: 2026-02-27
 | 计算代价 | 需要二阶导（昂贵）| 仅需一阶导（适合在线更新）|
 | 潮流适用性 | ❌ 不适合 | ✅ 标准潮流动力学方程 |
 
-### 1.2 线性化浅水方程（适合潮流建模的简化形式）
+### 1.2 线性化浅水方程（第一阶段的简化形式）
 
 $$\frac{\partial u}{\partial t} - fv = -g\frac{\partial \eta}{\partial x} + F_x$$
 
@@ -93,7 +96,15 @@ def tidal_time_encoding(t_hours, frequencies):
 
 ### 3.1 复合损失
 
-$$\mathcal{L}_{total} = \alpha_{swe} \mathcal{L}_{SWE} + \alpha_{data} \mathcal{L}_{data} + \alpha_{bc} \mathcal{L}_{BC} + \alpha_{ic} \mathcal{L}_{IC}$$
+$$\mathcal{L}_{total} = \alpha_{swe} \mathcal{L}_{SWE} + \alpha_{data} \mathcal{L}_{data} + \alpha_{coast} \mathcal{L}_{coast} + \alpha_{open} \mathcal{L}_{open} + \alpha_{ic} \mathcal{L}_{IC}$$
+
+**当前代码状态说明：**
+
+- 文档上面的复合损失是**目标设计**。
+- `algorithms/swe_pinn/models/swe_losses.py` 当前已实现的是 `L_total = α_swe * L_SWE + α_data * L_data + α_bc * L_bc`。
+- `algorithms/swe_pinn/train_tidal_pinn.py` 当前默认 `alpha_bc = 0.0`，因此海岸线边界项还未真正启用。
+- 开边界损失 `L_open` 和初始条件损失 `L_IC` 尚未接入当前训练脚本。
+- 因此目前代码对应的是“线性 SWE + 数据拟合 + 边界占位符”的第一阶段实现，而不是完整目标损失。
 
 ### 3.2 各损失项定义
 
@@ -109,9 +120,13 @@ $$\mathcal{L}_{data} = \frac{1}{N_{obs}}\sum_{i=1}^{N_{obs}} \left[(u_{pred,i} -
 
 仅在浮标位置和 AUV 历史轨迹点处计算。
 
-**边界条件损失**（海岸线法向流速 = 0）：
+**海岸线边界损失**（岸线无穿透）：
 
-$$\mathcal{L}_{BC} = \|u_n|_{boundary}\|^2$$
+$$\mathcal{L}_{coast} = \|\mathbf{v} \cdot \mathbf{n}|_{coast}\|^2$$
+
+**开边界损失**（入口/出口潮位或法向通量约束）：
+
+$$\mathcal{L}_{open} = \|\eta_{pred} - \eta_{open}\|^2 + \|\mathbf{v}_{pred} \cdot \mathbf{n} - q_{open}\|^2$$
 
 **权重设置**：
 
@@ -119,7 +134,8 @@ $$\mathcal{L}_{BC} = \|u_n|_{boundary}\|^2$$
 loss_weights = {
     'swe':  1.0,   # 物理约束（无数据时的主要约束）
     'data': 10.0,  # 数据拟合（稀疏但精确，权重高）
-    'bc':   5.0,   # 边界条件
+    'coast': 5.0,  # 岸线边界
+    'open':  3.0,  # 开边界
     'ic':   1.0,   # 初始条件（若有历史数据则启用）
 }
 ```
@@ -150,7 +166,7 @@ loss_weights = {
   2. 将新点加入稀疏数据集
   3. 用小学习率微调整个网络（或仅最后几层）
   4. 更新未来 T 时间内的流场预测
-  5. 通知 DRL 规划器重规划
+  5. 通知高层规划器（Time-Expanded A*）重规划
 ```
 
 ### 4.3 仿真研究中的实现（如何合理操作）
@@ -206,7 +222,7 @@ measured_v = true_v + np.random.normal(0, dvl_noise_std)
 | 时间编码 | 原始 t 坐标 | **分潮傅里叶编码**（利用先验知识）|
 | 在线更新 | 仅最后一层 | **全网络小步更新**（保持物理约束）|
 | 验证方式 | 用同一仿真器验证（无意义）| **独立测试集，仿真真值仅用于评估**|
-| 推理开销 | 每步 autograd（慢）| **预计算流场网格，DRL 查表**（快）|
+| 推理开销 | 每步 autograd（慢）| **预计算流场网格，A* 或环境查询**（快）|
 
 ---
 
@@ -216,12 +232,25 @@ measured_v = true_v + np.random.normal(0, dvl_noise_std)
 
 | 文件 | 作用 |
 |------|------|
-| `gym_ocean/pinn/models/tidal_pinn.py` | TidalPINN 网络（分潮傅里叶时间编码）|
-| `gym_ocean/pinn/models/swe_losses.py` | SWE 复合损失函数 |
-| `gym_ocean/pinn/data/tidal_generator.py` | 潮流仿真数据生成器 |
-| `gym_ocean/pinn/data/sparse_sampler.py` | 稀疏浮标采样器 |
-| `gym_ocean/pinn/training/tidal_trainer.py` | 两阶段训练器 |
-| `gym_ocean/pinn/tidal_predictor.py` | 推理接口 |
+| `algorithms/swe_pinn/models/tidal_pinn.py` | TidalPINN 网络（分潮傅里叶时间编码） |
+| `algorithms/swe_pinn/models/swe_losses.py` | SWE 复合损失函数 |
+| `algorithms/swe_pinn/data/tidal_generator.py` | 潮流仿真数据生成器 |
+| `algorithms/swe_pinn/data/sparse_sampler.py` | 稀疏浮标采样器 |
+| `algorithms/swe_pinn/training/tidal_trainer.py` | 两阶段训练器 |
+| `algorithms/swe_pinn/tidal_predictor.py` | 推理接口 |
+| `algorithms/swe_pinn/planner_astar.py` | Time-Expanded A* 规划器 |
+| `algorithms/swe_pinn/run_optimal_planning_comparison.py` | 当前规划对比脚本（直线/Oracle/mock PINN） |
+
+补充约束：
+- `gym_ocean/` 仅提供环境、观测接口和评估场景，不承载 PINN 算法训练器本体
+- 训练、评估、实验脚本统一放在 `algorithms/swe_pinn/` 下，符合仓库目录边界
+
+### 7.1.1 当前实现边界
+
+- `evaluate_pinn.py` 当前已实现的重建基线是 `Zero`、`Climatology` 和 `fair Linear Interp`。
+- `Harmonic Fitting`、`GP/Kriging`、`Pure NN` 仍属于待补实验基线。
+- `run_optimal_planning_comparison.py` 当前已实现 `Baseline-Straight`、`Oracle + A*` 与 `mock PINN + A*`，尚未直接接入真实 `TidalPredictor`。
+- `planner_astar.py` 当前实际代价是**时间代价** `Cost = dt`，能量代价版本仍属于下一步扩展。
 
 ### 7.2 量纲处理说明（关键！）
 
@@ -239,11 +268,17 @@ H_scaled   = H × t_unit / x_scale # 连续方程水深项（无量纲）
 
 ```bash
 # 标准实验（2000 Adam + 300 L-BFGS，CPU 测试约 2 分钟）
-conda run -n auv python pinn/train_tidal_pinn.py \
+conda run -n auv python algorithms/swe_pinn/train_tidal_pinn.py \
     --n_epochs_adam 2000 --n_epochs_lbfgs 300 \
-    --save_path pinn/checkpoints/tidal_pinn
+    --save_path algorithms/swe_pinn/output/checkpoints/tidal_pinn
 
-# 精度评估（含三个基线对比）
-conda run -n auv python pinn/evaluate_pinn.py \
-    --model pinn/checkpoints/tidal_pinn_lbfgs.pt
+# 精度评估（当前已支持 Zero / Climatology / fair Linear Interp）
+conda run -n auv python algorithms/swe_pinn/evaluate_pinn.py \
+    --model algorithms/swe_pinn/output/checkpoints/tidal_pinn_final.pt
 ```
+
+### 8. 第一阶段约束
+
+- 只验证解析潮流场上的最小闭环，不在本阶段引入真实 ADCP / HF 雷达融合难题。
+- 开边界优先使用解析潮流生成器提供的潮位或法向通量，不把 TPXO/FES 作为第一阶段前置依赖。
+- 规划层统一使用 Time-Expanded A*，不要把 DRL 作为当前主线写进实现说明。

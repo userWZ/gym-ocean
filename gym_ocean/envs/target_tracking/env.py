@@ -481,9 +481,7 @@ class TargetTrackingEnv(BaseAUVEnv):
         return True
 
     def _compute_relative_velocity_world(self) -> np.ndarray:
-        R = Rzyx(*self.vehicle.attitude)
-        vehicle_velocity_world = R @ self.vehicle.relative_velocity[:3]
-        return self._target_velocity - vehicle_velocity_world
+        return self._target_velocity - self.vehicle.velocity
 
     def _compute_relative_velocity_body(self) -> np.ndarray:
         R = Rzyx(*self.vehicle.attitude)

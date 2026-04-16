@@ -27,7 +27,7 @@ import numpy as np
 
 from ..base_env import BaseAUVEnv
 from ..components import TerminationReason
-from ...utils import geomutils, Rzyx
+from ...utils import geomutils
 from .rewards import DockingReward
 from ..components.observation import (
     ObsBounds,
@@ -298,7 +298,7 @@ class DockingEnv(BaseAUVEnv):
                 self.terrain, self.obstacles, self.np_random,
             )
 
-        contact_speed = float(np.linalg.norm(self.vehicle.relative_velocity[:3]))
+        contact_speed = float(np.linalg.norm(self.vehicle.velocity))
         entry_angle = self._compute_entry_angle()
 
         max_dist = max(distance, self._max_distance)
@@ -391,8 +391,7 @@ class DockingEnv(BaseAUVEnv):
         else:
             cone_deviation = np.pi
 
-        R = Rzyx(*self.vehicle.attitude)
-        vel_world = R @ self.vehicle.relative_velocity[:3]
+        vel_world = self.vehicle.velocity
         approach_speed = float(np.dot(vel_world, approach_dir))
         lateral_vel = vel_world - approach_speed * approach_dir
         lateral_speed = float(np.linalg.norm(lateral_vel))

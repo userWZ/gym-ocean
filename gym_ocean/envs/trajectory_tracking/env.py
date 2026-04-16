@@ -29,7 +29,7 @@ from ..components.observation import (
 )
 from ..components import TerminationReason
 from .rewards import TrajectoryTrackingReward
-from ...utils import ssa, Rzyx
+from ...utils import ssa
 
 
 class TrajectoryTrackingEnv(BaseAUVEnv):
@@ -194,25 +194,20 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
                 self.vehicle.position, self.vehicle.attitude,
                 self.terrain, self.obstacles, self.np_random,
             )
-        R = Rzyx(*self.vehicle.attitude)
-        vel_world = R @ self.vehicle.relative_velocity[:3]
         self.tracker.update(
             t=0.0,
             vehicle_position=self.vehicle.position,
-            vehicle_velocity_world=vel_world,
+            vehicle_velocity_world=self.vehicle.velocity,
             vehicle_attitude=self.vehicle.attitude,
             trajectory=self._trajectory,
         )
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
         """驱动 TrajectoryTracker（LOS 制导误差计算）。"""
-        R = Rzyx(*self.vehicle.attitude)
-        vel_world = R @ self.vehicle.relative_velocity[:3]
-
         self.tracker.update(
             t=self.current_time,
             vehicle_position=self.vehicle.position,
-            vehicle_velocity_world=vel_world,
+            vehicle_velocity_world=self.vehicle.velocity,
             vehicle_attitude=self.vehicle.attitude,
             trajectory=self._trajectory,
         )

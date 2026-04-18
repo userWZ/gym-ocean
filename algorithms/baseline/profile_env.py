@@ -6,9 +6,9 @@
 为优化决策提供数据支撑。
 
 Usage:
-    python baselines/profile_env.py
-    python baselines/profile_env.py --scenario terrain_following/curriculum/stage1_basic
-    python baselines/profile_env.py --n-envs 8 --use-subproc
+    python algorithms/baseline/profile_env.py
+    python algorithms/baseline/profile_env.py --scenario terrain_following/curriculum/stage1_basic
+    python algorithms/baseline/profile_env.py --n-envs 8 --use-subproc
 """
 
 import argparse
@@ -19,7 +19,7 @@ from collections import defaultdict
 
 import numpy as np
 
-project_root = Path(__file__).parent.parent
+project_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(project_root))
 
 import gym_ocean

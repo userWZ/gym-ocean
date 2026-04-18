@@ -56,9 +56,9 @@ class _DummyTerminationTracker:
     def get_termination_info(self):
         return SimpleNamespace(
             to_dict=lambda: {
-                'reason': 'not_terminated',
-                'reason_category': 'other',
-                'details': {},
+                "reason": "not_terminated",
+                "reason_category": "other",
+                "details": {},
             }
         )
 
@@ -68,29 +68,29 @@ class _DummyConstraintEvaluator:
 
     def evaluate_all_constraints(self, vessel, action, **kwargs):
         return {
-            'costs': {},
-            'total_cost': 0.0,
-            'any_violation': False,
-            'violation_count': 0,
+            "costs": {},
+            "total_cost": 0.0,
+            "any_violation": False,
+            "violation_count": 0,
         }
 
 
 class _DummyResetEnv(BaseAUVEnv):
     """用于验证 reset 阶段障碍物初始化顺序的测试环境。"""
 
-    task_name = 'hover'
+    task_name = "hover"
 
     def __init__(self):
         self.task_reset_called = False
         super().__init__(
             env_config=Config(
-                task='hover',
+                task="hover",
                 observe_current=False,
                 energy_enabled=False,
                 task_config=HoverTaskConfig(
                     obstacles=ObstacleConfig(
-                        preset='dense',
-                        placement='around_goal',
+                        preset="dense",
+                        placement="around_goal",
                     )
                 ),
             ),
@@ -110,11 +110,11 @@ class _DummyResetEnv(BaseAUVEnv):
     def _initialize_safety(self) -> None:
         self.collision_detector = SimpleNamespace(
             check_collisions=lambda *args, **kwargs: {
-                'collided': False,
-                'closest_distance': float('inf'),
-                'min_obstacle_clearance': float('inf'),
-                'seafloor_collision': False,
-                'seafloor_clearance': float('inf'),
+                "collided": False,
+                "closest_distance": float("inf"),
+                "min_obstacle_clearance": float("inf"),
+                "seafloor_collision": False,
+                "seafloor_clearance": float("inf"),
             }
         )
         self.termination_tracker = _DummyTerminationTracker()
@@ -139,7 +139,7 @@ class _DummyResetEnv(BaseAUVEnv):
     def _task_reset(self) -> Dict[str, Any]:
         self.task_reset_called = True
         self._target = np.array([6.0, 4.0, -11.0])
-        return {'task_name': self.task_name}
+        return {"task_name": self.task_name}
 
     def _initialize_vehicle_state(self) -> np.ndarray:
         state = np.zeros(12, dtype=float)
@@ -148,7 +148,7 @@ class _DummyResetEnv(BaseAUVEnv):
 
     def _get_obstacle_generation_context(self) -> Dict[str, Any]:
         return {
-            'reference_points': np.asarray([self._target]),
+            "reference_points": np.asarray([self._target]),
         }
 
     def _build_task_state(
@@ -197,20 +197,29 @@ def test_reset_generates_obstacles_after_task_scene_and_spawn_setup(world_stub):
 
     captured: Dict[str, Optional[np.ndarray]] = {}
 
-    def fake_generate(config, *, bounds, terrain, spawn_position, reference_path, reference_points):
-        captured['spawn_position'] = spawn_position
-        captured['reference_path'] = reference_path
-        captured['reference_points'] = reference_points
-        return ['generated-obstacle']
+    def fake_generate(
+        config,
+        *,
+        bounds,
+        terrain,
+        spawn_position,
+        reference_path,
+        reference_points,
+        rng,
+    ):
+        captured["spawn_position"] = spawn_position
+        captured["reference_path"] = reference_path
+        captured["reference_points"] = reference_points
+        return ["generated-obstacle"]
 
     env.obstacle_generator = SimpleNamespace(generate=fake_generate)
 
     try:
         env.reset(seed=7)
         assert env.task_reset_called is True
-        np.testing.assert_allclose(captured['spawn_position'], np.array([1.0, 2.0, -9.0]))
-        assert captured['reference_path'] is None
-        np.testing.assert_allclose(captured['reference_points'], np.asarray([env._target]))
-        assert env.obstacles == ['generated-obstacle']
+        np.testing.assert_allclose(captured["spawn_position"], np.array([1.0, 2.0, -9.0]))
+        assert captured["reference_path"] is None
+        np.testing.assert_allclose(captured["reference_points"], np.asarray([env._target]))
+        assert env.obstacles == ["generated-obstacle"]
     finally:
         env.close()

@@ -8,7 +8,7 @@
 - TerrainFollowingSMC: 滑模控制
 
 使用示例:
-    >>> from baselines.classical.terrain_following import (
+    >>> from algorithms.baseline.classical.terrain_following import (
     ...     LOSPIDController,
     ...     TerrainFollowingSMC,
     ...     create_los_pid_controller,

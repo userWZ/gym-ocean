@@ -33,7 +33,7 @@ class HoverEnv(BaseAUVEnv):
         - success: 任务完成奖励
     """
 
-    task_name = 'hover'
+    task_name = "hover"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -46,9 +46,9 @@ class HoverEnv(BaseAUVEnv):
 
         reward_configs = self.env_config.reward_configs
         self.reward_model = HoverReward(
-            position_tracking_cfg=reward_configs.get('position_tracking', {}),
-            attitude_cfg=reward_configs.get('attitude_stability', {}),
-            obstacle_cfg=reward_configs.get('obstacle_avoidance', {}),
+            position_tracking_cfg=reward_configs.get("position_tracking", {}),
+            attitude_cfg=reward_configs.get("attitude_stability", {}),
+            obstacle_cfg=reward_configs.get("obstacle_avoidance", {}),
             position_tolerance=self._position_tolerance,
             hold_duration=self._hold_duration,
             max_position_error=self._max_position_error,
@@ -107,28 +107,31 @@ class HoverEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset()
+            self.dvl.reset(seed=self._get_component_seed("dvl"))
         self._sonar_ranges = None
 
         return {
-            'task_name': self.task_name,
-            'target_position': self._target_position.tolist(),
-            'position_tolerance': self._position_tolerance,
-            'hold_duration': self._hold_duration,
+            "task_name": self.task_name,
+            "target_position": self._target_position.tolist(),
+            "position_tolerance": self._position_tolerance,
+            "hold_duration": self._hold_duration,
         }
 
     def _get_obstacle_generation_context(self) -> Dict[str, Any]:
         if self._target_position is None:
             return {}
         return {
-            'reference_points': np.asarray([self._target_position]),
+            "reference_points": np.asarray([self._target_position]),
         }
 
     def _on_reset_complete(self) -> None:
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
-                self.vehicle.position, self.vehicle.attitude,
-                self.terrain, self.obstacles, self.np_random,
+                self.vehicle.position,
+                self.vehicle.attitude,
+                self.terrain,
+                self.obstacles,
+                self.np_random,
             )
 
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
@@ -143,14 +146,17 @@ class HoverEnv(BaseAUVEnv):
 
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
-                self.vehicle.position, self.vehicle.attitude,
-                self.terrain, self.obstacles, self.np_random,
+                self.vehicle.position,
+                self.vehicle.attitude,
+                self.terrain,
+                self.obstacles,
+                self.np_random,
             )
 
         return self.current_time, {
-            'target_position': self._target_position,
-            'position_error': position_error,
-            'consecutive_stable_steps': self._consecutive_stable_steps,
+            "target_position": self._target_position,
+            "position_error": position_error,
+            "consecutive_stable_steps": self._consecutive_stable_steps,
         }
 
     def _build_task_state(
@@ -160,11 +166,11 @@ class HoverEnv(BaseAUVEnv):
         task_step_info: Dict[str, Any],
     ) -> Dict[str, Any]:
         return {
-            'target_position': task_step_info.get('target_position', self._target_position),
-            'position_error': task_step_info.get('position_error', 0.0),
-            'progress': progress,
-            'consecutive_stable_steps': task_step_info.get('consecutive_stable_steps', 0),
-            'stability_progress': min(self._consecutive_stable_steps / self._hold_duration, 1.0),
+            "target_position": task_step_info.get("target_position", self._target_position),
+            "position_error": task_step_info.get("position_error", 0.0),
+            "progress": progress,
+            "consecutive_stable_steps": task_step_info.get("consecutive_stable_steps", 0),
+            "stability_progress": min(self._consecutive_stable_steps / self._hold_duration, 1.0),
         }
 
     def _build_task_observation(self) -> list:
@@ -174,12 +180,12 @@ class HoverEnv(BaseAUVEnv):
         return [np.zeros(3, dtype=np.float32)]
 
     def _compute_reward(
-        self,
-        state_dict: Dict[str, Any],
-        action: np.ndarray
+        self, state_dict: Dict[str, Any], action: np.ndarray
     ) -> Tuple[float, Dict[str, float]]:
         reward_components, detail_info = self.reward_model.compute(
-            state_dict, action, energy_monitor=self.energy_monitor,
+            state_dict,
+            action,
+            energy_monitor=self.energy_monitor,
         )
 
         reward_weights = self.env_config.reward_weights or {}
@@ -191,33 +197,39 @@ class HoverEnv(BaseAUVEnv):
             weight = reward_weights.get(component_name, 1.0)
             weighted_value = component_value * weight
             total_reward += weighted_value
-            reward_info[f'r_{component_name}'] = weighted_value
-            reward_info[f'r_{component_name}_raw'] = component_value
+            reward_info[f"r_{component_name}"] = weighted_value
+            reward_info[f"r_{component_name}_raw"] = component_value
 
         reward_info.update(detail_info)
-        reward_info['total'] = total_reward
+        reward_info["total"] = total_reward
 
         return total_reward, reward_info
 
     def _is_stable(self) -> bool:
         if self._target_position is None:
             return False
-        return np.linalg.norm(self.vehicle.position - self._target_position) <= self._position_tolerance
+        return (
+            np.linalg.norm(self.vehicle.position - self._target_position)
+            <= self._position_tolerance
+        )
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         if self._consecutive_stable_steps >= self._hold_duration:
             self.termination_tracker.set_success(
                 stable_steps=self._consecutive_stable_steps,
-                position_error=state_dict.get('position_error', 0.0),
+                position_error=state_dict.get("position_error", 0.0),
             )
             return True
         return False
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
-        if self._target_position is not None and state_dict.get('position_error', 0.0) > self._max_position_error:
+        if (
+            self._target_position is not None
+            and state_dict.get("position_error", 0.0) > self._max_position_error
+        ):
             self.termination_tracker.set_truncated(
                 TerminationReason.OUT_OF_BOUNDS,
-                position_error=state_dict.get('position_error', 0.0),
+                position_error=state_dict.get("position_error", 0.0),
                 max_position_error=self._max_position_error,
             )
             return True

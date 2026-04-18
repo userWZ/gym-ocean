@@ -21,7 +21,6 @@ from .components.turbulence import TurbulenceConfig
 from .current import Current, CurrentConfig
 from .generator import EddyGenerator
 
-
 # ---------------------------------------------------------------------------
 # Preset configurations
 # ---------------------------------------------------------------------------
@@ -35,7 +34,6 @@ CURRENT_PRESETS: Dict[str, CurrentConfig] = {
         eddy_field=EddyFieldConfig(enabled=False),
         turbulence=TurbulenceConfig(enabled=False),
     ),
-
     "moderate": CurrentConfig(
         mean_current=MeanCurrentConfig(
             enabled=True,
@@ -51,7 +49,6 @@ CURRENT_PRESETS: Dict[str, CurrentConfig] = {
             time_scale=2.0,
         ),
     ),
-
     "rough": CurrentConfig(
         mean_current=MeanCurrentConfig(
             enabled=True,
@@ -76,7 +73,6 @@ CURRENT_PRESETS: Dict[str, CurrentConfig] = {
             time_scale=1.5,
         ),
     ),
-
     "rough_dynamic": CurrentConfig(
         mean_current=MeanCurrentConfig(
             enabled=True,
@@ -103,7 +99,6 @@ CURRENT_PRESETS: Dict[str, CurrentConfig] = {
             time_scale=1.5,
         ),
     ),
-
     "eddy_rich": CurrentConfig(
         mean_current=MeanCurrentConfig(
             enabled=True,
@@ -125,7 +120,6 @@ CURRENT_PRESETS: Dict[str, CurrentConfig] = {
             time_scale=1.8,
         ),
     ),
-
     "extreme_eddy": CurrentConfig(
         mean_current=MeanCurrentConfig(
             enabled=True,
@@ -243,6 +237,7 @@ def interpolate_difficulty(difficulty: float) -> CurrentConfig:
 # Factory: global config -> Current instance
 # ---------------------------------------------------------------------------
 
+
 class CurrentPreset:
     """
     Factory that creates Current instances from global config preset.
@@ -255,7 +250,7 @@ class CurrentPreset:
     def from_config(
         cls,
         config: Any,
-        bounds: 'BoundsConfig',
+        bounds: "BoundsConfig",
         terrain: Any,
         obstacles: List[Any] = None,
     ) -> Current:
@@ -276,8 +271,13 @@ class CurrentPreset:
 
         preset_name = config.preset
         current_config = get_preset(preset_name)
-
-        current_seed = int(np.random.randint(0, 2**31))
+        configured_seed = getattr(config, "seed", None)
+        current_seed = (
+            int(configured_seed)
+            if configured_seed is not None
+            else int(np.random.randint(0, 2**31))
+        )
+        current_rng = np.random.default_rng(current_seed)
 
         if not current_config.eddy_field.enabled:
             return Current(
@@ -299,6 +299,7 @@ class CurrentPreset:
             bounds,
             obstacles,
             eddy_depth_range,
+            rng=current_rng,
         )
 
         new_eddy_config = EddyFieldConfig(

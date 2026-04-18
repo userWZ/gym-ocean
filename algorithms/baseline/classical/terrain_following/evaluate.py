@@ -6,20 +6,20 @@
 
 运行示例：
     # 评估 LOS-PID
-    python -m baselines.classical.terrain_following.evaluate \
+    python -m algorithms.baseline.classical.terrain_following.evaluate \
         --controller los_pid \
         --terrain_type gaussian \
         --num_episodes 50
     
     # 评估 SMC
-    python -m baselines.classical.terrain_following.evaluate \
+    python -m algorithms.baseline.classical.terrain_following.evaluate \
         --controller smc \
         --use_adaptive \
         --terrain_type mixed \
         --num_episodes 50
     
     # 对比所有方法
-    python -m baselines.classical.terrain_following.evaluate \
+    python -m algorithms.baseline.classical.terrain_following.evaluate \
         --compare_all \
         --output_dir evaluation_results/classical/
 
@@ -40,17 +40,17 @@ import numpy as np
 import yaml
 import gymnasium as gym
 
+# 添加项目根目录到路径
+project_root = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(project_root))
+
 from tqdm import tqdm
-from baselines.classical.terrain_following import (
+from algorithms.baseline.classical.terrain_following import (
     LOSPIDController,
     TerrainFollowingSMC,
     create_los_pid_controller,
     create_terrain_following_smc,
 )
-
-# 添加项目根目录到路径
-project_root = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(project_root))
 
 
 

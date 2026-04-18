@@ -2,9 +2,9 @@
 Evaluation script for classical controllers.
 
 Usage:
-    python baselines/classical/evaluate.py --task path_following --controller pid
-    python baselines/classical/evaluate.py --task hover --controller pid --n_episodes 50
-    python baselines/classical/evaluate.py --task path_following --controller pid --render
+    python algorithms/baseline/classical/evaluate.py --task path_following --controller pid
+    python algorithms/baseline/classical/evaluate.py --task hover --controller pid --n_episodes 50
+    python algorithms/baseline/classical/evaluate.py --task path_following --controller pid --render
 """
 
 import argparse
@@ -16,7 +16,7 @@ import numpy as np
 import yaml
 
 # Add project root to path
-project_root = Path(__file__).parent.parent.parent
+project_root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(project_root))
 
 from gym_ocean import PathFollowingEnv, HoverEnv
@@ -25,12 +25,12 @@ from gym_ocean import PathFollowingEnv, HoverEnv
 # Controller registry
 CONTROLLERS = {
     'path_following': {
-        'pid': 'baselines.classical.path_following.pid.PIDController',
-        'mpc': 'baselines.classical.path_following.mpc.MPCController',
+        'pid': 'algorithms.baseline.classical.path_following.pid.PIDController',
+        'mpc': 'algorithms.baseline.classical.path_following.mpc.MPCController',
     },
     'hover': {
-        'pid': 'baselines.classical.hover.pid.PIDController',
-        'lqr': 'baselines.classical.hover.lqr.LQRController',
+        'pid': 'algorithms.baseline.classical.hover.pid.PIDController',
+        'lqr': 'algorithms.baseline.classical.hover.lqr.LQRController',
     },
 }
 

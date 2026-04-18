@@ -41,17 +41,18 @@ class TidalNavEnv(BaseAUVEnv):
     配置文件：gym_ocean/config/tidal_nav/default.yaml
     """
 
-    task_name = 'tidal_nav'
+    task_name = "tidal_nav"
 
     # 默认 YAML 配置路径（相对于 gym_ocean/config/）
-    _default_config_yaml = 'tidal_nav/default'
+    _default_config_yaml = "tidal_nav/default"
 
     def __init__(self, env_config=None, *args, **kwargs):
         # 如未提供 env_config，自动加载任务专属默认配置
         if env_config is None:
             try:
                 from ...config import Config
-                env_config = Config.from_yaml('tidal_nav/default')
+
+                env_config = Config.from_yaml("tidal_nav/default")
             except Exception:
                 pass  # 回退到 base_env 默认 Config()
 
@@ -66,9 +67,9 @@ class TidalNavEnv(BaseAUVEnv):
 
         reward_configs = self.env_config.reward_configs
         self.reward_model = TidalNavReward(
-            progress_cfg=reward_configs.get('progress', {}),
-            energy_cfg=reward_configs.get('energy_efficiency', {}),
-            obstacle_cfg=reward_configs.get('obstacle_avoidance', {}),
+            progress_cfg=reward_configs.get("progress", {}),
+            energy_cfg=reward_configs.get("energy_efficiency", {}),
+            obstacle_cfg=reward_configs.get("obstacle_avoidance", {}),
             goal_threshold=self._goal_threshold,
             max_distance=self._max_goal_distance,
         )
@@ -116,17 +117,15 @@ class TidalNavEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset()
+            self.dvl.reset(seed=self._get_component_seed("dvl"))
         self.reward_model.reset()
 
         return {
-            'task_name': self.task_name,
-            'start_position': self._start_position.tolist(),
-            'goal_position': self._goal_position.tolist(),
-            'goal_threshold': self._goal_threshold,
-            'spawn_distance': float(np.linalg.norm(
-                self._goal_position - self._start_position
-            )),
+            "task_name": self.task_name,
+            "start_position": self._start_position.tolist(),
+            "goal_position": self._goal_position.tolist(),
+            "goal_threshold": self._goal_threshold,
+            "spawn_distance": float(np.linalg.norm(self._goal_position - self._start_position)),
         }
 
     def _sample_start_goal(self) -> Tuple[np.ndarray, np.ndarray]:
@@ -176,11 +175,13 @@ class TidalNavEnv(BaseAUVEnv):
                 if x_min + margin <= x <= x_max - margin and y_min + margin <= y <= y_max - margin:
                     return np.array([x, y, z])
 
-            return np.array([
-                np.clip(hint_x if hint_x else 0, x_min + margin, x_max - margin),
-                np.clip(hint_y if hint_y else 0, y_min + margin, y_max - margin),
-                (z_min + z_max) / 2,
-            ])
+            return np.array(
+                [
+                    np.clip(hint_x if hint_x else 0, x_min + margin, x_max - margin),
+                    np.clip(hint_y if hint_y else 0, y_min + margin, y_max - margin),
+                    (z_min + z_max) / 2,
+                ]
+            )
 
         start = _sample_valid_pos()
         goal = _sample_valid_pos(
@@ -197,16 +198,17 @@ class TidalNavEnv(BaseAUVEnv):
     def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
         """计算到目标的距离，判断是否到达。"""
         if self._goal_position is not None:
-            goal_distance = float(np.linalg.norm(
-                self.vehicle.position - self._goal_position
-            ))
+            goal_distance = float(np.linalg.norm(self.vehicle.position - self._goal_position))
         else:
             goal_distance = self._max_goal_distance
 
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
-                self.vehicle.position, self.vehicle.attitude,
-                self.terrain, self.obstacles, self.np_random,
+                self.vehicle.position,
+                self.vehicle.attitude,
+                self.terrain,
+                self.obstacles,
+                self.np_random,
             )
 
         reached = goal_distance <= self._goal_threshold
@@ -214,8 +216,8 @@ class TidalNavEnv(BaseAUVEnv):
             self._reached_goal = True
 
         return goal_distance, {
-            'goal_distance': goal_distance,
-            'reached_goal': reached,
+            "goal_distance": goal_distance,
+            "reached_goal": reached,
         }
 
     def _build_task_state(
@@ -244,12 +246,12 @@ class TidalNavEnv(BaseAUVEnv):
 
         return {
             **base_state,
-            'goal_distance': task_step_info.get('goal_distance', dist),
-            'goal_direction': goal_dir,
-            'reached_goal': task_step_info.get('reached_goal', False),
-            'current_velocity_ned': current_vel_ned,
-            'vehicle_velocity_ned': self.vehicle.velocity[:3],
-            'progress': progress,
+            "goal_distance": task_step_info.get("goal_distance", dist),
+            "goal_direction": goal_dir,
+            "reached_goal": task_step_info.get("reached_goal", False),
+            "current_velocity_ned": current_vel_ned,
+            "vehicle_velocity_ned": self.vehicle.velocity[:3],
+            "progress": progress,
         }
 
     # ------------------------------------------------------------------
@@ -279,7 +281,9 @@ class TidalNavEnv(BaseAUVEnv):
     ) -> Tuple[float, Dict[str, float]]:
         """加权汇总各奖励组件。"""
         reward_components, detail_info = self.reward_model.compute(
-            state_dict, action, energy_monitor=self.energy_monitor,
+            state_dict,
+            action,
+            energy_monitor=self.energy_monitor,
         )
 
         reward_weights = self.env_config.reward_weights or {}
@@ -289,7 +293,7 @@ class TidalNavEnv(BaseAUVEnv):
         reward_info = {}
 
         for name, value in reward_components.items():
-            if name in ('collision', 'success'):
+            if name in ("collision", "success"):
                 weight = reward_weights.get(name, 1.0)
             elif name not in enabled_rewards:
                 weight = 0.0
@@ -298,11 +302,11 @@ class TidalNavEnv(BaseAUVEnv):
 
             weighted = value * weight
             total_reward += weighted
-            reward_info[f'r_{name}'] = weighted
-            reward_info[f'r_{name}_raw'] = value
+            reward_info[f"r_{name}"] = weighted
+            reward_info[f"r_{name}_raw"] = value
 
         reward_info.update(detail_info)
-        reward_info['total'] = total_reward
+        reward_info["total"] = total_reward
         return total_reward, reward_info
 
     # ------------------------------------------------------------------
@@ -311,10 +315,12 @@ class TidalNavEnv(BaseAUVEnv):
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         """到达目标即成功终止。"""
-        if state_dict.get('reached_goal', False):
-            goal_dist = float(np.linalg.norm(
-                self.vehicle.position - self._goal_position
-            )) if self._goal_position is not None else 0.0
+        if state_dict.get("reached_goal", False):
+            goal_dist = (
+                float(np.linalg.norm(self.vehicle.position - self._goal_position))
+                if self._goal_position is not None
+                else 0.0
+            )
             self.termination_tracker.set_success(
                 final_goal_distance=goal_dist,
             )

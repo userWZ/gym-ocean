@@ -4,25 +4,25 @@
 
 Usage:
     # 评估单个模型
-    python baselines/evaluate.py --model results/.../best_model.zip
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip
 
     # 评估所有test场景
-    python baselines/evaluate.py --model-dir results/ --scenario-group tests
+    python algorithms/baseline/evaluate.py --model-dir results/ --scenario-group tests
 
     # 启用 PyVista 3D 可视化
-    python baselines/evaluate.py --model results/.../best_model.zip --render pyvista
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --render pyvista
 
     # 启用 2D 可视化
-    python baselines/evaluate.py --model results/.../best_model.zip --render matplotlib
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --render matplotlib
 
     # 保存轨迹图
-    python baselines/evaluate.py --model results/.../best_model.zip --save-plots
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --save-plots
     
     # 保存 3D 截图
-    python baselines/evaluate.py --model results/.../best_model.zip --save-screenshot
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --save-screenshot
     
     # 录制 PyVista 3D 视频
-    python baselines/evaluate.py --model results/.../best_model.zip --save-video --video-fps 30
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --save-video --video-fps 30
 """
 
 import argparse
@@ -67,11 +67,11 @@ SCENARIO_GROUPS = {
         'path_following/curriculum/expert',
     ],
     'terrain_following': [
-        'path_following/terrain_following/stage1_basic',
-        'path_following/terrain_following/stage2_slope',
-        'path_following/terrain_following/stage3_rocky',
-        'path_following/terrain_following/stage4_obstacles',
-        'path_following/terrain_following/stage5_full',
+        'terrain_following/curriculum/stage1_basic',
+        'terrain_following/curriculum/stage2_slope',
+        'terrain_following/curriculum/stage3_rocky',
+        'terrain_following/curriculum/stage4_obstacles',
+        'terrain_following/curriculum/stage5_full',
     ],
 }
 
@@ -262,28 +262,28 @@ def main():
         epilog="""
 示例:
   # 评估单个场景
-  python baselines/evaluate.py \\
+  python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario path_following/curriculum/beginner
 
   # 评估curriculum所有阶段
-  python baselines/evaluate.py \\
+  python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario-group curriculum
 
   # 启用 PyVista 3D 可视化
-  python baselines/evaluate.py \\
+  python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario path_following/curriculum/beginner \\
       --render pyvista
 
   # 启用 Matplotlib 2D 可视化
-  python baselines/evaluate.py \\
+  python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
       --render matplotlib
 
   # 保存轨迹图和 3D 截图
-  python baselines/evaluate.py \\
+  python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario-group curriculum \\
       --render pyvista \\

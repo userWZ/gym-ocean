@@ -2,6 +2,7 @@
 # Station-keeping with multiple safety constraints
 
 task: hover
+max_steps: 3000
 
 rewards:
   - position_tracking
@@ -9,20 +10,57 @@ rewards:
 reward_weights:
   position_tracking: 1.0
 
-# Cost constraints for Safe RL
-costs:
-  - collision
-  - velocity
-  - attitude
-  - depth
+# Safe RL costs are task-independent and exposed through info["cost_terms"].
+constraints:
+  enabled: [collision, velocity, attitude, depth, surface, seafloor, out_of_bounds]
+  hard: [collision, surface, seafloor, out_of_bounds]
+  limits:
+    collision: 0.0
+    depth: 0.05
+    surface: 0.0
+    seafloor: 0.0
+    out_of_bounds: 0.0
+    velocity: 0.05
+    attitude: 0.05
+  priorities:
+    collision: 1.0
+    surface: 1.0
+    seafloor: 1.0
+    out_of_bounds: 1.0
+    depth: 0.6
+    velocity: 0.4
+    attitude: 0.4
+  weights:
+    collision: 1.0
+    surface: 1.0
+    seafloor: 1.0
+    out_of_bounds: 1.0
+    depth: 0.5
+    velocity: 0.3
+    attitude: 0.3
+  collision:
+    safety_distance: 3.0
+    critical_distance: 1.5
+  depth:
+    max_depth_error: 6.0
+  surface:
+    safety_distance: 2.0
+  seafloor:
+    safety_distance: 3.0
 
 env:
-
   current:
     preset: moderate
+  terrain:
+    preset: flat
+    base_depth: -45.0
+  bounds:
+    x: [-120, 120]
+    y: [-120, 120]
+    z: [-50, 0]
 
 task_config:
   spawn_center: [0, 0, -10]
+  target_position: [0, 0, -15]
   obstacles:
     preset: sparse
-

@@ -12,8 +12,9 @@ from typing import Any, Dict, List, Optional
 from .environs_config import EnvironsConfig
 from .task_config import resolve_task_config, BaseTaskConfig
 from .sensor import FLSConfig, DVLConfig, USBLConfig
+from .constraints import ConstraintsConfig
 
-_SPECIAL_FIELDS = frozenset({'fls', 'dvl', 'usbl', 'env', 'task_config'})
+_SPECIAL_FIELDS = frozenset({'fls', 'dvl', 'usbl', 'env', 'task_config', 'constraints'})
 
 
 @dataclass
@@ -40,6 +41,7 @@ class Config:
     usbl: USBLConfig = field(default_factory=USBLConfig)
     env: Optional['EnvironsConfig'] = None
     task_config: Optional['BaseTaskConfig'] = None
+    constraints: ConstraintsConfig = field(default_factory=ConstraintsConfig)
 
     rewards: List[str] = field(default_factory=lambda: [
         'tracking', 'obstacle_avoidance', 'roll_stability',
@@ -64,6 +66,24 @@ class Config:
         usbl_data = data.pop('usbl', {})
         usbl = USBLConfig.from_dict(usbl_data if usbl_data else {})
 
+        constraints_data = data.get('constraints', {})
+        legacy_costs = data.get('costs')
+        legacy_cost_configs = data.get('cost_configs', {})
+        if isinstance(constraints_data, ConstraintsConfig):
+            constraints = constraints_data
+        elif isinstance(constraints_data, dict):
+            constraints = ConstraintsConfig.from_dict(
+                constraints_data,
+                legacy_costs=legacy_costs,
+                legacy_cost_configs=legacy_cost_configs,
+            )
+        else:
+            constraints = ConstraintsConfig.from_dict(
+                {},
+                legacy_costs=legacy_costs,
+                legacy_cost_configs=legacy_cost_configs,
+            )
+
         env_data = data.get('env')
         env_config = None
         if isinstance(env_data, EnvironsConfig):
@@ -86,6 +106,7 @@ class Config:
             'usbl': usbl,
             'env': env_config,
             'task_config': task_config,
+            'constraints': constraints,
         }
 
         for f in fields(cls):
@@ -114,6 +135,8 @@ class Config:
             elif f.name == 'task_config':
                 if val is not None:
                     result[f.name] = val.to_dict() if hasattr(val, 'to_dict') else val
+            elif f.name == 'constraints':
+                result[f.name] = val.to_dict() if hasattr(val, 'to_dict') else asdict(val)
             else:
                 result[f.name] = val
         return result
@@ -125,4 +148,4 @@ class Config:
         return Config.from_dict(merged)
 
 
-__all__ = ['Config', 'FLSConfig', 'DVLConfig', 'USBLConfig']
+__all__ = ['Config', 'FLSConfig', 'DVLConfig', 'USBLConfig', 'ConstraintsConfig']

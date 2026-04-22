@@ -12,14 +12,14 @@ Safe RL 评估脚本。
     # 评估 Safe RL 模型
     python safe_rl/evaluate.py \
         --model results/safe_rl/final_model.zip \
-        --scenario terrain_following/safe_rl/stage3_strict \
+        --scenario terrain_following/safe_rl/stage4_obstacles \
         --episodes 50 \
         --output results/evaluation.json
     
     # 多种子统计评估
     python safe_rl/evaluate.py \
         --model results/safe_rl/final_model.zip \
-        --scenario terrain_following/safe_rl/stage3_strict \
+        --scenario terrain_following/safe_rl/stage4_obstacles \
         --episodes 20 \
         --seeds 42,123,456,789,1000
 
@@ -70,6 +70,10 @@ class EpisodeResult:
     soft_violations: int = 0
     min_clearance: float = float('inf')
     collided: bool = False
+    per_constraint_violations: Dict[str, int] = field(default_factory=dict)
+    per_constraint_severity: Dict[str, float] = field(default_factory=dict)
+    energy_per_meter: float = 0.0
+    task_metrics: Dict[str, Any] = field(default_factory=dict)
     
     # 时间统计
     avg_inference_time: float = 0.0
@@ -83,6 +87,8 @@ class EvaluationResult:
     model_path: str
     n_episodes: int
     seeds: List[int]
+    task: str = ''
+    algorithm: str = 'CA-MT-SafePPO'
     
     # 性能统计
     success_rate: float = 0.0
@@ -99,10 +105,15 @@ class EvaluationResult:
     # 安全统计 (核心)
     constraint_satisfaction_rate: float = 0.0
     avg_cost: float = 0.0
+    episode_cost: float = 0.0
     std_cost: float = 0.0
     max_cost: float = 0.0
     collision_rate: float = 0.0
     avg_min_clearance: float = 0.0
+    per_constraint_violation_rate: Dict[str, float] = field(default_factory=dict)
+    per_constraint_severity: Dict[str, float] = field(default_factory=dict)
+    energy_per_meter: float = 0.0
+    task_metrics: Dict[str, Any] = field(default_factory=dict)
     
     # 详细结果
     episodes: List[EpisodeResult] = field(default_factory=list)
@@ -110,6 +121,8 @@ class EvaluationResult:
     def to_dict(self) -> Dict[str, Any]:
         """转为字典。"""
         result = {k: v for k, v in asdict(self).items() if k != 'episodes'}
+        result['seed'] = self.seeds[0] if len(self.seeds) == 1 else self.seeds
+        result['csr'] = self.constraint_satisfaction_rate
         result['episodes'] = [asdict(e) for e in self.episodes]
         return result
     
@@ -146,8 +159,9 @@ def evaluate_model(
     """
     from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
     
-    from algorithms.safe_rl.algorithms import LagrangianPPO
+    from algorithms.safe_rl.algorithms import CAMTSafePPO
     from algorithms.safe_rl.train import make_safe_env
+    from gym_ocean.config import Config
     
     # 设置种子
     if seeds is None:
@@ -158,25 +172,31 @@ def evaluate_model(
         print(f"Loading model: {model_path}")
     
     # 创建环境
-    env_fn = make_safe_env(scenario, seed=seeds[0])
+    env_config = Config.from_yaml(scenario)
+    env_fn = make_safe_env(scenario, cost_limit=25.0, seed=seeds[0], rank=0)
     env = DummyVecEnv([env_fn])
     
     # 尝试加载归一化参数
-    normalize_path = model_path.replace('final_model.zip', 'vec_normalize.pkl')
-    normalize_path = normalize_path.replace('.zip', '').replace('_model', '')
+    model_file = Path(model_path)
+    exp_dir = model_file.parent
+    normalize_path = exp_dir / 'vec_normalize.pkl'
     
-    if os.path.exists(normalize_path + '/vec_normalize.pkl'):
-        normalize_path = normalize_path + '/vec_normalize.pkl'
-    
-    if os.path.exists(normalize_path):
+    if normalize_path.exists():
         if verbose > 0:
             print(f"Loading normalization: {normalize_path}")
-        env = VecNormalize.load(normalize_path, env)
+        env = VecNormalize.load(str(normalize_path), env)
         env.training = False
         env.norm_reward = False
     
     # 加载模型
-    model = LagrangianPPO.load(model_path, env=env)
+    meta_constraints = env_config.constraints
+    model = CAMTSafePPO.load(
+        model_path,
+        env=env,
+        constraint_names=list(meta_constraints.enabled),
+        constraint_limits={name: meta_constraints.limit(name) for name in meta_constraints.enabled},
+        constraint_priorities={name: meta_constraints.priority(name) for name in meta_constraints.enabled},
+    )
     
     # 评估
     episodes = []
@@ -202,7 +222,7 @@ def evaluate_model(
     env.close()
     
     # 汇总统计
-    result = _compute_statistics(episodes, scenario, model_path, seeds)
+    result = _compute_statistics(episodes, scenario, model_path, seeds, task=env_config.task)
     
     if verbose > 0:
         _print_summary(result)
@@ -234,14 +254,19 @@ def _evaluate_episode(
     hard_violations = 0
     soft_violations = 0
     inference_times = []
+    per_constraint_violations: Dict[str, int] = {}
+    per_constraint_severity: Dict[str, float] = {}
+    last_task_metrics: Dict[str, Any] = {}
+    total_energy = 0.0
+    final_distance_proxy = 0.0
     
-    done = False
+    done = np.array([False])
     step = 0
     success = False
     collided = False
     final_progress = 0.0
     
-    while not done:
+    while not bool(done[0]):
         # 推理
         start_time = time.time()
         action, _ = model.predict(obs, deterministic=deterministic)
@@ -249,37 +274,51 @@ def _evaluate_episode(
         
         obs, reward, done, info = env.step(action)
         
-        total_reward += reward[0]
+        total_reward += float(reward[0])
         step += 1
         
         # 提取 info
         info = info[0] if isinstance(info, list) else info
         
         # 约束信息
-        cost = info.get('cost', 0.0)
+        cost_terms = info.get('cost_terms', {})
+        cost = float(cost_terms.get('total', info.get('cost', 0.0)))
         costs.append(cost)
         total_cost += cost
         
-        if cost > 0:
+        if cost_terms.get('any_violation', cost > 0):
             constraint_violations += 1
         
-        constraint_info = info.get('constraint', {})
-        if constraint_info.get('hard_violation', False):
+        if cost_terms.get('hard_violation', False):
             hard_violations += 1
-        if constraint_info.get('soft_violation', False):
+        if cost_terms.get('soft_violation', False):
             soft_violations += 1
         
-        clearances.append(constraint_info.get('clearance', 0.0))
+        values = cost_terms.get('values', {})
+        for key in ('collision', 'seafloor', 'surface'):
+            value = values.get(key)
+            if isinstance(value, (int, float)) and np.isfinite(value):
+                clearances.append(float(value))
+        for name, violated in cost_terms.get('violations', {}).items():
+            if violated:
+                per_constraint_violations[name] = per_constraint_violations.get(name, 0) + 1
+        for name, severity in cost_terms.get('normalized_components', {}).items():
+            per_constraint_severity[name] = per_constraint_severity.get(name, 0.0) + float(severity)
         
         # 跟踪信息
         task_metrics = info.get('task_metrics', {})
+        last_task_metrics = dict(task_metrics)
         cross_track_errors.append(abs(task_metrics.get('cross_track_error', 0.0)))
         heading_errors.append(abs(task_metrics.get('heading_error', 0.0)))
         clearance_errors.append(abs(task_metrics.get('clearance_error', 0.0)))
-        final_progress = task_metrics.get('progress', 0.0)
+        final_progress = float(task_metrics.get('progress', 0.0))
+        total_energy = max(total_energy, float(task_metrics.get('total_energy', 0.0) or 0.0))
+        final_distance_proxy = max(final_distance_proxy, abs(final_progress))
         
         # 碰撞检测
         if info.get('collision', {}).get('collided', False):
+            collided = True
+        if cost_terms.get('violations', {}).get('collision_event', False):
             collided = True
         
         # Episode 结束
@@ -307,6 +346,15 @@ def _evaluate_episode(
         soft_violations=soft_violations,
         min_clearance=min(clearances) if clearances else 0.0,
         collided=collided,
+        per_constraint_violations=per_constraint_violations,
+        per_constraint_severity={
+            name: value / max(step, 1) for name, value in per_constraint_severity.items()
+        },
+        energy_per_meter=(
+            total_energy / max(final_distance_proxy, 1e-6)
+            if total_energy > 0.0 and final_distance_proxy > 0.0 else 0.0
+        ),
+        task_metrics=last_task_metrics,
         avg_inference_time=np.mean(inference_times) if inference_times else 0.0,
     )
 
@@ -316,17 +364,30 @@ def _compute_statistics(
     scenario: str,
     model_path: str,
     seeds: List[int],
+    task: str,
 ) -> EvaluationResult:
     """计算汇总统计。"""
     n_episodes = len(episodes)
     
     rewards = [e.reward for e in episodes]
     costs = [e.avg_cost for e in episodes]
+    episode_costs = [e.total_cost for e in episodes]
     successes = [e.success for e in episodes]
     collisions = [e.collided for e in episodes]
     violations = [e.constraint_violations for e in episodes]
     steps = [e.steps for e in episodes]
     clearances = [e.min_clearance for e in episodes]
+    per_constraint_counts: Dict[str, int] = {}
+    per_constraint_severity: Dict[str, List[float]] = {}
+    task_metric_values: Dict[str, List[float]] = {}
+    for episode in episodes:
+        for name, count in episode.per_constraint_violations.items():
+            per_constraint_counts[name] = per_constraint_counts.get(name, 0) + count
+        for name, value in episode.per_constraint_severity.items():
+            per_constraint_severity.setdefault(name, []).append(value)
+        for name, value in episode.task_metrics.items():
+            if isinstance(value, (int, float, np.floating, np.integer)):
+                task_metric_values.setdefault(name, []).append(float(value))
     
     # 约束满足率
     total_steps = sum(e.steps for e in episodes)
@@ -338,6 +399,8 @@ def _compute_statistics(
         model_path=model_path,
         n_episodes=n_episodes,
         seeds=seeds,
+        task=task,
+        algorithm='CA-MT-SafePPO',
         
         # 性能统计
         success_rate=np.mean(successes),
@@ -354,10 +417,24 @@ def _compute_statistics(
         # 安全统计
         constraint_satisfaction_rate=csr,
         avg_cost=np.mean(costs),
+        episode_cost=np.mean(episode_costs),
         std_cost=np.std(costs),
         max_cost=max(e.max_cost for e in episodes),
         collision_rate=np.mean(collisions),
         avg_min_clearance=np.mean(clearances),
+        per_constraint_violation_rate={
+            name: count / total_steps if total_steps > 0 else 0.0
+            for name, count in per_constraint_counts.items()
+        },
+        per_constraint_severity={
+            name: float(np.mean(values))
+            for name, values in per_constraint_severity.items()
+        },
+        energy_per_meter=float(np.mean([e.energy_per_meter for e in episodes])),
+        task_metrics={
+            name: float(np.mean(values))
+            for name, values in task_metric_values.items()
+        },
         
         episodes=episodes,
     )
@@ -404,7 +481,7 @@ def parse_args():
     parser.add_argument(
         '--scenario', '-s',
         type=str,
-        default='terrain_following/safe_rl/stage3_strict',
+        default='terrain_following/safe_rl/stage4_obstacles',
         help='场景配置路径',
     )
     parser.add_argument(

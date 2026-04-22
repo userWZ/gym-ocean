@@ -176,10 +176,11 @@ class LagrangianPPO(PPO):
         **kwargs: PPO 的其他参数
     
     Example:
-        >>> from safe_rl.algorithms import LagrangianPPO
-        >>> from gym_ocean.envs.terrain_following import SafeTerrainFollowingEnv
-        >>> 
-        >>> env = SafeTerrainFollowingEnv(...)
+        >>> from algorithms.safe_rl.algorithms import LagrangianPPO
+        >>> from gym_ocean.envs import TerrainFollowingEnv
+        >>> from gym_ocean.envs.wrappers import SafeRLWrapper
+        >>>
+        >>> env = SafeRLWrapper(TerrainFollowingEnv(...))
         >>> model = LagrangianPPO(
         ...     'MlpPolicy', env,
         ...     cost_limit=0.05,

@@ -108,19 +108,19 @@ run_stage() {
 }
 
 run_stage1() {
-    run_stage 1 "terrain_following/safe_rl/stage1_loose" 0.2 300000
+    run_stage 1 "terrain_following/curriculum/stage1_basic" 0.2 300000
 }
 
 run_stage2() {
-    run_stage 2 "terrain_following/safe_rl/stage2_medium" 0.1 500000
+    run_stage 2 "terrain_following/curriculum/stage2_slope" 0.1 500000
 }
 
 run_stage3() {
-    run_stage 3 "terrain_following/safe_rl/stage3_strict" 0.05 700000
+    run_stage 3 "terrain_following/curriculum/stage3_rocky" 0.05 700000
 }
 
 run_stage4() {
-    run_stage 4 "terrain_following/safe_rl/stage4_tight" 0.01 1000000
+    run_stage 4 "terrain_following/safe_rl/stage4_obstacles" 0.01 1000000
 }
 
 # =============================================================================
@@ -208,10 +208,10 @@ run_eval() {
         local scenario="terrain_following/safe_rl/stage${stage}_*"
         
         case $stage in
-            1) scenario="terrain_following/safe_rl/stage1_loose" ;;
-            2) scenario="terrain_following/safe_rl/stage2_medium" ;;
-            3) scenario="terrain_following/safe_rl/stage3_strict" ;;
-            4) scenario="terrain_following/safe_rl/stage4_tight" ;;
+            1) scenario="terrain_following/curriculum/stage1_basic" ;;
+            2) scenario="terrain_following/curriculum/stage2_slope" ;;
+            3) scenario="terrain_following/curriculum/stage3_rocky" ;;
+            4) scenario="terrain_following/safe_rl/stage4_obstacles" ;;
         esac
         
         log_info "评估 Stage $stage: $scenario"
@@ -317,4 +317,3 @@ case "${1:-help}" in
         exit 1
         ;;
 esac
-

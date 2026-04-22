@@ -72,6 +72,43 @@ class TestConfig:
         assert config.task_config is not None
         assert config.task_config.max_cross_track_error == 25.0
 
+    @pytest.mark.unit
+    def test_config_parses_constraints(self):
+        from gym_ocean.config import Config, ConstraintsConfig
+        config = Config.from_dict({
+            'task': 'path_following',
+            'constraints': {
+                'enabled': ['collision', 'energy'],
+                'limits': {'collision': 0.0, 'energy': 0.1},
+                'priorities': {'collision': 1.0, 'energy': 0.5},
+                'collision': {
+                    'safety_distance': 4.0,
+                    'collision_cost': 12.0,
+                },
+            },
+        })
+        assert isinstance(config.constraints, ConstraintsConfig)
+        assert config.constraints.enabled == ['collision', 'energy']
+        assert config.constraints.limit('energy') == 0.1
+        assert config.constraints.priority('energy') == 0.5
+        assert config.constraints.params('collision')['safety_distance'] == 4.0
+
+    @pytest.mark.unit
+    def test_config_parses_legacy_costs_as_constraints(self):
+        from gym_ocean.config import Config
+        config = Config.from_dict({
+            'task': 'path_following',
+            'costs': ['collision', 'velocity'],
+            'cost_configs': {
+                'collision': {'safe_distance': 6.0, 'cost': 9.0},
+                'velocity': {'max_linear_velocity': 2.0},
+            },
+        })
+        assert config.constraints.enabled == ['collision', 'velocity']
+        assert config.constraints.params('collision')['safety_distance'] == 6.0
+        assert config.constraints.params('collision')['collision_cost'] == 9.0
+        assert config.constraints.params('velocity')['max_linear'] == 2.0
+
 
 class TestEnvironsConfig:
     """EnvironsConfig 环境配置类测试。"""

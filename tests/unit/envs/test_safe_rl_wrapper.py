@@ -59,6 +59,17 @@ class TestSafeRLWrapper:
         assert 'cost' in info
         assert isinstance(info['cost'], (int, float))
         assert info['cost'] >= 0
+        assert 'cost_terms' in info
+        assert info['cost'] == info['cost_terms']['total']
+        for key in [
+            'components',
+            'normalized_components',
+            'limits',
+            'priorities',
+            'hard_violation',
+            'soft_violation',
+        ]:
+            assert key in info['cost_terms']
 
     @pytest.mark.unit
     def test_cost_accumulation(self, safe_env):
@@ -86,6 +97,8 @@ class TestSafeRLWrapper:
         
         if 'costs' in info:
             assert isinstance(info['costs'], dict)
+        assert isinstance(info['cost_terms']['components'], dict)
+        assert isinstance(info['cost_terms']['normalized_components'], dict)
 
     @pytest.mark.unit
     def test_wrapper_with_different_envs(self):

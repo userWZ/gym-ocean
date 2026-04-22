@@ -1,388 +1,276 @@
 #!/usr/bin/env python3
-"""
-Safe RL 训练脚本 (Wrapper 模式)。
+"""CA-MT-SafePPO training entry point for Gym-Ocean."""
 
-设计原则：
-- 使用 SafeRLWrapper 将 Safe RL 与任务解耦
-- 任务环境 (TerrainFollowingEnv) 只关注任务完成
-- SafeRLWrapper 负责计算约束成本
-- 应在有障碍物的场景 (Stage 4-5) 测试
-
-支持：
-- 单场景训练
-- CACRL 双维度课程训练
-- 模型迁移学习
-- 详细的 Safe RL 指标记录
-
-使用示例:
-    # Safe RL 在有障碍物场景训练 (推荐)
-    python safe_rl/train.py \
-        --scenario terrain_following/safe_rl/stage4_obstacles \
-        --timesteps 500000
-    
-    # 从预训练模型开始
-    python safe_rl/train.py \
-        --scenario terrain_following/safe_rl/stage4_obstacles \
-        --pretrained baselines/results/terrain_following/curriculum/stage4_ppo.zip \
-        --timesteps 300000
-    
-    # CACRL 课程训练
-    python safe_rl/train.py \
-        --curriculum cacrl \
-        --timesteps 2000000
-
-Author: Wang Zihao
-Date: 2026-01-12
-"""
+from __future__ import annotations
 
 import argparse
 import os
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Type
 
 import numpy as np
 import yaml
 
-# 添加项目根目录到路径
-PROJECT_ROOT = Path(__file__).parent.parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
+
 OUTPUT_ROOT = Path(__file__).parent / 'output'
 
 from stable_baselines3.common.callbacks import CallbackList, CheckpointCallback
-from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 from stable_baselines3.common.monitor import Monitor
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 
-from algorithms.safe_rl.algorithms import LagrangianPPO
+from algorithms.safe_rl.algorithms import CAMTSafePPO
 from algorithms.safe_rl.algorithms.callbacks import (
+    ConstraintViolationCallback,
     LagrangianCallback,
     SafeRLLogger,
-    ConstraintViolationCallback,
 )
-from algorithms.safe_rl.curriculum import CACRLManager, CACRLStage, DEFAULT_CACRL_STAGES
+from gym_ocean.config import Config
+from gym_ocean.envs import (
+    DepthTrackingEnv,
+    DockingEnv,
+    HoverEnv,
+    PathFollowingEnv,
+    TerrainFollowingEnv,
+)
+from gym_ocean.envs.wrappers.safe_rl_wrapper import SafeRLWrapper
 
 
-def parse_args():
-    """解析命令行参数。"""
+TASK_ENV_CLASSES: Dict[str, Type] = {
+    'terrain_following': TerrainFollowingEnv,
+    'path_following': PathFollowingEnv,
+    'hover': HoverEnv,
+    'docking': DockingEnv,
+    'depth_tracking': DepthTrackingEnv,
+}
+
+
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description='Safe RL Training for AUV Terrain Following (Wrapper Mode)',
+        description='Train CA-MT-SafePPO on Gym-Ocean CMDP scenarios',
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    
-    # 场景配置
     parser.add_argument(
         '--scenario', '-s',
-        type=str,
         default='terrain_following/safe_rl/stage4_obstacles',
-        help='场景配置路径（推荐使用有障碍物的场景）',
+        help='Gym-Ocean YAML scenario path',
     )
     parser.add_argument(
-        '--curriculum', '-c',
-        type=str,
-        choices=['none', 'cacrl', 'terrain', 'constraint'],
-        default='none',
-        help='课程学习模式',
+        '--algo',
+        choices=['ca-mt-safe-ppo'],
+        default='ca-mt-safe-ppo',
+        help='Safe-RL algorithm entry point',
     )
-    
-    # Lagrangian PPO 参数
-    parser.add_argument(
-        '--cost-limit', '-cl',
-        type=float,
-        default=None,
-        help='约束限制（覆盖配置）',
-    )
-    parser.add_argument(
-        '--lagrangian-lr',
-        type=float,
-        default=None,
-        help='拉格朗日乘数学习率',
-    )
-    
-    # 训练参数
-    parser.add_argument(
-        '--timesteps', '-t',
-        type=int,
-        default=500_000,
-        help='总训练步数',
-    )
-    parser.add_argument(
-        '--n-envs',
-        type=int,
-        default=8,
-        help='并行环境数',
-    )
-    parser.add_argument(
-        '--seed',
-        type=int,
-        default=42,
-        help='随机种子',
-    )
-    
-    # 输出配置
-    parser.add_argument(
-        '--output-dir', '-o',
-        type=str,
-        default=str(OUTPUT_ROOT),
-        help='输出目录',
-    )
-    parser.add_argument(
-        '--exp-name',
-        type=str,
-        default=None,
-        help='实验名称',
-    )
-    
-    # 恢复训练
-    parser.add_argument(
-        '--resume',
-        type=str,
-        default=None,
-        help='从检查点恢复训练',
-    )
-    parser.add_argument(
-        '--pretrained',
-        type=str,
-        default=None,
-        help='预训练模型路径（迁移学习）',
-    )
-    
-    # 日志
-    parser.add_argument(
-        '--verbose', '-v',
-        type=int,
-        default=1,
-        help='输出详细程度',
-    )
-    parser.add_argument(
-        '--tensorboard',
-        action='store_true',
-        default=True,
-        help='启用 TensorBoard',
-    )
-    
+    parser.add_argument('--timesteps', '-t', type=int, default=500_000)
+    parser.add_argument('--n-envs', type=int, default=8)
+    parser.add_argument('--seed', type=int, default=42)
+    parser.add_argument('--cost-limit', type=float, default=None)
+    parser.add_argument('--lagrangian-lr', type=float, default=None)
+    parser.add_argument('--lagrangian-init', type=float, default=None)
+    parser.add_argument('--lagrangian-max', type=float, default=None)
+    parser.add_argument('--pid-kp', type=float, default=None)
+    parser.add_argument('--pid-ki', type=float, default=None)
+    parser.add_argument('--pid-kd', type=float, default=None)
+    parser.add_argument('--no-subprocess', action='store_true')
+    parser.add_argument('--no-vec-normalize', action='store_true')
+    parser.add_argument('--progress-bar', action='store_true')
+    parser.add_argument('--output-dir', '-o', default=str(OUTPUT_ROOT))
+    parser.add_argument('--exp-name', default=None)
+    parser.add_argument('--pretrained', default=None, help='Path to a CA-MT-SafePPO checkpoint')
+    parser.add_argument('--verbose', '-v', type=int, default=1)
+    parser.add_argument('--tensorboard', action='store_true', default=True)
+    parser.add_argument('--no-tensorboard', dest='tensorboard', action='store_false')
     return parser.parse_args()
+
+
+def load_algorithm_config() -> Dict[str, Any]:
+    config_path = Path(__file__).parent / 'configs' / 'lagrangian_ppo.yaml'
+    if config_path.exists():
+        with open(config_path, 'r') as f:
+            return yaml.safe_load(f) or {}
+    return {}
+
+
+def resolve_env_class(config: Config) -> Type:
+    if config.task not in TASK_ENV_CLASSES:
+        supported = ', '.join(sorted(TASK_ENV_CLASSES))
+        raise ValueError(f"Unsupported Safe-RL task '{config.task}'. Supported: {supported}")
+    return TASK_ENV_CLASSES[config.task]
+
+
+def constraint_metadata(config: Config, fallback_limit: float) -> Dict[str, Dict[str, float]]:
+    constraints = config.constraints
+    names = list(constraints.enabled)
+    return {
+        'names': names,
+        'limits': {name: constraints.limit(name) for name in names},
+        'priorities': {name: constraints.priority(name) for name in names},
+        'weights': {name: constraints.weight(name) for name in names},
+    }
 
 
 def make_safe_env(
     scenario: str,
-    constraint_config: Optional[Dict[str, Any]] = None,
-    cost_limit: float = 25.0,
-    seed: int = 0,
-    rank: int = 0,
+    *,
+    cost_limit: float,
+    seed: int,
+    rank: int,
     log_dir: Optional[str] = None,
 ):
-    """
-    创建 Safe RL 环境 (使用 Wrapper 模式)。
-    
-    设计原则：
-    - TerrainFollowingEnv 负责任务 (路径跟踪、高度保持)
-    - SafeRLWrapper 负责约束 (碰撞避免、速度限制、姿态限制)
-    - 物理约束（速度、姿态）从 AUV 配置自动读取
-    - 环境配置中只包含约束参数，算法参数通过函数参数传入
-    
-    Args:
-        scenario: 场景配置路径
-        constraint_config: 约束配置字典（可选，会与 YAML 配置合并）
-        cost_limit: 每回合最大成本（算法参数，不在环境配置中）
-        seed: 随机种子
-        rank: 环境索引
-        log_dir: 日志目录（用于 Monitor）
-    """
     def _init():
-        from gym_ocean.config import Config
-        from gym_ocean.envs.terrain_following import TerrainFollowingEnv
-        from gym_ocean.envs.wrappers.safe_rl_wrapper import SafeRLWrapper, ConstraintConfig
-        
-        # 加载配置
         config = Config.from_yaml(scenario)
-        
-        # 创建任务环境
-        env = TerrainFollowingEnv(env_config=config)
-        
-        # 从配置读取约束参数（环境配置，不是算法配置）
-        constraints_cfg = config.extra.get('constraints', {}) if hasattr(config, 'extra') else {}
-        
-        # 创建约束配置
-        if constraint_config is not None:
-            cfg = ConstraintConfig(**constraint_config)
-        else:
-            # 从环境配置读取约束参数
-            collision_cfg = constraints_cfg.get('collision', {})
-            velocity_cfg = constraints_cfg.get('velocity', {})
-            attitude_cfg = constraints_cfg.get('attitude', {})
-            
-            cfg = ConstraintConfig(
-                # 碰撞约束
-                safety_distance=collision_cfg.get('safety_distance', 5.0),
-                critical_distance=collision_cfg.get('critical_distance', 2.0),
-                collision_cost=collision_cfg.get('cost', 10.0),
-                # 物理约束（设为 None，自动从 AUV 配置读取）
-                max_linear_velocity=velocity_cfg.get('max_linear'),  # None = auto
-                max_angular_velocity=velocity_cfg.get('max_angular'),  # None = auto
-                max_roll=attitude_cfg.get('max_roll'),  # None = auto
-                max_pitch=attitude_cfg.get('max_pitch'),  # None = auto
-                # 约束权重
-                weights=constraints_cfg.get('weights', {
-                    'collision': 1.0,
-                    'velocity': 0.3,
-                    'attitude': 0.3,
-                }),
-                # 启用的约束
-                enabled_constraints=constraints_cfg.get('enabled', [
-                    'collision', 'velocity', 'attitude'
-                ]),
-            )
-        
-        # 包装为 Safe RL 环境（cost_limit 作为算法参数传入）
-        env = SafeRLWrapper(env, cost_limit=cost_limit, constraint_config=cfg, auto_detect_limits=True)
-        
-        # 使用 Monitor wrapper 记录 episode 信息
+        env_cls = resolve_env_class(config)
+        env = env_cls(env_config=config)
+        env = SafeRLWrapper(env, cost_limit=cost_limit, auto_detect_limits=True)
         monitor_path = None
         if log_dir is not None:
             monitor_path = os.path.join(log_dir, f'monitor_{rank}')
         env = Monitor(env, filename=monitor_path)
-        
         env.reset(seed=seed + rank)
         return env
-    
+
     return _init
 
 
 def create_vec_env(
     scenario: str,
-    n_envs: int = 8,
-    constraint_config: Optional[Dict[str, Any]] = None,
-    cost_limit: float = 25.0,
-    seed: int = 0,
-    use_subprocess: bool = True,
-    log_dir: Optional[str] = None,
-) -> VecNormalize:
-    """创建向量化环境。"""
+    *,
+    n_envs: int,
+    cost_limit: float,
+    seed: int,
+    use_subprocess: bool,
+    normalize_obs: bool,
+    normalize_reward: bool,
+    log_dir: Optional[str],
+):
     env_fns = [
-        make_safe_env(scenario, constraint_config, cost_limit, seed, rank=i, log_dir=log_dir)
+        make_safe_env(scenario, cost_limit=cost_limit, seed=seed, rank=i, log_dir=log_dir)
         for i in range(n_envs)
     ]
-    
-    if use_subprocess and n_envs > 1:
-        vec_env = SubprocVecEnv(env_fns)
-    else:
-        vec_env = DummyVecEnv(env_fns)
-    
-    # 应用归一化
-    vec_env = VecNormalize(
-        vec_env,
-        norm_obs=True,
-        norm_reward=False,  # Safe RL 不归一化奖励
-        clip_obs=10.0,
-    )
-    
+    vec_env = SubprocVecEnv(env_fns) if use_subprocess and n_envs > 1 else DummyVecEnv(env_fns)
+    if normalize_obs or normalize_reward:
+        vec_env = VecNormalize(
+            vec_env,
+            norm_obs=normalize_obs,
+            norm_reward=normalize_reward,
+            clip_obs=10.0,
+        )
     return vec_env
 
 
 def train_single_scenario(
+    *,
     scenario: str,
-    cost_limit: float = 25.0,
-    lagrangian_lr: float = 0.01,
-    lagrangian_max: float = 5.0,
-    total_timesteps: int = 500_000,
-    n_envs: int = 8,
-    seed: int = 42,
-    output_dir: str = str(OUTPUT_ROOT),
-    exp_name: Optional[str] = None,
-    pretrained_path: Optional[str] = None,
-    verbose: int = 1,
-    tensorboard: bool = True,
+    total_timesteps: int,
+    n_envs: int,
+    seed: int,
+    output_dir: str,
+    exp_name: Optional[str],
+    pretrained_path: Optional[str],
+    cost_limit: Optional[float],
+    lagrangian_lr: Optional[float],
+    lagrangian_init: Optional[float],
+    lagrangian_max: Optional[float],
+    pid_kp: Optional[float],
+    pid_ki: Optional[float],
+    pid_kd: Optional[float],
+    use_subprocess: bool,
+    use_vec_normalize: bool,
+    progress_bar: bool,
+    verbose: int,
+    tensorboard: bool,
 ) -> str:
-    """
-    训练单个场景。
-    
-    Args:
-        scenario: 场景配置路径
-        cost_limit: 约束限制
-        lagrangian_lr: 拉格朗日学习率
-        lagrangian_max: 拉格朗日乘数上限
-        total_timesteps: 训练步数
-        n_envs: 并行环境数
-        seed: 随机种子
-        output_dir: 输出目录
-        exp_name: 实验名称
-        pretrained_path: 预训练模型路径
-        verbose: 输出详细程度
-        tensorboard: 是否使用 TensorBoard
-    
-    Returns:
-        模型保存路径
-    """
-    # 设置随机种子
     np.random.seed(seed)
-    
-    # 创建输出目录
+
+    env_config = Config.from_yaml(scenario)
+    meta = constraint_metadata(env_config, fallback_limit=0.05)
+    algo_config = load_algorithm_config()
+    lagrangian_cfg = algo_config.get('lagrangian', {})
+    ppo_cfg = algo_config.get('ppo', {})
+    training_cfg = algo_config.get('training', {})
+    logging_cfg = algo_config.get('logging', {})
+
+    cost_limit = float(cost_limit if cost_limit is not None else lagrangian_cfg.get('cost_limit', 25.0))
+    lagrangian_lr = float(
+        lagrangian_lr if lagrangian_lr is not None else lagrangian_cfg.get('learning_rate', 0.01))
+    lagrangian_init = float(
+        lagrangian_init if lagrangian_init is not None else lagrangian_cfg.get('init_value', 0.1))
+    lagrangian_max = float(
+        lagrangian_max if lagrangian_max is not None else lagrangian_cfg.get('max_value', 5.0))
+    pid_kp = float(pid_kp if pid_kp is not None else lagrangian_cfg.get('pid_kp', 1.0))
+    pid_ki = float(pid_ki if pid_ki is not None else lagrangian_cfg.get('pid_ki', 0.1))
+    pid_kd = float(pid_kd if pid_kd is not None else lagrangian_cfg.get('pid_kd', 0.0))
+
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
     scenario_name = scenario.replace('/', '_')
-    exp_name = exp_name or f"{scenario_name}_{timestamp}"
+    exp_name = exp_name or f"ca_mt_safe_ppo_{scenario_name}_{timestamp}"
     exp_dir = os.path.join(output_dir, exp_name)
-    os.makedirs(exp_dir, exist_ok=True)
-    
-    # 日志目录
     log_dir = os.path.join(exp_dir, 'logs')
     os.makedirs(log_dir, exist_ok=True)
     tensorboard_log = log_dir if tensorboard else None
-    
+
     if verbose > 0:
-        print(f"\n{'='*60}")
-        print(f"Safe RL Training (Wrapper Mode)")
-        print(f"{'='*60}")
+        print("\n" + "=" * 72)
+        print("CA-MT-SafePPO Training")
+        print("=" * 72)
+        print(f"Task: {env_config.task}")
         print(f"Scenario: {scenario}")
+        print(f"Constraints: {', '.join(meta['names'])}")
         print(f"Cost limit: {cost_limit}")
-        print(f"Lagrangian LR: {lagrangian_lr}")
-        print(f"Lagrangian Max: {lagrangian_max}")
-        print(f"Total timesteps: {total_timesteps:,}")
+        print(f"Timesteps: {total_timesteps:,}")
         print(f"Output: {exp_dir}")
-        print(f"{'='*60}\n")
-    
-    # 创建环境
-    env = create_vec_env(scenario, n_envs=n_envs, cost_limit=cost_limit, seed=seed, log_dir=log_dir)
-    
-    # 创建或加载模型
-    if pretrained_path is not None and os.path.exists(pretrained_path):
-        if verbose > 0:
-            print(f"Loading pretrained model: {pretrained_path}")
-        model = LagrangianPPO.load(
-            pretrained_path,
-            env=env,
-            cost_limit=cost_limit,
-            lagrangian_lr=lagrangian_lr,
-            lagrangian_max=lagrangian_max,
-            tensorboard_log=tensorboard_log,
-            verbose=verbose,
-        )
+        print("=" * 72 + "\n")
+
+    env = create_vec_env(
+        scenario,
+        n_envs=n_envs,
+        cost_limit=cost_limit,
+        seed=seed,
+        use_subprocess=use_subprocess,
+        normalize_obs=use_vec_normalize and bool(training_cfg.get('normalize_obs', True)),
+        normalize_reward=use_vec_normalize and bool(training_cfg.get('normalize_reward', False)),
+        log_dir=log_dir,
+    )
+
+    model_kwargs = dict(
+        env=env,
+        constraint_names=meta['names'],
+        constraint_limits=meta['limits'],
+        constraint_priorities=meta['priorities'],
+        cost_limit=cost_limit,
+        lagrangian_lr=lagrangian_lr,
+        lagrangian_init=lagrangian_init,
+        lagrangian_max=lagrangian_max,
+        lagrangian_update_mode='pid',
+        pid_kp=pid_kp,
+        pid_ki=pid_ki,
+        pid_kd=pid_kd,
+        learning_rate=float(ppo_cfg.get('learning_rate', 3e-4)),
+        n_steps=int(ppo_cfg.get('n_steps', 2048)),
+        batch_size=int(ppo_cfg.get('batch_size', 64)),
+        n_epochs=int(ppo_cfg.get('n_epochs', 10)),
+        gamma=float(ppo_cfg.get('gamma', 0.99)),
+        gae_lambda=float(ppo_cfg.get('gae_lambda', 0.95)),
+        clip_range=float(ppo_cfg.get('clip_range', 0.2)),
+        ent_coef=float(ppo_cfg.get('ent_coef', 0.01)),
+        vf_coef=float(ppo_cfg.get('vf_coef', 0.5)),
+        max_grad_norm=float(ppo_cfg.get('max_grad_norm', 0.5)),
+        tensorboard_log=tensorboard_log,
+        verbose=verbose,
+        seed=seed,
+    )
+
+    if pretrained_path:
+        model = CAMTSafePPO.load(pretrained_path, **model_kwargs)
     else:
-        model = LagrangianPPO(
-            'MlpPolicy',
-            env,
-            cost_limit=cost_limit,
-            lagrangian_lr=lagrangian_lr,
-            lagrangian_max=lagrangian_max,
-            learning_rate=3e-4,
-            n_steps=2048,
-            batch_size=64,
-            n_epochs=10,
-            gamma=0.99,
-            gae_lambda=0.95,
-            clip_range=0.2,
-            ent_coef=0.01,
-            vf_coef=0.5,
-            max_grad_norm=0.5,
-            tensorboard_log=tensorboard_log,
-            verbose=verbose,
-            seed=seed,
-        )
-    
-    # 设置回调
+        model = CAMTSafePPO('MlpPolicy', **model_kwargs)
+
     callbacks = [
         LagrangianCallback(cost_window=1000, verbose=verbose),
-        SafeRLLogger(log_freq=1000, log_dir=exp_dir, verbose=verbose),
+        SafeRLLogger(log_freq=int(logging_cfg.get('log_freq', 1000)), log_dir=exp_dir, verbose=verbose),
         ConstraintViolationCallback(
             violation_threshold=0.3,
             window_size=1000,
@@ -392,203 +280,75 @@ def train_single_scenario(
         CheckpointCallback(
             save_freq=max(total_timesteps // 10, 10000),
             save_path=os.path.join(exp_dir, 'checkpoints'),
-            name_prefix='model',
+            name_prefix='ca_mt_safe_ppo',
         ),
     ]
-    
-    # 训练
+
     model.learn(
         total_timesteps=total_timesteps,
         callback=CallbackList(callbacks),
-        progress_bar=True,
+        progress_bar=progress_bar,
     )
-    
-    # 保存最终模型
+
     model_path = os.path.join(exp_dir, 'final_model')
     model.save(model_path)
-    
-    # 保存归一化参数
-    env.save(os.path.join(exp_dir, 'vec_normalize.pkl'))
-    
-    # 保存训练配置
-    config = {
+    if isinstance(env, VecNormalize):
+        env.save(os.path.join(exp_dir, 'vec_normalize.pkl'))
+
+    run_config = {
+        'algorithm': 'CA-MT-SafePPO',
+        'task': env_config.task,
         'scenario': scenario,
-        'cost_limit': cost_limit,
-        'lagrangian_lr': lagrangian_lr,
-        'lagrangian_max': lagrangian_max,
+        'seed': seed,
         'total_timesteps': total_timesteps,
         'n_envs': n_envs,
-        'seed': seed,
-        'final_lagrangian': float(model.lagrangian_multiplier),
-        'final_avg_cost': float(model._avg_cost),
+        'cost_limit': cost_limit,
+        'lagrangian_lr': lagrangian_lr,
+        'lagrangian_init': lagrangian_init,
+        'lagrangian_max': lagrangian_max,
+        'constraint_names': meta['names'],
+        'constraint_limits': meta['limits'],
+        'constraint_priorities': meta['priorities'],
+        'constraint_weights': meta['weights'],
+        'final_stats': model.get_safe_rl_stats(),
     }
     with open(os.path.join(exp_dir, 'config.yaml'), 'w') as f:
-        yaml.dump(config, f, default_flow_style=False)
-    
+        yaml.safe_dump(run_config, f, sort_keys=False, allow_unicode=True)
+
     if verbose > 0:
-        print(f"\n{'='*60}")
-        print(f"Training completed!")
-        print(f"Final Lagrangian multiplier: {model.lagrangian_multiplier:.4f}")
-        print(f"Final average cost: {model._avg_cost:.4f}")
+        print("\n" + "=" * 72)
+        print("Training completed")
+        print(f"Final stats: {model.get_safe_rl_stats()}")
         print(f"Model saved to: {model_path}")
-        print(f"{'='*60}\n")
-    
+        print("=" * 72 + "\n")
+
     env.close()
     return model_path
 
 
-def train_cacrl(
-    stages: Optional[list] = None,
-    total_timesteps: int = 2_500_000,
-    n_envs: int = 8,
-    seed: int = 42,
-    output_dir: str = 'safe_rl/results',
-    exp_name: Optional[str] = None,
-    verbose: int = 1,
-    tensorboard: bool = True,
-) -> str:
-    """
-    CACRL 双维度课程训练。
-    
-    Args:
-        stages: 课程阶段列表（默认使用 DEFAULT_CACRL_STAGES）
-        total_timesteps: 总训练步数
-        n_envs: 并行环境数
-        seed: 随机种子
-        output_dir: 输出目录
-        exp_name: 实验名称
-        verbose: 输出详细程度
-        tensorboard: 是否使用 TensorBoard
-    
-    Returns:
-        最终模型保存路径
-    """
-    # 创建课程管理器
-    manager = CACRLManager(
-        stages=stages or DEFAULT_CACRL_STAGES,
-        verbose=verbose,
-    )
-    
-    # 创建输出目录
-    timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-    exp_name = exp_name or f"cacrl_{timestamp}"
-    exp_dir = os.path.join(output_dir, exp_name)
-    os.makedirs(exp_dir, exist_ok=True)
-    
-    if verbose > 0:
-        print(f"\n{'='*60}")
-        print(f"CACRL Curriculum Training")
-        print(f"{'='*60}")
-        print(f"Total stages: {manager.total_stages}")
-        print(f"Total timesteps budget: {total_timesteps:,}")
-        print(f"Output: {exp_dir}")
-        print(f"{'='*60}\n")
-    
-    last_model_path = None
-    
-    while not manager.is_completed:
-        config = manager.get_current_config()
-        stage_id = config['stage_id']
-        
-        if verbose > 0:
-            print(f"\n{'='*60}")
-            print(f"Stage {stage_id}/{manager.total_stages}: {config['stage_name']}")
-            print(f"Terrain: {config['terrain_config']}")
-            print(f"Min clearance: {config['min_clearance']}m")
-            print(f"Cost limit: {config['cost_limit']}")
-            print(f"Timesteps: {config['timesteps']:,}")
-            print(f"{'='*60}\n")
-        
-        # 训练当前阶段
-        stage_exp_name = f"stage{stage_id}"
-        model_path = train_single_scenario(
-            scenario=config['terrain_config'],
-            cost_limit=config['cost_limit'],
-            lagrangian_lr=0.01,
-            total_timesteps=config['timesteps'],
-            n_envs=n_envs,
-            seed=seed + stage_id,
-            output_dir=exp_dir,
-            exp_name=stage_exp_name,
-            pretrained_path=last_model_path,
-            verbose=verbose,
-            tensorboard=tensorboard,
-        )
-        
-        last_model_path = model_path
-        
-        # 评估并决定是否进阶
-        # TODO: 实现自动评估和进阶逻辑
-        # 目前简单地直接进阶
-        manager.advance()
-    
-    # 保存课程状态
-    manager.save(os.path.join(exp_dir, 'curriculum_state.yaml'))
-    
-    if verbose > 0:
-        print(f"\n{'='*60}")
-        print(f"CACRL Training Completed!")
-        print(f"Final model: {last_model_path}")
-        print(f"{'='*60}\n")
-    
-    return last_model_path
-
-
-def load_algorithm_config(config_path: str = 'safe_rl/configs/lagrangian_ppo.yaml') -> Dict[str, Any]:
-    """加载算法配置文件。"""
-    import os
-    if os.path.exists(config_path):
-        with open(config_path, 'r') as f:
-            return yaml.safe_load(f)
-    return {}
-
-
-def main():
-    """主函数。"""
+def main() -> None:
     args = parse_args()
-    
-    if args.curriculum == 'none':
-        # 加载算法配置（不是环境配置）
-        algo_config = load_algorithm_config()
-        lagrangian_cfg = algo_config.get('lagrangian', {})
-        
-        # 命令行参数优先，否则使用算法配置文件
-        cost_limit = args.cost_limit
-        lagrangian_lr = args.lagrangian_lr
-        lagrangian_max = lagrangian_cfg.get('max_value', 5.0)
-        
-        if cost_limit is None:
-            cost_limit = lagrangian_cfg.get('cost_limit', 25.0)
-        if lagrangian_lr is None:
-            lagrangian_lr = lagrangian_cfg.get('learning_rate', 0.01)
-        
-        train_single_scenario(
-            scenario=args.scenario,
-            cost_limit=cost_limit,
-            lagrangian_lr=lagrangian_lr,
-            lagrangian_max=lagrangian_max,
-            total_timesteps=args.timesteps,
-            n_envs=args.n_envs,
-            seed=args.seed,
-            output_dir=args.output_dir,
-            exp_name=args.exp_name,
-            pretrained_path=args.pretrained,
-            verbose=args.verbose,
-            tensorboard=args.tensorboard,
-        )
-    elif args.curriculum == 'cacrl':
-        # CACRL 课程训练
-        train_cacrl(
-            total_timesteps=args.timesteps,
-            n_envs=args.n_envs,
-            seed=args.seed,
-            output_dir=args.output_dir,
-            exp_name=args.exp_name,
-            verbose=args.verbose,
-            tensorboard=args.tensorboard,
-        )
-    else:
-        raise ValueError(f"Unsupported curriculum mode: {args.curriculum}")
+    train_single_scenario(
+        scenario=args.scenario,
+        total_timesteps=args.timesteps,
+        n_envs=args.n_envs,
+        seed=args.seed,
+        output_dir=args.output_dir,
+        exp_name=args.exp_name,
+        pretrained_path=args.pretrained,
+        cost_limit=args.cost_limit,
+        lagrangian_lr=args.lagrangian_lr,
+        lagrangian_init=args.lagrangian_init,
+        lagrangian_max=args.lagrangian_max,
+        pid_kp=args.pid_kp,
+        pid_ki=args.pid_ki,
+        pid_kd=args.pid_kd,
+        use_subprocess=not args.no_subprocess,
+        use_vec_normalize=not args.no_vec_normalize,
+        progress_bar=args.progress_bar,
+        verbose=args.verbose,
+        tensorboard=args.tensorboard,
+    )
 
 
 if __name__ == '__main__':

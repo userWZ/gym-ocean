@@ -2,6 +2,7 @@
 # Path following with energy budget constraint
 
 task: path_following
+max_steps: 3000
 
 rewards:
   - tracking
@@ -9,23 +10,47 @@ rewards:
 reward_weights:
   tracking: 1.0
 
-# Cost constraints for Safe RL
-costs:
-  - collision
-  - energy
-
-cost_configs:
+# Safe RL costs are task-independent and exposed through info["cost_terms"].
+constraints:
+  enabled: [collision, energy, velocity, attitude]
+  hard: [collision]
+  limits:
+    collision: 0.0
+    energy: 0.10
+    velocity: 0.05
+    attitude: 0.05
+  priorities:
+    collision: 1.0
+    energy: 0.5
+    velocity: 0.4
+    attitude: 0.4
+  weights:
+    collision: 1.0
+    energy: 0.2
+    velocity: 0.3
+    attitude: 0.3
+  collision:
+    safety_distance: 3.0
+    critical_distance: 1.5
   energy:
+    max_power: 180.0
     energy_budget: 30000.0
 
 env:
-
   current:
     preset: calm
+  terrain:
+    preset: flat
+    base_depth: -50.0
+  bounds:
+    x: [-250, 250]
+    y: [-250, 250]
+    z: [-60, 0]
 
 task_config:
   path:
     type: random_3d
+    n_waypoints: 10
+    spread: 220
   obstacles:
-    preset: none
-
+    preset: sparse

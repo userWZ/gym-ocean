@@ -120,7 +120,7 @@ python safe_rl/train.py \
 # 单阶段训练
 python safe_rl/train.py \
     --algo lagrangian_ppo \
-    --scenario terrain_following/safe_rl/stage3_strict \
+    --scenario terrain_following/safe_rl/stage4_obstacles \
     --cost-limit 0.05 \
     --total-timesteps 500000
 ```
@@ -138,7 +138,7 @@ python safe_rl/train_omnisafe.py \
 # 评估自定义 Safe RL 模型（含约束指标）
 python safe_rl/evaluate.py \
     --model-path results/safe_rl/best_model.zip \
-    --scenario terrain_following/safe_rl/stage3_strict \
+    --scenario terrain_following/safe_rl/stage4_obstacles \
     --episodes 50 \
     --output results/safe_rl_eval.json
 ```

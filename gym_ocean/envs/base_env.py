@@ -495,7 +495,9 @@ class BaseAUVEnv(gym.Env, ABC):
             cost_terms = {
                 'components': {}, 'total': 0.0, 'any_violation': False,
                 'violation_count': 0, 'values': {}, 'thresholds': {},
-                'violations': {},
+                'violations': {}, 'normalized_components': {},
+                'limits': {}, 'priorities': {},
+                'hard_violation': False, 'soft_violation': False,
             }
 
         termination_info = (
@@ -589,26 +591,48 @@ class BaseAUVEnv(gym.Env, ABC):
             min_obstacle_clearance=state_dict.get(
                 'min_obstacle_clearance', float('inf')),
             energy_monitor=self.energy_monitor,
+            state_dict=state_dict,
         )
 
         components = dict(constraint_info['costs'])
+        normalized_components = dict(constraint_info.get('normalized_costs', {}))
+        violations = dict(constraint_info.get('violations', {}))
+        values = dict(constraint_info.get('values', {}))
+        thresholds = dict(constraint_info.get('thresholds', {}))
         total_cost = constraint_info['total_cost']
+        any_violation = bool(constraint_info['any_violation'])
+        hard_violation = bool(constraint_info.get('hard_violation', False))
 
         if (state_dict.get('collided', False)
                 or state_dict.get('seafloor_collision', False)):
             components['collision_event'] = 1.0
+            normalized_components['collision_event'] = 1.0
+            violations['collision_event'] = True
+            values['collision_event'] = True
+            thresholds['collision_event'] = False
             total_cost += 1.0
+            any_violation = True
+            hard_violation = True
         else:
             components['collision_event'] = 0.0
+            normalized_components['collision_event'] = 0.0
+            violations['collision_event'] = False
+            values['collision_event'] = False
+            thresholds['collision_event'] = False
 
         cost_terms = {
             'components': components,
+            'normalized_components': normalized_components,
             'total': float(total_cost),
-            'any_violation': bool(constraint_info['any_violation']),
-            'violation_count': int(constraint_info['violation_count']),
-            'values': dict(constraint_info.get('values', {})),
-            'thresholds': dict(constraint_info.get('thresholds', {})),
-            'violations': dict(constraint_info.get('violations', {})),
+            'any_violation': any_violation,
+            'violation_count': int(sum(bool(v) for v in violations.values())),
+            'values': values,
+            'thresholds': thresholds,
+            'violations': violations,
+            'limits': dict(constraint_info.get('limits', {})),
+            'priorities': dict(constraint_info.get('priorities', {})),
+            'hard_violation': hard_violation,
+            'soft_violation': bool(constraint_info.get('soft_violation', False)),
         }
         return total_cost, cost_terms
 

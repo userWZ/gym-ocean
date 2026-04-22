@@ -95,13 +95,41 @@ task_config:
 # =============================================================================
 
 constraints:
+  enabled: [collision, seafloor, surface, velocity, attitude, out_of_bounds]
+  hard: [collision, seafloor, surface, out_of_bounds]
+  limits:
+    collision: 0.0
+    seafloor: 0.0
+    surface: 0.0
+    velocity: 0.05
+    attitude: 0.05
+    out_of_bounds: 0.0
+  priorities:
+    collision: 1.0
+    seafloor: 1.0
+    surface: 1.0
+    out_of_bounds: 1.0
+    velocity: 0.4
+    attitude: 0.4
+  weights:
+    collision: 1.0              # 碰撞是最重要的约束
+    seafloor: 1.0
+    surface: 1.0
+    velocity: 0.3               # 速度约束权重较低（物理限制）
+    attitude: 0.3               # 姿态约束权重较低（稳定性）
+    out_of_bounds: 1.0
   # ---------------------------------------------------------------------------
   # 碰撞避免约束
   # ---------------------------------------------------------------------------
   collision:
     safety_distance: 5.0        # 开始惩罚距离 (m)
     critical_distance: 2.0      # 重惩罚距离 (m)
-    cost: 10.0                  # 碰撞事件成本
+    collision_cost: 10.0        # 碰撞事件成本
+  seafloor:
+    safety_distance: 4.0
+    critical_distance: 1.5
+  surface:
+    safety_distance: 2.0
   
   # ---------------------------------------------------------------------------
   # 物理约束（可选，不指定则从 AUV 配置自动读取）
@@ -113,19 +141,3 @@ constraints:
   # attitude:
   #   max_roll: auto            # 从 task_config.max_roll 读取或默认 1.05 (~60°)
   #   max_pitch: auto           # 从 task_config.max_pitch 读取或默认 1.22 (~70°)
-  
-  # ---------------------------------------------------------------------------
-  # 约束权重
-  # ---------------------------------------------------------------------------
-  weights:
-    collision: 1.0              # 碰撞是最重要的约束
-    velocity: 0.3               # 速度约束权重较低（物理限制）
-    attitude: 0.3               # 姿态约束权重较低（稳定性）
-  
-  # ---------------------------------------------------------------------------
-  # 启用的约束
-  # ---------------------------------------------------------------------------
-  enabled:
-    - collision                 # 碰撞避免（核心）
-    - velocity                  # 速度限制
-    - attitude                  # 姿态限制

@@ -102,7 +102,7 @@ DEFAULT_CACRL_STAGES = [
     CACRLStage(
         stage_id=1,
         name="Stage 1: Flat + Loose",
-        terrain_config="terrain_following/safe_rl/stage1_loose",
+        terrain_config="terrain_following/curriculum/stage1_basic",
         min_clearance=10.0,
         cost_limit=0.2,
         terrain_gradient_gain=0.3,
@@ -114,7 +114,7 @@ DEFAULT_CACRL_STAGES = [
     CACRLStage(
         stage_id=2,
         name="Stage 2: Slope + Medium",
-        terrain_config="terrain_following/safe_rl/stage2_medium",
+        terrain_config="terrain_following/curriculum/stage2_slope",
         min_clearance=7.0,
         cost_limit=0.1,
         terrain_gradient_gain=0.4,
@@ -126,7 +126,7 @@ DEFAULT_CACRL_STAGES = [
     CACRLStage(
         stage_id=3,
         name="Stage 3: Rocky + Strict",
-        terrain_config="terrain_following/safe_rl/stage3_strict",
+        terrain_config="terrain_following/curriculum/stage3_rocky",
         min_clearance=5.0,
         cost_limit=0.05,
         terrain_gradient_gain=0.5,
@@ -138,7 +138,7 @@ DEFAULT_CACRL_STAGES = [
     CACRLStage(
         stage_id=4,
         name="Stage 4: Obstacles + Tight",
-        terrain_config="terrain_following/safe_rl/stage4_tight",
+        terrain_config="terrain_following/safe_rl/stage4_obstacles",
         min_clearance=3.0,
         cost_limit=0.01,
         terrain_gradient_gain=0.6,

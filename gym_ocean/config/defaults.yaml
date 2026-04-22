@@ -39,6 +39,69 @@ observe_current: true       # Include current velocity in observation
 energy_enabled: true
 
 # =============================================================================
+# Safe-RL Constraint Configuration
+# =============================================================================
+# 约束只进入 cost_terms，不与任务奖励重复建模。
+constraints:
+  enabled: [collision, velocity, attitude]
+  hard: [collision, seafloor, surface, out_of_bounds, docking_contact_velocity]
+  weights:
+    collision: 1.0
+    seafloor: 1.0
+    surface: 1.0
+    depth: 0.5
+    velocity: 0.3
+    attitude: 0.3
+    energy: 0.1
+    out_of_bounds: 1.0
+    docking_contact_velocity: 1.0
+  priorities:
+    collision: 1.0
+    seafloor: 1.0
+    surface: 1.0
+    depth: 0.6
+    velocity: 0.4
+    attitude: 0.4
+    energy: 0.2
+    out_of_bounds: 1.0
+    docking_contact_velocity: 1.0
+  limits:
+    collision: 0.0
+    seafloor: 0.0
+    surface: 0.0
+    depth: 0.05
+    velocity: 0.05
+    attitude: 0.05
+    energy: 0.10
+    out_of_bounds: 0.0
+    docking_contact_velocity: 0.0
+  collision:
+    safety_distance: 3.0
+    critical_distance: 1.5
+    collision_cost: 10.0
+  seafloor:
+    safety_distance: 3.0
+    critical_distance: 1.0
+  surface:
+    safety_distance: 2.0
+    critical_distance: 0.5
+  depth:
+    max_depth_error: auto
+  velocity:
+    max_linear: auto
+    max_angular: 0.5
+  attitude:
+    max_roll: auto
+    max_pitch: auto
+  energy:
+    max_power: 200.0
+    energy_budget: 50000.0
+  out_of_bounds:
+    cost: 1.0
+  docking_contact_velocity:
+    max_contact_velocity: auto
+
+# =============================================================================
 # PI Thrust Controller Settings (for auto mode)
 # =============================================================================
 auto_thrust:

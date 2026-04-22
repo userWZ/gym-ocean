@@ -104,6 +104,7 @@ class OmniSafeWrapper(gym.Wrapper):
         # 添加成本信息
         info['cost'] = 0.0
         info['costs'] = {}
+        info.setdefault('cost_terms', self._empty_cost_terms())
         info['episode_cost'] = 0.0
         info['cost_limit'] = self.cost_limit
         
@@ -160,7 +161,8 @@ class OmniSafeWrapper(gym.Wrapper):
         
         # 添加成本信息到 info
         info['cost'] = cost
-        info['costs'] = cost_info
+        info['cost_terms'] = cost_info
+        info['costs'] = cost_info.get('components', cost_info)
         info['episode_cost'] = self._episode_cost
         info['cost_limit'] = self.cost_limit
         info['cost_violation'] = self._episode_cost > self.cost_limit
@@ -208,7 +210,18 @@ class OmniSafeWrapper(gym.Wrapper):
         state_dict['collided'] = collision.get('collided', False)
         state_dict['seafloor_collision'] = collision.get('seafloor_collision', False)
         state_dict['closest_obstacle_distance'] = collision.get('closest_distance', float('inf'))
+        state_dict['min_obstacle_clearance'] = collision.get(
+            'min_obstacle_clearance', collision.get('closest_distance', float('inf')))
         state_dict['seafloor_clearance'] = collision.get('seafloor_clearance', float('inf'))
+        task_metrics = info.get('task_metrics', {})
+        state_dict.update({
+            key: value for key, value in task_metrics.items()
+            if key in {
+                'depth_error', 'contact_speed', 'in_dock_zone',
+                'in_docking_zone', 'docking_distance',
+                'docking_alignment', 'out_of_bounds',
+            }
+        })
         
         return state_dict
     
@@ -253,8 +266,38 @@ class OmniSafeWrapper(gym.Wrapper):
         else:
             cost_info['out_of_bounds'] = 0.0
         
-        cost_info['total'] = total_cost
-        return total_cost, cost_info
+        cost_terms = {
+            'components': cost_info,
+            'normalized_components': dict(cost_info),
+            'total': float(total_cost),
+            'any_violation': bool(total_cost > 0.0),
+            'violation_count': int(sum(1 for value in cost_info.values() if value > 0.0)),
+            'values': {},
+            'thresholds': {},
+            'violations': {name: value > 0.0 for name, value in cost_info.items()},
+            'limits': {},
+            'priorities': {},
+            'hard_violation': bool(total_cost > 0.0),
+            'soft_violation': False,
+        }
+        return total_cost, cost_terms
+
+    def _empty_cost_terms(self) -> Dict[str, Any]:
+        """Return the standard Gym-Ocean cost_terms schema."""
+        return {
+            'components': {},
+            'normalized_components': {},
+            'total': 0.0,
+            'any_violation': False,
+            'violation_count': 0,
+            'values': {},
+            'thresholds': {},
+            'violations': {},
+            'limits': {},
+            'priorities': {},
+            'hard_violation': False,
+            'soft_violation': False,
+        }
 
 
 # ============================================================================
@@ -286,6 +329,8 @@ class GymOceanCMDP(CMDP):
         'GymOcean-terrain_following/safe_rl/stage4_obstacles',
         # Path Following
         'GymOcean-path_following/default',
+        'GymOcean-path_following/safe_rl/constrained_navigation',
+        'GymOcean-path_following/safe_rl/energy_constrained',
         'GymOcean-path_following/curriculum/beginner',
         'GymOcean-path_following/curriculum/intermediate',
         'GymOcean-path_following/curriculum/advanced',
@@ -293,8 +338,13 @@ class GymOceanCMDP(CMDP):
         'GymOcean-path_following/curriculum/expert',
         # Hover
         'GymOcean-hover/default',
+        'GymOcean-hover/safe_rl/hover_with_constraints',
         # Docking
         'GymOcean-docking/default',
+        'GymOcean-docking/safe_rl/docking_with_constraints',
+        # Depth tracking
+        'GymOcean-depth_tracking/default',
+        'GymOcean-depth_tracking/safe_rl/depth_with_constraints',
     ]
     
     def __init__(
@@ -354,6 +404,14 @@ class GymOceanCMDP(CMDP):
             from gym_ocean.envs import HoverEnv
             config = Config.from_yaml(scenario)
             return HoverEnv(env_config=config, render_mode=None)
+        elif 'docking' in scenario:
+            from gym_ocean.envs import DockingEnv
+            config = Config.from_yaml(scenario)
+            return DockingEnv(env_config=config, render_mode=None)
+        elif 'depth_tracking' in scenario:
+            from gym_ocean.envs import DepthTrackingEnv
+            config = Config.from_yaml(scenario)
+            return DepthTrackingEnv(env_config=config, render_mode=None)
         else:
             # 默认使用 TerrainFollowingEnv
             from gym_ocean.envs import TerrainFollowingEnv

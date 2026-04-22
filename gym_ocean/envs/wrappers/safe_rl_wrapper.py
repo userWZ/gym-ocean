@@ -223,13 +223,14 @@ class SafeRLWrapper(gym.Wrapper):
         self.episode_cost = 0.0
         self._step_count = 0
         self._collision_count = 0
-        self._violation_counts = {name: 0 for name in self.constraint_config.enabled_constraints}
+        self._violation_counts = {name: 0 for name in self._enabled_constraint_names()}
         self._last_action = None
         self._last_state_dict = {}
 
         # Add Safe RL info
         info['cost'] = 0.0
         info['costs'] = {}
+        info.setdefault('cost_terms', self._empty_cost_terms())
         info['cost_limit'] = self.cost_limit
         info['constraint'] = self._empty_constraint_info()
 
@@ -276,7 +277,8 @@ class SafeRLWrapper(gym.Wrapper):
 
         # Update info
         info['cost'] = cost
-        info['costs'] = cost_breakdown
+        info['cost_terms'] = cost_breakdown
+        info['costs'] = cost_breakdown.get('components', cost_breakdown)
         info['episode_cost'] = self.episode_cost
         info['cost_limit'] = self.cost_limit
         info['cost_limit_exceeded'] = cost_limit_exceeded
@@ -442,8 +444,24 @@ class SafeRLWrapper(gym.Wrapper):
         cost_breakdown['total'] = total_cost
         constraint_info['total_cost'] = total_cost
         constraint_info['any_violation'] = any(constraint_info['violations'].values())
+        constraint_info['hard_violation'] = constraint_info['any_violation']
+        constraint_info['soft_violation'] = False
 
-        return total_cost, cost_breakdown, constraint_info
+        cost_terms = {
+            'components': cost_breakdown,
+            'normalized_components': dict(cost_breakdown),
+            'total': float(total_cost),
+            'any_violation': bool(constraint_info['any_violation']),
+            'violation_count': int(sum(bool(v) for v in constraint_info['violations'].values())),
+            'values': dict(constraint_info['values']),
+            'thresholds': dict(constraint_info['thresholds']),
+            'violations': dict(constraint_info['violations']),
+            'limits': {},
+            'priorities': {},
+            'hard_violation': bool(constraint_info['hard_violation']),
+            'soft_violation': bool(constraint_info['soft_violation']),
+        }
+        return total_cost, cost_terms, constraint_info
 
     def _extract_state_dict(self, info: Dict[str, Any]) -> Dict[str, Any]:
         """Extract state information needed for cost computation."""
@@ -452,11 +470,23 @@ class SafeRLWrapper(gym.Wrapper):
         collision = info.get('collision', {})
         state_dict['collided'] = collision.get('collided', False)
         state_dict['closest_obstacle_distance'] = collision.get('closest_distance', float('inf'))
+        state_dict['min_obstacle_clearance'] = collision.get(
+            'min_obstacle_clearance', collision.get('closest_distance', float('inf')))
         state_dict['seafloor_collision'] = collision.get('seafloor_collision', False)
+        state_dict['seafloor_clearance'] = collision.get('seafloor_clearance', float('inf'))
 
         # From waypoint info
-        waypoint_info = info.get('task_metrics', {}).get('waypoints', {})
+        task_metrics = info.get('task_metrics', {})
+        waypoint_info = task_metrics.get('waypoints', {})
         state_dict['goal_distance'] = waypoint_info.get('goal_distance', 0.0)
+        state_dict.update({
+            key: value for key, value in task_metrics.items()
+            if key in {
+                'depth_error', 'contact_speed', 'in_dock_zone',
+                'in_docking_zone', 'docking_distance',
+                'docking_alignment', 'out_of_bounds',
+            }
+        })
 
         # Vehicle state
         env = self.env.unwrapped if hasattr(self.env, 'unwrapped') else self.env
@@ -477,8 +507,13 @@ class SafeRLWrapper(gym.Wrapper):
             'violations': cost_info.get('violations', {}),
             'values': cost_info.get('values', {}),
             'thresholds': cost_info.get('thresholds', {}),
+            'normalized_components': cost_info.get('normalized_components', {}),
+            'limits': cost_info.get('limits', {}),
+            'priorities': cost_info.get('priorities', {}),
             'total_cost': cost_info.get('total', 0.0),
             'any_violation': cost_info.get('any_violation', False),
+            'hard_violation': cost_info.get('hard_violation', False),
+            'soft_violation': cost_info.get('soft_violation', False),
         }
         
         collision = info.get('collision', {})
@@ -493,8 +528,30 @@ class SafeRLWrapper(gym.Wrapper):
             'violations': {},
             'values': {},
             'thresholds': {},
+            'normalized_components': {},
+            'limits': {},
+            'priorities': {},
             'total_cost': 0.0,
             'any_violation': False,
+            'hard_violation': False,
+            'soft_violation': False,
+        }
+
+    def _empty_cost_terms(self) -> Dict[str, Any]:
+        """Return the standard cost_terms schema with zero values."""
+        return {
+            'components': {},
+            'normalized_components': {},
+            'total': 0.0,
+            'any_violation': False,
+            'violation_count': 0,
+            'values': {},
+            'thresholds': {},
+            'violations': {},
+            'limits': {},
+            'priorities': {},
+            'hard_violation': False,
+            'soft_violation': False,
         }
 
     def _compute_csr(self) -> float:
@@ -503,18 +560,27 @@ class SafeRLWrapper(gym.Wrapper):
             return 1.0
         
         total_violations = sum(self._violation_counts.values())
-        n_constraints = len(self.constraint_config.enabled_constraints)
+        enabled = self._enabled_constraint_names()
+        n_constraints = len(enabled)
         
         if n_constraints == 0:
             return 1.0
         
         # CSR = 1 - (violation_steps / total_steps) per constraint, averaged
         csr_per_constraint = []
-        for name in self.constraint_config.enabled_constraints:
+        for name in enabled:
             violations = self._violation_counts.get(name, 0)
             csr_per_constraint.append(1.0 - violations / self._step_count)
         
         return np.mean(csr_per_constraint)
+
+    def _enabled_constraint_names(self) -> List[str]:
+        env = self.env.unwrapped if hasattr(self.env, 'unwrapped') else self.env
+        env_config = getattr(env, 'env_config', None)
+        constraints = getattr(env_config, 'constraints', None)
+        if constraints is not None and hasattr(constraints, 'enabled'):
+            return list(constraints.enabled)
+        return list(self.constraint_config.enabled_constraints)
 
     def get_cost_info(self) -> Dict[str, Any]:
         """Get current cost information."""

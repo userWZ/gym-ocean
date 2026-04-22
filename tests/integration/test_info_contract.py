@@ -52,7 +52,20 @@ def _assert_termination_schema(termination):
 
 def _assert_cost_terms_schema(cost_terms):
     assert isinstance(cost_terms, dict)
-    for key in ['components', 'total', 'any_violation', 'violation_count', 'values', 'thresholds', 'violations']:
+    for key in [
+        'components',
+        'normalized_components',
+        'total',
+        'any_violation',
+        'violation_count',
+        'values',
+        'thresholds',
+        'violations',
+        'limits',
+        'priorities',
+        'hard_violation',
+        'soft_violation',
+    ]:
         assert key in cost_terms, f"cost_terms 缺少字段: {key}"
 
 

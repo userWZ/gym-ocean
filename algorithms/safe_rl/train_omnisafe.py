@@ -11,7 +11,7 @@ OmniSafe 是北大开发的 Safe RL 标准库，发表于 JMLR 2024。
 
 使用示例:
     # 训练 PPOLag
-    python train_omnisafe.py --algo PPOLag --scenario terrain_following/curriculum/stage3_rocky
+    python train_omnisafe.py --algo PPOLag --scenario terrain_following/safe_rl/stage4_obstacles
     
     # 训练 CPO
     python train_omnisafe.py --algo CPO --scenario terrain_following/curriculum/stage3_rocky
@@ -34,7 +34,9 @@ import numpy as np
 import torch
 
 # 添加项目路径
-sys.path.insert(0, str(Path(__file__).parent.parent))
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+OUTPUT_ROOT = Path(__file__).parent / 'output' / 'omnisafe'
+sys.path.insert(0, str(PROJECT_ROOT))
 
 import gymnasium as gym
 import omnisafe
@@ -124,7 +126,7 @@ def create_omnisafe_config(
 
 def train_safe_rl(
     algo: str = 'PPOLag',
-    scenario: str = 'terrain_following/curriculum/stage3_rocky',
+    scenario: str = 'terrain_following/safe_rl/stage4_obstacles',
     total_steps: int = 1_000_000,
     cost_limit: float = 25.0,
     seed: int = 0,
@@ -160,7 +162,7 @@ def train_safe_rl(
     # 创建输出目录
     if output_dir is None:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        output_dir = f"baselines/results/safe_rl/{algo}_{scenario.replace('/', '_')}_{timestamp}"
+        output_dir = str(OUTPUT_ROOT / f"{algo}_{scenario.replace('/', '_')}_{timestamp}")
     
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
@@ -271,7 +273,7 @@ def main():
     - P3O        Penalized Proximal Policy Optimization
 
 示例:
-  python train_omnisafe.py --algo PPOLag --scenario terrain_following/curriculum/stage3_rocky
+  python train_omnisafe.py --algo PPOLag --scenario terrain_following/safe_rl/stage4_obstacles
   python train_omnisafe.py --algo CPO --cost-limit 10.0 --total-steps 2000000
   python train_omnisafe.py --algo FOCOPS --seed 42 --device cuda
         """,
@@ -286,7 +288,7 @@ def main():
     parser.add_argument(
         '--scenario', '-s',
         type=str,
-        default='terrain_following/curriculum/stage3_rocky',
+        default='terrain_following/safe_rl/stage4_obstacles',
         help='场景配置名称',
     )
     parser.add_argument(

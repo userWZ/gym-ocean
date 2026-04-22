@@ -9,6 +9,7 @@ description: 守护 tests/ 目录，确保任何对主库的修改都有对应�
 
 ## 适用场景 (When to use this skill)
 - 用户修改了底层模型（例如 `gym_ocean/environment/` 或 `gym_ocean/vehicles/`）的核心逻辑。
+- 用户修改了任务环境、reward、termination、success condition、配置加载或 DRL 训练/eval 入口。
 - 跑批量测试全线飘红（如修改了一个基类导致一堆依赖它的任务环境报错）。
 - 用户让你给某个刚写完但没测试的文件“补全单元测试”。
 
@@ -31,3 +32,6 @@ description: 守护 tests/ 目录，确保任何对主库的修改都有对应�
 5.  **强制规则约束 (Mandatory Rules)**：
     -   你必须提供全中文解释。
     -   如果在修改测试代码时加了注释，必须也是中文。
+6.  **DRL 环境验证联动**：
+    -   修改 `gym_ocean/envs/`、`gym_ocean/environment/`、`gym_ocean/vehicles/`、reward、termination 或 config 后，测试通过只代表工程正确性，不代表环境可训练。
+    -   若该环境将被训练实验引用，必须建议继续执行 `env-validation-loop` 和 `env-trainability-gate`。

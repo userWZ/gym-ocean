@@ -1,0 +1,301 @@
+---
+name: training-research-loop
+description: >-
+  在 Gym-Ocean 中做深度强化学习工程研究时使用。覆盖 Gymnasium 环境验证、
+  trainability gate、远程 GPU 训练、pilot tuning、多 seed confirmation、消融、
+  监控、审计、verified result registry 和 result-to-claim。适用于用户要求设计或执行
+  DRL 实验体系、baseline/safe_rl/residual_rl/pinn 训练、环境可训练性验证、
+  agent/subagent/automation 工作流，或提到 ARIS、autoresearch、ResearchClaw。
+---
+
+# Gym-Ocean DRL Research Loop
+
+## 目标
+
+Gym-Ocean 既是 Gymnasium 环境仓库，也是 DRL 算法实验仓库。任何训练结论都必须同时
+满足环境可信和训练可信：
+
+```text
+Environment Track:
+env contract -> API/config preflight -> invariants -> random rollout
+-> trainability smoke -> env validation verdict
+
+Training Track:
+training contract -> bridge/preflight -> sanity -> baseline
+-> pilot tuning -> confirmation/ablation -> audit -> result-to-claim
+```
+
+核心边界：
+
+- 环境验证先于训练结论。
+- `autoresearch` 风格 pilot 只负责发现候选。
+- ARIS 风格 confirmation/audit/result-to-claim 才能把候选升级为可防守证据。
+- 所有 claim 数字必须能追溯到 env validation、run context、episode evidence 和
+  `verified_results.jsonl`。
+
+## 必读顺序
+
+1. 先读仓库根目录 `CURRENT_FOCUS.md` 和 `AGENTS.md`，确认当前分支边界。
+2. 若任务涉及新建/修改/验证环境，同时使用 `env-validation-loop`；修改 `gym_ocean/envs/`
+   或 `gym_ocean/environment/` 时同时使用 `env_architect` 和 `tdd_guardian`。
+3. 若任务涉及 `config/` YAML 层级覆盖，同时使用 `yaml_master`；训练引用新 preset 前必须有
+   环境验证记录或明确标记 exploratory。
+4. 若任务涉及远程 GPU、tmux、overnight 队列或用户明确说不要本地训练，同时使用
+   `remote-experiment-runner`、`runtime-watchdog` 和 `training-quality-monitor`。
+5. 若任务涉及 PPO/SAC/TD3/DDPG、VecEnv、action noise、EvalCallback 或 seed，可同时使用
+   `stable-baselines3-specialist`。
+6. 若任务涉及 success_rate、termination、reward/eval 不一致，使用 `rl-eval-auditor`。
+
+## Gym-Ocean 边界
+
+- 算法训练、评估和实验入口放在 `algorithms/<algo>/`，不要把算法实现放回 `gym_ocean/`。
+- 训练产物写入 `algorithms/<algo>/output/`。
+- 评估、图表、轨迹、视频、审计和 claim 结果写入
+  `algorithms/<method>/result/<run_id>/`。
+- 环境验证结果写入 `analysis/env_validation/result/<env_validation_id>/`，不归属于某个算法。
+- 长期维护文档才放 `documents/architecture/` 或 `documents/guides/` 并原位更新。
+- 历史实验总结如需进入 `documents/experiments/`，文件名使用 `YYYY-MM-DD_topic.md`，并带 YAML front matter。
+
+## 产物约定
+
+环境验证 run 优先维护：
+
+- `ENV_CONTEXT.json`
+- `ENV_CONTRACT.md`
+- `config_snapshot/`
+- `rollout_checks/random_policy_summary.json`
+- `rollout_checks/random_policy_episodes.tsv`
+- `trainability_smoke/results_summary.json`
+- `reports/ENV_VALIDATION_REPORT.md`
+- `audit/ENV_AUDIT.json`
+- `index.json`
+
+训练 run 优先在 `algorithms/<method>/result/<run_id>/` 维护：
+
+- `RUN_CONTEXT.json`
+- `METHOD_CONTEXT.json`
+- `ENV_DEPENDENCIES.json`
+- `TRAINING_CONTRACT.md`：锁定 evaluator、数据划分、指标、预算、可改文件。
+- `EXPERIMENT_PLAN.md`：claim-driven 正式实验计划。
+- `results.tsv`：pilot search 每轮结果，通常不提交。
+- `EXPERIMENT_TRACKER.tsv`：正式实验状态表。
+- `PILOT_SEARCH_NOTES.md` 与 `PILOT_CANDIDATES.md`：pilot 经验和待确认候选。
+- `CONFIRMATION_PLAN.md`：多 seed / full budget 验证与消融矩阵。
+- `queue_manifest.yaml` 与 `queue_state.json`：多 job 队列配置和状态。
+- `TRAINING_MONITOR.md`：训练健康检查记录。
+- `EXPERIMENT_AUDIT.md` / `.json`：完整性审计。
+- `CLAIMS_FROM_RESULTS.md`：结果到 claim 的 verdict。
+- `verified_results.jsonl`：claim 可引用数字的唯一可信来源。
+- `index.json`：run 的机器可读入口。
+
+模板在本 skill 的 `templates/` 目录；确定性脚本在 `scripts/` 目录。
+
+## 阶段流程
+
+### Phase E0：Environment Contract
+
+任何正式训练前，先锁定任务环境定义：
+
+- scenario/config path 与 SHA256。
+- env class 与 Gymnasium id。
+- observation/action space 语义。
+- reward components。
+- termination/truncation reasons。
+- success condition。
+- 物理、安全、约束和边界不变量。
+- random rollout 和 trainability smoke 通过标准。
+
+### Phase E1：Environment Validation
+
+执行：
+
+- API/space/reset/step 检查。
+- 配置加载和 seed 确定性检查。
+- 物理/安全不变量检查。
+- reward/termination/success 审计。
+- random policy rollout。
+- PPO/SAC 短预算 trainability smoke。
+
+输出 verdict：`validated`、`validated_with_warnings`、`exploratory_only`、`failed`。
+
+### Phase T0：Training Contract
+
+冻结比较口径，防止 metric hacking、evaluator 漂移和环境漂移。
+
+必须记录：
+
+- primary metric、方向、最小有意义 delta 和解析方式。
+- secondary metrics：VRAM、吞吐、参数量、wall-clock、稳定性。
+- `env_validation_id`、`ENV_DEPENDENCIES.json`、scenario/config hash 和 known warnings。
+- immutable files：eval、metric、数据 split、tokenizer、参考配置。
+- editable files：训练 loop、模型结构、optimizer、schedule、loss、训练侧 config。
+- baseline / pilot / confirmation 命令。
+- pilot 与 confirmation 预算、timeout、seed policy。
+- keep / revert / crash / simplicity policy。
+
+有 immutable files 后，使用：
+
+```bash
+python .agents/skills/training-research-loop/scripts/check_immutable_hashes.py \
+  --contract algorithms/<algo>/result/<run_id>/TRAINING_CONTRACT.md \
+  --root .
+```
+
+### Phase T1：Bridge And Baseline
+
+先用 `drl-experiment-bridge` 将计划转成 argparse/config/queue/sanity/remote submit。
+训练第一件事永远是原始 baseline，不直接改代码。
+
+要求：
+
+- 命令必须来自 `TRAINING_CONTRACT.md`。
+- 环境依赖必须来自 `ENV_DEPENDENCIES.json`；环境未验证时 run 标记为 exploratory。
+- 日志重定向到文件，不把完整训练日志灌入上下文。
+- 解析 primary metric、episode-level evidence 和关键资源指标。
+- 记录到 `results.tsv` 和 `EXPERIMENT_TRACKER.tsv`。
+- baseline 跑不通时，先修 setup / pipeline bug，不进入研究改动。
+
+### Phase T2：Pilot Tuning
+
+采用 autoresearch 风格短预算搜索，但只允许 contract 允许的 DRL 调参：
+
+1. 记录起点 commit 和 git 状态。
+2. 形成一个单句 hypothesis。
+3. 只改 contract 允许的训练侧文件。
+4. commit 候选改动。
+5. 运行 pilot 命令，日志写入 `logs/pilot/` 或结果目录。
+6. 用机械规则解析 metric。
+7. 把成功、失败、OOM、crash 都写入 `results.tsv`。
+8. 指标变好或性能持平但更简单/更省资源则 keep；否则 reset 回起点。
+
+解析日志可用：
+
+```bash
+python .agents/skills/training-research-loop/scripts/extract_metrics.py \
+  --log path/to/run.log \
+  --metric-name success_rate \
+  --metric-regex '^success_rate:\s*([0-9.]+)' \
+  --memory-regex 'peak_vram_mb:\s*([0-9.]+)' \
+  --json-out path/to/metric.json
+```
+
+注意：如果当前 worktree 有用户未提交改动，不要使用 `git reset --hard` 覆盖它们。只在干净的专用分支或明确隔离的候选 commit 上执行 keep/revert。
+
+允许调参包括 learning rate、batch size、PPO n_steps/n_epochs、SAC/TD3/DDPG
+buffer/learning_starts/action noise、reward scale、normalization 和 seed 扩展。
+禁止修改 evaluator、success metric、environment ground truth、任务定义和已冻结环境配置。
+
+### Phase T3：Candidate Promotion
+
+把 pilot winner 升级成 confirmation 候选：
+
+- best metric candidate。
+- best simplicity candidate。
+- best cost / VRAM candidate。
+- 机制上最可信的 candidate。
+- 值得组合的 near miss。
+
+写入 `PILOT_CANDIDATES.md` 和 `CONFIRMATION_PLAN.md`，并明确每个候选需要哪些 ablation 才能支持 claim。
+
+### Phase T4：Confirmation And Ablation
+
+正式验证围绕 claim，而不是围绕“多跑一些 benchmark”。
+
+默认实验块：
+
+- sanity：最终预算设置下管线不坏。
+- baseline：相同预算和 evaluator 下重跑。
+- main candidate：候选方法。
+- decisive ablation：移除关键组件、替换为简单替代、控制参数/算力。
+- simplicity / cost check：同等指标下是否更简单、更省。
+- failure analysis：负例、压力场景或定性诊断。
+
+seed policy：
+
+- pilot 默认 1 seed。
+- confirmation 在随机性显著且预算允许时默认 3 seeds。
+- delta 小或方差大时增加 seeds。
+- 不允许只报告 best seed。
+
+### Phase T5：Queue, Watchdog And Monitor
+
+超过 5 个 job、有多 seed/grid、阶段依赖、OOM retry 或远程 overnight 时，使用 manifest 队列。
+
+队列必须持久化：
+
+- `queue_manifest.yaml`：计划。
+- `queue_state.json`：状态机。
+- per-job log：stdout/stderr。
+- expected output：JSON/CSV 可解析结果。
+
+监控分两层：
+
+- `runtime-watchdog`：SSH、tmux、GPU、log growth、result file growth、OOM、stale session。
+- `training-quality-monitor`：reward、loss、eval metric、success_rate、NaN/Inf、plateau、发散。
+
+每次监控必须追加到 `reports/TRAINING_MONITOR.md` 或当前 run 的 `TRAINING_MONITOR.md`。
+
+监控返回五类判断：
+
+- `CONTINUE`：健康或噪声可接受。
+- `WAIT`：信号不足，需要稍后再看。
+- `STOP`：NaN/Inf、反复发散、OOM loop、进程死、日志停滞等。
+- `INSPECT`：需要主 agent 或用户判断。
+- `COMPLETED`：全部 job 完成，进入 result ingest/audit。
+
+### Phase T6：Integrity Audit
+
+执行者不能自己给自己背书。审计应尽量由独立 reviewer/subagent 只读完成。
+
+检查：
+
+- 环境验证 verdict 是否允许当前 claim。
+- `ENV_DEPENDENCIES.json` 是否存在且 hash 匹配。
+- immutable file hash 是否变化。
+- ground truth 来源是否真实、是否使用模型输出冒充 GT。
+- metric 是否正确计算，是否自归一化。
+- episode-level evidence 是否存在。
+- `verified_results.jsonl` 是否覆盖 claim 数字。
+- claim 中的数字是否能在 result/log 中逐项找到。
+- metric 函数是否真的被调用。
+- planned seeds、crash、OOM 是否被完整记录。
+- 叙事范围是否超过实际任务、数据、seed 和预算。
+- reward 高但 success_rate 为 0、TD3/DDPG 异常一致、termination reason 异常等 RL-specific warning 是否标记。
+
+审计失败时，不要删除结果；要标记 non-comparable 或 integrity concern，并进入修复/重跑。
+
+### Phase T7：Result-To-Claim
+
+每个 claim 使用以下 verdict：
+
+- `supported`
+- `partially_supported`
+- `not_supported`
+- `unsupported_due_to_integrity_concern`
+- `not_evaluable_yet`
+
+只允许写证据支持的结论。一个短预算正结果不能写成 “robust / general / comprehensive / SOTA”。
+未进入 `verified_results.jsonl` 的数字不能写入 claim。环境 verdict 为 `failed` 或
+`exploratory_only` 时，正式算法 claim 必须降级。
+
+## 可复用子代理角色
+
+`.agents/subagents/` 中提供六个角色卡：
+
+- `training-experiment-planner.md`
+- `pilot-search-runner.md` / `pilot-tuning-runner.md`
+- `eval-integrity-auditor.md`
+- `training-monitor.md`
+- `runtime-watchdog.md`
+- `training-quality-monitor.md`
+- `env-benchmark-designer.md`
+- `env-integrity-auditor.md`
+- `ablation-designer.md`
+- `result-claim-judge.md`
+
+当用户明确要求 subagent/并行代理时，可把相应角色卡作为 spawn/delegation prompt 的来源。没有明确要求时，主 agent 直接按本 skill 执行。
+
+## 参考方法
+
+更完整的方法抽取见 `references/method-extraction.md`。DRL 双轨架构见
+`documents/guides/11_drl_research_agent_architecture.md`。需要复查设计来源时再读取，避免平时占用上下文。

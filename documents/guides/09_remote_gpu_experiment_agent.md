@@ -1,0 +1,118 @@
+---
+title: 远程 GPU 实验 Agent 指南
+version: 1.0.0
+created: 2026-04-20
+updated: 2026-04-20
+author: Wang Zihao
+status: draft
+---
+
+# 远程 GPU 实验 Agent 指南
+
+本文档定义 Gym-Ocean 中“本地编排、远程运行”的实验工作流。本地机器只负责同步代码、提交任务、查看日志和分析结果；训练与评估默认在远程 GPU 服务器执行。
+
+## 设计来源
+
+参考 `Auto-claude-code-research-in-sleep` 的实验队列思想，Gym-Ocean 的远程实验应拆成：实验计划、远程提交、状态监控、结果解析、完整性审计。每次正式训练前先做 sanity run，避免整夜实验消耗在入口错误或依赖错误上。
+
+参考 `karpathy/autoresearch` 的训练经验，实验应坚持 baseline first、固定预算、固定评估协议和简单可审计的结果文件。训练脚本可以复杂，但实验记录必须能回答：跑了什么、在哪台机器、用哪个 commit/worktree、是否完成、结果在哪里。
+
+## 节点定位
+
+| 节点 | 定位 | 默认 GPU | 状态 |
+| --- | --- | --- | --- |
+| `5090` | 单卡正式训练、快速验证、强单卡实验 | `0` | 可作为主力单卡节点 |
+| `ouc-server` | 多 seed、多配置、批量队列 | `0,1,2` | 可作为多 GPU 队列节点 |
+| `2080ti` | 小规模 sanity/smoke test、小预算单卡队列 | `0` | tmux 已可用，但不作为长任务主力 |
+
+`5090` 和 `ouc-server` 已配置 `auv` 环境、CUDA PyTorch、tmux 和仓库 DeployKey。`2080ti` 已配置用户级 tmux，能运行轻量 Python/CUDA 验证和小预算单卡队列，但因显存较小，不建议承担长时间或高显存自动队列。
+
+## 调度入口
+
+统一入口在：
+
+```bash
+python3 scripts/remote_gpu/remote_experiment.py
+```
+
+常用子命令：
+
+```bash
+# 查看节点清单
+python3 scripts/remote_gpu/remote_experiment.py inventory
+
+# 检查当前 worktree 对应远程目录的环境
+python3 scripts/remote_gpu/remote_experiment.py check 5090
+python3 scripts/remote_gpu/remote_experiment.py check ouc-server
+
+# 同步当前本地 worktree 到远程对应目录
+python3 scripts/remote_gpu/remote_experiment.py sync 5090
+
+# 提交远程实验
+python3 scripts/remote_gpu/remote_experiment.py submit 5090 --name baseline_sanity --sync -- \
+  python algorithms/baseline/train.py \
+    --scenario path_following/tests/test_path \
+    --timesteps 10000 \
+    --n-envs 2
+
+# 查看状态和日志
+python3 scripts/remote_gpu/remote_experiment.py status 5090
+python3 scripts/remote_gpu/remote_experiment.py tail 5090 <run_id>
+```
+
+## Worktree 映射
+
+脚本根据当前本地 worktree 目录名自动映射远程目录：
+
+| 本地 worktree | `5090` | `ouc-server` |
+| --- | --- | --- |
+| `gym_ocean` | `/home/wzh/gym-ocean` | `/disk1/all_users_sed/yangwj/gym-ocean` |
+| `gym_ocean_pinn` | `/home/wzh/gym_ocean_pinn` | `/disk1/all_users_sed/yangwj/gym_ocean_pinn` |
+| `gym_ocean_residual_rl` | `/home/wzh/gym_ocean_residual_rl` | `/disk1/all_users_sed/yangwj/gym_ocean_residual_rl` |
+| `gym_ocean_safe_rl` | `/home/wzh/gym_ocean_safe_rl` | `/disk1/all_users_sed/yangwj/gym_ocean_safe_rl` |
+| `gym_ocean_terrain_following` | `/home/wzh/gym_ocean_terrain_following` | `/disk1/all_users_sed/yangwj/gym_ocean_terrain_following` |
+
+如果某个临时 worktree 没有映射，可用 `--remote-dir` 显式指定远程目录。
+
+## 实验运行规范
+
+每个实验建议分三步：
+
+1. `check`：确认 SSH、GPU、`auv`、PyTorch、`gym_ocean`、Git fetch 都正常。
+2. `submit --sync`：先跑小预算 sanity run，例如 1 万到 5 万步。
+3. `submit`：sanity run 通过后，再提交完整预算、多 seed 或多配置实验。
+
+远程运行时，脚本会自动设置：
+
+```bash
+PATH=<remote auv env>/bin:$PATH
+PYTHONPATH=$PWD
+PYTHONUNBUFFERED=1
+CUDA_VISIBLE_DEVICES=<selected gpus>
+```
+
+这可以避免多 worktree 场景下 editable install 指向错误目录。
+
+## 产物约定
+
+算法产物仍遵循仓库规范：
+
+- 训练产物：`algorithms/<algo>/output/`
+- 评估与分析结果：`algorithms/<algo>/result/`
+- 远程调度日志：远程 worktree 下的 `.remote_runs/<run_id>/`
+
+`.remote_runs/<run_id>/` 中包含：
+
+- `run.sh`：实际提交的远程脚本
+- `run.log`：标准输出和错误日志
+- `command.txt`：原始实验命令
+- `git_branch` / `git_head`：运行时分支和提交
+- `started_at` / `finished_at` / `exit_code`：运行状态
+
+## 推荐策略
+
+- 需要快速单卡验证或 5090 显存优势时，优先用 `5090`。
+- 需要多 seed、多配置并行时，优先用 `ouc-server`，默认避开已占用风险更高的 GPU 3。
+- 需要入口 smoke test 或小预算单卡验证时，可以使用 `2080ti`，但不要默认提交长任务。
+- 如果本地有未提交改动，提交远程实验时使用 `--sync`；如果只依赖远程仓库提交，可先让远程 `git fetch/pull`，再提交实验。
+- 不默认使用 `rsync --delete`，避免误删远程实验产物。

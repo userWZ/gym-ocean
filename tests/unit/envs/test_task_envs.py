@@ -80,6 +80,30 @@ class TestHoverEnv:
         assert env is not None
         env.close()
 
+    @pytest.mark.unit
+    def test_hover_env_with_bluerov2(self):
+        """HoverEnv 应能接入全驱动 BlueROV2。"""
+        from gym_ocean.config import Config
+        from gym_ocean.envs import HoverEnv
+
+        config = Config(task='hover', vehicle_type='bluerov2', thrust_mode='manual')
+        env = HoverEnv(env_config=config, render_mode=None)
+        try:
+            obs, info = env.reset()
+            assert obs is not None
+            assert env.action_space.shape == (8,)
+            action = np.zeros(8, dtype=np.float32)
+            next_obs, reward, terminated, truncated, step_info = env.step(action)
+
+            assert next_obs is not None
+            assert isinstance(reward, (int, float))
+            assert isinstance(terminated, bool)
+            assert isinstance(truncated, bool)
+            assert isinstance(step_info, dict)
+            assert info['task_name'] == 'hover'
+        finally:
+            env.close()
+
 
 # ============================================================================
 # DockingEnv Tests

@@ -1,8 +1,9 @@
 ---
 title: 地形与洋流构建架构
-version: 1.1.0
+version: 1.2.0
 created: 2026-03-03
-updated: 2026-03-03
+updated: 2026-04-19
+author: Gym-Ocean Team
 status: published
 ---
 
@@ -533,12 +534,16 @@ class BaseAUVEnv(gym.Env):
 
     def reset(self, seed=None):
         # Gymnasium 标准种子管理
-        super().reset(seed=seed)
-        if seed is not None:
-            np.random.seed(seed)  # 全局 seed 兼容
+        reset_seed = self._resolve_reset_seed(seed)
+        super().reset(seed=reset_seed)
+        self._episode_seed = self._resolve_episode_seed(reset_seed)
 
-        # 生成环境
-        self._environs = self._environs_generator.generate(self._environs_config)
+        # 生成环境；地形和洋流使用从 episode seed 派生的局部随机源
+        self._environs = self._environs_generator.generate(
+            self._environs_config,
+            terrain_rng=np.random.default_rng(self._get_component_seed("terrain")),
+            current_seed=self._get_component_seed("current"),
+        )
         self.terrain = self._environs.terrain
         self.current = self._environs.current
         self.bounds = self._environs.bounds
@@ -561,7 +566,8 @@ class BaseAUVEnv(gym.Env):
 **每次 `reset()` 都会重新生成地形和洋流**。这意味着：
 - 如果使用随机性预设（如 `complex`），每次 reset 的地形噪声不同
 - 如果洋流含涡旋（如 `rough`），涡旋位置每次重新约束生成
-- `seed` 参数确保重复性：同一 seed 产生相同的地形和洋流
+- 显式 `reset(seed=...)` 确保重复性：同一 seed 产生相同的地形和洋流
+- 配置中的 seed 只用于首次无参 `reset()` 初始化主随机流，后续无参 `reset()` 会继续推进随机流
 
 ---
 
@@ -607,4 +613,4 @@ class BaseAUVEnv(gym.Env):
 | `obstacles=[]` 传给 CurrentPreset | 涡旋无障碍物约束（障碍物由任务层后续生成） |
 | 涡旋生成不考虑 AUV 位置 | 航路点生成阶段通过 `Current.is_safe_from_eddies()` 确保路径远离涡旋 |
 | 每次 `reset()` 重新生成 | 地形噪声和涡旋位置会变化 |
-| `seed` 控制重复性 | `np.random.seed(seed)` 全局播种确保一致性 |
+| `seed` 控制重复性 | `BaseAUVEnv` 使用 Gymnasium `np_random`，并为地形、洋流等组件派生局部 seed |

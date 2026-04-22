@@ -1,8 +1,8 @@
 ---
 title: 配置指南
-version: 2.0.0
+version: 2.1.0
 created: 2025-12-17
-updated: 2026-03-04
+updated: 2026-04-17
 author: Gym-Ocean Team
 status: published
 ---
@@ -22,10 +22,12 @@ Gym-Ocean 使用分层配置系统，允许灵活地管理环境参数。配置�
 
 ### 2.1 载具配置 (`vehicle_type`)
 ```yaml
-vehicle_type: ntnu  # 可选: 'ntnu', 'remus100', 'tt_auv'
+vehicle_type: ntnu  # 可选: 'ntnu', 'remus100', 'tt_auv', 'bluerov2'
 ```
 - `ntnu`: 轻量级 AUV，适合快速训练（默认使用 RK4 积分器）。
 - `remus100`: 高保真模型，模拟更精确。
+- `tt_auv`: 鱼雷型 AUV，兼容 TT_OA 项目动力学。
+- `bluerov2`: BlueROV2 Heavy 全驱动悬停载具，适合 `hover` 等定点/检查任务。
 
 ### 2.2 任务配置 (`task`)
 ```yaml
@@ -37,8 +39,15 @@ task: path_following
 ```yaml
 thrust_mode: manual # 可选: 'auto', 'manual'
 ```
-- `manual`: 动作空间为 3D [thrust, pitch, yaw]，直接控制推力。
-- `auto`: 动作空间为 2D [pitch, yaw]，使用内置 PI 控制器自动维持巡航速度。
+- `manual`: agent 直接输出 vehicle 声明的完整动作向量。
+- `auto`: 仅对 `vehicle.action_spec["auto_channels"]` 中声明的通道使用内置 PI 控制器，其余通道仍由 agent 输出。
+
+不同载具的动作维度不同：
+
+| `vehicle_type` | 动作维度 | 动作语义 |
+|---|---:|---|
+| `ntnu` / `remus100` / `tt_auv` | 3 | `[thrust, rudder, elevator]` |
+| `bluerov2` | 8 | `thruster_1 ... thruster_8` |
 
 ### 2.4 传感器配置 (`sonar`)
 ```yaml
@@ -113,6 +122,16 @@ config = Config(
     ),
 )
 env = PathFollowingEnv(env_config=config)
+```
+
+对于悬停任务，可以直接切换到全驱动车：
+
+```python
+from gym_ocean.config import Config
+from gym_ocean.envs import HoverEnv
+
+config = Config(task='hover', vehicle_type='bluerov2', thrust_mode='manual')
+env = HoverEnv(env_config=config)
 ```
 
 ### 3.4 使用 YAML 预设文件

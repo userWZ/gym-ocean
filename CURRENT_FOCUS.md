@@ -1,38 +1,66 @@
-# 当前研究焦点 (CURRENT RESEARCH FOCUS)
+# 当前工作上下文 (CURRENT OPERATING CONTEXT)
 
-> **⚠️ 注意**：本项目包含多个分离的研究分支（如 PINN、Safe-RL、Residual-RL、Terrain-Following 等）。
-> 每个分支的研究目标、技术栈限制和修改范围均不相同。
->
-> **AI 助手（Gemini/Claude/Cursor/Copilot）在接手本分支的任务时，必须以本文件的内容作为最高优先级的上下文。**
+> 本文件是 Gym-Ocean 的轻量任务路由，同时记录本 worktree 的 Safe-RL 当前重点。
+> 先用它判断任务属于哪条工作流，再按需读取对应模块、测试、skill 或文档。
 
-## 本分支 specific 准则 (research/safe-rl 分支)
+## 1. 当前仓库状态
 
-- **核心研究任务**：基于约束马尔可夫决策过程（CMDP）的 Safe RL 方法在 AUV 任务上的研究，重点包括 OmniSafe 框架集成、约束评估管线、Safe RL vs 无约束 RL 的系统性对比实验。
-- **技术栈与限制**：
-  - 推荐训练框架：**OmniSafe**（`algorithms/safe_rl/train_omnisafe.py`），支持 PPOLag / CPO / FOCOPS 等。
-  - 环境侧 Cost 管线：`gym_ocean/envs/components/safety/constraint_evaluator.py` → `BaseAUVEnv._compute_cost()` → `OmniSafeWrapper` / `SafeRLWrapper`。
-  - 自研 `LagrangianPPO`（`algorithms/safe_rl/train.py`）已标记弃用，但代码完整可参考。
-- **目录边界**：`gym_ocean/` 仅承载环境、Gym 接口与通用基础能力；算法训练、评估与实现统一维护在根目录 `algorithms/safe_rl/`。
-- **训练产物约定**：训练产物默认写入 `algorithms/safe_rl/output/`，评估与分析结果默认写入 `algorithms/safe_rl/result/`。
-- **配置体系**：
-  - `gym_ocean/config/terrain_following/safe_rl/stage4_obstacles.yaml`（地形跟踪 + 障碍约束）
-  - `gym_ocean/config/path_following/safe_rl/constrained_navigation.yaml`
-  - `gym_ocean/config/path_following/safe_rl/energy_constrained.yaml`
-  - `gym_ocean/config/hover/safe_rl/hover_with_constraints.yaml`
-- **已知技术债**（应在本分支修复）：
-  - `cacrl_manager.py`、`cacrl_stages.yaml`、`run_experiments.sh` 中旧阶段名（`stage1_loose` 等）残留，引用已不存在的 YAML。
-  - `documents/safe-rl/` 专属文档目录缺失（`documents/README.md` 约定应存在）。
-  - CACRL 自动评估与进阶逻辑未闭环（`train.py` ~520 行 TODO）。
-  - `OmniSafeWrapper` / `GymOceanCMDP` 缺少正式 pytest 用例。
-  - `evaluate.py` 默认 scenario 指向可能无效的旧 YAML 路径。
-- **专属文档目录**：Safe RL 相关文档应统一维护在 `documents/safe-rl/` 下（待创建）；实验记录放 `documents/experiments/`（需带日期前缀）。
-- **特化命令或测试**：
-  ```bash
-  pytest tests/unit/envs/test_safe_rl_wrapper.py
-  pytest tests/integration/test_complete_simulation.py -k "safe"
-  python algorithms/safe_rl/train_omnisafe.py --help
-  python algorithms/safe_rl/test_omnisafe.py
-  ```
+Gym-Ocean 现在同时承担两类职责：
+
+- **Gymnasium 环境仓库**：AUV 任务环境、海流/地形、车辆动力学、观测、奖励、wrapper、渲染。
+- **DRL 工程研究仓库**：baseline、Safe-RL、Residual-RL、PINN 等训练、评估、远程 GPU 队列、实验审计和结果到 claim。
+
+长期目录边界仍然保持：
+
+- `gym_ocean/`：环境、Gym 接口、车辆、海流、地形、可视化和通用基础能力。
+- `algorithms/`：训练、评估、算法实现和实验入口。
+- `analysis/env_validation/result/<env_validation_id>/`：环境验证证据。
+- `algorithms/<method>/output/`：模型、checkpoint、TensorBoard 等训练产物。
+- `algorithms/<method>/result/<run_id>/`：评估、指标、审计、claim、verified registry 和轻量证据。
+- `scripts/remote_gpu/`：本地编排、远程 GPU/tmux 执行与日志查看。
+
+## 2. 本 worktree 当前重点：research/safe-rl
+
+- **核心研究任务**：基于 CMDP 的 Safe RL 方法在 AUV 任务上的研究，重点包括 OmniSafe 集成、统一 constraint/cost 管线、CA-MT-SafePPO、Safe RL vs 无约束 RL 的系统性对比实验。
+- **算法入口**：
+  - `algorithms/safe_rl/train.py`：当前主线 CA-MT-SafePPO 训练入口。
+  - `algorithms/safe_rl/train_omnisafe.py`：OmniSafe PPOLag / CPO / FOCOPS 等集成入口。
+  - 自研旧 `LagrangianPPO` 保留为参考，不作为首选新增能力入口。
+- **环境侧 Cost 管线**：`gym_ocean/envs/components/safety/constraint_evaluator.py` -> `BaseAUVEnv._compute_cost()` -> `OmniSafeWrapper` / `SafeRLWrapper`。
+- **配置目录**：Safe-RL preset 统一放在 `gym_ocean/config/<task>/safe_rl/`；通用约束 schema 在 `gym_ocean/config/_core/constraints.py`。
+- **训练产物约定**：训练产物写入 `algorithms/safe_rl/output/`，评估与分析结果写入 `algorithms/safe_rl/result/`。
+- **专属文档目录**：Safe-RL 设计与方法文档放在 `documents/safe-rl/`；历史变更记录放在 `documents/changelog/`。
+
+## 3. 任务路由
+
+| 用户任务 | 优先读取/使用 | 默认边界 |
+| --- | --- | --- |
+| 修改 Safe-RL 算法、constraint、cost 或 wrapper | `algorithms/safe_rl/`、`gym_ocean/envs/components/safety/`、`tests/unit/envs/test_safe_rl_wrapper.py` | 算法实现不放回 `gym_ocean/` |
+| 修改 YAML preset 或配置加载 | `gym_ocean/config/`、`yaml_master` | 训练引用新 preset 前需要环境验证或标记 exploratory |
+| 修改或新增任务环境、reward、termination、wrapper | `gym_ocean/envs/`、相关 `tests/unit/`、`env_architect`、`tdd_guardian` | 必须保持 Gymnasium API、space、info contract 可测 |
+| 远程 GPU、tmux、整夜实验、队列监控 | `scripts/remote_gpu/`、`remote-experiment-runner`、`runtime-watchdog`、`training-quality-monitor` | 长训练优先远程运行，本地只做短 sanity |
+| 环境是否能支撑正式训练 claim | `env-validation-loop`、`env-trainability-gate`、`analysis/env_validation/result/` | 环境验证先于训练结论 |
+| 训练结果审计、数字引用、论文/报告 claim | `training-audit`、`verified-result-registry`、`training-result-to-claim` | 未注册到 `verified_results.jsonl` 的数字不得支撑正式 claim |
+
+## 4. 当前研究纪律
+
+- **环境验证先于训练结论**：新环境或重要环境改动如果要进入训练实验，必须有 `env_validation_id` 或明确标记为 `exploratory_only`。
+- **pilot 不是正式结论**：短预算训练只用于发现候选；正式 claim 需要 confirmation、审计和 verified registry。
+- **evaluator 和 metric 不可随意漂移**：进入训练 contract 后，评估脚本、primary metric、success condition、环境 ground truth 不应被训练搜索自动修改。
+- **远程训练先 sanity**：远程长任务前先跑小预算 sanity，并记录命令、commit/worktree、日志和结果路径。
+
+## 5. 推荐验证命令
+
+```bash
+pytest tests/unit/algorithms/test_ca_mt_safe_ppo.py
+pytest tests/unit/envs/test_constraint_evaluator.py
+pytest tests/unit/envs/test_safe_rl_wrapper.py
+pytest tests/unit/config/test_config.py
+pytest tests/integration/test_info_contract.py
+python algorithms/safe_rl/train.py --help
+python algorithms/safe_rl/train_omnisafe.py --help
+```
 
 ---
-*(研发人员提示：每次切换分支或开启新实验时，请更新上述内容以引导 AI 聚焦。)*
+
+维护提示：长期规则放在 `AGENTS.md`，详细流程放在 `documents/guides/` 或 `.agents/skills/`。

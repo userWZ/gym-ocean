@@ -36,14 +36,14 @@ class WaypointNavReward:
         waypoint_cfg = waypoint_cfg or {}
         proximity_cfg = proximity_cfg or {}
 
-        self.time_penalty = progress_cfg.get('time_penalty', -0.01)
-        self.per_waypoint_bonus = waypoint_cfg.get('per_waypoint', 50.0)
-        self.all_reached_bonus = waypoint_cfg.get('all_reached', 200.0)
-        self.heading_align_scale = progress_cfg.get('heading_align_scale', 1.0)
-        self.speed_target = progress_cfg.get('speed_target', 1.5)
-        self.speed_scale = progress_cfg.get('speed_scale', 1.0)
+        self.time_penalty = progress_cfg.get("time_penalty", -0.01)
+        self.per_waypoint_bonus = waypoint_cfg.get("per_waypoint", 50.0)
+        self.all_reached_bonus = waypoint_cfg.get("all_reached", 200.0)
+        self.heading_align_scale = progress_cfg.get("heading_align_scale", 1.0)
+        self.speed_target = progress_cfg.get("speed_target", 1.5)
+        self.speed_scale = progress_cfg.get("speed_scale", 1.0)
 
-        self.proximity_scale_dist = proximity_cfg.get('scale_dist', 30.0)
+        self.proximity_scale_dist = proximity_cfg.get("scale_dist", 30.0)
 
         self.n_waypoints = n_waypoints
         self.waypoint_threshold = waypoint_threshold
@@ -65,9 +65,9 @@ class WaypointNavReward:
         reward_components: Dict[str, float] = {}
         info: Dict[str, float] = {}
 
-        wp_distance = float(state_dict.get('wp_distance', self.max_leg_distance))
-        wp_just_reached = state_dict.get('wp_just_reached', False)
-        all_reached = state_dict.get('all_reached', False)
+        wp_distance = float(state_dict.get("wp_distance", self.max_leg_distance))
+        wp_just_reached = state_dict.get("wp_just_reached", False)
+        all_reached = state_dict.get("all_reached", False)
 
         # 1. 进度差分 + 时间惩罚
         if self._last_distance is None:
@@ -76,9 +76,9 @@ class WaypointNavReward:
         progress = self._last_distance - wp_distance
         r_progress = progress + self.time_penalty
 
-        reward_components['progress'] = float(np.clip(r_progress, -5.0, 5.0))
-        info['wp_distance'] = wp_distance
-        info['step_progress'] = progress
+        reward_components["progress"] = float(np.clip(r_progress, -5.0, 5.0))
+        info["wp_distance"] = wp_distance
+        info["step_progress"] = progress
 
         self._last_distance = wp_distance
 
@@ -87,57 +87,61 @@ class WaypointNavReward:
         if wp_just_reached:
             r_wp = self.per_waypoint_bonus
             self._last_distance = None
-        reward_components['waypoint_bonus'] = r_wp
+        reward_components["waypoint_bonus"] = r_wp
 
         # 3. 接近奖励：exp 衰减，距离越近值越大，引导"最后一公里"冲刺
         if not (wp_just_reached or all_reached):
             r_proximity = float(np.exp(-wp_distance / self.proximity_scale_dist))
         else:
             r_proximity = 0.0
-        reward_components['proximity'] = r_proximity
+        reward_components["proximity"] = r_proximity
 
         # 4 & 5. 航向对准 + 投影速度
-        attitude = state_dict.get('attitude', None)
-        wp_dir = state_dict.get('wp_direction', None)
-        velocity = state_dict.get('velocity', None)
+        attitude = state_dict.get("attitude", None)
+        wp_dir = state_dict.get("wp_direction", None)
+        velocity = state_dict.get("velocity", None)
 
         approach_speed = 0.0
         alignment = 0.0
 
-        if (attitude is not None and wp_dir is not None and velocity is not None
-                and not (wp_just_reached or all_reached)):
+        if (
+            attitude is not None
+            and wp_dir is not None
+            and velocity is not None
+            and not (wp_just_reached or all_reached)
+        ):
             wp_dir = np.asarray(wp_dir, dtype=float)
             vel = np.asarray(velocity[:3], dtype=float)
-            wp_d_norm = np.linalg.norm(wp_dir)
-            wp_xy_norm = np.linalg.norm(wp_dir[:2])
+            wp_distance = np.linalg.norm(wp_dir)
+            wp_xy_distance = np.linalg.norm(wp_dir[:2])
 
-            if wp_d_norm > 1e-6:
-                approach_speed = float(np.dot(vel, wp_dir / wp_d_norm))
+            if wp_distance > 1e-6:
+                approach_speed = float(np.dot(vel, wp_dir / wp_distance))
 
-            if wp_xy_norm > 1e-6:
-                yaw = float(attitude[2]) if hasattr(attitude, '__len__') else 0.0
+            if wp_xy_distance > 1e-6:
+                yaw = float(attitude[2]) if hasattr(attitude, "__len__") else 0.0
                 heading = np.array([np.cos(yaw), np.sin(yaw)])
-                wp_dir_xy = wp_dir[:2] / wp_xy_norm
+                wp_dir_xy = wp_dir[:2] / wp_xy_distance
                 alignment = float(np.dot(heading, wp_dir_xy))
 
         speed_ratio = np.clip(approach_speed / max(self.speed_target, 0.1), 0.0, 1.0)
         r_heading = alignment * speed_ratio * self.heading_align_scale
-        reward_components['heading_align'] = r_heading
+        reward_components["heading_align"] = r_heading
 
         # 速度奖励乘距离衰减因子：远处巡航几乎不得分，近处接近才值钱
         dist_gate = float(np.exp(-wp_distance / self.proximity_scale_dist))
         raw_speed = np.clip(approach_speed / max(self.speed_target, 0.1), -1.0, 1.0)
         r_speed = raw_speed * self.speed_scale * (0.2 + 0.8 * dist_gate)
-        reward_components['speed'] = r_speed
+        reward_components["speed"] = r_speed
 
         # 6. 姿态稳定性
-        if attitude is not None and hasattr(attitude, '__len__') and len(attitude) >= 3:
+        if attitude is not None and hasattr(attitude, "__len__") and len(attitude) >= 3:
             roll = float(attitude[0])
             pitch = float(attitude[1])
             r_stability = -(abs(roll) + 0.5 * abs(pitch))
         else:
             r_stability = 0.0
-        reward_components['stability'] = r_stability
+        reward_components["stability"] = r_stability
 
         # 7. 动作平滑度
         if self._last_action is not None:
@@ -146,24 +150,24 @@ class WaypointNavReward:
         else:
             action_change = 0.0
             r_smoothness = 0.0
-        reward_components['smoothness'] = r_smoothness
-        info['action_change'] = action_change
+        reward_components["smoothness"] = r_smoothness
+        info["action_change"] = action_change
 
         # 8. 碰撞惩罚
-        if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
-            reward_components['collision'] = -20.0
-            info['collision'] = True
+        if state_dict.get("collided", False) or state_dict.get("seafloor_collision", False):
+            reward_components["collision"] = -20.0
+            info["collision"] = True
         else:
-            reward_components['collision'] = 0.0
-            info['collision'] = False
+            reward_components["collision"] = 0.0
+            info["collision"] = False
 
         # 9. 全部到达
         if all_reached:
-            reward_components['success'] = self.all_reached_bonus
-            info['task_success'] = True
+            reward_components["success"] = self.all_reached_bonus
+            info["task_success"] = True
         else:
-            reward_components['success'] = 0.0
-            info['task_success'] = False
+            reward_components["success"] = 0.0
+            info["task_success"] = False
 
         self._last_action = np.array(action, copy=True)
         return reward_components, info

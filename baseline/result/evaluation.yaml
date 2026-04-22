@@ -1,8 +1,0 @@
-- config: configs/depth_tracking.yaml
-  env: DepthTracking
-  improvement: 0.9
-  ppo_length: 80.0
-  ppo_return: 838.9
-  ppo_std: 0.0
-  ppo_success: 1.0
-  random_return: 838.0

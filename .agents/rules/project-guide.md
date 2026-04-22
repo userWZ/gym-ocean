@@ -2,39 +2,43 @@
 trigger: always_on
 ---
 
-# Gym-Ocean AI 基础系统规范 (全局生效)
+# Gym-Ocean AI 基础系统规范（全局生效）
 
-> **适用范围**：本文件为 AI 提示词注入规则，核心内容浓缩自 `AGENTS.md`。
+> 适用范围：本文件为 AI 提示词注入规则，核心内容浓缩自 `AGENTS.md`。
+> 详细规则以仓库根目录 `AGENTS.md` 为准，当前任务路由以 `CURRENT_FOCUS.md` 为准。
 
-## 1. 优先级规则
+## 1. 上下文入口
 
-在处理本仓库的任何问题之前，**AI 助手必须首先执行以下优先级检查**：
-1. **最高优先级**：读取并遵循项目根目录下的 **`CURRENT_FOCUS.md`**。该文件定义了当前分支的具体研究目标、限制和焦点。
-2. **次高优先级**：遵从本文件及 `AGENTS.md` 中的架构与原则。
+1. 当前用户请求最高优先级。
+2. `AGENTS.md` 定义长期协作规范、目录边界、测试纪律和文档纪律。
+3. `CURRENT_FOCUS.md` 是轻量任务路由，用来判断任务属于环境、算法、远程实验、验证、审计还是文档工作流；它不再是单一分支的绝对限制。
+4. 任务相关时再读取 `.agents/skills/*/SKILL.md`、`documents/guides/`、模块代码和测试。
 
-## 2. 核心架构认知
+同一会话内，不必为每个子步骤反复重读入口文件；当用户切换研究方向、worktree、远程实验或 claim 目标时再重新确认。
 
-- 核心包- `gym_ocean/`：
+## 2. 核心架构
+
+- `gym_ocean/`：
   - `config/`（分层配置）
   - `environment/`（环境生成，包括 `terrain` 和 `current`）
-  - `envs/`（任务环境与 Gymnasium 封装，如 `path_following`, `hover`）
+  - `envs/`（任务环境与 Gymnasium 封装）
   - `vehicles/`（AUV 动力学模型）
-  - `visualization/`（渲染系统）等子模块。
-- 算法主目录- `algorithms/`：
-  - `baseline/`、`safe_rl/`、`residual_rl/`、`pinn/` 等算法子目录。
-  - 每个算法目录内使用 `train.py`、`evaluate.py` 作为训练与评估入口。
-  - 每个算法目录内自包含 `output/`（训练产物）与 `result/`（评估/分析结果）。
-- `scripts/`：bash 编排层，用于批量训练、网格搜索、多 seed 运行与实验调度。
-- **环境要求**：任何运行、安装、分析均预设处于名为 **`auv`** 的 conda 环境中。
-- **测试架构**：单元测试在 `tests/unit/` 中按组件（`vehicles/`, `envs/` 等）拆分；整体测试在 `tests/integration/`。运行命令通常为 `pytest tests/unit/`。
+  - `visualization/`（渲染系统）
+- `algorithms/`：baseline、safe_rl、residual_rl、pinn 等训练、评估和算法实现。
+- `analysis/env_validation/result/`：环境验证、random rollout、trainability smoke 和 verdict。
+- `algorithms/<method>/output/`：模型、checkpoint、TensorBoard 等训练产物。
+- `algorithms/<method>/result/<run_id>/`：评估、指标、审计、claim 和 verified registry。
+- `scripts/remote_gpu/`：远程 GPU、tmux、多 worktree 同步和日志查看。
+- `.agents/skills/`：环境验证、训练研究、远程运行、监控、审计和 result-to-claim workflow。
+- `tests/unit/`、`tests/integration/`：单元与集成测试。
 
 ## 3. 开发语言与执行纪律
 
-1. **统一中文**：所有对于用户的回答、日志解释、代码内的注释以及生成的文档，**必须强制使用中文（Chinese）**。
-2. **重构权限（无向后兼容顾虑）**：默认情况下修改代码无需考虑向后兼容，可以大刀阔斧地重构，除非用户主动提及需要兼容历史版本。
-3. **最小修改原则**：优先寻找现有组合接口（Wrapper、Factory），禁止生成冗长不兼容的新代码或者随意的深层次继承树。
-3. **目录边界纪律**：环境与 Gym 通用能力放在 `gym_ocean/`；训练、评估与算法实现放在 `algorithms/`；不要将算法实现重新放回 `gym_ocean/`。
-4. **训练产物纪律**：涉及训练/评估流程时，优先维护 `algorithms/<algo>/train.py`、`algorithms/<algo>/evaluate.py`，并默认使用该算法目录内的 `output/`、`result/`。
-5. **文档写入要求**：
-   - 具有探索性质的草稿、日志放在 `documents/experiments/` 或 `documents/changelog/`，且必须按 `YYYY-MM-DD_XXX.md` 前缀命名。
-   - 所有在 `documents/` 下创建或修改的 markdown 文件，**必须**带有 YAML 原数据前缀（包含 `title`, `version`, `created`, `updated`, `status`）。
+1. 统一中文：用户回复、日志解释和生成文档使用中文。
+2. 环境要求：默认使用 `auv` conda 环境。
+3. 重构权限：默认不需要保留向后兼容，除非用户主动要求。
+4. 目录边界：环境与 Gym 通用能力放在 `gym_ocean/`；训练、评估与算法实现放在 `algorithms/`。
+5. 证据纪律：环境验证先于正式训练 claim；pilot 只负责发现候选；claim 数字必须能追溯到 `verified_results.jsonl`。
+6. 远程训练：长训练、多 seed、overnight 或 GPU 密集实验优先使用 `scripts/remote_gpu/remote_experiment.py`。
+7. 测试纪律：修改核心环境、车辆、任务、配置或训练 pipeline 后，运行与风险匹配的单元、集成、sanity 或远程小预算验证。
+8. 文档纪律：长期文档原位更新；历史记录使用 `YYYY-MM-DD_topic.md`；`documents/` 下 Markdown 必须有 YAML front matter。

@@ -38,14 +38,15 @@ class WaypointNavEnv(BaseAUVEnv):
     配置文件：gym_ocean/config/waypoint_nav/default.yaml
     """
 
-    task_name = 'waypoint_nav'
-    _default_config_yaml = 'waypoint_nav/default'
+    task_name = "waypoint_nav"
+    _default_config_yaml = "waypoint_nav/default"
 
     def __init__(self, env_config=None, *args, **kwargs):
         if env_config is None:
             try:
                 from ...config import Config
-                env_config = Config.from_yaml('waypoint_nav/default')
+
+                env_config = Config.from_yaml("waypoint_nav/default")
             except Exception:
                 pass
 
@@ -62,9 +63,9 @@ class WaypointNavEnv(BaseAUVEnv):
 
         reward_configs = self.env_config.reward_configs
         self.reward_model = WaypointNavReward(
-            progress_cfg=reward_configs.get('progress', {}),
-            waypoint_cfg=reward_configs.get('waypoint_bonus', {}),
-            proximity_cfg=reward_configs.get('proximity', {}),
+            progress_cfg=reward_configs.get("progress", {}),
+            waypoint_cfg=reward_configs.get("waypoint_bonus", {}),
+            proximity_cfg=reward_configs.get("proximity", {}),
             n_waypoints=self._n_waypoints,
             waypoint_threshold=self._wp_threshold,
             max_leg_distance=self._max_leg_distance,
@@ -72,8 +73,7 @@ class WaypointNavEnv(BaseAUVEnv):
 
         task_bounds = ObsBounds(
             low=np.array([-1.0, -1.0, -1.0, 0.0, 0.0, 0.0], dtype=np.float32),
-            high=np.array([1.0, 1.0, 1.0, self._max_leg_distance, 1.0, 1.0],
-                          dtype=np.float32),
+            high=np.array([1.0, 1.0, 1.0, self._max_leg_distance, 1.0, 1.0], dtype=np.float32),
         )
         self.observation_space = self._build_obs_space(task_bounds)
 
@@ -84,8 +84,11 @@ class WaypointNavEnv(BaseAUVEnv):
     def _on_reset_complete(self) -> None:
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
-                self.vehicle.position, self.vehicle.attitude,
-                self.terrain, self.obstacles, self.np_random,
+                self.vehicle.position,
+                self.vehicle.attitude,
+                self.terrain,
+                self.obstacles,
+                self.np_random,
             )
 
     # ------------------------------------------------------------------
@@ -131,14 +134,14 @@ class WaypointNavEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset()
+            self.dvl.reset(seed=self._get_component_seed("dvl"))
         self.reward_model.reset()
 
         return {
-            'task_name': self.task_name,
-            'n_waypoints': len(self.waypoints),
-            'waypoints': [wp.tolist() for wp in self.waypoints],
-            'waypoint_threshold': self._wp_threshold,
+            "task_name": self.task_name,
+            "n_waypoints": len(self.waypoints),
+            "waypoints": [wp.tolist() for wp in self.waypoints],
+            "waypoint_threshold": self._wp_threshold,
         }
 
     # ------------------------------------------------------------------
@@ -149,16 +152,19 @@ class WaypointNavEnv(BaseAUVEnv):
         """检查是否到达当前目标航点，到达则推进索引。"""
         if self._all_reached or self._current_wp_idx >= len(self.waypoints):
             return 0.0, {
-                'wp_distance': 0.0,
-                'wp_just_reached': False,
-                'all_reached': True,
-                'current_wp_idx': self._current_wp_idx,
+                "wp_distance": 0.0,
+                "wp_just_reached": False,
+                "all_reached": True,
+                "current_wp_idx": self._current_wp_idx,
             }
 
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
-                self.vehicle.position, self.vehicle.attitude,
-                self.terrain, self.obstacles, self.np_random,
+                self.vehicle.position,
+                self.vehicle.attitude,
+                self.terrain,
+                self.obstacles,
+                self.np_random,
             )
 
         target = self.waypoints[self._current_wp_idx]
@@ -171,10 +177,10 @@ class WaypointNavEnv(BaseAUVEnv):
                 self._all_reached = True
 
         return wp_distance, {
-            'wp_distance': wp_distance,
-            'wp_just_reached': wp_just_reached,
-            'all_reached': self._all_reached,
-            'current_wp_idx': self._current_wp_idx,
+            "wp_distance": wp_distance,
+            "wp_just_reached": wp_just_reached,
+            "all_reached": self._all_reached,
+            "current_wp_idx": self._current_wp_idx,
         }
 
     def _build_task_state(
@@ -196,8 +202,8 @@ class WaypointNavEnv(BaseAUVEnv):
         return {
             **base_state,
             **task_step_info,
-            'wp_direction': wp_dir,
-            'progress': progress,
+            "wp_direction": wp_dir,
+            "progress": progress,
         }
 
     # ------------------------------------------------------------------
@@ -206,7 +212,7 @@ class WaypointNavEnv(BaseAUVEnv):
 
     def _get_obstacle_generation_context(self) -> Dict[str, Any]:
         return {
-            'reference_points': np.asarray(self.waypoints) if self.waypoints else None,
+            "reference_points": np.asarray(self.waypoints) if self.waypoints else None,
         }
 
     def _build_task_observation(self) -> list:
@@ -237,7 +243,9 @@ class WaypointNavEnv(BaseAUVEnv):
         action: np.ndarray,
     ) -> Tuple[float, Dict[str, float]]:
         reward_components, detail_info = self.reward_model.compute(
-            state_dict, action, energy_monitor=self.energy_monitor,
+            state_dict,
+            action,
+            energy_monitor=self.energy_monitor,
         )
 
         reward_weights = self.env_config.reward_weights or {}
@@ -247,7 +255,7 @@ class WaypointNavEnv(BaseAUVEnv):
         reward_info = {}
 
         for name, value in reward_components.items():
-            if name in ('collision', 'success'):
+            if name in ("collision", "success"):
                 weight = reward_weights.get(name, 1.0)
             elif name not in enabled_rewards:
                 weight = 0.0
@@ -256,11 +264,11 @@ class WaypointNavEnv(BaseAUVEnv):
 
             weighted = value * weight
             total_reward += weighted
-            reward_info[f'r_{name}'] = weighted
-            reward_info[f'r_{name}_raw'] = value
+            reward_info[f"r_{name}"] = weighted
+            reward_info[f"r_{name}_raw"] = value
 
         reward_info.update(detail_info)
-        reward_info['total'] = total_reward
+        reward_info["total"] = total_reward
         return total_reward, reward_info
 
     # ------------------------------------------------------------------

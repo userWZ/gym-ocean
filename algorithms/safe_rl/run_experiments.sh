@@ -152,9 +152,7 @@ run_cacrl() {
 run_ppo_rs() {
     log_info "开始 PPO Reward Shaping 对比训练..."
     
-    # 使用普通 PPO（通过 baselines/train.py）
-    local exp_name="ppo_rs_${TIMESTAMP}"
-    
+    # 使用普通 PPO（通过 algorithms/baseline/train.py）
     for stage in 1 2 3 4; do
         local scenario="terrain_following/curriculum/stage${stage}_*"
         
@@ -162,20 +160,17 @@ run_ppo_rs() {
             1) scenario="terrain_following/curriculum/stage1_basic" ;;
             2) scenario="terrain_following/curriculum/stage2_slope" ;;
             3) scenario="terrain_following/curriculum/stage3_rocky" ;;
-            4) scenario="terrain_following/curriculum/stage4_obstacles" ;;
+            4) scenario="terrain_following/curriculum/stage4_complex" ;;
         esac
         
         log_info "PPO-RS Stage $stage: $scenario"
         
-        python baselines/train.py \
+        python algorithms/baseline/train.py \
             --scenario "$scenario" \
             --algo ppo \
             --timesteps 500000 \
             --n-envs "$N_ENVS" \
-            --seed "$SEED" \
-            --output-dir "baselines/results/ppo_rs" \
-            --exp-name "stage${stage}_${TIMESTAMP}" \
-            --verbose 1 || log_warning "Stage $stage 训练可能有问题"
+            --seed "$SEED" || log_warning "Stage $stage 训练可能有问题"
     done
     
     log_success "PPO-RS 训练完成！"

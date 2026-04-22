@@ -1,8 +1,8 @@
 ---
 title: Gym-Ocean 文档主页
-version: 1.1.0
+version: 1.2.0
 created: 2025-12-17
-updated: 2025-12-17
+updated: 2026-04-22
 status: stable
 author: Gym-Ocean Team
 ---
@@ -68,6 +68,14 @@ author: Gym-Ocean Team
 | **[experiments/](experiments/)** | **实验记录**：基础 baseline 验证、参数调优实验报告 (需带日期前缀) |
 | **[changelog/](changelog/)** | **变更日志**：重构记录、功能迭代历史 (需带日期前缀) |
 
+### 6. 内容传播 (Media)
+
+将 Gym-Ocean 的项目积累转化为外部文章、视频、公众号、博客和知乎内容资产。
+
+| 目录 | 说明 |
+| :--- | :--- |
+| **[media/](media/)** | **自媒体规划**：AI、机器人、强化学习、科研工程化和个人研究实践的内容战略、选题库与生产流程 |
+
 ---
 
 ## 🚀 快速指引
@@ -75,6 +83,7 @@ author: Gym-Ocean Team
 *   **我是新用户**：请从 [01_overview.md](architecture/01_overview.md) 开始，然后阅读 [01_user_guide.md](guides/01_user_guide.md)。
 *   **我想修改配置**：直接查阅 [02_config.md](architecture/02_config.md) 和 [02_configuration_guide.md](guides/02_configuration_guide.md)。
 *   **我想研究特定算法 (如 PINN)**：请直接进入 `pinn/` 目录查阅相关资料。
+*   **我想对外发布项目内容**：请从 [media/README.md](media/README.md) 开始，选择栏目、排期和发布形式。
 *   **我是 AI 助手 (Claude/Cursor等)**：**必须最高优先级读取项目根目录下的 `CURRENT_FOCUS.md`**，确定当前分支的研究任务后再进行代码生成。
 
 ## 📝 文档规范

@@ -16,18 +16,18 @@ Safe RL 训练脚本 (Wrapper 模式)。
 
 使用示例:
     # Safe RL 在有障碍物场景训练 (推荐)
-    python safe_rl/train.py \
+    python algorithms/safe_rl/train.py \
         --scenario terrain_following/safe_rl/stage4_obstacles \
         --timesteps 500000
     
     # 从预训练模型开始
-    python safe_rl/train.py \
+    python algorithms/safe_rl/train.py \
         --scenario terrain_following/safe_rl/stage4_obstacles \
-        --pretrained baselines/results/terrain_following/curriculum/stage4_ppo.zip \
+        --pretrained algorithms/baseline/output/terrain_following/curriculum/stage4_complex_ppo_*/best_model.zip \
         --timesteps 300000
     
     # CACRL 课程训练
-    python safe_rl/train.py \
+    python algorithms/safe_rl/train.py \
         --curriculum cacrl \
         --timesteps 2000000
 
@@ -442,7 +442,7 @@ def train_cacrl(
     total_timesteps: int = 2_500_000,
     n_envs: int = 8,
     seed: int = 42,
-    output_dir: str = 'safe_rl/results',
+    output_dir: str = str(OUTPUT_ROOT),
     exp_name: Optional[str] = None,
     verbose: int = 1,
     tensorboard: bool = True,

@@ -1,28 +1,30 @@
 #!/usr/bin/env python3
+from __future__ import annotations
+
 """
 评估训练好的模型在不同场景上的表现
 
 Usage:
     # 评估单个模型
-    python baselines/evaluate.py --model results/.../best_model.zip
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip
 
     # 评估所有test场景
-    python baselines/evaluate.py --model-dir results/ --scenario-group tests
+    python algorithms/baseline/evaluate.py --model-dir results/ --scenario-group tests
 
     # 启用 PyVista 3D 可视化
-    python baselines/evaluate.py --model results/.../best_model.zip --render pyvista
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --render pyvista
 
     # 启用 2D 可视化
-    python baselines/evaluate.py --model results/.../best_model.zip --render matplotlib
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --render matplotlib
 
     # 保存轨迹图
-    python baselines/evaluate.py --model results/.../best_model.zip --save-plots
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --save-plots
     
     # 保存 3D 截图
-    python baselines/evaluate.py --model results/.../best_model.zip --save-screenshot
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --save-screenshot
     
     # 录制 PyVista 3D 视频
-    python baselines/evaluate.py --model results/.../best_model.zip --save-video --video-fps 30
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --save-video --video-fps 30
 """
 
 import argparse
@@ -38,7 +40,7 @@ sys.path.insert(0, str(project_root))
 
 RESULT_ROOT = Path(__file__).parent / 'result'
 
-from stable_baselines3 import PPO, SAC
+from stable_baselines3 import DDPG, PPO, SAC, TD3
 import gym_ocean
 from gym_ocean.visualization import (
     AUVVisualizer,
@@ -67,12 +69,19 @@ SCENARIO_GROUPS = {
         'path_following/curriculum/expert',
     ],
     'terrain_following': [
-        'path_following/terrain_following/stage1_basic',
-        'path_following/terrain_following/stage2_slope',
-        'path_following/terrain_following/stage3_rocky',
-        'path_following/terrain_following/stage4_obstacles',
-        'path_following/terrain_following/stage5_full',
+        'terrain_following/curriculum/stage1_basic',
+        'terrain_following/curriculum/stage2_slope',
+        'terrain_following/curriculum/stage3_rocky',
+        'terrain_following/curriculum/stage4_complex',
+        'terrain_following/curriculum/stage5_full',
     ],
+}
+
+ALGORITHMS = {
+    'PPO': PPO,
+    'SAC': SAC,
+    'TD3': TD3,
+    'DDPG': DDPG,
 }
 
 
@@ -144,7 +153,10 @@ def evaluate_model(
 
     for episode in range(n_episodes):
         obs, info = env.reset(seed=seed + episode)
-        viz.reset()  # 重置可视化器状态
+        if hasattr(viz, 'reset'):
+            viz.reset()
+        elif hasattr(viz, 'history') and hasattr(viz.history, 'reset'):
+            viz.history.reset()
 
         episode_reward = 0
         episode_length = 0
@@ -262,28 +274,28 @@ def main():
         epilog="""
 示例:
   # 评估单个场景
-  python baselines/evaluate.py \\
+  python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario path_following/curriculum/beginner
 
   # 评估curriculum所有阶段
-  python baselines/evaluate.py \\
+  python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario-group curriculum
 
   # 启用 PyVista 3D 可视化
-  python baselines/evaluate.py \\
+  python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario path_following/curriculum/beginner \\
       --render pyvista
 
   # 启用 Matplotlib 2D 可视化
-  python baselines/evaluate.py \\
+  python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
       --render matplotlib
 
   # 保存轨迹图和 3D 截图
-  python baselines/evaluate.py \\
+  python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario-group curriculum \\
       --render pyvista \\
@@ -401,17 +413,20 @@ def main():
 
     print(f"加载模型: {model_path}")
 
-    # 尝试加载PPO或SAC
-    try:
-        model = PPO.load(str(model_path))
-        algo = 'PPO'
-    except:
+    # 依次尝试加载支持的 baseline 算法
+    load_errors = {}
+    model = None
+    algo = None
+    for algo_name, algo_class in ALGORITHMS.items():
         try:
-            model = SAC.load(str(model_path))
-            algo = 'SAC'
-        except Exception as e:
-            print(f"错误: 无法加载模型: {e}")
-            return
+            model = algo_class.load(str(model_path))
+            algo = algo_name
+            break
+        except Exception as exc:
+            load_errors[algo_name] = str(exc)
+    if model is None or algo is None:
+        print(f"错误: 无法加载模型: {load_errors}")
+        return
 
     print(f"算法: {algo}\n")
 

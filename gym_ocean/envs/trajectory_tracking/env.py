@@ -2,7 +2,7 @@
 轨迹跟踪环境 v2。
 
 目标：跟踪时间参数化的 3D 轨迹 p_d(t)。
-成功：在规定时间内到达轨迹终点。
+成功：在规定时间内到达轨迹终点，且终点误差满足阈值。
 失败：位置误差过大或碰撞。
 
 核心特性：
@@ -47,7 +47,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         - 到终点距离 (1维): 欧氏距离 (m)
     """
 
-    task_name = 'trajectory_tracking'
+    task_name = "trajectory_tracking"
 
     MAX_POS_ERROR_NORM = 20.0
     MAX_VEL_ERROR_NORM = 5.0
@@ -58,6 +58,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         super().__init__(*args, **kwargs)
 
         self._max_position_error = self.task_config.max_position_error
+        self._goal_threshold = self.task_config.goal_threshold
         self._trajectory_duration = self.task_config.trajectory_duration
         self._cruise_speed = self.task_config.cruise_speed
 
@@ -71,8 +72,8 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
 
         reward_configs = self.env_config.reward_configs
         self.reward_model = TrajectoryTrackingReward(
-            tracking_cfg=reward_configs.get('tracking', {}),
-            attitude_cfg=reward_configs.get('attitude', {}),
+            tracking_cfg=reward_configs.get("tracking", {}),
+            attitude_cfg=reward_configs.get("attitude", {}),
             max_position_error=self._max_position_error,
         )
 
@@ -156,7 +157,11 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             self._trajectory = self._external_trajectory
         else:
             traj_cfg = self._get_trajectory_config()
-            self._trajectory = generate_trajectory(traj_cfg, terrain=self.terrain)
+            self._trajectory = generate_trajectory(
+                traj_cfg,
+                terrain=self.terrain,
+                rng=self.np_random,
+            )
 
         self._trajectory_samples = self._trajectory.sample(n=20)
 
@@ -165,14 +170,15 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset()
+            self.dvl.reset(seed=self._get_component_seed("dvl"))
         self._sonar_ranges = None
 
         return {
-            'task_name': self.task_name,
-            'trajectory_duration': self._trajectory.duration,
-            'trajectory_length': self._trajectory.length,
-            'max_position_error': self._max_position_error,
+            "task_name": self.task_name,
+            "trajectory_duration": self._trajectory.duration,
+            "trajectory_length": self._trajectory.length,
+            "max_position_error": self._max_position_error,
+            "goal_threshold": self._goal_threshold,
         }
 
     def _get_trajectory_config(self) -> TrajectoryConfig:
@@ -186,13 +192,17 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             n_laps=self.task_config.n_laps,
             amplitude=self.task_config.amplitude,
             randomness=self.task_config.randomness,
+            seed=self.task_config.seed,
         )
 
     def _on_reset_complete(self) -> None:
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
-                self.vehicle.position, self.vehicle.attitude,
-                self.terrain, self.obstacles, self.np_random,
+                self.vehicle.position,
+                self.vehicle.attitude,
+                self.terrain,
+                self.obstacles,
+                self.np_random,
             )
         self.tracker.update(
             t=0.0,
@@ -213,8 +223,11 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         )
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
-                self.vehicle.position, self.vehicle.attitude,
-                self.terrain, self.obstacles, self.np_random,
+                self.vehicle.position,
+                self.vehicle.attitude,
+                self.terrain,
+                self.obstacles,
+                self.np_random,
             )
         return self.current_time, {}
 
@@ -225,34 +238,39 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         task_step_info: Dict[str, Any],
     ) -> Dict[str, Any]:
         """构建完整的 state_dict。"""
-        pos_err_norm = float(np.linalg.norm(self.tracker.position_error))
-        vel_err_norm = float(np.linalg.norm(self.tracker.velocity_error))
+        position_error_magnitude = float(np.linalg.norm(self.tracker.position_error))
+        velocity_error_magnitude = float(np.linalg.norm(self.tracker.velocity_error))
 
         duration = self._trajectory.duration
         time_progress = min(self.current_time / duration, 1.0) if duration > 0 else 0.0
 
-        return {
-            'progress': progress,
-            'time_progress': time_progress,
-            'cross_track_error': self.tracker.cross_track_error,
-            'position_error': self.tracker.position_error,
-            'velocity_error': self.tracker.velocity_error,
-            'position_error_norm': pos_err_norm,
-            'velocity_error_norm': vel_err_norm,
-            'heading_error': self.tracker.heading_error,
-            'pitch_error': self.tracker.pitch_error,
-            'roll': self.vehicle.roll,
-            'pitch': self.vehicle.pitch,
-            'trajectory_complete': self._trajectory.is_complete(self.current_time),
-            'goal_distance': float(np.linalg.norm(
+        goal_distance = float(
+            np.linalg.norm(
                 self.vehicle.position - self._trajectory.position(self._trajectory.end_time)
-            )),
+            )
+        )
+
+        return {
+            "progress": progress,
+            "time_progress": time_progress,
+            "cross_track_error": self.tracker.cross_track_error,
+            "position_error": self.tracker.position_error,
+            "velocity_error": self.tracker.velocity_error,
+            "position_error_magnitude": position_error_magnitude,
+            "velocity_error_magnitude": velocity_error_magnitude,
+            "heading_error": self.tracker.heading_error,
+            "pitch_error": self.tracker.pitch_error,
+            "roll": self.vehicle.roll,
+            "pitch": self.vehicle.pitch,
+            "trajectory_complete": self._trajectory.is_complete(self.current_time),
+            "goal_distance": goal_distance,
+            "terminal_goal_reached": goal_distance <= self._goal_threshold,
         }
 
     def _get_obstacle_generation_context(self) -> Dict[str, Any]:
         return {
-            'reference_path': self._trajectory,
-            'reference_points': self._trajectory_samples,
+            "reference_path": self._trajectory,
+            "reference_points": self._trajectory_samples,
         }
 
     def _get_task_reference_length(self) -> float:
@@ -261,9 +279,11 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
     def _build_task_observation(self) -> list:
         duration = self._trajectory.duration
         time_prog = min(self.current_time / duration, 1.0) if duration > 0 else 0.0
-        goal_dist = float(np.linalg.norm(
-            self.vehicle.position - self._trajectory.position(self._trajectory.end_time)
-        ))
+        goal_dist = float(
+            np.linalg.norm(
+                self.vehicle.position - self._trajectory.position(self._trajectory.end_time)
+            )
+        )
         return [
             np.asarray(self.tracker.position_error, dtype=np.float32),
             np.asarray(self.tracker.velocity_error, dtype=np.float32),
@@ -297,41 +317,48 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
     ) -> Tuple[float, Dict[str, float]]:
         """计算奖励。"""
         components = self.reward_model.compute(
-            state_dict, action, energy_monitor=self.energy_monitor,
+            state_dict,
+            action,
+            energy_monitor=self.energy_monitor,
         )
 
-        enabled = (self.env_config.rewards if self.env_config.rewards is not None
-                   else list(components.keys()))
+        enabled = (
+            self.env_config.rewards
+            if self.env_config.rewards is not None
+            else list(components.keys())
+        )
         weights = self.env_config.reward_weights or {}
 
         reward = 0.0
         info: Dict[str, float] = {}
 
         for name, raw_val in components.items():
-            info[f'raw_{name}'] = raw_val
+            info[f"raw_{name}"] = raw_val
             if name in enabled:
                 w = weights.get(name, 1.0)
                 weighted = w * raw_val
                 reward += weighted
-                info[f'weighted_{name}'] = weighted
+                info[f"weighted_{name}"] = weighted
 
-        info['total'] = reward
+        info["total"] = reward
         return reward, info
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
-        """成功：轨迹完成。"""
-        if state_dict.get('trajectory_complete', False):
+        """成功：轨迹结束且终点误差满足阈值。"""
+        if state_dict.get("trajectory_complete", False) and state_dict.get(
+            "terminal_goal_reached", False
+        ):
             self.termination_tracker.set_success(
-                progress=state_dict.get('progress', 0),
+                progress=state_dict.get("progress", 0),
                 path_length=self._trajectory.length if self._trajectory else 0,
-                goal_distance=state_dict.get('goal_distance', 0),
+                goal_distance=state_dict.get("goal_distance", 0),
             )
             return True
         return False
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
-        """失败：位置误差过大 / 碰撞 / 步数用尽 / 姿态异常。"""
-        pos_err = state_dict.get('position_error_norm', 0.0)
+        """失败：位置误差过大 / 终点未到达 / 碰撞 / 步数用尽 / 姿态异常。"""
+        pos_err = state_dict.get("position_error_magnitude", 0.0)
         if pos_err > self._max_position_error:
             self.termination_tracker.set_truncated(
                 TerminationReason.CROSS_TRACK_EXCEEDED,
@@ -339,7 +366,17 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             )
             return True
 
-        heading_err = abs(state_dict.get('heading_error', 0.0))
+        if state_dict.get("trajectory_complete", False) and not state_dict.get(
+            "terminal_goal_reached", False
+        ):
+            self.termination_tracker.set_truncated(
+                TerminationReason.GOAL_NOT_REACHED,
+                goal_distance=state_dict.get("goal_distance", 0.0),
+                goal_threshold=self._goal_threshold,
+            )
+            return True
+
+        heading_err = abs(state_dict.get("heading_error", 0.0))
         if self.step_count > 200 and heading_err > np.pi * 0.75:
             self.termination_tracker.set_truncated(
                 TerminationReason.HEADING_DEVIATION,
@@ -349,5 +386,5 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
 
         return self._check_base_truncation(state_dict)
 
-    def get_termination_reason(self) -> 'TerminationReason':
+    def get_termination_reason(self) -> "TerminationReason":
         return self.termination_tracker.reason

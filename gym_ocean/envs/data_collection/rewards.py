@@ -30,7 +30,9 @@ class DataCollectionReward:
         self.n_nodes = n_nodes
         self.terrain = terrain
 
-    def update_bounds(self, x_min: float, x_max: float, y_min: float, y_max: float, border: np.ndarray):
+    def update_bounds(
+        self, x_min: float, x_max: float, y_min: float, y_max: float, border: np.ndarray
+    ):
         self.x_min = x_min
         self.x_max = x_max
         self.y_min = y_min
@@ -47,46 +49,46 @@ class DataCollectionReward:
         reward = 0.0
         info: Dict[str, float] = {}
         w = self.weights
-        
-        distance = state_dict.get('distance_to_target', 0.0)
-        norm_distance = distance / np.linalg.norm(self.border)
-        r_distance = w['distance'] * norm_distance
+
+        distance = state_dict.get("distance_to_target", 0.0)
+        distance_ratio = distance / np.linalg.norm(self.border)
+        r_distance = w["distance"] * distance_ratio
         reward += r_distance
-        info['r_distance'] = r_distance
+        info["r_distance"] = r_distance
 
-        if state_dict.get('collected', False):
-            reward += w['collection']
-            info['r_collection'] = w['collection']
+        if state_dict.get("collected", False):
+            reward += w["collection"]
+            info["r_collection"] = w["collection"]
 
-        if state_dict.get('collided', False) or state_dict.get('seafloor_collision', False):
-            reward += w['collision']
-            info['r_collision'] = w['collision']
+        if state_dict.get("collided", False) or state_dict.get("seafloor_collision", False):
+            reward += w["collision"]
+            info["r_collision"] = w["collision"]
 
-        position = state_dict.get('position', np.zeros(3))
+        position = state_dict.get("position", np.zeros(3))
         boundary_penalty = self._calc_boundary_penalty(position)
         if boundary_penalty > 0:
-            r_boundary = w['boundary'] * boundary_penalty
+            r_boundary = w["boundary"] * boundary_penalty
             reward += r_boundary
-            info['r_boundary'] = r_boundary
+            info["r_boundary"] = r_boundary
 
         terrain_penalty = self._calc_terrain_penalty(position)
         if terrain_penalty > 0:
-            r_terrain = w['terrain'] * terrain_penalty
+            r_terrain = w["terrain"] * terrain_penalty
             reward += r_terrain
-            info['r_terrain'] = r_terrain
+            info["r_terrain"] = r_terrain
 
-        energy = state_dict.get('energy_step', 0.0)
-        r_energy = w['energy'] * energy
+        energy = state_dict.get("energy_step", 0.0)
+        r_energy = w["energy"] * energy
         reward += r_energy
-        info['r_energy'] = r_energy
+        info["r_energy"] = r_energy
 
-        overflow_count = state_dict.get('overflow_count', 0)
+        overflow_count = state_dict.get("overflow_count", 0)
         if overflow_count > 0:
-            r_overflow = w['overflow'] * (overflow_count / self.n_nodes)
+            r_overflow = w["overflow"] * (overflow_count / self.n_nodes)
             reward += r_overflow
-            info['r_overflow'] = r_overflow
+            info["r_overflow"] = r_overflow
 
-        info['total'] = reward
+        info["total"] = reward
         return reward, info
 
     def _calc_boundary_penalty(self, position: np.ndarray) -> float:

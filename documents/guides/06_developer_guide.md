@@ -2,7 +2,7 @@
 title: 开发者指南
 version: 1.2.0
 created: 2025-12-17
-updated: 2026-04-09
+updated: 2026-04-17
 author: Gym-Ocean Team
 status: published
 ---
@@ -16,7 +16,7 @@ Gym-Ocean 采用模块化设计，核心组件位于 `gym_ocean/` 目录下：
 - **`gym_ocean/config/`**: 配置系统。实现在 `_core/` 子目录（`Config`, `EnvironsConfig`, `BaseTaskConfig` 及子类），YAML 预设按任务分目录存放。
 - **`gym_ocean/environment/`**: 物理环境生成。包含 `current/`（多尺度洋流模型）和 `terrain/`（地形生成与查询），由 `EnvironsGenerator` 统一协调。
 - **`gym_ocean/envs/`**: Gymnasium 环境封装。`BaseAUVEnv` 基类 + 10 种任务环境。`components/` 含共享组件（障碍物、传感器、路径、导航等），`wrappers/` 含 SafeRL/ResidualRL 包装器。
-- **`gym_ocean/vehicles/`**: AUV 动力学模型。`NTNU`（轻量，RK4 积分），`Remus100`（高保真），`TT-AUV`。
+- **`gym_ocean/vehicles/`**: AUV 动力学模型。`NTNU`（轻量，RK4 积分），`Remus100`（高保真），`TT-AUV`，`BlueROV2 Heavy`（全驱动悬停型）。
 - **`algorithms/`**: 训练、评估和研究脚本。按 `baseline/`、`safe_rl/`、`residual_rl/`、`pinn/` 组织。
 
 ## 2. 核心类说明
@@ -64,7 +64,9 @@ Gym-Ocean 采用模块化设计，核心组件位于 `gym_ocean/` 目录下：
 ### 3.2 添加新载具
 1. 在 `gym_ocean/vehicles/` 下创建新载具文件。
 2. 继承 `Vehicle` 类，定义物理参数（质量、阻力系数、推力配置等）。
-3. 在 `gym_ocean/vehicles/__init__.py` 的工厂方法中注册新载具。
+3. 实现 `action_spec`，明确动作维度、上下界、通道名与 `auto_channels`。
+4. 在 `gym_ocean/vehicles/__init__.py` 的工厂方法中注册新载具。
+5. 为新增载具补充 `tests/unit/vehicles/` 单元测试，并至少验证一次环境接入。
 
 ## 4. 测试
 

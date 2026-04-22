@@ -1,8 +1,8 @@
 ---
 title: 载具模块
-version: 1.2.0
+version: 1.3.0
 created: 2025-12-17
-updated: 2026-03-04
+updated: 2026-04-17
 status: published
 ---
 
@@ -18,7 +18,8 @@ vehicles/
 ├── integrators.py   # 数值积分器
 ├── ntnu/            # NTNU AUV 模型
 ├── remus100/        # Remus100 模型
-└── tt_auv/          # TT-AUV 模型
+├── tt_auv/          # TT-AUV 模型
+└── bluerov2/        # BlueROV2 Heavy 全驱动模型
 ```
 
 ---
@@ -125,6 +126,25 @@ vehicle = TTAUV(config)
 
 ---
 
+## BlueROV2 Heavy
+
+面向悬停/检查任务的 8 推进器全驱动载具模型。
+
+```python
+from gym_ocean.vehicles import BlueROV2Heavy, BlueROV2HeavyConfig
+
+config = BlueROV2HeavyConfig()
+vehicle = BlueROV2Heavy(config)
+```
+
+### 特点
+- 8 个推进器直接控制，动作空间为 `thruster_1 ... thruster_8`
+- 推进器分配矩阵为 6x8，具备完整 6 自由度机动能力
+- 使用对角阻尼 + 重浮心恢复力的简化 6-DOF 动力学，适合 RL 训练
+- 更适合 `hover`、检查、定点保持等任务，不建议直接替代鱼雷型巡航载具
+
+---
+
 ## 数值积分器
 
 用于状态更新的数值积分方法。
@@ -153,7 +173,7 @@ new_state = integrator.integrate(dynamics_fn, state, dt)
 载具通过 `vehicle_type` 在 Config 中选择：
 
 ```yaml
-vehicle_type: ntnu    # 或 remus100, tt_auv
+vehicle_type: ntnu    # 或 remus100, tt_auv, bluerov2
 ```
 
 ```python

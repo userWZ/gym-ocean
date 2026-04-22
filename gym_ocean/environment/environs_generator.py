@@ -12,12 +12,15 @@ Environs Generator — 根据 EnvironsConfig 创建环境对象。
 from dataclasses import dataclass
 from typing import Any, Optional
 
+import numpy as np
+
 from ..config import EnvironsConfig, BoundsConfig
 
 
 @dataclass
 class GeneratedWorld:
     """生成的环境对象容器。"""
+
     terrain: Any
     current: Any
     bounds: BoundsConfig
@@ -26,15 +29,23 @@ class GeneratedWorld:
 class EnvironsGenerator:
     """根据 EnvironsConfig 生成地形与洋流。"""
 
-    def generate(self, environs_config: EnvironsConfig) -> GeneratedWorld:
+    def generate(
+        self,
+        environs_config: EnvironsConfig,
+        terrain_rng: Optional[np.random.Generator] = None,
+        current_seed: Optional[int] = None,
+    ) -> GeneratedWorld:
         from .terrain import TerrainPreset
         from .current import CurrentPreset
 
         bounds = environs_config.bounds
 
-        terrain = TerrainPreset.from_config(environs_config.terrain, bounds)
+        terrain = TerrainPreset.from_config(environs_config.terrain, bounds, rng=terrain_rng)
         current = CurrentPreset.from_config(
-            environs_config.current, bounds, terrain,
+            environs_config.current,
+            bounds,
+            terrain,
+            seed=current_seed,
         )
 
         return GeneratedWorld(

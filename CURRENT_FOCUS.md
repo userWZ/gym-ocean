@@ -2,6 +2,7 @@
 
 > 本文件不再表示“唯一研究分支目标”，而是 AI 助手进入 Gym-Ocean 时的轻量任务路由。
 > 先用它判断当前任务属于哪条工作流，再按需读取对应模块、测试、skill 或文档。
+> 不要把本文件理解成只允许修改 `gym_ocean/environment/` 和 `gym_ocean/envs/`。
 > 在 `research/pinn` worktree 中，还必须遵循本文末尾的 SWE-PINN 分支焦点。
 
 ## 1. 当前仓库状态

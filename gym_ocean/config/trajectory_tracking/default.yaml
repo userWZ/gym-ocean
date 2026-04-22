@@ -20,6 +20,7 @@ task_config:
   trajectory_duration: 120.0
   cruise_speed: 1.5
   max_position_error: 10.0
+  goal_threshold: 5.0
   depth_range: [-15.0, -5.0]
   spread: 100.0
   trajectory_type: sinusoidal

@@ -87,6 +87,16 @@ class TestAugmentAction:
         # agent 通道
         np.testing.assert_array_almost_equal(full[3:], agent_action)
 
+    def test_no_auto_channels_passthrough(self):
+        """若 vehicle 不声明自动通道，augment_action 应退化为透传。"""
+        ctrl = AutoThrustController(auto_channels=[], full_dim=8)
+        vehicle = _make_vehicle()
+        agent_action = np.linspace(-1.0, 1.0, 8, dtype=np.float32)
+
+        full = ctrl.augment_action(agent_action, vehicle)
+
+        np.testing.assert_array_almost_equal(full, agent_action)
+
 
 class TestComputeThrust:
     def test_thrust_in_valid_range(self):

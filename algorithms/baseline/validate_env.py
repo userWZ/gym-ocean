@@ -11,20 +11,20 @@
 
 Usage:
     # 快速验证环境
-    python baselines/validate_env.py --config path_following/curriculum/beginner
+    python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner
 
     # 详细分析（运行更多episode）
-    python baselines/validate_env.py --config path_following/curriculum/beginner \\
+    python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner \\
         --episodes 10 --verbose
 
     # 可视化渲染
-    python baselines/validate_env.py --config path_following/curriculum/beginner --render
+    python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner --render
 
     # 列出所有可用配置
-    python baselines/validate_env.py --list-configs
+    python algorithms/baseline/validate_env.py --list-configs
 
     # 导出分析报告
-    python baselines/validate_env.py --config path_following/curriculum/beginner \\
+    python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner \\
         --export-report validation_report.yaml
 """
 
@@ -36,7 +36,7 @@ from typing import Dict, List, Optional, Any
 from dataclasses import dataclass, field, asdict
 import numpy as np
 
-project_root = Path(__file__).parent.parent
+project_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(project_root))
 
 import gym_ocean
@@ -568,21 +568,21 @@ def main():
         epilog="""
 示例:
   # 快速验证环境
-  python baselines/validate_env.py --config path_following/curriculum/beginner
+  python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner
 
   # 详细分析
-  python baselines/validate_env.py --config path_following/curriculum/beginner \\
+  python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner \\
       --episodes 10 --verbose
 
   # 带可视化
-  python baselines/validate_env.py --config path_following/curriculum/beginner --render
+  python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner --render
 
   # 导出报告
-  python baselines/validate_env.py --config path_following/curriculum/beginner \\
+  python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner \\
       --export-report report.yaml
 
   # 列出所有配置
-  python baselines/validate_env.py --list-configs
+  python algorithms/baseline/validate_env.py --list-configs
         """
     )
     
@@ -658,4 +658,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-

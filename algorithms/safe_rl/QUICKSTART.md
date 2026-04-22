@@ -147,10 +147,10 @@ def _compute_cost(info) -> float:
 
 ```bash
 # 1. 标准 PPO（无约束）
-python baselines/train.py \
+python algorithms/baseline/train.py \
     --algo ppo \
     --scenario terrain_following/curriculum/stage3_rocky \
-    --total-timesteps 1000000
+    --timesteps 1000000
 
 # 2. PPOLag（软约束）
 python safe_rl/train_omnisafe.py \

@@ -186,6 +186,8 @@ $RECYCLE.BIN/
 logs/
 results/
 models/
+!algorithms/swe_pinn/models/
+!algorithms/swe_pinn/models/*.py
 checkpoints/
 runs/
 wandb/
@@ -215,6 +217,8 @@ backups/
 
 # Data files (optional - uncomment if you want to exclude data)
 data/
+!algorithms/swe_pinn/data/
+!algorithms/swe_pinn/data/*.py
 datasets/
 baselines/results
 evaluation_plots

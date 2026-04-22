@@ -191,6 +191,7 @@ runs/
 wandb/
 tensorboard/
 .remote_runs/
+tmp/
 
 # Safe RL Experiment outputs
 experiments/safe_rl/results/

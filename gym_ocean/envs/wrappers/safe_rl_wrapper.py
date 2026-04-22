@@ -210,6 +210,7 @@ class SafeRLWrapper(gym.Wrapper):
         # Cache for state information
         self._last_action: Optional[np.ndarray] = None
         self._last_state_dict: Dict[str, Any] = {}
+        self._last_clearance: Optional[float] = None
 
     def reset(
         self,
@@ -223,9 +224,15 @@ class SafeRLWrapper(gym.Wrapper):
         self.episode_cost = 0.0
         self._step_count = 0
         self._collision_count = 0
-        self._violation_counts = {name: 0 for name in self.constraint_config.enabled_constraints}
+        if self._should_use_terrain_safety():
+            self._violation_counts = {}
+        else:
+            self._violation_counts = {
+                name: 0 for name in self.constraint_config.enabled_constraints
+            }
         self._last_action = None
         self._last_state_dict = {}
+        self._last_clearance = self._get_terrain_clearance(info)
 
         # Add Safe RL info
         info['cost'] = 0.0
@@ -306,6 +313,9 @@ class SafeRLWrapper(gym.Wrapper):
         First tries to use environment's _compute_cost() method,
         then falls back to wrapper-based computation.
         """
+        if self._should_use_terrain_safety():
+            return self._compute_terrain_safety_cost(info, action)
+
         # Try to use environment's cost function
         if self.use_env_cost_fn:
             env_unwrapped = self.env.unwrapped if hasattr(self.env, 'unwrapped') else self.env
@@ -319,6 +329,276 @@ class SafeRLWrapper(gym.Wrapper):
 
         # Fallback: compute costs using wrapper logic
         return self._compute_cost_fallback(info, action)
+
+    def _should_use_terrain_safety(self) -> bool:
+        """地形跟踪任务默认使用地形净空安全约束。"""
+        env = self.env.unwrapped if hasattr(self.env, 'unwrapped') else self.env
+        if getattr(env, 'task_name', None) != 'terrain_following':
+            return False
+        safety = getattr(getattr(env, 'env_config', None), 'safety', None)
+        terrain_cfg = getattr(safety, 'terrain_clearance', None)
+        return bool(terrain_cfg is not None and terrain_cfg.enabled)
+
+    def _compute_terrain_safety_cost(
+        self,
+        info: Dict[str, Any],
+        action: np.ndarray
+    ) -> Tuple[float, Dict[str, Any], Dict[str, Any]]:
+        """计算地形跟踪专用 Safe-RL cost。"""
+        env = self.env.unwrapped if hasattr(self.env, 'unwrapped') else self.env
+        safety = env.env_config.safety
+        terrain_cfg = safety.terrain_clearance
+        weights = safety.weights or {}
+
+        components: Dict[str, float] = {}
+        violations: Dict[str, bool] = {}
+        values: Dict[str, Any] = {}
+        thresholds: Dict[str, Any] = {}
+
+        clearance = self._get_terrain_clearance(info)
+        terrain_gradient = self._estimate_terrain_gradient(env, terrain_cfg.gradient_sample_distance)
+        closing_rate = self._estimate_clearance_closing_rate(clearance)
+        safe_clearance = (
+            terrain_cfg.min_clearance
+            + terrain_cfg.gradient_gain * terrain_gradient
+            + terrain_cfg.reaction_time * max(0.0, closing_rate)
+        )
+
+        soft_violation = max(0.0, safe_clearance - clearance)
+        soft_cost = terrain_cfg.soft_cost_scale * soft_violation / max(safe_clearance, 1e-6)
+        hard_violation = clearance < terrain_cfg.critical_clearance
+        hard_cost = terrain_cfg.hard_cost if hard_violation else 0.0
+
+        collision = info.get('collision', {})
+        seafloor_collision = bool(collision.get('seafloor_collision', False))
+        seafloor_collision_cost = (
+            terrain_cfg.seafloor_collision_cost if seafloor_collision else 0.0
+        )
+
+        components['terrain_clearance_soft'] = float(soft_cost)
+        components['terrain_clearance_hard'] = float(hard_cost)
+        components['seafloor_collision'] = float(seafloor_collision_cost)
+        violations['terrain_clearance_soft'] = soft_violation > 0.0
+        violations['terrain_clearance_hard'] = hard_violation
+        violations['seafloor_collision'] = seafloor_collision
+        values['clearance'] = float(clearance)
+        values['safe_clearance'] = float(safe_clearance)
+        values['terrain_gradient'] = float(terrain_gradient)
+        values['clearance_closing_rate'] = float(closing_rate)
+        thresholds['min_clearance'] = float(terrain_cfg.min_clearance)
+        thresholds['critical_clearance'] = float(terrain_cfg.critical_clearance)
+        thresholds['safe_clearance'] = float(safe_clearance)
+
+        obstacle_cost, obstacle_violated, obstacle_value = self._compute_obstacle_cost(info)
+        components['obstacle_collision'] = float(obstacle_cost)
+        violations['obstacle_collision'] = obstacle_violated
+        values['obstacle_clearance'] = obstacle_value
+        thresholds['obstacle_safety_distance'] = float(self.constraint_config.safety_distance)
+
+        self._add_velocity_cost(env, safety, components, violations, values, thresholds)
+        self._add_attitude_cost(env, safety, components, violations, values, thresholds)
+        self._add_energy_cost(env, safety, components, violations, values, thresholds)
+
+        total_cost = 0.0
+        for name, cost in components.items():
+            total_cost += weights.get(name, 1.0) * cost
+
+        self._last_clearance = clearance
+
+        any_violation = any(violations.values())
+        cost_terms: Dict[str, Any] = {
+            'components': components,
+            'total': float(total_cost),
+            'any_violation': bool(any_violation),
+            'violation_count': int(sum(violations.values())),
+            'values': values,
+            'thresholds': thresholds,
+            'violations': violations,
+        }
+        cost_terms.update(components)
+
+        constraint_info: Dict[str, Any] = {
+            'violations': violations,
+            'values': values,
+            'thresholds': thresholds,
+            'total_cost': float(total_cost),
+            'any_violation': bool(any_violation),
+            'hard_violation': bool(hard_violation or seafloor_collision),
+            'soft_violation': bool(soft_violation > 0.0),
+            'clearance': float(clearance),
+            'safe_clearance': float(safe_clearance),
+            'terrain_gradient': float(terrain_gradient),
+            'clearance_closing_rate': float(closing_rate),
+        }
+        return float(total_cost), cost_terms, constraint_info
+
+    def _get_terrain_clearance(self, info: Dict[str, Any]) -> float:
+        """从 info 或环境状态中提取当前离底高度。"""
+        task_metrics = info.get('task_metrics', {})
+        if 'clearance' in task_metrics:
+            return float(task_metrics['clearance'])
+
+        collision = info.get('collision', {})
+        if 'seafloor_clearance' in collision:
+            return float(collision['seafloor_clearance'])
+
+        env = self.env.unwrapped if hasattr(self.env, 'unwrapped') else self.env
+        if hasattr(env, 'terrain') and env.terrain is not None and hasattr(env, 'vehicle'):
+            x, y, z = env.vehicle.position
+            return float(z - env.terrain.get_seafloor_z(x, y))
+        return float('inf')
+
+    def _estimate_clearance_closing_rate(self, clearance: float) -> float:
+        """估计离底高度的接近速度，正值表示正在接近海底。"""
+        if self._last_clearance is None or not np.isfinite(self._last_clearance):
+            return 0.0
+        env = self.env.unwrapped if hasattr(self.env, 'unwrapped') else self.env
+        dt = max(float(getattr(getattr(env, 'env_config', None), 'step_size', 0.1)), 1e-6)
+        return max(0.0, (self._last_clearance - clearance) / dt)
+
+    def _estimate_terrain_gradient(self, env: gym.Env, sample_distance: float) -> float:
+        """用中心差分估计当前位置附近的地形坡度。"""
+        if not hasattr(env, 'terrain') or env.terrain is None or not hasattr(env, 'vehicle'):
+            return 0.0
+        terrain = env.terrain
+        if not hasattr(terrain, 'get_seafloor_z'):
+            return 0.0
+
+        x, y, _ = env.vehicle.position
+        d = max(float(sample_distance), 1e-3)
+        try:
+            dz_dx = (
+                terrain.get_seafloor_z(x + d, y)
+                - terrain.get_seafloor_z(x - d, y)
+            ) / (2.0 * d)
+            dz_dy = (
+                terrain.get_seafloor_z(x, y + d)
+                - terrain.get_seafloor_z(x, y - d)
+            ) / (2.0 * d)
+        except Exception:
+            return 0.0
+        return float(np.sqrt(dz_dx ** 2 + dz_dy ** 2))
+
+    def _compute_obstacle_cost(self, info: Dict[str, Any]) -> Tuple[float, bool, float]:
+        """仅在场景实际存在独立障碍物时计算障碍物 cost。"""
+        env = self.env.unwrapped if hasattr(self.env, 'unwrapped') else self.env
+        obstacles = getattr(env, 'obstacles', [])
+        if not obstacles:
+            return 0.0, False, float('inf')
+
+        collision = info.get('collision', {})
+        clearance = collision.get(
+            'min_obstacle_clearance',
+            collision.get('closest_distance', float('inf')),
+        )
+        if not np.isfinite(clearance):
+            return 0.0, False, float('inf')
+
+        collided = bool(collision.get('collided', False)) and not bool(
+            collision.get('seafloor_collision', False)
+        )
+        if collided:
+            return float(self.constraint_config.collision_cost), True, float(clearance)
+        if clearance < self.constraint_config.safety_distance:
+            cost = self.constraint_config.safety_distance - clearance
+            return float(max(0.0, cost)), True, float(clearance)
+        return 0.0, False, float(clearance)
+
+    def _add_velocity_cost(
+        self,
+        env: gym.Env,
+        safety: Any,
+        components: Dict[str, float],
+        violations: Dict[str, bool],
+        values: Dict[str, Any],
+        thresholds: Dict[str, Any],
+    ) -> None:
+        cfg = safety.velocity
+        if not cfg.enabled or not hasattr(env, 'vehicle'):
+            components['velocity'] = 0.0
+            violations['velocity'] = False
+            return
+
+        max_linear = cfg.max_linear or self.constraint_config.max_linear_velocity or 2.5
+        max_angular = cfg.max_angular or self.constraint_config.max_angular_velocity or 0.5
+        linear = float(np.linalg.norm(env.vehicle.relative_velocity))
+        angular = float(np.linalg.norm(env.vehicle.angular_velocity))
+        cost = (
+            max(0.0, linear - max_linear) / max(max_linear, 1e-6)
+            + max(0.0, angular - max_angular) / max(max_angular, 1e-6)
+        )
+        components['velocity'] = float(cost)
+        violations['velocity'] = bool(linear > max_linear or angular > max_angular)
+        values['velocity'] = {'linear': linear, 'angular': angular}
+        thresholds['velocity'] = {
+            'max_linear': float(max_linear),
+            'max_angular': float(max_angular),
+        }
+
+    def _add_attitude_cost(
+        self,
+        env: gym.Env,
+        safety: Any,
+        components: Dict[str, float],
+        violations: Dict[str, bool],
+        values: Dict[str, Any],
+        thresholds: Dict[str, Any],
+    ) -> None:
+        cfg = safety.attitude
+        if not cfg.enabled or not hasattr(env, 'vehicle'):
+            components['attitude'] = 0.0
+            violations['attitude'] = False
+            return
+
+        max_roll = cfg.max_roll or getattr(env, 'max_roll', self.constraint_config.max_roll)
+        max_pitch = cfg.max_pitch or getattr(env, 'max_pitch', self.constraint_config.max_pitch)
+        roll = float(abs(env.vehicle.roll))
+        pitch = float(abs(env.vehicle.pitch))
+        cost = (
+            max(0.0, roll - max_roll) / max(max_roll, 1e-6)
+            + max(0.0, pitch - max_pitch) / max(max_pitch, 1e-6)
+        )
+        components['attitude'] = float(cost)
+        violations['attitude'] = bool(roll > max_roll or pitch > max_pitch)
+        values['attitude'] = {'roll': roll, 'pitch': pitch}
+        thresholds['attitude'] = {
+            'max_roll': float(max_roll),
+            'max_pitch': float(max_pitch),
+        }
+
+    def _add_energy_cost(
+        self,
+        env: gym.Env,
+        safety: Any,
+        components: Dict[str, float],
+        violations: Dict[str, bool],
+        values: Dict[str, Any],
+        thresholds: Dict[str, Any],
+    ) -> None:
+        cfg = safety.energy
+        if not cfg.enabled or not hasattr(env, 'energy_monitor') or env.energy_monitor is None:
+            components['energy'] = 0.0
+            violations['energy'] = False
+            return
+
+        monitor = env.energy_monitor
+        current_power = float(monitor.get_current_power())
+        total_energy = float(monitor.get_total_energy())
+        max_power = cfg.max_power or 200.0
+        energy_budget = cfg.energy_budget
+        cost = (
+            max(0.0, current_power - max_power) / max(max_power, 1e-6)
+            + max(0.0, total_energy - energy_budget) / max(energy_budget, 1e-6)
+        )
+        components['energy'] = float(cost)
+        violations['energy'] = bool(
+            current_power > max_power or total_energy > energy_budget
+        )
+        values['energy'] = {'current_power': current_power, 'total_energy': total_energy}
+        thresholds['energy'] = {
+            'max_power': float(max_power),
+            'energy_budget': float(energy_budget),
+        }
 
     def _compute_cost_fallback(
         self,
@@ -503,14 +783,15 @@ class SafeRLWrapper(gym.Wrapper):
             return 1.0
         
         total_violations = sum(self._violation_counts.values())
-        n_constraints = len(self.constraint_config.enabled_constraints)
+        constraint_names = list(self._violation_counts.keys())
+        n_constraints = len(constraint_names)
         
         if n_constraints == 0:
             return 1.0
         
         # CSR = 1 - (violation_steps / total_steps) per constraint, averaged
         csr_per_constraint = []
-        for name in self.constraint_config.enabled_constraints:
+        for name in constraint_names:
             violations = self._violation_counts.get(name, 0)
             csr_per_constraint.append(1.0 - violations / self._step_count)
         

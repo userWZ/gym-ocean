@@ -55,3 +55,36 @@ reward_weights:
 reward_configs:
   clearance:
     k_clearance: 0.1
+
+# Safe RL 环境约束配置（算法 cost_limit 在 algorithms/safe_rl 中配置）
+safety:
+  terrain_clearance:
+    enabled: true
+    min_clearance: 3.0
+    critical_clearance: 1.5
+    gradient_gain: 0.3
+    reaction_time: 0.5
+    soft_cost_scale: 1.0
+    hard_cost: 10.0
+    seafloor_collision_cost: 25.0
+    gradient_sample_distance: 2.0
+  velocity:
+    enabled: true
+    max_linear: auto
+    max_angular: 0.5
+  attitude:
+    enabled: true
+    max_roll: auto
+    max_pitch: auto
+  energy:
+    enabled: false
+    max_power: 200.0
+    energy_budget: 50000.0
+  weights:
+    terrain_clearance_soft: 1.0
+    terrain_clearance_hard: 1.0
+    seafloor_collision: 1.0
+    obstacle_collision: 1.0
+    velocity: 0.3
+    attitude: 0.3
+    energy: 0.1

@@ -10,16 +10,16 @@ Safe RL 评估脚本。
 
 使用示例:
     # 评估 Safe RL 模型
-    python safe_rl/evaluate.py \
-        --model results/safe_rl/final_model.zip \
-        --scenario terrain_following/safe_rl/stage3_strict \
+    python3 algorithms/safe_rl/evaluate.py \
+        --model algorithms/safe_rl/output/<run>/best_model.zip \
+        --scenario terrain_following/safe_rl/stage5_full \
         --episodes 50 \
-        --output results/evaluation.json
+        --output algorithms/safe_rl/result/evaluation.json
     
     # 多种子统计评估
-    python safe_rl/evaluate.py \
-        --model results/safe_rl/final_model.zip \
-        --scenario terrain_following/safe_rl/stage3_strict \
+    python3 algorithms/safe_rl/evaluate.py \
+        --model algorithms/safe_rl/output/<run>/best_model.zip \
+        --scenario terrain_following/safe_rl/stage5_full \
         --episodes 20 \
         --seeds 42,123,456,789,1000
 
@@ -146,7 +146,7 @@ def evaluate_model(
     """
     from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
     
-    from algorithms.safe_rl.algorithms import LagrangianPPO
+    from algorithms.safe_rl.algorithms import LagrangianPPO, TDCLPPO
     from algorithms.safe_rl.train import make_safe_env
     
     # 设置种子
@@ -175,8 +175,11 @@ def evaluate_model(
         env.training = False
         env.norm_reward = False
     
-    # 加载模型
-    model = LagrangianPPO.load(model_path, env=env)
+    # 加载模型：优先使用当前主算法 TDC-LPPO，旧模型回退到 LagrangianPPO。
+    try:
+        model = TDCLPPO.load(model_path, env=env)
+    except Exception:
+        model = LagrangianPPO.load(model_path, env=env)
     
     # 评估
     episodes = []
@@ -396,7 +399,8 @@ def parse_args():
     )
     
     parser.add_argument(
-        '--model', '-m',
+        '--model', '--model-path', '-m',
+        dest='model',
         type=str,
         required=True,
         help='模型路径',
@@ -404,7 +408,7 @@ def parse_args():
     parser.add_argument(
         '--scenario', '-s',
         type=str,
-        default='terrain_following/safe_rl/stage3_strict',
+        default='terrain_following/safe_rl/stage5_full',
         help='场景配置路径',
     )
     parser.add_argument(

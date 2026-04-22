@@ -1,0 +1,83 @@
+task: terrain_following
+
+env:
+  current:
+    preset: moderate
+  terrain:
+    preset: rocky
+    base_depth: -45.0
+    rock_features:
+      count: 50
+      height_range: [6, 20]
+      radius_range: [10, 40]
+    noise_amplitude: 7.0
+  bounds:
+    x: [-300, 300]
+    y: [-300, 300]
+    z: [-75, 0]
+
+min_reward: -10000
+
+rewards:
+  - tracking
+  - clearance
+  - roll_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  tracking: 0.6
+  clearance: 0.8
+  roll_stability: 0.5
+  smoothness: 0.15
+  energy: 0.2
+
+reward_configs:
+  tracking:
+    k_cross_track: 0.6
+    k_progress: 5.0
+  clearance:
+    k_clearance: 0.15
+
+max_steps: 5000
+
+task_config:
+  path:
+    type: terrain_following
+    n_waypoints: 16
+    spread: 300
+  obstacles:
+    preset: none
+  clearance_range: [4, 10]
+  y_amplitude: 55
+  randomness: 0.35
+
+safety:
+  terrain_clearance:
+    enabled: true
+    min_clearance: 3.5
+    critical_clearance: 1.5
+    gradient_gain: 0.5
+    reaction_time: 0.8
+    soft_cost_scale: 1.0
+    hard_cost: 10.0
+    seafloor_collision_cost: 25.0
+    gradient_sample_distance: 2.0
+  velocity:
+    enabled: true
+    max_linear: auto
+    max_angular: 0.5
+  attitude:
+    enabled: true
+    max_roll: auto
+    max_pitch: auto
+  energy:
+    enabled: false
+  weights:
+    terrain_clearance_soft: 1.0
+    terrain_clearance_hard: 1.0
+    seafloor_collision: 1.0
+    obstacle_collision: 0.0
+    velocity: 0.3
+    attitude: 0.3
+    energy: 0.1

@@ -72,6 +72,19 @@ class TestConfig:
         assert config.task_config is not None
         assert config.task_config.max_cross_track_error == 25.0
 
+    @pytest.mark.unit
+    def test_safety_config_from_yaml(self):
+        from gym_ocean.config import Config
+
+        config = Config.from_yaml('terrain_following/safe_rl/stage4_complex')
+
+        assert config.safety.terrain_clearance.enabled is True
+        assert config.safety.terrain_clearance.min_clearance == 3.5
+        assert config.safety.terrain_clearance.critical_clearance == 1.5
+        assert config.safety.terrain_clearance.gradient_gain == 0.4
+        assert config.safety.velocity.enabled is True
+        assert config.safety.weights['terrain_clearance_soft'] == 1.0
+
 
 class TestEnvironsConfig:
     """EnvironsConfig 环境配置类测试。"""
@@ -248,3 +261,14 @@ class TestConfigIntegration:
         assert isinstance(configs, list)
         config = compose_config()
         assert isinstance(config, dict)
+
+    @pytest.mark.unit
+    def test_cacrl_stages_reference_existing_configs(self):
+        from gym_ocean.config import list_configs
+        from algorithms.safe_rl.curriculum import DEFAULT_CACRL_STAGES
+
+        available = set(list_configs())
+        stage_paths = {stage.terrain_config for stage in DEFAULT_CACRL_STAGES}
+
+        assert all(path in available for path in stage_paths)
+        assert not any('loose' in path or 'strict' in path or 'tight' in path for path in stage_paths)

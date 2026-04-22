@@ -1,0 +1,79 @@
+task: terrain_following
+
+env:
+  current:
+    preset: calm
+  terrain:
+    preset: slope
+    shallow_z: -25.0
+    deep_z: -60.0
+    slope_direction: east
+  bounds:
+    x: [-200, 200]
+    y: [-200, 200]
+    z: [-70, 0]
+
+rewards:
+  - tracking
+  - clearance
+  - roll_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  tracking: 0.6
+  clearance: 0.6
+  roll_stability: 0.4
+  smoothness: 0.15
+  energy: 0.2
+
+reward_configs:
+  clearance:
+    k_clearance: 0.05
+  tracking:
+    k_progress: 8.0
+    k_cross_track: 0.005
+
+min_reward: -3000
+max_steps: 4000
+
+task_config:
+  path:
+    type: terrain_following
+    n_waypoints: 10
+    spread: 180
+  obstacles:
+    preset: none
+  clearance_range: [6, 10]
+  y_amplitude: 25
+  randomness: 0.25
+
+safety:
+  terrain_clearance:
+    enabled: true
+    min_clearance: 2.5
+    critical_clearance: 1.0
+    gradient_gain: 0.2
+    reaction_time: 0.3
+    soft_cost_scale: 1.0
+    hard_cost: 10.0
+    seafloor_collision_cost: 25.0
+    gradient_sample_distance: 2.0
+  velocity:
+    enabled: true
+    max_linear: auto
+    max_angular: 0.5
+  attitude:
+    enabled: true
+    max_roll: auto
+    max_pitch: auto
+  energy:
+    enabled: false
+  weights:
+    terrain_clearance_soft: 1.0
+    terrain_clearance_hard: 1.0
+    seafloor_collision: 1.0
+    obstacle_collision: 0.0
+    velocity: 0.3
+    attitude: 0.3
+    energy: 0.1

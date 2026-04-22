@@ -4,23 +4,24 @@
 # =============================================================================
 # 
 # 使用方式:
-#   ./safe_rl/run_experiments.sh [阶段]
+#   ./algorithms/safe_rl/run_experiments.sh [阶段]
 #
 # 阶段:
 #   verify  - 验证环境和算法
 #   stage1  - Stage 1 训练（平坦+宽松）
 #   stage2  - Stage 2 训练（斜坡+中等）
 #   stage3  - Stage 3 训练（岩石+严格）
-#   stage4  - Stage 4 训练（障碍物+最严）
+#   stage4  - Stage 4 训练（复杂地形+严格）
+#   stage5  - Stage 5 训练（完整地形+最严）
 #   cacrl   - CACRL 完整课程训练
 #   ppo_rs  - PPO Reward Shaping 对比训练
 #   eval    - 评估所有模型
 #   all     - 运行完整实验流程
 #
 # 示例:
-#   ./safe_rl/run_experiments.sh verify
-#   ./safe_rl/run_experiments.sh stage1
-#   ./safe_rl/run_experiments.sh cacrl
+#   ./algorithms/safe_rl/run_experiments.sh verify
+#   ./algorithms/safe_rl/run_experiments.sh stage1
+#   ./algorithms/safe_rl/run_experiments.sh cacrl
 #
 # =============================================================================
 
@@ -30,7 +31,8 @@ set -e  # 遇到错误立即退出
 PROJECT_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$PROJECT_ROOT"
 
-OUTPUT_DIR="safe_rl/results"
+OUTPUT_DIR="algorithms/safe_rl/output"
+RESULT_DIR="algorithms/safe_rl/result"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 SEED=42
 N_ENVS=8
@@ -60,13 +62,14 @@ log_error() {
 
 # 创建输出目录
 mkdir -p "$OUTPUT_DIR"
+mkdir -p "$RESULT_DIR"
 
 # =============================================================================
 # 验证阶段
 # =============================================================================
 run_verify() {
     log_info "运行 Safe RL 环境验证..."
-    python safe_rl/test_safe_rl.py
+    python3 algorithms/safe_rl/test_safe_rl.py
     
     if [ $? -eq 0 ]; then
         log_success "验证通过！可以开始实验。"
@@ -92,10 +95,10 @@ run_stage() {
     log_info "  Timesteps: $timesteps"
     log_info "  输出目录: $OUTPUT_DIR/$exp_name"
     
-    python safe_rl/train.py \
+    python3 algorithms/safe_rl/train.py \
         --scenario "$scenario" \
         --cost-limit "$cost_limit" \
-        --timesteps "$timesteps" \
+        --total-timesteps "$timesteps" \
         --n-envs "$N_ENVS" \
         --seed "$SEED" \
         --output-dir "$OUTPUT_DIR" \
@@ -108,19 +111,23 @@ run_stage() {
 }
 
 run_stage1() {
-    run_stage 1 "terrain_following/safe_rl/stage1_loose" 0.2 300000
+    run_stage 1 "terrain_following/safe_rl/stage1_basic" 80 300000
 }
 
 run_stage2() {
-    run_stage 2 "terrain_following/safe_rl/stage2_medium" 0.1 500000
+    run_stage 2 "terrain_following/safe_rl/stage2_slope" 70 400000
 }
 
 run_stage3() {
-    run_stage 3 "terrain_following/safe_rl/stage3_strict" 0.05 700000
+    run_stage 3 "terrain_following/safe_rl/stage3_rocky" 60 600000
 }
 
 run_stage4() {
-    run_stage 4 "terrain_following/safe_rl/stage4_tight" 0.01 1000000
+    run_stage 4 "terrain_following/safe_rl/stage4_complex" 50 800000
+}
+
+run_stage5() {
+    run_stage 5 "terrain_following/safe_rl/stage5_full" 45 1000000
 }
 
 # =============================================================================
@@ -131,11 +138,11 @@ run_cacrl() {
     
     log_info "开始 CACRL 双维度课程训练..."
     log_info "  输出目录: $OUTPUT_DIR/$exp_name"
-    log_info "  总步数: 2,500,000"
+    log_info "  总步数: 3,100,000"
     
-    python safe_rl/train.py \
+    python3 algorithms/safe_rl/train.py \
         --curriculum cacrl \
-        --timesteps 2500000 \
+        --total-timesteps 3100000 \
         --n-envs "$N_ENVS" \
         --seed "$SEED" \
         --output-dir "$OUTPUT_DIR" \
@@ -152,28 +159,29 @@ run_cacrl() {
 run_ppo_rs() {
     log_info "开始 PPO Reward Shaping 对比训练..."
     
-    # 使用普通 PPO（通过 baselines/train.py）
+    # 使用普通 PPO（通过 algorithms/baseline/train.py）
     local exp_name="ppo_rs_${TIMESTAMP}"
     
-    for stage in 1 2 3 4; do
+    for stage in 1 2 3 4 5; do
         local scenario="terrain_following/curriculum/stage${stage}_*"
         
         case $stage in
             1) scenario="terrain_following/curriculum/stage1_basic" ;;
             2) scenario="terrain_following/curriculum/stage2_slope" ;;
             3) scenario="terrain_following/curriculum/stage3_rocky" ;;
-            4) scenario="terrain_following/curriculum/stage4_obstacles" ;;
+            4) scenario="terrain_following/curriculum/stage4_complex" ;;
+            5) scenario="terrain_following/curriculum/stage5_full" ;;
         esac
         
         log_info "PPO-RS Stage $stage: $scenario"
         
-        python baselines/train.py \
+        python3 algorithms/baseline/train.py \
             --scenario "$scenario" \
             --algo ppo \
             --timesteps 500000 \
             --n-envs "$N_ENVS" \
             --seed "$SEED" \
-            --output-dir "baselines/results/ppo_rs" \
+            --output-dir "algorithms/baseline/output/ppo_rs" \
             --exp-name "stage${stage}_${TIMESTAMP}" \
             --verbose 1 || log_warning "Stage $stage 训练可能有问题"
     done
@@ -204,28 +212,29 @@ run_eval() {
     log_info "评估模型: $model_path"
     
     # 评估各个场景
-    for stage in 1 2 3 4; do
+    for stage in 1 2 3 4 5; do
         local scenario="terrain_following/safe_rl/stage${stage}_*"
         
         case $stage in
-            1) scenario="terrain_following/safe_rl/stage1_loose" ;;
-            2) scenario="terrain_following/safe_rl/stage2_medium" ;;
-            3) scenario="terrain_following/safe_rl/stage3_strict" ;;
-            4) scenario="terrain_following/safe_rl/stage4_tight" ;;
+            1) scenario="terrain_following/safe_rl/stage1_basic" ;;
+            2) scenario="terrain_following/safe_rl/stage2_slope" ;;
+            3) scenario="terrain_following/safe_rl/stage3_rocky" ;;
+            4) scenario="terrain_following/safe_rl/stage4_complex" ;;
+            5) scenario="terrain_following/safe_rl/stage5_full" ;;
         esac
         
         log_info "评估 Stage $stage: $scenario"
         
-        python safe_rl/evaluate.py \
+        python3 algorithms/safe_rl/evaluate.py \
             --model "$model_path" \
             --scenario "$scenario" \
             --episodes 20 \
             --seeds "42,123,456" \
-            --output "$OUTPUT_DIR/eval_stage${stage}_${TIMESTAMP}.json" \
+            --output "$RESULT_DIR/eval_stage${stage}_${TIMESTAMP}.json" \
             --verbose 1 || log_warning "Stage $stage 评估可能有问题"
     done
     
-    log_success "评估完成！结果保存在 $OUTPUT_DIR/eval_*.json"
+    log_success "评估完成！结果保存在 $RESULT_DIR/eval_*.json"
 }
 
 # =============================================================================
@@ -266,7 +275,8 @@ show_help() {
     echo "  stage1  - Stage 1 训练（平坦+宽松）"
     echo "  stage2  - Stage 2 训练（斜坡+中等）"
     echo "  stage3  - Stage 3 训练（岩石+严格）"
-    echo "  stage4  - Stage 4 训练（障碍物+最严）"
+    echo "  stage4  - Stage 4 训练（复杂地形+严格）"
+    echo "  stage5  - Stage 5 训练（完整地形+最严）"
     echo "  cacrl   - CACRL 完整课程训练"
     echo "  ppo_rs  - PPO Reward Shaping 对比训练"
     echo "  eval    - 评估所有模型"
@@ -296,6 +306,9 @@ case "${1:-help}" in
     stage4)
         run_stage4
         ;;
+    stage5)
+        run_stage5
+        ;;
     cacrl)
         run_cacrl
         ;;
@@ -317,4 +330,3 @@ case "${1:-help}" in
         exit 1
         ;;
 esac
-

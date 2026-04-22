@@ -141,3 +141,86 @@ class TestSafeRLWrapperIntegration:
         assert isinstance(total_cost, float)
         
         safe_env.close()
+
+
+class TestTerrainSafetyCost:
+    """地形跟踪动态安全 cost 测试。"""
+
+    @pytest.fixture
+    def terrain_safe_env(self):
+        from gym_ocean.config import Config
+        from gym_ocean.envs import TerrainFollowingEnv
+        from gym_ocean.envs.wrappers import SafeRLWrapper
+
+        config = Config.from_yaml('terrain_following/safe_rl/stage4_complex')
+        base_env = TerrainFollowingEnv(env_config=config)
+        safe_env = SafeRLWrapper(base_env, cost_limit=50.0)
+        safe_env.reset(seed=42)
+        yield safe_env
+        safe_env.close()
+
+    def _set_clearance(self, safe_env, clearance):
+        env = safe_env.env.unwrapped
+        x, y, _ = env.vehicle.position
+        env.vehicle._state[2] = env.terrain.get_seafloor_z(x, y) + clearance
+
+    @pytest.mark.unit
+    def test_terrain_cost_zero_above_dynamic_safe_clearance(self, terrain_safe_env):
+        self._set_clearance(terrain_safe_env, 20.0)
+        terrain_safe_env._last_clearance = 20.0
+
+        cost, cost_terms, constraint = terrain_safe_env._compute_terrain_safety_cost(
+            {'collision': {}},
+            terrain_safe_env.action_space.sample(),
+        )
+
+        assert cost == pytest.approx(0.0)
+        assert cost_terms['components']['terrain_clearance_soft'] == pytest.approx(0.0)
+        assert constraint['soft_violation'] is False
+        assert constraint['hard_violation'] is False
+
+    @pytest.mark.unit
+    def test_terrain_soft_cost_increases_when_clearance_is_low(self, terrain_safe_env):
+        self._set_clearance(terrain_safe_env, 3.0)
+        terrain_safe_env._last_clearance = 3.0
+        mid_cost, _, _ = terrain_safe_env._compute_terrain_safety_cost(
+            {'collision': {}},
+            terrain_safe_env.action_space.sample(),
+        )
+
+        self._set_clearance(terrain_safe_env, 2.0)
+        terrain_safe_env._last_clearance = 2.0
+        low_cost, _, low_constraint = terrain_safe_env._compute_terrain_safety_cost(
+            {'collision': {}},
+            terrain_safe_env.action_space.sample(),
+        )
+
+        assert low_cost > mid_cost
+        assert low_constraint['soft_violation'] is True
+
+    @pytest.mark.unit
+    def test_terrain_hard_cost_and_seafloor_collision(self, terrain_safe_env):
+        self._set_clearance(terrain_safe_env, 0.5)
+        terrain_safe_env._last_clearance = 0.5
+
+        cost, cost_terms, constraint = terrain_safe_env._compute_terrain_safety_cost(
+            {'collision': {'seafloor_collision': True}},
+            terrain_safe_env.action_space.sample(),
+        )
+
+        assert cost_terms['components']['terrain_clearance_hard'] > 0
+        assert cost_terms['components']['seafloor_collision'] > 0
+        assert constraint['hard_violation'] is True
+
+    @pytest.mark.unit
+    def test_closing_rate_raises_dynamic_safe_clearance(self, terrain_safe_env):
+        self._set_clearance(terrain_safe_env, 6.0)
+        terrain_safe_env._last_clearance = 8.0
+
+        _, _, constraint = terrain_safe_env._compute_terrain_safety_cost(
+            {'collision': {}},
+            terrain_safe_env.action_space.sample(),
+        )
+
+        assert constraint['clearance_closing_rate'] > 0
+        assert constraint['safe_clearance'] > terrain_safe_env.env.unwrapped.env_config.safety.terrain_clearance.min_clearance

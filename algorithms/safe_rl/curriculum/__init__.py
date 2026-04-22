@@ -7,10 +7,16 @@
 - DEFAULT_CACRL_STAGES: 预定义的课程配置
 """
 
-from .cacrl_manager import CACRLManager, CACRLStage, DEFAULT_CACRL_STAGES
+from .cacrl_manager import (
+    CACRLManager,
+    CACRLStage,
+    DEFAULT_CACRL_STAGES,
+    StageEvaluation,
+)
 
 __all__ = [
     'CACRLManager',
     'CACRLStage',
     'DEFAULT_CACRL_STAGES',
+    'StageEvaluation',
 ]

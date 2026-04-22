@@ -6,30 +6,30 @@ Safe RL 训练脚本 (Wrapper 模式)。
 - 使用 SafeRLWrapper 将 Safe RL 与任务解耦
 - 任务环境 (TerrainFollowingEnv) 只关注任务完成
 - SafeRLWrapper 负责计算约束成本
-- 应在有障碍物的场景 (Stage 4-5) 测试
+- 地形跟踪任务默认使用 terrain clearance / gradient / closing-rate cost
 
 支持：
-- 单场景训练
+- 单场景 TDC-LPPO 训练
 - CACRL 双维度课程训练
-- 模型迁移学习
+- 从普通 PPO actor warm-start
 - 详细的 Safe RL 指标记录
 
 使用示例:
-    # Safe RL 在有障碍物场景训练 (推荐)
-    python safe_rl/train.py \
-        --scenario terrain_following/safe_rl/stage4_obstacles \
-        --timesteps 500000
+    # 单阶段 TDC-LPPO
+    python3 algorithms/safe_rl/train.py \
+        --scenario terrain_following/safe_rl/stage4_complex \
+        --total-timesteps 800000
     
-    # 从预训练模型开始
-    python safe_rl/train.py \
-        --scenario terrain_following/safe_rl/stage4_obstacles \
-        --pretrained baselines/results/terrain_following/curriculum/stage4_ppo.zip \
-        --timesteps 300000
+    # 从普通 PPO actor warm-start
+    python3 algorithms/safe_rl/train.py \
+        --scenario terrain_following/safe_rl/stage4_complex \
+        --pretrained algorithms/baseline/output/best_model.zip \
+        --total-timesteps 800000
     
     # CACRL 课程训练
-    python safe_rl/train.py \
+    python3 algorithms/safe_rl/train.py \
         --curriculum cacrl \
-        --timesteps 2000000
+        --total-timesteps 3100000
 
 Author: Wang Zihao
 Date: 2026-01-12
@@ -40,7 +40,7 @@ import os
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import yaml
@@ -50,17 +50,16 @@ PROJECT_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 OUTPUT_ROOT = Path(__file__).parent / 'output'
 
-from stable_baselines3.common.callbacks import CallbackList, CheckpointCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 from stable_baselines3.common.monitor import Monitor
 
-from algorithms.safe_rl.algorithms import LagrangianPPO
-from algorithms.safe_rl.algorithms.callbacks import (
-    LagrangianCallback,
-    SafeRLLogger,
-    ConstraintViolationCallback,
+from algorithms.safe_rl.algorithms import TDCLPPO
+from algorithms.safe_rl.curriculum import (
+    CACRLManager,
+    CACRLStage,
+    DEFAULT_CACRL_STAGES,
+    StageEvaluation,
 )
-from algorithms.safe_rl.curriculum import CACRLManager, CACRLStage, DEFAULT_CACRL_STAGES
 
 
 def parse_args():
@@ -74,8 +73,8 @@ def parse_args():
     parser.add_argument(
         '--scenario', '-s',
         type=str,
-        default='terrain_following/safe_rl/stage4_obstacles',
-        help='场景配置路径（推荐使用有障碍物的场景）',
+        default='terrain_following/safe_rl/stage4_complex',
+        help='场景配置路径（推荐使用地形动态安全课程场景）',
     )
     parser.add_argument(
         '--curriculum', '-c',
@@ -85,7 +84,7 @@ def parse_args():
         help='课程学习模式',
     )
     
-    # Lagrangian PPO 参数
+    # TDC-LPPO 参数
     parser.add_argument(
         '--cost-limit', '-cl',
         type=float,
@@ -98,10 +97,17 @@ def parse_args():
         default=None,
         help='拉格朗日乘数学习率',
     )
+    parser.add_argument(
+        '--lambda-max',
+        type=float,
+        default=None,
+        help='拉格朗日乘数上限',
+    )
     
     # 训练参数
     parser.add_argument(
-        '--timesteps', '-t',
+        '--timesteps', '--total-timesteps', '-t',
+        dest='timesteps',
         type=int,
         default=500_000,
         help='总训练步数',
@@ -344,62 +350,42 @@ def train_single_scenario(
     # 创建环境
     env = create_vec_env(scenario, n_envs=n_envs, cost_limit=cost_limit, seed=seed, log_dir=log_dir)
     
-    # 创建或加载模型
+    # 创建模型；pretrained 只作为普通 PPO actor warm-start，不等同于恢复训练。
+    model = TDCLPPO(
+        'MlpPolicy',
+        env,
+        cost_limit=cost_limit,
+        learning_rate=3e-4,
+        n_steps=2048,
+        batch_size=64,
+        n_epochs=10,
+        gamma=0.99,
+        gae_lambda=0.95,
+        cost_gamma=0.99,
+        cost_gae_lambda=0.95,
+        clip_range=0.2,
+        ent_coef=0.01,
+        vf_coef=0.5,
+        cost_vf_coef=0.5,
+        max_grad_norm=0.5,
+        lambda_init=0.0,
+        lambda_max=lagrangian_max,
+        pid_kp=lagrangian_lr,
+        pid_ki=max(lagrangian_lr * 0.1, 1e-6),
+        pid_kd=max(lagrangian_lr * 0.2, 1e-6),
+        tensorboard_log=tensorboard_log,
+        policy_kwargs={'net_arch': [256, 256]},
+        verbose=verbose,
+        seed=seed,
+    )
     if pretrained_path is not None and os.path.exists(pretrained_path):
         if verbose > 0:
-            print(f"Loading pretrained model: {pretrained_path}")
-        model = LagrangianPPO.load(
-            pretrained_path,
-            env=env,
-            cost_limit=cost_limit,
-            lagrangian_lr=lagrangian_lr,
-            lagrangian_max=lagrangian_max,
-            tensorboard_log=tensorboard_log,
-            verbose=verbose,
-        )
-    else:
-        model = LagrangianPPO(
-            'MlpPolicy',
-            env,
-            cost_limit=cost_limit,
-            lagrangian_lr=lagrangian_lr,
-            lagrangian_max=lagrangian_max,
-            learning_rate=3e-4,
-            n_steps=2048,
-            batch_size=64,
-            n_epochs=10,
-            gamma=0.99,
-            gae_lambda=0.95,
-            clip_range=0.2,
-            ent_coef=0.01,
-            vf_coef=0.5,
-            max_grad_norm=0.5,
-            tensorboard_log=tensorboard_log,
-            verbose=verbose,
-            seed=seed,
-        )
-    
-    # 设置回调
-    callbacks = [
-        LagrangianCallback(cost_window=1000, verbose=verbose),
-        SafeRLLogger(log_freq=1000, log_dir=exp_dir, verbose=verbose),
-        ConstraintViolationCallback(
-            violation_threshold=0.3,
-            window_size=1000,
-            stop_on_violation=False,
-            verbose=verbose,
-        ),
-        CheckpointCallback(
-            save_freq=max(total_timesteps // 10, 10000),
-            save_path=os.path.join(exp_dir, 'checkpoints'),
-            name_prefix='model',
-        ),
-    ]
+            print(f"Warm-start from pretrained PPO actor: {pretrained_path}")
+        model.warm_start_from_sb3(pretrained_path)
     
     # 训练
     model.learn(
         total_timesteps=total_timesteps,
-        callback=CallbackList(callbacks),
         progress_bar=True,
     )
     
@@ -412,15 +398,19 @@ def train_single_scenario(
     
     # 保存训练配置
     config = {
+        'algorithm': 'TDC-LPPO',
         'scenario': scenario,
         'cost_limit': cost_limit,
-        'lagrangian_lr': lagrangian_lr,
+        'pid_kp': lagrangian_lr,
+        'pid_ki': max(lagrangian_lr * 0.1, 1e-6),
+        'pid_kd': max(lagrangian_lr * 0.2, 1e-6),
         'lagrangian_max': lagrangian_max,
         'total_timesteps': total_timesteps,
         'n_envs': n_envs,
         'seed': seed,
         'final_lagrangian': float(model.lagrangian_multiplier),
-        'final_avg_cost': float(model._avg_cost),
+        'final_avg_cost': float(model.last_stats.get('episode_cost', 0.0)),
+        'last_stats': model.last_stats,
     }
     with open(os.path.join(exp_dir, 'config.yaml'), 'w') as f:
         yaml.dump(config, f, default_flow_style=False)
@@ -429,7 +419,7 @@ def train_single_scenario(
         print(f"\n{'='*60}")
         print(f"Training completed!")
         print(f"Final Lagrangian multiplier: {model.lagrangian_multiplier:.4f}")
-        print(f"Final average cost: {model._avg_cost:.4f}")
+        print(f"Final average cost: {model.last_stats.get('episode_cost', 0.0):.4f}")
         print(f"Model saved to: {model_path}")
         print(f"{'='*60}\n")
     
@@ -442,10 +432,11 @@ def train_cacrl(
     total_timesteps: int = 2_500_000,
     n_envs: int = 8,
     seed: int = 42,
-    output_dir: str = 'safe_rl/results',
+    output_dir: str = str(OUTPUT_ROOT),
     exp_name: Optional[str] = None,
     verbose: int = 1,
     tensorboard: bool = True,
+    max_attempts_per_stage: int = 3,
 ) -> str:
     """
     CACRL 双维度课程训练。
@@ -485,10 +476,12 @@ def train_cacrl(
         print(f"{'='*60}\n")
     
     last_model_path = None
+    stage_attempts: Dict[int, int] = {}
     
     while not manager.is_completed:
         config = manager.get_current_config()
         stage_id = config['stage_id']
+        stage_attempts[stage_id] = stage_attempts.get(stage_id, 0) + 1
         
         if verbose > 0:
             print(f"\n{'='*60}")
@@ -497,6 +490,7 @@ def train_cacrl(
             print(f"Min clearance: {config['min_clearance']}m")
             print(f"Cost limit: {config['cost_limit']}")
             print(f"Timesteps: {config['timesteps']:,}")
+            print(f"Attempt: {stage_attempts[stage_id]}/{max_attempts_per_stage}")
             print(f"{'='*60}\n")
         
         # 训练当前阶段
@@ -517,10 +511,44 @@ def train_cacrl(
         
         last_model_path = model_path
         
-        # 评估并决定是否进阶
-        # TODO: 实现自动评估和进阶逻辑
-        # 目前简单地直接进阶
-        manager.advance()
+        evaluation = evaluate_tdclppo_checkpoint(
+            model_path=model_path,
+            scenario=config['terrain_config'],
+            cost_limit=config['cost_limit'],
+            n_episodes=config['min_episodes'],
+            seed=seed + stage_id * 100,
+            verbose=verbose,
+        )
+
+        stage_eval = StageEvaluation(
+            stage_id=stage_id,
+            episodes=evaluation['episodes'],
+            success_rate=evaluation['success_rate'],
+            constraint_satisfaction_rate=evaluation['csr'],
+            avg_cost=evaluation['avg_cost'],
+            avg_reward=evaluation['avg_reward'],
+            min_clearance=evaluation['min_clearance'],
+            collision_rate=evaluation['collision_rate'],
+        )
+
+        if manager.should_advance(
+            success_rate=stage_eval.success_rate,
+            constraint_satisfaction_rate=stage_eval.constraint_satisfaction_rate,
+            episodes=stage_eval.episodes,
+        ):
+            manager.advance(stage_eval)
+        else:
+            if stage_attempts[stage_id] >= max_attempts_per_stage:
+                raise RuntimeError(
+                    f"CACRL 阶段 {stage_id} 连续 {max_attempts_per_stage} 次未达标，"
+                    f"success={stage_eval.success_rate:.2%}, csr={stage_eval.constraint_satisfaction_rate:.2%}"
+                )
+            if verbose > 0:
+                print(
+                    f"阶段 {stage_id} 未达标，将继续追加训练："
+                    f"success={stage_eval.success_rate:.2%}, "
+                    f"csr={stage_eval.constraint_satisfaction_rate:.2%}"
+                )
     
     # 保存课程状态
     manager.save(os.path.join(exp_dir, 'curriculum_state.yaml'))
@@ -534,9 +562,85 @@ def train_cacrl(
     return last_model_path
 
 
-def load_algorithm_config(config_path: str = 'safe_rl/configs/lagrangian_ppo.yaml') -> Dict[str, Any]:
+def evaluate_tdclppo_checkpoint(
+    model_path: str,
+    scenario: str,
+    cost_limit: float,
+    n_episodes: int = 20,
+    seed: int = 42,
+    verbose: int = 0,
+) -> Dict[str, float]:
+    """轻量评估 TDC-LPPO checkpoint，用于 CACRL 进阶判断。"""
+    from algorithms.safe_rl.algorithms import TDCLPPO
+
+    env = DummyVecEnv([make_safe_env(scenario, cost_limit=cost_limit, seed=seed)])
+    vec_normalize_path = Path(model_path).parent / 'vec_normalize.pkl'
+    if vec_normalize_path.exists():
+        env = VecNormalize.load(str(vec_normalize_path), env)
+        env.training = False
+        env.norm_reward = False
+
+    model = TDCLPPO.load(model_path, env=env)
+    rewards: List[float] = []
+    costs: List[float] = []
+    violations = 0
+    total_steps = 0
+    successes = 0
+    collisions = 0
+    min_clearances: List[float] = []
+
+    for episode in range(n_episodes):
+        obs = env.reset()
+        done = False
+        ep_reward = 0.0
+        ep_cost = 0.0
+        ep_min_clearance = float('inf')
+        while not done:
+            action, _ = model.predict(obs, deterministic=True)
+            obs, reward, done_arr, infos = env.step(action)
+            done = bool(done_arr[0])
+            info = infos[0]
+            cost = float(info.get('cost', 0.0))
+            ep_reward += float(reward[0])
+            ep_cost += cost
+            total_steps += 1
+            if cost > 0:
+                violations += 1
+            constraint = info.get('constraint', {})
+            clearance = constraint.get('clearance')
+            if clearance is not None:
+                ep_min_clearance = min(ep_min_clearance, float(clearance))
+            collision = info.get('collision', {})
+            if collision.get('collided', False):
+                collisions += 1
+            if done and info.get('episode', {}).get('success', False):
+                successes += 1
+        rewards.append(ep_reward)
+        costs.append(ep_cost)
+        min_clearances.append(ep_min_clearance if np.isfinite(ep_min_clearance) else 0.0)
+
+    env.close()
+    result = {
+        'episodes': n_episodes,
+        'success_rate': successes / max(n_episodes, 1),
+        'csr': 1.0 - violations / max(total_steps, 1),
+        'avg_cost': float(np.mean(costs)) if costs else 0.0,
+        'avg_reward': float(np.mean(rewards)) if rewards else 0.0,
+        'min_clearance': float(np.min(min_clearances)) if min_clearances else 0.0,
+        'collision_rate': collisions / max(n_episodes, 1),
+    }
+    if verbose > 0:
+        print(
+            f"CACRL eval: success={result['success_rate']:.2%}, "
+            f"csr={result['csr']:.2%}, avg_cost={result['avg_cost']:.2f}"
+        )
+    return result
+
+
+def load_algorithm_config(config_path: Optional[str] = None) -> Dict[str, Any]:
     """加载算法配置文件。"""
-    import os
+    if config_path is None:
+        config_path = str(Path(__file__).parent / 'configs' / 'lagrangian_ppo.yaml')
     if os.path.exists(config_path):
         with open(config_path, 'r') as f:
             return yaml.safe_load(f)
@@ -555,12 +659,12 @@ def main():
         # 命令行参数优先，否则使用算法配置文件
         cost_limit = args.cost_limit
         lagrangian_lr = args.lagrangian_lr
-        lagrangian_max = lagrangian_cfg.get('max_value', 5.0)
+        lagrangian_max = args.lambda_max or lagrangian_cfg.get('max_value', 20.0)
         
         if cost_limit is None:
             cost_limit = lagrangian_cfg.get('cost_limit', 25.0)
         if lagrangian_lr is None:
-            lagrangian_lr = lagrangian_cfg.get('learning_rate', 0.01)
+            lagrangian_lr = lagrangian_cfg.get('learning_rate', 0.05)
         
         train_single_scenario(
             scenario=args.scenario,

@@ -12,50 +12,62 @@ dimension: both  # terrain/constraint/both
 stages:
   - stage_id: 1
     name: "Stage 1: Flat + Loose"
-    terrain_config: "terrain_following/safe_rl/stage1_loose"
-    min_clearance: 10.0
-    cost_limit: 0.2
-    terrain_gradient_gain: 0.3
-    velocity_margin_time: 1.5
+    terrain_config: "terrain_following/safe_rl/stage1_basic"
+    min_clearance: 2.0
+    cost_limit: 80.0
+    terrain_gradient_gain: 0.0
+    velocity_margin_time: 0.0
     target_success_rate: 0.85
     target_csr: 0.90
-    min_episodes: 50
+    min_episodes: 20
     timesteps: 300000
     
   - stage_id: 2
     name: "Stage 2: Slope + Medium"
-    terrain_config: "terrain_following/safe_rl/stage2_medium"
-    min_clearance: 7.0
-    cost_limit: 0.1
-    terrain_gradient_gain: 0.4
-    velocity_margin_time: 1.8
+    terrain_config: "terrain_following/safe_rl/stage2_slope"
+    min_clearance: 2.5
+    cost_limit: 70.0
+    terrain_gradient_gain: 0.2
+    velocity_margin_time: 0.3
     target_success_rate: 0.85
     target_csr: 0.92
-    min_episodes: 50
-    timesteps: 500000
+    min_episodes: 20
+    timesteps: 400000
     
   - stage_id: 3
     name: "Stage 3: Rocky + Strict"
-    terrain_config: "terrain_following/safe_rl/stage3_strict"
-    min_clearance: 5.0
-    cost_limit: 0.05
-    terrain_gradient_gain: 0.5
-    velocity_margin_time: 2.0
+    terrain_config: "terrain_following/safe_rl/stage3_rocky"
+    min_clearance: 3.0
+    cost_limit: 60.0
+    terrain_gradient_gain: 0.3
+    velocity_margin_time: 0.5
     target_success_rate: 0.85
     target_csr: 0.95
-    min_episodes: 50
-    timesteps: 700000
+    min_episodes: 20
+    timesteps: 600000
     
   - stage_id: 4
-    name: "Stage 4: Obstacles + Tight"
-    terrain_config: "terrain_following/safe_rl/stage4_tight"
-    min_clearance: 3.0
-    cost_limit: 0.01
-    terrain_gradient_gain: 0.6
-    velocity_margin_time: 2.5
+    name: "Stage 4: Complex Terrain + Tight"
+    terrain_config: "terrain_following/safe_rl/stage4_complex"
+    min_clearance: 3.5
+    cost_limit: 50.0
+    terrain_gradient_gain: 0.4
+    velocity_margin_time: 0.7
     target_success_rate: 0.80
-    target_csr: 0.98
-    min_episodes: 100
+    target_csr: 0.96
+    min_episodes: 20
+    timesteps: 800000
+
+  - stage_id: 5
+    name: "Stage 5: Full Terrain + Current"
+    terrain_config: "terrain_following/safe_rl/stage5_full"
+    min_clearance: 3.5
+    cost_limit: 45.0
+    terrain_gradient_gain: 0.5
+    velocity_margin_time: 0.8
+    target_success_rate: 0.75
+    target_csr: 0.97
+    min_episodes: 20
     timesteps: 1000000
 
 # 进阶策略
@@ -72,4 +84,4 @@ evaluation:
   deterministic: true           # 评估时使用确定性策略
 
 # 总训练预算
-total_timesteps: 2500000        # 所有阶段总步数
+total_timesteps: 3100000        # 所有阶段总步数

@@ -12,8 +12,9 @@ from typing import Any, Dict, List, Optional
 from .environs_config import EnvironsConfig
 from .task_config import resolve_task_config, BaseTaskConfig
 from .sensor import FLSConfig, DVLConfig, USBLConfig
+from .safety_config import SafetyConfig
 
-_SPECIAL_FIELDS = frozenset({'fls', 'dvl', 'usbl', 'env', 'task_config'})
+_SPECIAL_FIELDS = frozenset({'fls', 'dvl', 'usbl', 'env', 'task_config', 'safety'})
 
 
 @dataclass
@@ -40,6 +41,7 @@ class Config:
     usbl: USBLConfig = field(default_factory=USBLConfig)
     env: Optional['EnvironsConfig'] = None
     task_config: Optional['BaseTaskConfig'] = None
+    safety: SafetyConfig = field(default_factory=SafetyConfig)
 
     rewards: List[str] = field(default_factory=lambda: [
         'tracking', 'obstacle_avoidance', 'roll_stability',
@@ -80,12 +82,21 @@ class Config:
         else:
             task_config = resolve_task_config(task, {})
 
+        safety_data = data.get('safety', {})
+        if isinstance(safety_data, SafetyConfig):
+            safety_config = safety_data
+        elif isinstance(safety_data, dict):
+            safety_config = SafetyConfig.from_dict(safety_data)
+        else:
+            safety_config = SafetyConfig()
+
         kwargs: Dict[str, Any] = {
             'fls': fls,
             'dvl': dvl,
             'usbl': usbl,
             'env': env_config,
             'task_config': task_config,
+            'safety': safety_config,
         }
 
         for f in fields(cls):
@@ -114,6 +125,8 @@ class Config:
             elif f.name == 'task_config':
                 if val is not None:
                     result[f.name] = val.to_dict() if hasattr(val, 'to_dict') else val
+            elif f.name == 'safety':
+                result[f.name] = val.to_dict() if hasattr(val, 'to_dict') else val
             else:
                 result[f.name] = val
         return result
@@ -125,4 +138,4 @@ class Config:
         return Config.from_dict(merged)
 
 
-__all__ = ['Config', 'FLSConfig', 'DVLConfig', 'USBLConfig']
+__all__ = ['Config', 'FLSConfig', 'DVLConfig', 'USBLConfig', 'SafetyConfig']

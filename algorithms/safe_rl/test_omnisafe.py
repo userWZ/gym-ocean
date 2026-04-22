@@ -8,7 +8,7 @@
 3. 成本计算正确
 
 Usage:
-    python safe_rl/test_omnisafe.py
+    python3 algorithms/safe_rl/test_omnisafe.py
 """
 
 import sys
@@ -176,11 +176,11 @@ def main():
         print()
         print("下一步:")
         print("  1. 训练完整模型:")
-        print("     python safe_rl/train_omnisafe.py --algo PPOLag --total-steps 1000000")
+        print("     python3 algorithms/safe_rl/train_omnisafe.py --algo PPOLag --total-steps 1000000")
         print()
         print("  2. 对比不同算法:")
-        print("     python safe_rl/train_omnisafe.py --algo CPO")
-        print("     python safe_rl/train_omnisafe.py --algo FOCOPS")
+        print("     python3 algorithms/safe_rl/train_omnisafe.py --algo CPO")
+        print("     python3 algorithms/safe_rl/train_omnisafe.py --algo FOCOPS")
         print()
         
     except Exception as e:

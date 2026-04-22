@@ -160,7 +160,10 @@ def train_safe_rl(
     # 创建输出目录
     if output_dir is None:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        output_dir = f"baselines/results/safe_rl/{algo}_{scenario.replace('/', '_')}_{timestamp}"
+        output_dir = (
+            f"algorithms/safe_rl/output/omnisafe_"
+            f"{algo}_{scenario.replace('/', '_')}_{timestamp}"
+        )
     
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)

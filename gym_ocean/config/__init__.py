@@ -18,6 +18,13 @@ gym-ocean 环境的配置系统。
 """
 
 from ._core.config import Config
+from ._core.safety_config import (
+    SafetyConfig,
+    TerrainClearanceSafetyConfig,
+    VelocitySafetyConfig,
+    AttitudeSafetyConfig,
+    EnergySafetyConfig,
+)
 from ._core.sensor import (
     FLSConfig,
     DVLConfig,
@@ -66,6 +73,11 @@ __all__ = [
     'CONFIG_DIR',
     'TASKS',
     'Config',
+    'SafetyConfig',
+    'TerrainClearanceSafetyConfig',
+    'VelocitySafetyConfig',
+    'AttitudeSafetyConfig',
+    'EnergySafetyConfig',
     'FLSConfig',
     'DVLConfig',
     'USBLConfig',

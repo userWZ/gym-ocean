@@ -97,54 +97,71 @@ class CACRLStage:
         return cls(**data)
 
 
-# 预定义的 CACRL 阶段（双维度递进）
+# 预定义的 CACRL 阶段（双维度递进，匹配当前 terrain_following 课程）
 DEFAULT_CACRL_STAGES = [
     CACRLStage(
         stage_id=1,
         name="Stage 1: Flat + Loose",
-        terrain_config="terrain_following/safe_rl/stage1_loose",
-        min_clearance=10.0,
-        cost_limit=0.2,
-        terrain_gradient_gain=0.3,
-        velocity_margin_time=1.5,
+        terrain_config="terrain_following/safe_rl/stage1_basic",
+        min_clearance=2.0,
+        cost_limit=80.0,
+        terrain_gradient_gain=0.0,
+        velocity_margin_time=0.0,
         target_success_rate=0.85,
         target_csr=0.90,
+        min_episodes=20,
         timesteps=300_000,
     ),
     CACRLStage(
         stage_id=2,
         name="Stage 2: Slope + Medium",
-        terrain_config="terrain_following/safe_rl/stage2_medium",
-        min_clearance=7.0,
-        cost_limit=0.1,
-        terrain_gradient_gain=0.4,
-        velocity_margin_time=1.8,
+        terrain_config="terrain_following/safe_rl/stage2_slope",
+        min_clearance=2.5,
+        cost_limit=70.0,
+        terrain_gradient_gain=0.2,
+        velocity_margin_time=0.3,
         target_success_rate=0.85,
         target_csr=0.92,
-        timesteps=500_000,
+        min_episodes=20,
+        timesteps=400_000,
     ),
     CACRLStage(
         stage_id=3,
         name="Stage 3: Rocky + Strict",
-        terrain_config="terrain_following/safe_rl/stage3_strict",
-        min_clearance=5.0,
-        cost_limit=0.05,
-        terrain_gradient_gain=0.5,
-        velocity_margin_time=2.0,
+        terrain_config="terrain_following/safe_rl/stage3_rocky",
+        min_clearance=3.0,
+        cost_limit=60.0,
+        terrain_gradient_gain=0.3,
+        velocity_margin_time=0.5,
         target_success_rate=0.85,
         target_csr=0.95,
-        timesteps=700_000,
+        min_episodes=20,
+        timesteps=600_000,
     ),
     CACRLStage(
         stage_id=4,
-        name="Stage 4: Obstacles + Tight",
-        terrain_config="terrain_following/safe_rl/stage4_tight",
-        min_clearance=3.0,
-        cost_limit=0.01,
-        terrain_gradient_gain=0.6,
-        velocity_margin_time=2.5,
+        name="Stage 4: Complex Terrain + Tight",
+        terrain_config="terrain_following/safe_rl/stage4_complex",
+        min_clearance=3.5,
+        cost_limit=50.0,
+        terrain_gradient_gain=0.4,
+        velocity_margin_time=0.7,
         target_success_rate=0.80,
-        target_csr=0.98,
+        target_csr=0.96,
+        min_episodes=20,
+        timesteps=800_000,
+    ),
+    CACRLStage(
+        stage_id=5,
+        name="Stage 5: Full Terrain + Current",
+        terrain_config="terrain_following/safe_rl/stage5_full",
+        min_clearance=3.5,
+        cost_limit=45.0,
+        terrain_gradient_gain=0.5,
+        velocity_margin_time=0.8,
+        target_success_rate=0.75,
+        target_csr=0.97,
+        min_episodes=20,
         timesteps=1_000_000,
     ),
 ]
@@ -475,38 +492,48 @@ class CACRLManager:
 
 def create_terrain_only_curriculum() -> List[CACRLStage]:
     """创建只递增地形难度的课程（约束固定为严格）。"""
+    terrain_configs = [
+        'terrain_following/safe_rl/stage1_basic',
+        'terrain_following/safe_rl/stage2_slope',
+        'terrain_following/safe_rl/stage3_rocky',
+        'terrain_following/safe_rl/stage4_complex',
+        'terrain_following/safe_rl/stage5_full',
+    ]
     return [
         CACRLStage(
             stage_id=i + 1,
             name=f"Terrain Stage {i + 1}",
-            terrain_config=f"terrain_following/curriculum/stage{i + 1}_*",
-            min_clearance=5.0,  # 固定严格约束
-            cost_limit=0.05,
+            terrain_config=terrain_config,
+            min_clearance=3.5,
+            cost_limit=50.0,
             target_success_rate=0.85,
             target_csr=0.95,
+            min_episodes=20,
         )
-        for i in range(4)
+        for i, terrain_config in enumerate(terrain_configs)
     ]
 
 
 def create_constraint_only_curriculum() -> List[CACRLStage]:
     """创建只递增约束严格度的课程（地形固定为简单）。"""
     constraints = [
-        (10.0, 0.2),   # 宽松
-        (7.0, 0.1),    # 中等
-        (5.0, 0.05),   # 严格
-        (3.0, 0.01),   # 最严
+        (2.0, 80.0),
+        (2.5, 70.0),
+        (3.0, 60.0),
+        (3.5, 50.0),
+        (3.5, 45.0),
     ]
     
     return [
         CACRLStage(
             stage_id=i + 1,
             name=f"Constraint Stage {i + 1}",
-            terrain_config="terrain_following/curriculum/stage1_basic",  # 固定简单地形
+            terrain_config="terrain_following/safe_rl/stage3_rocky",
             min_clearance=h_min,
             cost_limit=cost_limit,
             target_success_rate=0.85,
             target_csr=0.90 + 0.02 * i,
+            min_episodes=20,
         )
         for i, (h_min, cost_limit) in enumerate(constraints)
     ]

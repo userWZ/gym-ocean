@@ -11,10 +11,10 @@
 # Lagrangian 参数
 # ---------------------------------------------------------------------------
 lagrangian:
-  cost_limit: 25.0              # 每回合最大成本 (d in CMDP)
-  learning_rate: 0.01           # λ 学习率
-  init_value: 0.1               # λ 初始值
-  max_value: 5.0                # λ 上限（防止过于保守）
+  cost_limit: 60.0              # 每回合最大成本 (d in CMDP)
+  learning_rate: 0.05           # PID-Lagrangian kp（ki/kd 在训练脚本按比例设置）
+  init_value: 0.0               # λ 初始值
+  max_value: 20.0               # λ 上限（防止过于保守）
 
 # ---------------------------------------------------------------------------
 # PPO 参数

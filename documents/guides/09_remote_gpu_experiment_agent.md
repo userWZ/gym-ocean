@@ -45,8 +45,11 @@ python3 scripts/remote_gpu/remote_experiment.py inventory
 python3 scripts/remote_gpu/remote_experiment.py check 5090
 python3 scripts/remote_gpu/remote_experiment.py check ouc-server
 
-# 同步当前本地 worktree 到远程对应目录
+# 用 Git 同步当前本地 worktree 的已提交 HEAD 到远程对应目录
 python3 scripts/remote_gpu/remote_experiment.py sync 5090
+
+# 只有临时 WIP 文件需要显式 rsync
+python3 scripts/remote_gpu/remote_experiment.py sync 5090 --method rsync
 
 # 提交远程实验
 python3 scripts/remote_gpu/remote_experiment.py submit 5090 --name baseline_sanity --sync -- \
@@ -79,7 +82,7 @@ python3 scripts/remote_gpu/remote_experiment.py tail 5090 <run_id>
 每个实验建议分三步：
 
 1. `check`：确认 SSH、GPU、`auv`、PyTorch、`gym_ocean`、Git fetch 都正常。
-2. `submit --sync`：先跑小预算 sanity run，例如 1 万到 5 万步。
+2. `submit --sync`：先用 Git 对齐远程 worktree，再跑小预算 sanity run，例如 1 万到 5 万步。
 3. `submit`：sanity run 通过后，再提交完整预算、多 seed 或多配置实验。
 
 远程运行时，脚本会自动设置：
@@ -114,5 +117,7 @@ CUDA_VISIBLE_DEVICES=<selected gpus>
 - 需要快速单卡验证或 5090 显存优势时，优先用 `5090`。
 - 需要多 seed、多配置并行时，优先用 `ouc-server`，默认避开已占用风险更高的 GPU 3。
 - 需要入口 smoke test 或小预算单卡验证时，可以使用 `2080ti`，但不要默认提交长任务。
-- 如果本地有未提交改动，提交远程实验时使用 `--sync`；如果只依赖远程仓库提交，可先让远程 `git fetch/pull`，再提交实验。
+- 代码只在本机修改；远程设备只做验证和完整实验。
+- 默认用 Git 同步已提交并推送的 HEAD；本地未提交改动不会进入远程实验。
+- 只有明确需要临时 WIP 文件时，才使用 `--method rsync` 或 `--sync-method rsync`。
 - 不默认使用 `rsync --delete`，避免误删远程实验产物。

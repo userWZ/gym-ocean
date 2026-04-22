@@ -11,6 +11,7 @@ description: 专门管理和检查 config/ 下的 yaml 文件，确保配置的�
 - 运行主代码时爆出 `KeyError`, `AttributeError` (没有某个配置项)。
 - 用户要求新增一组环境变量（例如增加海床粗糙度、新的传感器噪声）。
 - 需要帮用户组合不同的配置切片以新建一个实验预设 (Preset，比如 `eddy_rich_env.yaml`)。
+- 新增或修改会被 DRL 训练引用的 scenario、benchmark、curriculum 或 safe_rl preset。
 
 ## 执行准则 (Execution Rules)
 
@@ -26,3 +27,6 @@ description: 专门管理和检查 config/ 下的 yaml 文件，确保配置的�
 4.  **强制规则约束**：
     -   不要修改或者删除用户没有点名要求删除的配置项。
     -   用中文回复用户的修改报告，解释你是在哪几个 yaml 文件里增加了什么字段。
+5.  **DRL 训练联动**：
+    -   YAML 能加载不等于环境可训练。
+    -   如果新增/修改的 preset 会进入训练实验，必须要求生成或引用 `env_validation_id`，并在训练 run 的 `ENV_DEPENDENCIES.json` 中记录 config hash。

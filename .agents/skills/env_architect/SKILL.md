@@ -11,6 +11,7 @@ description: 专门负责检查和完善新建/修改的任务环境，确保其
 - 用户要求新建一个强化学习任务环境（如：`HoverEnv`, `PathFollowingEnv`）。
 - 用户修改了现有的任务环境代码。
 - 遇到了环境中关于 `reset`, `step`, 或者 `observation_space` / `action_space` 的报错。
+- DRL 训练结果异常，需要确认问题是否来自任务环境 API、space、reward 或 termination。
 
 ## 执行准则 (Execution Rules)
 当你被调用执行此 Skill 时，必须遵循以下步骤和强制规则：
@@ -35,7 +36,10 @@ description: 专门负责检查和完善新建/修改的任务环境，确保其
 3.  **测试驱动**：
     -   基于该环境，如果 `tests/unit/envs/` 下没有对应的测试文件，**必须主动创建**一个。
     -   运行测试套件：执行终端命令 `conda run -n auv pytest tests/unit/envs/test_你的环境名.py` (或者运行整个 tests/unit)。
-4.  **报告与修复**：
+4.  **交接给环境验证**：
+    -   如果环境要进入训练实验，必须建议继续使用 `env-validation-loop`。
+    -   `env_architect` 只确认代码/API 结构，不单独证明任务可训练或可支撑 claim。
+5.  **报告与修复**：
     -   如果测试失败，阅读并分析报错日志（如：维度不匹配，返回了 4 个值而不是 5 个等）。
     -   直接修改代码修复问题。
     -   最后向用户输出一份简短的（中文）“验收报告”，说明做了哪些修正，以及测试是否通过。

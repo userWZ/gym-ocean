@@ -2,20 +2,30 @@
 
 > 适用范围：本仓库内所有 AI 助手（Codex / Claude / Cursor / Copilot 等）。
 
-## 1. 优先级规则
+## 1. 优先级与上下文读取
 
-1. `CURRENT_FOCUS.md`（最高优先级）
-2. `AGENTS.md`（本文件）
-3. `CLAUDE.md` / 其他通用规范
+1. 用户在当前对话中的明确要求最高优先级。
+2. `AGENTS.md` 是长期协作规范，定义稳定边界、测试纪律、文档纪律和输出要求。
+3. `CURRENT_FOCUS.md` 是轻量任务路由，不再是单一分支的绝对限制；它用于判断当前任务应进入环境、算法、远程实验、验证、审计还是文档工作流。
+4. `.agents/skills/*/SKILL.md`、`documents/guides/`、`CLAUDE.md` 等为任务专属或补充规范；只有在任务相关时按需读取。
 
-若规则冲突，按上述顺序执行。
+开始新任务时，先快速读取 `CURRENT_FOCUS.md` 和本文件，确认任务路由和长期边界。进入同一会话后，不必为每个子步骤反复重读入口文件；当用户切换研究方向、worktree、分支、远程实验或 claim 目标时再重新确认。
 
 ## 2. 当前项目定位
 
-- 项目为 AUV 强化学习环境与算法研究仓库，核心包为 `gym_ocean/`。
-- 研究内容包含环境任务、Safe-RL、Residual-RL、PINN、可视化等多个方向。
-- 目录边界已重构：`gym_ocean/` 仅承载环境、Gym 接口与通用基础能力；算法训练、评估与算法实现统一放在根目录 `algorithms/`。
-- 开始任何修改前，必须先读取 `CURRENT_FOCUS.md`，确认当前分支的研究目标与改动边界。
+Gym-Ocean 同时是：
+
+- **AUV Gymnasium 环境仓库**：维护海流、地形、车辆动力学、任务环境、观测、奖励、wrapper 和可视化。
+- **DRL 工程研究仓库**：维护 baseline、Safe-RL、Residual-RL、PINN 等算法训练/评估、远程 GPU 队列、环境验证、实验审计和结果到 claim。
+
+核心边界：
+
+- `gym_ocean/` 只承载环境、Gym 接口、车辆、海流、地形、可视化和通用基础能力。
+- `algorithms/` 承载训练、评估、算法实现和实验入口。
+- 算法训练产物默认写入 `algorithms/<method>/output/`。
+- 评估、分析、审计、claim 和 verified registry 默认写入 `algorithms/<method>/result/<run_id>/`。
+- 环境验证结果写入 `analysis/env_validation/result/<env_validation_id>/`，不归属于某个算法。
+- 不要把算法实现重新放回 `gym_ocean/`。
 
 ## 3. 关键目录
 
@@ -24,17 +34,22 @@
 - `gym_ocean/visualization/`：渲染与可视化。
 - `gym_ocean/vehicles/`：AUV 动力学模型。
 - `gym_ocean/config/`：分层 YAML 配置（`defaults.yaml` + 任务配置 + 运行时覆盖）。
-- `algorithms/`：算法实现主目录，按 `baseline/`、`safe_rl/`、`residual_rl/`、`pinn/` 等子目录组织训练与评估入口。
-- `algorithms/<algo>/output/`：该算法训练产物目录，如模型权重、检查点、日志、训练配置快照等。
-- `algorithms/<algo>/result/`：该算法评估与分析结果目录，如评估汇总、图表、轨迹、视频与统计结果等。
-- `scripts/`：bash 编排层，用于批量训练、网格搜索、多 seed 运行与实验调度。
+- `algorithms/baseline/`：PPO、SAC、TD3、DDPG 等基础 DRL baseline。
+- `algorithms/safe_rl/`：带 cost/constraint 的安全强化学习。
+- `algorithms/residual_rl/`：残差策略、经典控制 + RL 组合。
+- `algorithms/pinn/`：PINN、动力学模型、辅助训练或模型验证。
+- `analysis/env_validation/result/`：环境验证、random rollout、trainability smoke 和 verdict。
+- `scripts/remote_gpu/`：远程 GPU 同步、提交、状态和日志。
+- `.agents/skills/`：仓库专属 AI workflow 说明。
+- `.agents/subagents/`：实验规划、监控、审计等角色卡。
 - `tests/`：`unit/` 与 `integration/` 测试。
 - `documents/`：架构、指南、实验与变更文档。
 
 ## 4. 开发与验证命令
 
 ```bash
-# 安装
+# 环境
+conda activate auv
 pip install -e .
 pip install -e ".[dev]"
 pip install -e ".[training]"
@@ -56,7 +71,15 @@ python algorithms/baseline/train.py
 python algorithms/baseline/evaluate.py
 python algorithms/safe_rl/train.py
 python algorithms/safe_rl/evaluate.py
+
+# 远程 GPU 编排（示例）
+python3 scripts/remote_gpu/remote_experiment.py inventory
+python3 scripts/remote_gpu/remote_experiment.py check 5090
+python3 scripts/remote_gpu/remote_experiment.py submit 5090 --name sanity --sync -- \
+  python algorithms/baseline/train.py --scenario path_following/tests/test_path --timesteps 10000
 ```
+
+不要在本地默认启动长时间训练。长训练、多 seed、overnight 或 GPU 密集实验优先使用 `scripts/remote_gpu/remote_experiment.py`。
 
 ## 5. 代码约束
 
@@ -64,17 +87,30 @@ python algorithms/safe_rl/evaluate.py
 - 命名：函数/变量 `snake_case`，类 `PascalCase`。
 - 优先使用组合式设计（组件、工厂、wrapper），避免新增深层继承。
 - 保持已发布环境 ID 与公开接口稳定（如 `Ocean-PathFollowing-v0`）。
-- **默认情况下不需要考虑向后兼容（Backward Compatibility）**，请放心并大胆地重构代码，除非用户（我）主动要求保留。
-
-## 6. 测试要求
-
-- 新增/修改功能应附带对应测试，至少覆盖正常路径与关键异常路径。
-- 变更 `environment/` 或 `envs/` 后，至少运行：
-  - `pytest tests/unit/`
-  - `pytest tests/integration/`
+- 默认情况下不需要考虑向后兼容（Backward Compatibility），可以大胆重构历史代码，除非用户主动要求保留兼容。
+- 允许重构不等于允许扩大任务范围；修改应服务当前目标，并保护用户已有未提交改动。
 - 涉及随机过程需设置确定性种子或可复现实验条件。
 
-## 7. 文档规则
+## 6. 测试与验证要求
+
+- 新增/修改功能应附带对应测试，至少覆盖正常路径与关键异常路径。
+- 变更 `gym_ocean/environment/`、`gym_ocean/envs/`、`gym_ocean/vehicles/` 后，至少考虑运行：
+  - `pytest tests/unit/`
+  - `pytest tests/integration/`
+- 修改任务环境、reward、termination、success condition 或配置 preset，且这些内容会被训练实验引用时，必须生成或引用环境验证证据；没有验证时只能标记为 exploratory。
+- 变更训练/评估 pipeline 时，优先补充或运行 `tests/unit/algorithms/`、目标算法的 sanity 命令，以及必要的远程小预算 sanity。
+- 修改远程 GPU 编排脚本时，至少运行本地 CLI 帮助、inventory/check 的无破坏命令或对应单元测试。
+
+## 7. DRL 研究证据纪律
+
+- 环境验证先于训练结论：正式训练 claim 必须引用 `env_validation_id` 或明确说明当前证据仅限 exploratory。
+- Pilot search 只负责发现候选，不能直接支撑“方法有效”“鲁棒提升”“任务已解决”等正式 claim。
+- 进入 training contract 后，evaluator、primary metric、success condition、环境 ground truth、已冻结配置不应被训练搜索自动修改。
+- 每个正式训练 run 应维护 `RUN_CONTEXT.json`、`METHOD_CONTEXT.json`、`ENV_DEPENDENCIES.json`、`TRAINING_CONTRACT.md`、`metrics/results_summary.json`、`audit/`、`claims/` 和 `verified_results.jsonl`。
+- 所有可写入论文、报告或结论的数字必须能追溯到 source file、seed、config hash、commit 和 `verified_results.jsonl`。
+- 审计或 claim 判断优先使用 `training-audit`、`rl-eval-auditor`、`verified-result-registry` 和 `training-result-to-claim`。
+
+## 8. 文档规则
 
 - 文档统一放在 `documents/<category>/`。
 - 方法专属文档必须放在对应目录（如 PINN 放 `documents/pinn/`）。
@@ -93,22 +129,23 @@ status: draft | review | published | deprecated
 ---
 ```
 
-## 8. 提交与 PR 规范
+## 9. 提交与 PR 规范
 
 - 使用 Conventional Commits：`feat:`、`fix:`、`refactor:`、`docs:`、`test:` 等。
 - 标题使用现在时，建议不超过 72 字符。
 - PR 需包含：行为变化、关联 issue、测试命令与结果、受影响配置/资源。
 - 涉及可视化或实验输出时，附关键产物路径（如 `algorithms/baseline/result/...`）。
 
-## 9. AI 助手执行清单
+## 10. AI 助手执行清单
 
-1. 先读 `CURRENT_FOCUS.md`，确认分支目标。
-2. 再读相关模块与测试，最小化修改范围，并明确改动属于 `gym_ocean/` 还是 `algorithms/`。
-3. 实现后运行对应测试与必要静态检查。
-4. 涉及训练/评估流程时，优先维护 `algorithms/<algo>/train.py`、`algorithms/<algo>/evaluate.py` 及其目录内 `output/`、`result/` 约定。
-5. 同步更新受影响文档（按第 7 节规则）。
-6. 输出变更说明时使用中文，明确列出修改文件与验证命令。
+1. 先读 `CURRENT_FOCUS.md` 和 `AGENTS.md`，判断任务路由；不要默认把所有任务都压成环境开发任务。
+2. 再读相关模块、测试、skill 或指南，最小化修改范围，并明确改动属于 `gym_ocean/`、`algorithms/`、`analysis/`、`scripts/`、`.agents/` 还是 `documents/`。
+3. 实现后运行与风险匹配的测试、sanity 或静态检查；无法运行时说明原因。
+4. 涉及训练/评估流程时，优先维护 `algorithms/<method>/train.py`、`algorithms/<method>/evaluate.py`、`output/`、`result/` 和 evidence layout。
+5. 涉及正式训练 claim 时，检查环境验证、训练 contract、verified registry 和 audit 证据是否齐备。
+6. 同步更新受影响文档，遵守第 8 节规则。
+7. 输出变更说明时使用中文，明确列出修改文件与验证命令。
 
-## 10. 交流语言
+## 11. 交流语言
 
 - 针对本仓库的协作与答复，统一使用中文。

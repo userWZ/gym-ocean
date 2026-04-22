@@ -12,18 +12,18 @@ Two usage modes:
 
 Usage:
     # Pre-train and export weights
-    python residual_rl/pretrain_bc.py \\
-        --data data/pid_rollouts/terrain_stage1.npz \\
+    python algorithms/residual_rl/pretrain_bc.py \\
+        --data algorithms/residual_rl/output/pid_rollouts/tf_moderate.npz \\
         --epochs 100 \\
-        --output results/residual_rl/bc_pretrained.zip
+        --output algorithms/residual_rl/output/bc_pretrained.pt
 
     # Pre-train then immediately start online RL
-    python residual_rl/pretrain_bc.py \\
-        --data data/pid_rollouts/terrain_stage1.npz \\
+    python algorithms/residual_rl/pretrain_bc.py \\
+        --data algorithms/residual_rl/output/pid_rollouts/tf_moderate.npz \\
         --epochs 50 \\
         --online-finetune --online-timesteps 500000 \\
         --task terrain_following \\
-        --config terrain_following/curriculum/stage1_basic
+        --config residual_rl/tf_moderate
 """
 
 from __future__ import annotations
@@ -39,8 +39,10 @@ import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader, TensorDataset
 
-project_root = Path(__file__).parent.parent
+project_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(project_root))
+
+from algorithms.residual_rl.registry import OUTPUT_ROOT, get_task, task_names
 
 
 class ResidualBCTrainer:
@@ -184,43 +186,41 @@ class ResidualBCTrainer:
         """Copy BC-trained weights into an SB3 PPO/SAC policy network.
 
         SB3 MlpPolicy has ``policy_net`` → ``action_net`` architecture.
-        We match layers by shape and copy compatible weights.
+        We match linear layers by order and copy compatible weights.
 
         Returns the model with updated weights.
         """
-        bc_state = self.policy.state_dict()
         sb3_policy = model.policy
 
-        # SB3 policy network layers live in mlp_extractor.policy_net
-        # and action_net. Map BC layers → SB3 layers by position.
         bc_layers = [
-            (k, v) for k, v in bc_state.items()
-            if 'weight' in k or 'bias' in k
+            layer for layer in self.policy
+            if isinstance(layer, nn.Linear)
         ]
+        sb3_layers = [
+            layer for layer in sb3_policy.mlp_extractor.policy_net
+            if isinstance(layer, nn.Linear)
+        ]
+        if isinstance(sb3_policy.action_net, nn.Linear):
+            sb3_layers.append(sb3_policy.action_net)
 
-        sb3_params = dict(sb3_policy.named_parameters())
-
-        # Attempt layer-by-layer copy for the shared mlp_extractor
-        mlp_keys = sorted([
-            k for k in sb3_params
-            if 'mlp_extractor.policy_net' in k
-        ])
-
+        # Copy policy branch only. Value branch remains PPO-initialized.
         copied = 0
-        for (bc_key, bc_val), sb3_key in zip(bc_layers, mlp_keys):
-            if bc_val.shape == sb3_params[sb3_key].shape:
-                sb3_params[sb3_key].data.copy_(bc_val)
-                copied += 1
-
-        # Action net (last layer before Tanh)
-        action_keys = sorted([
-            k for k in sb3_params if 'action_net' in k
-        ])
-        remaining_bc = bc_layers[copied:]
-        for (bc_key, bc_val), sb3_key in zip(remaining_bc, action_keys):
-            if bc_val.shape == sb3_params[sb3_key].shape:
-                sb3_params[sb3_key].data.copy_(bc_val)
-                copied += 1
+        with torch.no_grad():
+            for bc_layer, sb3_layer in zip(bc_layers, sb3_layers):
+                if (
+                    bc_layer.weight.shape == sb3_layer.weight.shape
+                    and bc_layer.bias.shape == sb3_layer.bias.shape
+                ):
+                    sb3_layer.weight.copy_(bc_layer.weight)
+                    sb3_layer.bias.copy_(bc_layer.bias)
+                    copied += 2
+                else:
+                    print(
+                        "Skipped BC layer copy due to shape mismatch: "
+                        f"BC {tuple(bc_layer.weight.shape)} -> "
+                        f"SB3 {tuple(sb3_layer.weight.shape)}"
+                    )
+                    break
 
         print(f"Copied {copied} parameter tensors from BC → SB3 policy")
         return model
@@ -242,7 +242,7 @@ def main():
     parser.add_argument('--batch-size', type=int, default=256)
     parser.add_argument('--lr', type=float, default=1e-3)
     parser.add_argument('--hidden-dims', type=int, nargs='+', default=[256, 256])
-    parser.add_argument('--output', default='results/residual_rl/bc_pretrained.pt',
+    parser.add_argument('--output', default=str(OUTPUT_ROOT / 'bc_pretrained.pt'),
                         help='Save path for BC weights')
     parser.add_argument('--augment-obs', action='store_true', default=True)
     parser.add_argument('--no-augment-obs', dest='augment_obs',
@@ -252,8 +252,8 @@ def main():
     parser.add_argument('--online-finetune', action='store_true',
                         help='After BC, launch online RL training')
     parser.add_argument('--online-timesteps', type=int, default=500_000)
-    parser.add_argument('--task', default='terrain_following')
-    parser.add_argument('--config', default='terrain_following/curriculum/stage1_basic')
+    parser.add_argument('--task', default='terrain_following', choices=task_names())
+    parser.add_argument('--config', default='residual_rl/tf_calm')
     parser.add_argument('--controller', default='los_pid')
     parser.add_argument('--scale', type=float, default=0.3)
     parser.add_argument('--seed', type=int, default=42)
@@ -306,16 +306,10 @@ def main():
         from stable_baselines3.common.vec_env import DummyVecEnv
         from stable_baselines3.common.monitor import Monitor
         from gym_ocean.config import Config
-        from gym_ocean.envs import TerrainFollowingEnv, PathFollowingEnv
         from gym_ocean.envs.wrappers.residual import wrap_residual_rl
 
-        TASK_MAP = {
-            'terrain_following': TerrainFollowingEnv,
-            'path_following': PathFollowingEnv,
-        }
-
         config = Config.from_yaml(args.config)
-        env_cls = TASK_MAP[args.task]
+        env_cls = get_task(args.task).env_cls
         env = env_cls(env_config=config)
         env = wrap_residual_rl(
             env,
@@ -333,7 +327,9 @@ def main():
             batch_size=64,
             n_epochs=10,
             gamma=0.99,
-            policy_kwargs=dict(net_arch=list(args.hidden_dims)),
+            policy_kwargs=dict(
+                net_arch=dict(pi=list(args.hidden_dims), vf=list(args.hidden_dims))
+            ),
             verbose=1,
             seed=args.seed,
         )

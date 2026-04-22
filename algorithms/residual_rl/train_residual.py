@@ -7,23 +7,23 @@ The RL agent learns a residual correction Δu; the executed action is:
 
 Usage:
     # Basic training
-    python residual_rl/train_residual.py \\
+    python algorithms/residual_rl/train_residual.py \\
         --task terrain_following \\
-        --config terrain_following/curriculum/stage1_basic
+        --config residual_rl/tf_calm
 
     # With custom residual scale
-    python residual_rl/train_residual.py \\
+    python algorithms/residual_rl/train_residual.py \\
         --task terrain_following \\
-        --config terrain_following/curriculum/stage3_rocky \\
+        --config residual_rl/tf_moderate \\
         --scale 0.3 --timesteps 1000000
 
     # Continue from pre-trained model
-    python residual_rl/train_residual.py \\
-        --pretrained results/residual_rl/.../best_model.zip \\
-        --config terrain_following/curriculum/stage3_rocky
+    python algorithms/residual_rl/train_residual.py \\
+        --pretrained algorithms/residual_rl/output/.../best_model.zip \\
+        --config residual_rl/tf_moderate
 
     # Ablation: pure RL baseline (scale=1.0, no baseline augmentation)
-    python residual_rl/train_residual.py \\
+    python algorithms/residual_rl/train_residual.py \\
         --scale 1.0 --no-augment-obs
 """
 
@@ -40,8 +40,6 @@ import numpy as np
 project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
 
-OUTPUT_ROOT = Path(__file__).parent / 'output'
-
 from stable_baselines3 import PPO, SAC
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 from stable_baselines3.common.callbacks import (
@@ -53,30 +51,8 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.utils import set_random_seed
 
 from gym_ocean.config import Config
-from gym_ocean.envs import (
-    TerrainFollowingEnv,
-    PathFollowingEnv,
-    HoverEnv,
-    TrajectoryTrackingEnv,
-    DockingEnv,
-)
 from gym_ocean.envs.wrappers.residual import wrap_residual_rl
-
-TASK_ENV_MAP = {
-    'terrain_following': TerrainFollowingEnv,
-    'path_following': PathFollowingEnv,
-    'hover': HoverEnv,
-    'trajectory_tracking': TrajectoryTrackingEnv,
-    'docking': DockingEnv,
-}
-
-TASK_DEFAULT_CONTROLLER = {
-    'terrain_following': 'los_pid',
-    'path_following': 'pid',
-    'hover': 'hover_pid',
-    'trajectory_tracking': 'trajectory_tracking',
-    'docking': 'docking_pid',
-}
+from algorithms.residual_rl.registry import OUTPUT_ROOT, get_task, task_names
 
 ALGORITHMS = {
     'ppo': PPO,
@@ -96,12 +72,13 @@ def make_env(
     log_dir: Optional[str] = None,
     mode: str = 'additive',
     gate_init_beta: float = -2.0,
+    gate_scale: float = 10.0,
 ):
     """Factory for creating a monitored residual-RL environment."""
 
     def _init():
         config = Config.from_yaml(config_preset)
-        env_cls = TASK_ENV_MAP[task]
+        env_cls = get_task(task).env_cls
         env = env_cls(env_config=config)
 
         env = wrap_residual_rl(
@@ -112,6 +89,7 @@ def make_env(
             residual_penalty=residual_penalty,
             mode=mode,
             gate_init_beta=gate_init_beta,
+            gate_scale=gate_scale,
         )
 
         if log_dir:
@@ -129,7 +107,7 @@ def make_env(
 def train(args):
     # Resolve controller name
     if args.controller == 'auto':
-        args.controller = TASK_DEFAULT_CONTROLLER.get(args.task, 'pid')
+        args.controller = get_task(args.task).baseline
 
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
     run_name = (
@@ -155,6 +133,7 @@ def train(args):
     print(f"  Augment obs:     {args.augment_obs}")
     print(f"  Residual penalty:{args.residual_penalty}")
     print(f"  Gate init beta:  {args.gate_init_beta}")
+    print(f"  Gate scale:      {args.gate_scale}")
     print(f"  Output:          {output_dir}")
     print(f"{'='*60}")
 
@@ -167,6 +146,7 @@ def train(args):
         residual_penalty=args.residual_penalty,
         mode=args.mode,
         gate_init_beta=args.gate_init_beta,
+        gate_scale=args.gate_scale,
     )
 
     # Vectorized training environments
@@ -204,20 +184,7 @@ def train(args):
     # Create or load model
     algo_cls = ALGORITHMS[args.algorithm]
 
-    policy_kwargs = dict(net_arch=[256, 256])
-    if args.mode == 'adaptive':
-        from gym_ocean.envs.wrappers.residual.gating import AdaptiveResidualExtractor
-        action_dim = train_env.action_space.shape[0]
-        policy_kwargs = dict(
-            features_extractor_class=AdaptiveResidualExtractor,
-            features_extractor_kwargs=dict(
-                baseline_action_dim=action_dim,
-                hidden_dim=64,
-                feature_dim=64,
-                init_beta=args.gate_init_beta,
-            ),
-            net_arch=dict(pi=[256, 256], vf=[256, 256]),
-        )
+    policy_kwargs = dict(net_arch=dict(pi=[256, 256], vf=[256, 256]))
 
     if args.pretrained:
         print(f"Loading pre-trained model: {args.pretrained}")
@@ -275,8 +242,8 @@ def train(args):
 def main():
     parser = argparse.ArgumentParser(description='Residual RL Training')
     parser.add_argument('--task', default='path_following',
-                        choices=list(TASK_ENV_MAP.keys()))
-    parser.add_argument('--config', default='path_following/curriculum/beginner')
+                        choices=task_names())
+    parser.add_argument('--config', default='residual_rl/pf_calm')
     parser.add_argument('--controller', default='auto',
                         help='Baseline controller name or "auto" to pick per task')
     parser.add_argument('--mode', default='additive',
@@ -286,6 +253,8 @@ def main():
                         help='Residual scale factor (additive mode)')
     parser.add_argument('--gate-init-beta', type=float, default=-2.0,
                         help='Initial gating bias (adaptive mode)')
+    parser.add_argument('--gate-scale', type=float, default=10.0,
+                        help='Gate slope for adaptive mode')
     parser.add_argument('--algorithm', default='ppo', choices=['ppo', 'sac'])
     parser.add_argument('--timesteps', type=int, default=500_000)
     parser.add_argument('--n-envs', type=int, default=4)

@@ -1,8 +1,8 @@
 """
 Validate adaptive gating mode end-to-end:
 1. GatingNetwork gradient flow
-2. AdaptiveResidualExtractor compatibility with SB3
-3. Short training run on PathFollowing to confirm g(s) changes
+2. AdaptiveResidualRLWrapper action-space gate semantics
+3. Short PPO training run on PathFollowing with trainable gate_raw
 """
 
 import sys
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import torch
 import torch.nn as nn
@@ -18,10 +18,7 @@ import torch.nn as nn
 from gym_ocean.config import Config
 from gym_ocean.envs.path_following.env import PathFollowingEnv
 from gym_ocean.envs.wrappers.residual import wrap_residual_rl
-from gym_ocean.envs.wrappers.residual.gating import (
-    GatingNetwork,
-    AdaptiveResidualExtractor,
-)
+from gym_ocean.envs.wrappers.residual.gating import GatingNetwork
 
 
 def test_gating_gradient():
@@ -70,10 +67,10 @@ def test_gating_gradient():
     print("  [PASS] GatingNetwork gradient flow works")
 
 
-def test_extractor_sb3():
-    """Test AdaptiveResidualExtractor with SB3 PPO."""
+def test_action_gate_sb3():
+    """Test AR-PPO action space with SB3 PPO."""
     print("\n" + "=" * 50)
-    print("  Test 2: SB3 integration with AdaptiveResidualExtractor")
+    print("  Test 2: SB3 integration with action-space gate")
     print("=" * 50)
 
     try:
@@ -88,23 +85,10 @@ def test_extractor_sb3():
     env = wrap_residual_rl(env, baseline_name='pid', mode='adaptive')
     env = Monitor(env)
 
-    action_dim = env.env.action_space.shape[0]  # unwrapped env action dim
-
-    policy_kwargs = dict(
-        features_extractor_class=AdaptiveResidualExtractor,
-        features_extractor_kwargs=dict(
-            baseline_action_dim=action_dim,
-            hidden_dim=64,
-            feature_dim=64,
-            init_beta=-2.0,
-        ),
-        net_arch=dict(pi=[64, 64], vf=[64, 64]),
-    )
-
     model = PPO(
         "MlpPolicy",
         env,
-        policy_kwargs=policy_kwargs,
+        policy_kwargs=dict(net_arch=dict(pi=[64, 64], vf=[64, 64])),
         n_steps=128,
         batch_size=64,
         n_epochs=4,
@@ -115,26 +99,17 @@ def test_extractor_sb3():
     print(f"  Policy created successfully")
     print(f"  Obs space: {env.observation_space.shape}")
     print(f"  Action space: {env.action_space.shape}")
-
-    extractor = model.policy.features_extractor
-    print(f"  Features dim: {extractor.features_dim}")
-    print(f"  Gate init beta: {extractor.gate.beta.item():.4f}")
-
-    gate_before = extractor.gate.beta.item()
+    assert env.action_space.shape[0] == env.env.env.action_space.shape[0] + 1
 
     print("  Training for 512 steps...")
     model.learn(total_timesteps=512)
 
-    gate_after = extractor.gate.beta.item()
-    print(f"  Gate beta: {gate_before:.4f} -> {gate_after:.4f}")
-    print(f"  Beta changed: {abs(gate_after - gate_before) > 1e-6}")
-
     obs, _ = env.reset()
-    obs_t = torch.as_tensor(obs, dtype=torch.float32).unsqueeze(0)
-    with torch.no_grad():
-        features = extractor(obs_t)
-        gate_val = features[0, -1].item()
-    print(f"  Gate value on test obs: {gate_val:.4f}")
+    action, _ = model.predict(obs, deterministic=True)
+    _, _, _, _, info = env.step(action)
+    print(f"  Gate raw: {info['gate_raw']:.4f}")
+    print(f"  Gate value: {info['gate_value']:.4f}")
+    assert 0.0 <= info['gate_value'] <= 1.0
 
     env.close()
     print("  [PASS] SB3 integration works")
@@ -181,7 +156,7 @@ def test_full_episode_with_gating():
 
 if __name__ == '__main__':
     test_gating_gradient()
-    test_extractor_sb3()
+    test_action_gate_sb3()
     test_full_episode_with_gating()
     print("\n" + "=" * 50)
     print("  ALL ADAPTIVE GATING TESTS PASSED")

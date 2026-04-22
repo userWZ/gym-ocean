@@ -1,8 +1,8 @@
 """
-Validate all three task environments + Residual RL wrapper.
+Validate active task environments + Residual RL wrapper.
 
 Tests:
-1. Config loads correctly for all 9 configurations
+1. Config loads correctly for active four-task configurations
 2. Environment resets and steps without errors
 3. PID baseline controller produces valid actions
 4. Residual RL wrapper (additive mode) works end-to-end
@@ -16,32 +16,11 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from gym_ocean.config import Config
-from gym_ocean.envs.path_following.env import PathFollowingEnv
-from gym_ocean.envs.trajectory_tracking.env import TrajectoryTrackingEnv
-from gym_ocean.envs.docking.env import DockingEnv
 from gym_ocean.envs.wrappers.residual import wrap_residual_rl
-
-
-TASK_MAP = {
-    'path_following': {
-        'env_cls': PathFollowingEnv,
-        'baseline': 'pid',
-        'configs': ['residual_rl/pf_calm', 'residual_rl/pf_moderate', 'residual_rl/pf_rough'],
-    },
-    'trajectory_tracking': {
-        'env_cls': TrajectoryTrackingEnv,
-        'baseline': 'trajectory_tracking',
-        'configs': ['residual_rl/tt_calm', 'residual_rl/tt_moderate', 'residual_rl/tt_rough'],
-    },
-    'docking': {
-        'env_cls': DockingEnv,
-        'baseline': 'docking_pid',
-        'configs': ['residual_rl/dock_calm', 'residual_rl/dock_moderate', 'residual_rl/dock_rough'],
-    },
-}
+from algorithms.residual_rl.registry import TASKS
 
 MAX_TEST_STEPS = 200
 
@@ -163,11 +142,11 @@ def run_all_tests():
     passed = 0
     failed = 0
 
-    for task_name, task_info in TASK_MAP.items():
-        env_cls = task_info['env_cls']
-        baseline = task_info['baseline']
+    for task_name, task_info in TASKS.items():
+        env_cls = task_info.env_cls
+        baseline = task_info.baseline
 
-        for config_name in task_info['configs']:
+        for config_name in task_info.configs.values():
             short_name = config_name.split('/')[-1]
             print(f"\n{'='*60}")
             print(f"  {task_name} / {short_name}")

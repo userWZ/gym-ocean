@@ -11,12 +11,12 @@ Saved format (npz):
     observations, actions, rewards, next_observations, terminals, truncateds
 
 Usage:
-    python residual_rl/collect_pid_data.py \\
+    python algorithms/residual_rl/collect_pid_data.py \\
         --task terrain_following \\
-        --config terrain_following/curriculum/stage1_basic \\
+        --config residual_rl/tf_moderate \\
         --controller los_pid \\
         --episodes 500 \\
-        --output data/pid_rollouts/terrain_stage1.npz
+        --output algorithms/residual_rl/output/pid_rollouts/tf_moderate.npz
 """
 
 from __future__ import annotations
@@ -28,34 +28,12 @@ from pathlib import Path
 
 import numpy as np
 
-project_root = Path(__file__).parent.parent
+project_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(project_root))
 
 from gym_ocean.config import Config
-from gym_ocean.envs import (
-    TerrainFollowingEnv,
-    PathFollowingEnv,
-    HoverEnv,
-    TrajectoryTrackingEnv,
-    DockingEnv,
-)
 from gym_ocean.envs.wrappers.residual import create_baseline_controller
-
-TASK_ENV_MAP = {
-    'terrain_following': TerrainFollowingEnv,
-    'path_following': PathFollowingEnv,
-    'hover': HoverEnv,
-    'trajectory_tracking': TrajectoryTrackingEnv,
-    'docking': DockingEnv,
-}
-
-TASK_DEFAULT_CONTROLLER = {
-    'terrain_following': 'los_pid',
-    'path_following': 'pid',
-    'hover': 'hover_pid',
-    'trajectory_tracking': 'trajectory_tracking',
-    'docking': 'docking_pid',
-}
+from algorithms.residual_rl.registry import OUTPUT_ROOT, get_task, task_names
 
 
 def collect(
@@ -70,7 +48,7 @@ def collect(
     """Run the baseline controller and store transitions."""
 
     config = Config.from_yaml(config_preset)
-    env_cls = TASK_ENV_MAP[task]
+    env_cls = get_task(task).env_cls
     env = env_cls(env_config=config)
 
     controller = create_baseline_controller(controller_name, controller_config)
@@ -149,18 +127,18 @@ def collect(
 def main():
     parser = argparse.ArgumentParser(description='Collect PID baseline data')
     parser.add_argument('--task', default='path_following',
-                        choices=list(TASK_ENV_MAP.keys()))
-    parser.add_argument('--config', default='path_following/curriculum/beginner',
+                        choices=task_names())
+    parser.add_argument('--config', default='residual_rl/pf_calm',
                         help='Config preset path')
     parser.add_argument('--controller', default='auto',
                         help='Baseline controller name or "auto"')
     parser.add_argument('--episodes', type=int, default=500)
-    parser.add_argument('--output', default='data/pid_rollouts/terrain_stage1.npz')
+    parser.add_argument('--output', default=str(OUTPUT_ROOT / 'pid_rollouts' / 'pf_calm.npz'))
     parser.add_argument('--seed', type=int, default=42)
     args = parser.parse_args()
 
     if args.controller == 'auto':
-        args.controller = TASK_DEFAULT_CONTROLLER.get(args.task, 'pid')
+        args.controller = get_task(args.task).baseline
 
     t0 = time.time()
     collect(

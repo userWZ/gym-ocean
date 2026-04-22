@@ -10,18 +10,23 @@ Generates:
 5. Sample efficiency comparison
 
 Usage:
-    python residual_rl/analyze_results.py
-    python residual_rl/analyze_results.py --results-dir results/residual_rl_paper
+    python algorithms/residual_rl/analyze_results.py
+    python algorithms/residual_rl/analyze_results.py \
+        --results-dir algorithms/residual_rl/result/paper
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Dict, List, Optional
 
 import numpy as np
+
+project_root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(project_root))
 
 try:
     import matplotlib
@@ -31,48 +36,64 @@ try:
 except ImportError:
     HAS_MPL = False
 
-TASKS = ['path_following', 'trajectory_tracking', 'docking']
-DIFFICULTIES = ['calm', 'moderate', 'rough']
-METHODS = ['pid', 'ppo', 'res_ppo', 'ar_ppo', 'da_ppo']
-METHOD_LABELS = {
-    'pid': 'PID',
-    'ppo': 'PPO',
-    'res_ppo': 'Res-PPO',
-    'ar_ppo': 'AR-PPO',
-    'da_ppo': 'DA-PPO',
-}
-TASK_LABELS = {
-    'path_following': 'Path Following',
-    'trajectory_tracking': 'Trajectory Tracking',
-    'docking': 'Docking',
-}
+from algorithms.residual_rl.registry import (
+    DIFFICULTIES,
+    METHODS,
+    METHOD_LABELS,
+    RESULT_ROOT,
+    TASKS as TASK_REGISTRY,
+)
+
+TASKS = list(TASK_REGISTRY.keys())
+TASK_LABELS = {name: spec.label for name, spec in TASK_REGISTRY.items()}
 COLORS = {
     'pid': '#7f7f7f',
     'ppo': '#1f77b4',
     'res_ppo': '#ff7f0e',
     'ar_ppo': '#2ca02c',
-    'da_ppo': '#d62728',
 }
 
 
 def load_summaries(results_dir: Path) -> List[Dict]:
     """Load all summary JSON files from results directory."""
-    summaries = []
+    raw = []
     for task in TASKS:
         for diff in DIFFICULTIES:
             for method in METHODS:
-                summary_file = results_dir / task / diff / method
-                candidates = [
-                    summary_file / f'{method}_summary.json',
-                    summary_file / 'pid_summary.json',
-                ]
+                summary_dir = results_dir / task / diff / method
+                candidates = list(summary_dir.glob(f'seed_*/{method}_summary.json'))
+                candidates.append(summary_dir / f'{method}_summary.json')
+                if method == 'pid':
+                    candidates.extend(summary_dir.glob('seed_*/pid_summary.json'))
+                    candidates.append(summary_dir / 'pid_summary.json')
                 for f in candidates:
                     if f.exists():
                         with open(f) as fp:
                             s = json.load(fp)
                             s['difficulty'] = diff
-                            summaries.append(s)
-                        break
+                            if f.parent.name.startswith('seed_'):
+                                s['seed'] = int(f.parent.name.replace('seed_', ''))
+                            raw.append(s)
+
+    grouped: Dict[tuple, List[Dict]] = {}
+    for s in raw:
+        key = (s.get('task'), s.get('difficulty'), s.get('method'))
+        grouped.setdefault(key, []).append(s)
+
+    summaries = []
+    for (task, diff, method), items in grouped.items():
+        merged = dict(items[0])
+        merged['task'] = task
+        merged['difficulty'] = diff
+        merged['method'] = method
+        merged['n_seeds'] = len(items)
+        for key in set().union(*(item.keys() for item in items)):
+            vals = [item[key] for item in items if isinstance(item.get(key), (int, float))]
+            if vals:
+                merged[key] = float(np.mean(vals))
+                if len(vals) > 1:
+                    merged[f'{key}_across_seed_std'] = float(np.std(vals))
+        summaries.append(merged)
     return summaries
 
 
@@ -81,8 +102,12 @@ def load_episode_results(results_dir: Path, task: str, diff: str,
     """Load per-episode results."""
     base = results_dir / task / diff / method
     candidates = [
+        *base.glob(f'seed_*/{method}_episodes.json'),
+        *base.glob('seed_*/pid_episodes.json'),
         base / f'{method}_results.json',
+        base / f'{method}_episodes.json',
         base / 'pid_results.json',
+        base / 'pid_episodes.json',
     ]
     for f in candidates:
         if f.exists():
@@ -109,7 +134,7 @@ def generate_latex_table(summaries: List[Dict], output_path: Path):
 
     subheader = r' & '
     for _ in METHODS:
-        subheader += r' & Reward & Success'
+        subheader += r' & Return & Success'
     subheader += r' \\'
     lines.append(subheader)
     lines.append(r'\midrule')
@@ -131,15 +156,15 @@ def generate_latex_table(summaries: List[Dict], output_path: Path):
             best_method = None
             for m in METHODS:
                 s = lookup.get((task, diff, METHOD_LABELS[m]))
-                if s and 'reward_mean' in s:
-                    if s['reward_mean'] > best_reward:
-                        best_reward = s['reward_mean']
+                if s and 'return_mean' in s:
+                    if s['return_mean'] > best_reward:
+                        best_reward = s['return_mean']
                         best_method = m
 
             for m in METHODS:
                 s = lookup.get((task, diff, METHOD_LABELS[m]))
-                if s and 'reward_mean' in s:
-                    r_str = f'{s["reward_mean"]:.0f}'
+                if s and 'return_mean' in s:
+                    r_str = f'{s["return_mean"]:.0f}'
                     sc_str = f'{s["success_rate"]*100:.0f}\\%'
                     if m == best_method:
                         r_str = r'\textbf{' + r_str + '}'
@@ -183,7 +208,7 @@ def plot_performance_bars(summaries: List[Dict], output_dir: Path):
         offsets = np.arange(len(METHODS)) - (len(METHODS) - 1) / 2
 
         for ax_idx, (metric, ylabel) in enumerate([
-            ('reward_mean', 'Mean Reward'),
+            ('return_mean', 'Mean Return'),
             ('success_rate', 'Success Rate'),
         ]):
             ax = axes[ax_idx]
@@ -194,8 +219,8 @@ def plot_performance_bars(summaries: List[Dict], output_dir: Path):
                     s = lookup.get((task, diff, METHOD_LABELS[method]))
                     if s and metric in s:
                         vals.append(s[metric])
-                        if metric == 'reward_mean':
-                            errs.append(s.get('reward_std', 0))
+                        if metric == 'return_mean':
+                            errs.append(s.get('return_std', 0))
                         else:
                             errs.append(0)
                     else:
@@ -208,7 +233,7 @@ def plot_performance_bars(summaries: List[Dict], output_dir: Path):
                 ax.bar(x + offsets[j] * width, vals, width,
                        label=METHOD_LABELS[method],
                        color=COLORS[method],
-                       yerr=errs if metric == 'reward_mean' else None,
+                       yerr=errs if metric == 'return_mean' else None,
                        capsize=3)
 
             ax.set_xlabel('Ocean Condition')
@@ -232,7 +257,8 @@ def plot_gate_analysis(results_dir: Path, output_dir: Path):
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    fig, axes = plt.subplots(1, 3, figsize=(15, 4))
+    fig, axes = plt.subplots(1, len(TASKS), figsize=(5 * len(TASKS), 4))
+    axes = np.atleast_1d(axes)
 
     for task_idx, task in enumerate(TASKS):
         ax = axes[task_idx]
@@ -267,12 +293,13 @@ def plot_sample_efficiency(results_dir: Path, output_dir: Path):
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    fig, axes = plt.subplots(1, 3, figsize=(15, 4))
+    fig, axes = plt.subplots(1, len(TASKS), figsize=(5 * len(TASKS), 4))
+    axes = np.atleast_1d(axes)
 
     for task_idx, task in enumerate(TASKS):
         ax = axes[task_idx]
 
-        for method in ['ppo', 'res_ppo', 'ar_ppo', 'da_ppo']:
+        for method in ['ppo', 'res_ppo', 'ar_ppo']:
             eval_log = (results_dir / task / 'moderate' / method /
                         'eval_logs' / 'evaluations.npz')
             if not eval_log.exists():
@@ -302,7 +329,7 @@ def plot_sample_efficiency(results_dir: Path, output_dir: Path):
 def print_summary_table(summaries: List[Dict]):
     """Print a nice summary table to console."""
     print(f"\n{'='*100}")
-    print(f"{'Task':<22} {'Diff':<10} {'Method':<10} {'Reward':>12} {'Success':>10} {'Length':>10}")
+    print(f"{'Task':<22} {'Diff':<10} {'Method':<10} {'Return':>12} {'Success':>10} {'Length':>10}")
     print(f"{'-'*100}")
 
     for task in TASKS:
@@ -312,20 +339,21 @@ def print_summary_table(summaries: List[Dict]):
                     if (s.get('task') == task and
                         s.get('difficulty') == diff and
                         s.get('method') == METHOD_LABELS[method]):
-                        r = s.get('reward_mean', 0)
-                        r_std = s.get('reward_std', 0)
+                        r = s.get('return_mean', 0)
+                        r_std = s.get('return_std', 0)
                         sc = s.get('success_rate', 0)
-                        length = s.get('ep_length_mean', 0)
-                        gate = s.get('gate_mean', None)
-                        gate_str = f" g={gate:.3f}" if gate else ""
+                        length = s.get('length_mean', 0)
+                        gate = s.get('gate_value_mean', None)
+                        gate_str = f" g={gate:.3f}" if gate is not None else ""
                         print(f"{task:<22} {diff:<10} {METHOD_LABELS[method]:<10} "
-                              f"{r:>8.1f}±{r_std:<4.0f} {sc:>9.1%} {length:>10.0f}{gate_str}")
+                              f"{r:>8.1f}±{r_std:<4.0f} {sc:>9.1%} "
+                              f"{length:>10.0f}{gate_str}")
             print()
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--results-dir', default='results/residual_rl_paper')
+    parser.add_argument('--results-dir', default=str(RESULT_ROOT / 'paper'))
     args = parser.parse_args()
 
     results_dir = Path(args.results_dir)

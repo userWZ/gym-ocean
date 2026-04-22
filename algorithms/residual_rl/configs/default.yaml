@@ -28,7 +28,7 @@ evaluation:
 
 data_collection:
   n_episodes: 500
-  output_dir: data/pid_rollouts
+  output_dir: algorithms/residual_rl/output/pid_rollouts
 
 bc_pretrain:
   epochs: 100

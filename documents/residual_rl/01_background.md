@@ -2,7 +2,7 @@
 title: 残差强化学习方法背景与文献综述
 version: 2.0.0
 created: 2026-03-01
-updated: 2026-03-01
+updated: 2026-04-19
 author: Wang Zihao
 status: draft
 ---
@@ -169,13 +169,13 @@ $$u = \pi_{\text{base}}(s) + \alpha \cdot \Delta\pi_{\text{RL}}(s)$$
 
 本研究旨在填补以上空白，核心创新点：
 
-1. **首次系统性研究**残差 RL 在多任务 AUV 控制中的应用（PathFollowing / Hover / TrajectoryTracking / Docking）
+1. **首次系统性研究**残差 RL 在多任务 AUV 控制中的应用（PathFollowing / Hover / TrajectoryTracking / TerrainFollowing；Docking 暂缓）
 2. **残差幅度约束**作为隐式安全机制的有效性验证与理论分析
 3. **PID 数据驱动**的 offline 预训练 + online 微调两阶段训练管线
 4. **定量分析**残差策略的时空激活模式，揭示 RL 与 PID 的互补关系
 5. **PID 失效场景设计**：构造 PID 明确失败的极端工况，展示残差修正的关键价值
 6. **State-Conditioned Adaptive Blending**：受 DR-MPC (Han et al., IEEE RA-L 2025) 启发，提出学习状态条件融合权重 $g(s) \in [0,1]$，动态调节 RL 与 PID 的融合比例，超越固定 α 加法残差的局限
-7. **Multi-Task Residual Transfer**：验证同一残差框架在 4 种不同 AUV 任务上的 plug-and-play 泛化能力，只需更换基线控制器
+7. **Multi-Task Residual Transfer**：验证同一残差框架在 4 种活跃 AUV 任务上的 plug-and-play 泛化能力，只需更换基线控制器；Docking 保留为后续扩展任务
 
 ---
 

@@ -15,16 +15,16 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D
 
-project_root = Path(__file__).parent.parent
+project_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(project_root))
 
 from stable_baselines3 import PPO
 from gym_ocean.config import Config
-from gym_ocean.envs import PathFollowingEnv, HoverEnv, DockingEnv
+from gym_ocean.envs import HoverEnv, PathFollowingEnv, TerrainFollowingEnv, TrajectoryTrackingEnv
 from gym_ocean.envs.wrappers.residual import wrap_residual_rl, create_baseline_controller
 
-MULTI_TASK_DIR = project_root / 'results' / 'residual_rl' / 'multi_task_20260302_001622'
-OUT_DIR = project_root / 'evaluation_plots' / 'residual_rl_render'
+MULTI_TASK_DIR = project_root / 'algorithms' / 'residual_rl' / 'output' / 'paper'
+OUT_DIR = project_root / 'algorithms' / 'residual_rl' / 'result' / 'renders'
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 SEED = 42
@@ -241,7 +241,10 @@ def run_task(task_name, env_cls, config_str, ctrl_name, has_model=True):
     print(f'    Return={traj_pid["total_reward"]:.1f}, Steps={traj_pid["steps"]}, Frames={n_frames}')
 
     # --- Pure PPO ---
-    pure_model_path = MULTI_TASK_DIR / task_name / 'pure_ppo' / 'best' / 'best_model.zip'
+    pure_model_path = (
+        MULTI_TASK_DIR / task_name / 'moderate' / 'ppo' /
+        'seed_42' / 'best_model' / 'best_model.zip'
+    )
     if has_model and pure_model_path.exists():
         print(f'  [Pure PPO] Running...')
         config = Config.from_yaml(config_str)
@@ -254,7 +257,10 @@ def run_task(task_name, env_cls, config_str, ctrl_name, has_model=True):
         print(f'    Return={traj_pure["total_reward"]:.1f}, Steps={traj_pure["steps"]}')
 
     # --- Res-PPO ---
-    res_model_path = MULTI_TASK_DIR / task_name / 'res_ppo' / 'best' / 'best_model.zip'
+    res_model_path = (
+        MULTI_TASK_DIR / task_name / 'moderate' / 'res_ppo' /
+        'seed_42' / 'best_model' / 'best_model.zip'
+    )
     if has_model and res_model_path.exists():
         print(f'  [Res-PPO] Running...')
         config = Config.from_yaml(config_str)
@@ -278,13 +284,16 @@ def main():
     print(f'Output: {OUT_DIR}')
 
     run_task('path_following', PathFollowingEnv,
-             'path_following/curriculum/intermediate', 'pid')
+             'residual_rl/pf_moderate', 'pid')
 
     run_task('hover', HoverEnv,
-             'hover/benchmarks/hover_stability', 'hover_pid')
+             'residual_rl/hover_moderate', 'hover_pid')
 
-    run_task('docking', DockingEnv,
-             'docking/default', 'docking_pid')
+    run_task('trajectory_tracking', TrajectoryTrackingEnv,
+             'residual_rl/tt_moderate', 'trajectory_tracking')
+
+    run_task('terrain_following', TerrainFollowingEnv,
+             'residual_rl/tf_moderate', 'los_pid')
 
     print(f'\nAll renders saved to {OUT_DIR}')
 

@@ -1,234 +1,302 @@
 #!/usr/bin/env python3
-"""
-Ablation experiments for the Residual RL paper.
-
-Experiments:
-  1. Residual scale sensitivity (0.1, 0.2, 0.3, 0.5, 0.7, 1.0)
-  2. Observation augmentation (with/without baseline action in obs)
-  3. Gating vs fixed scale comparison
-  4. PID quality ablation (good PID vs degraded PID)
-  5. Robustness test (train calm, test rough)
-
-Usage:
-    python residual_rl/run_ablation.py --experiment scale_sensitivity
-    python residual_rl/run_ablation.py --experiment obs_augmentation
-    python residual_rl/run_ablation.py --experiment robustness
-    python residual_rl/run_ablation.py --all
-"""
+"""Ablation experiments for the active Residual RL paper matrix."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
-import time
 from pathlib import Path
 from typing import Dict, List
 
 import numpy as np
 
-project_root = Path(__file__).parent.parent
+project_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(project_root))
 
+from algorithms.residual_rl.collect_pid_data import collect
+from algorithms.residual_rl.pretrain_bc import ResidualBCTrainer
+from algorithms.residual_rl.registry import (
+    DEFAULT_EVAL_EPISODES,
+    OUTPUT_ROOT,
+    QUICK_EVAL_EPISODES,
+    RESULT_ROOT,
+    get_config,
+    get_task,
+    get_timesteps,
+    task_names,
+)
+from algorithms.residual_rl.run_paper_experiments import (
+    evaluate_trained_model,
+    run_experiment,
+    train_residual,
+)
 
-def run_scale_sensitivity(task: str = 'path_following',
-                          difficulty: str = 'moderate',
-                          quick: bool = False):
-    """Test different residual scales: 0.1, 0.2, 0.3, 0.5, 0.7, 1.0."""
-    from run_paper_experiments import train_residual, evaluate_trained_model, TASKS
 
-    task_info = TASKS[task]
-    config_name = task_info['configs'][difficulty]
-    baseline = task_info['baseline']
-    timesteps = 100_000 if quick else 500_000
-    n_eval = 10 if quick else 30
+ALPHA_TASKS = ("path_following", "hover")
+ALPHAS = (0.1, 0.2, 0.3, 0.5)
+GATE_BETAS = (-3.0, -2.0, -1.0, 0.0)
+ROBUSTNESS_TASKS = ("path_following", "hover", "terrain_following")
+PRETRAIN_TASKS = ("path_following", "terrain_following")
 
-    scales = [0.1, 0.2, 0.3, 0.5, 0.7, 1.0]
-    results = []
 
-    for scale in scales:
-        print(f"\n{'='*50}")
-        print(f"  Scale = {scale}")
-        print(f"{'='*50}")
+def _write_results(name: str, results: List[Dict]) -> None:
+    out_dir = RESULT_ROOT / "ablation"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with open(out_dir / f"{name}.json", "w") as f:
+        json.dump(results, f, indent=2, ensure_ascii=False)
 
-        output_dir = Path(f'results/residual_rl_paper/ablation/scale/{task}_{difficulty}_s{scale}')
 
-        model_path = train_residual(
-            task, config_name, baseline, 'additive',
-            timesteps, output_dir, scale=scale
+def run_scale_sensitivity(quick: bool = False, seed: int = 42) -> List[Dict]:
+    """Run alpha={0.1,0.2,0.3,0.5} on PF/Hover moderate."""
+    results: List[Dict] = []
+    for task in ALPHA_TASKS:
+        for alpha in ALPHAS:
+            summary = run_experiment(
+                task=task,
+                difficulty="moderate",
+                method="res_ppo",
+                seed=seed,
+                quick=quick,
+                scale=alpha,
+            )
+            summary["ablation"] = "scale_sensitivity"
+            summary["scale"] = alpha
+            results.append(summary)
+    _write_results("scale_sensitivity", results)
+    return results
+
+
+def run_gate_init(quick: bool = False, seed: int = 42) -> List[Dict]:
+    """Run beta={-3,-2,-1,0} for AR-PPO on PathFollowing moderate."""
+    results: List[Dict] = []
+    for beta in GATE_BETAS:
+        summary = run_experiment(
+            task="path_following",
+            difficulty="moderate",
+            method="ar_ppo",
+            seed=seed,
+            quick=quick,
+            gate_init_beta=beta,
         )
-
-        summary = evaluate_trained_model(
-            task, config_name, model_path, baseline, 'additive',
-            f'Res-PPO-s{scale}', n_eval, output_dir, scale=scale
-        )
-        summary['scale'] = scale
+        summary["ablation"] = "gate_init"
+        summary["gate_init_beta"] = beta
         results.append(summary)
-
-    output_file = Path(f'results/residual_rl_paper/ablation/scale_sensitivity_{task}_{difficulty}.json')
-    output_file.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_file, 'w') as f:
-        json.dump(results, f, indent=2)
-
-    print(f"\n{'Scale':<8} {'Reward':>12} {'Success':>10}")
-    print("-" * 35)
-    for r in results:
-        print(f"{r['scale']:<8} {r['reward_mean']:>12.1f} {r['success_rate']:>9.1%}")
+    _write_results("gate_init", results)
+    return results
 
 
-def run_obs_augmentation(task: str = 'path_following',
-                         difficulty: str = 'moderate',
-                         quick: bool = False):
-    """Compare with/without baseline action in observation."""
-    from gym_ocean.config import Config
-    from gym_ocean.envs import PathFollowingEnv, TrajectoryTrackingEnv, DockingEnv
-    from gym_ocean.envs.wrappers.residual import wrap_residual_rl
-    from stable_baselines3 import PPO
-    from stable_baselines3.common.vec_env import SubprocVecEnv, DummyVecEnv
-    from stable_baselines3.common.monitor import Monitor
-    from stable_baselines3.common.callbacks import EvalCallback, CallbackList
-    from stable_baselines3.common.utils import set_random_seed
+def run_robustness(quick: bool = False, seed: int = 42) -> List[Dict]:
+    """Train on calm and evaluate the same model on calm/moderate/rough."""
+    results: List[Dict] = []
+    for task in ROBUSTNESS_TASKS:
+        spec = get_task(task)
+        train_config = get_config(task, "calm")
+        timesteps = get_timesteps(task, "calm", quick=quick)
+        n_eval = QUICK_EVAL_EPISODES if quick else DEFAULT_EVAL_EPISODES
 
-    TASKS_LOCAL = {
-        'path_following': (PathFollowingEnv, 'pid'),
-        'trajectory_tracking': (TrajectoryTrackingEnv, 'trajectory_tracking'),
-        'docking': (DockingEnv, 'docking_pid'),
-    }
-
-    env_cls, baseline = TASKS_LOCAL[task]
-    config_map = {
-        'path_following': {'calm': 'residual_rl/pf_calm', 'moderate': 'residual_rl/pf_moderate', 'rough': 'residual_rl/pf_rough'},
-        'trajectory_tracking': {'calm': 'residual_rl/tt_calm', 'moderate': 'residual_rl/tt_moderate', 'rough': 'residual_rl/tt_rough'},
-        'docking': {'calm': 'residual_rl/dock_calm', 'moderate': 'residual_rl/dock_moderate', 'rough': 'residual_rl/dock_rough'},
-    }
-    config_name = config_map[task][difficulty]
-    timesteps = 100_000 if quick else 500_000
-
-    results = []
-    for augment in [True, False]:
-        label = 'aug' if augment else 'noaug'
-        print(f"\n  augment_obs={augment}")
-
-        output_dir = Path(f'results/residual_rl_paper/ablation/obs_aug/{task}_{difficulty}_{label}')
-        output_dir.mkdir(parents=True, exist_ok=True)
-
-        def make_env(rank):
-            def _init():
-                cfg = Config.from_yaml(config_name)
-                env = env_cls(env_config=cfg)
-                env = wrap_residual_rl(
-                    env, baseline_name=baseline, residual_scale=0.3,
-                    augment_obs=augment, mode='additive'
-                )
-                env = Monitor(env)
-                env.reset(seed=42 + rank)
-                return env
-            set_random_seed(42 + rank)
-            return _init
-
-        train_env = SubprocVecEnv([make_env(i) for i in range(4)])
-        eval_env = DummyVecEnv([make_env(1000)])
-
-        model = PPO(
-            'MlpPolicy', train_env,
-            learning_rate=3e-4, n_steps=2048, batch_size=64, n_epochs=10,
-            policy_kwargs=dict(net_arch=[256, 256]),
-            verbose=0, seed=42,
-        )
-
-        eval_callback = EvalCallback(
-            eval_env, best_model_save_path=str(output_dir / 'best_model'),
-            log_path=str(output_dir / 'eval_logs'),
-            eval_freq=max(timesteps // 80, 2500), n_eval_episodes=10,
-        )
-
-        model.learn(total_timesteps=timesteps, callback=eval_callback, progress_bar=True)
-        model.save(str(output_dir / 'final_model'))
-        train_env.close()
-        eval_env.close()
-
-        eval_data = np.load(output_dir / 'eval_logs' / 'evaluations.npz')
-        final_reward = float(np.mean(eval_data['results'][-1]))
-
-        results.append({
-            'augment_obs': augment,
-            'final_reward': final_reward,
-        })
-
-    output_file = Path(f'results/residual_rl_paper/ablation/obs_augmentation_{task}_{difficulty}.json')
-    with open(output_file, 'w') as f:
-        json.dump(results, f, indent=2)
-    print(f"\n  With augmentation: {results[0]['final_reward']:.1f}")
-    print(f"  Without augmentation: {results[1]['final_reward']:.1f}")
-
-
-def run_robustness_test(quick: bool = False):
-    """Train on calm, evaluate on moderate and rough (generalization test)."""
-    from run_paper_experiments import (
-        train_residual, evaluate_trained_model, TASKS
-    )
-
-    n_eval = 10 if quick else 30
-    results = []
-
-    for task in ['path_following', 'trajectory_tracking', 'docking']:
-        task_info = TASKS[task]
-        baseline = task_info['baseline']
-        timesteps = 100_000 if quick else 500_000
-
-        for method_name, mode in [('Res-PPO', 'additive'), ('AR-PPO', 'adaptive')]:
-            train_config = task_info['configs']['calm']
-            train_dir = Path(f'results/residual_rl_paper/ablation/robustness/{task}_{mode}_train_calm')
-
+        for method in ("res_ppo", "ar_ppo"):
+            mode = "adaptive" if method == "ar_ppo" else "additive"
+            method_label = "AR-PPO" if method == "ar_ppo" else "Res-PPO"
+            output_dir = (
+                OUTPUT_ROOT / "ablation" / "robustness" /
+                task / method / f"seed_{seed}"
+            )
             model_path = train_residual(
-                task, train_config, baseline, mode,
-                timesteps, train_dir
+                task=task,
+                config_name=train_config,
+                baseline=spec.baseline,
+                mode=mode,
+                timesteps=timesteps,
+                output_dir=output_dir,
+                seed=seed,
+                quick=quick,
             )
 
-            for test_diff in ['calm', 'moderate', 'rough']:
-                test_config = task_info['configs'][test_diff]
-                eval_dir = Path(f'results/residual_rl_paper/ablation/robustness/{task}_{mode}_test_{test_diff}')
-
-                summary = evaluate_trained_model(
-                    task, test_config, model_path, baseline, mode,
-                    f'{method_name}_train_calm', n_eval, eval_dir
+            for difficulty in spec.difficulties:
+                eval_dir = (
+                    RESULT_ROOT / "ablation" / "robustness" /
+                    task / difficulty / method / f"seed_{seed}"
                 )
-                summary['train_difficulty'] = 'calm'
-                summary['test_difficulty'] = test_diff
+                summary = evaluate_trained_model(
+                    task=task,
+                    config_name=get_config(task, difficulty),
+                    model_path=model_path,
+                    baseline=spec.baseline,
+                    mode=mode,
+                    method_label=method_label,
+                    n_episodes=n_eval,
+                    seed=seed,
+                    output_dir=eval_dir,
+                )
+                summary["ablation"] = "robustness"
+                summary["train_difficulty"] = "calm"
+                summary["eval_difficulty"] = difficulty
+                summary["method_key"] = method
+                summary["stress_test"] = difficulty in spec.stress_difficulties
                 results.append(summary)
-
-    output_file = Path('results/residual_rl_paper/ablation/robustness_results.json')
-    output_file.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_file, 'w') as f:
-        json.dump(results, f, indent=2)
-
-    print(f"\n{'Method':<20} {'Task':<20} {'Train':>6} {'Test':>6} {'Reward':>10} {'Success':>10}")
-    print("-" * 80)
-    for r in results:
-        print(f"{r['method']:<20} {r['task']:<20} {r['train_difficulty']:>6} "
-              f"{r['test_difficulty']:>6} {r['reward_mean']:>10.1f} {r['success_rate']:>9.1%}")
+    _write_results("robustness", results)
+    return results
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--experiment',
-                        choices=['scale_sensitivity', 'obs_augmentation', 'robustness'],
-                        default=None)
-    parser.add_argument('--all', action='store_true')
-    parser.add_argument('--task', default='path_following')
-    parser.add_argument('--difficulty', default='moderate')
-    parser.add_argument('--quick', action='store_true')
+def _train_res_ppo_bc(
+    task: str,
+    difficulty: str,
+    quick: bool,
+    seed: int,
+) -> Path:
+    """Collect PID data, train zero-residual BC, then fine-tune Res-PPO."""
+    from stable_baselines3 import PPO
+    from stable_baselines3.common.monitor import Monitor
+    from stable_baselines3.common.vec_env import DummyVecEnv
+
+    from gym_ocean.config import Config
+    from gym_ocean.envs.wrappers.residual import wrap_residual_rl
+
+    spec = get_task(task)
+    config_name = get_config(task, difficulty)
+    output_dir = (
+        OUTPUT_ROOT / "ablation" / "pretrain_bc" /
+        task / difficulty / f"seed_{seed}"
+    )
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    data_path = output_dir / "pid_rollouts.npz"
+    collect(
+        task=task,
+        config_preset=config_name,
+        controller_name=spec.baseline,
+        controller_config=None,
+        n_episodes=2 if quick else 500,
+        output_path=str(data_path),
+        seed=seed,
+    )
+
+    data = np.load(data_path)
+    observations = data["observations"]
+    actions = data["actions"]
+    obs_dim = observations.shape[1] + actions.shape[1]
+    act_dim = actions.shape[1]
+
+    trainer = ResidualBCTrainer(
+        obs_dim=obs_dim,
+        act_dim=act_dim,
+        hidden_dims=(256, 256),
+        lr=1e-3,
+    )
+    trainer.train(
+        observations=observations,
+        actions=actions,
+        epochs=2 if quick else 100,
+        batch_size=256,
+        augment_with_baseline=True,
+    )
+    trainer.save(str(output_dir / "bc_pretrained.pt"))
+
+    def make_env():
+        cfg = Config.from_yaml(config_name)
+        env = spec.env_cls(env_config=cfg)
+        env = wrap_residual_rl(
+            env,
+            baseline_name=spec.baseline,
+            residual_scale=0.3,
+            augment_obs=True,
+            mode="additive",
+        )
+        return Monitor(env)
+
+    vec_env = DummyVecEnv([make_env])
+    model = PPO(
+        "MlpPolicy",
+        vec_env,
+        learning_rate=3e-4,
+        n_steps=512 if quick else 2048,
+        batch_size=64,
+        n_epochs=10,
+        gamma=0.99,
+        gae_lambda=0.95,
+        clip_range=0.2,
+        ent_coef=0.01,
+        policy_kwargs=dict(net_arch=dict(pi=[256, 256], vf=[256, 256])),
+        tensorboard_log=str(output_dir / "tb_logs"),
+        verbose=1,
+        seed=seed,
+    )
+    model = trainer.init_sb3_model(model)
+    model.learn(
+        total_timesteps=get_timesteps(task, difficulty, quick=quick),
+        progress_bar=True,
+    )
+    model.save(str(output_dir / "final_model"))
+    vec_env.close()
+    return output_dir / "final_model.zip"
+
+
+def run_pretrain_bc(quick: bool = False, seed: int = 42) -> List[Dict]:
+    """Compare cold-start Res-PPO against Res-PPO-BC on moderate tasks."""
+    results: List[Dict] = []
+    n_eval = QUICK_EVAL_EPISODES if quick else DEFAULT_EVAL_EPISODES
+    for task in PRETRAIN_TASKS:
+        spec = get_task(task)
+        difficulty = "moderate"
+        cold = run_experiment(
+            task=task,
+            difficulty=difficulty,
+            method="res_ppo",
+            seed=seed,
+            quick=quick,
+        )
+        cold["ablation"] = "pretrain_bc"
+        cold["variant"] = "cold_start"
+        results.append(cold)
+
+        model_path = _train_res_ppo_bc(task, difficulty, quick, seed)
+        eval_dir = (
+            RESULT_ROOT / "ablation" / "pretrain_bc" /
+            task / difficulty / "res_ppo_bc" / f"seed_{seed}"
+        )
+        warm = evaluate_trained_model(
+            task=task,
+            config_name=get_config(task, difficulty),
+            model_path=model_path,
+            baseline=spec.baseline,
+            mode="additive",
+            method_label="Res-PPO-BC",
+            n_episodes=n_eval,
+            seed=seed,
+            output_dir=eval_dir,
+        )
+        warm["ablation"] = "pretrain_bc"
+        warm["variant"] = "pid_bc_warm_start"
+        warm["method_key"] = "res_ppo_bc"
+        results.append(warm)
+    _write_results("pretrain_bc", results)
+    return results
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Residual RL ablations")
+    parser.add_argument(
+        "--experiment",
+        choices=["scale_sensitivity", "gate_init", "pretrain_bc", "robustness"],
+        default=None,
+    )
+    parser.add_argument("--all", action="store_true")
+    parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--task", default=None, choices=task_names(),
+                        help="Reserved for future per-task ablations")
     args = parser.parse_args()
 
-    if args.all or args.experiment == 'scale_sensitivity':
-        run_scale_sensitivity(args.task, args.difficulty, args.quick)
+    if args.all or args.experiment == "scale_sensitivity":
+        run_scale_sensitivity(args.quick, args.seed)
+    if args.all or args.experiment == "gate_init":
+        run_gate_init(args.quick, args.seed)
+    if args.all or args.experiment == "pretrain_bc":
+        run_pretrain_bc(args.quick, args.seed)
+    if args.all or args.experiment == "robustness":
+        run_robustness(args.quick, args.seed)
 
-    if args.all or args.experiment == 'obs_augmentation':
-        run_obs_augmentation(args.task, args.difficulty, args.quick)
 
-    if args.all or args.experiment == 'robustness':
-        run_robustness_test(args.quick)
-
-
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

@@ -9,8 +9,8 @@ Two modes of operation:
 
 **2. Adaptive Blending (AdaptiveResidualRLWrapper)**
 
-Inspired by DR-MPC (Han et al., IEEE RA-L 2025), learns a
-state-conditioned gate ``g(s) in [0,1]``:
+Inspired by DR-MPC (Han et al., IEEE RA-L 2025), the policy outputs
+both a full RL action and a raw scalar gate:
 
     u_final = clip(g(s) * u_rl + (1-g(s)) * u_baseline, lo, hi)
 
@@ -107,7 +107,10 @@ class ResidualRLWrapper(gym.Wrapper):
     ) -> Tuple[np.ndarray, Dict[str, Any]]:
         obs, info = self.env.reset(seed=seed, options=options)
         self.baseline.reset()
-        self._last_baseline_action = np.zeros(self._action_dim, dtype=np.float32)
+        self._last_baseline_action = np.asarray(
+            self.baseline.compute_action(self.env), dtype=np.float32
+        )
+        self.baseline.reset()
         self._episode_residual_norms = []
 
         if self.augment_obs:
@@ -184,18 +187,14 @@ class AdaptiveResidualRLWrapper(gym.Wrapper):
 
     Instead of ``u = u_base + scale * delta_u``, this wrapper uses:
 
-        g = gate_fn(obs)             # scalar in [0, 1]
+        policy_action = [u_rl, gate_raw]
+        g = sigmoid(gate_scale * gate_raw + gate_init_beta)
         u = g * u_rl + (1-g) * u_base
 
-    The RL policy now outputs *full actions* (not residuals) in the
-    native action space.  The gating network decides how much to
-    trust the RL output vs the baseline.
-
-    During training the gate ``g`` is computed inside the SB3
-    feature extractor (``AdaptiveResidualExtractor``), and the value
-    is passed through the info dict for logging only.  This wrapper
-    keeps a *NumPy-level fallback* gate for evaluation without the
-    custom extractor.
+    The RL policy outputs *full actions* (not residuals) in the native
+    action space plus one extra gate dimension in [-1, 1].  This makes
+    the gate trainable by the policy optimiser instead of being sampled
+    from an untrained helper network inside the wrapper.
 
     Parameters
     ----------
@@ -208,7 +207,9 @@ class AdaptiveResidualRLWrapper(gym.Wrapper):
     residual_penalty : float
         L2 penalty on the deviation from baseline.
     gate_init_beta : float
-        Initial bias for the gating network (negative = favour baseline).
+        Gate bias (negative = favour baseline when gate_raw is near zero).
+    gate_scale : float
+        Slope used in ``sigmoid(gate_scale * gate_raw + gate_init_beta)``.
     """
 
     def __init__(
@@ -218,24 +219,33 @@ class AdaptiveResidualRLWrapper(gym.Wrapper):
         augment_obs: bool = True,
         residual_penalty: float = 0.0,
         gate_init_beta: float = -2.0,
+        gate_scale: float = 10.0,
     ):
         super().__init__(env)
         self.baseline = baseline_controller
         self.augment_obs = augment_obs
         self.residual_penalty = residual_penalty
         self.gate_init_beta = gate_init_beta
+        self.gate_scale = gate_scale
 
         self._action_dim = self.env.action_space.shape[0]
         self._action_low = self.env.action_space.low
         self._action_high = self.env.action_space.high
 
         self._last_baseline_action = np.zeros(self._action_dim, dtype=np.float32)
-        self._last_gate_value = 0.0
+        self._last_gate_raw = 0.0
+        self._last_gate_value = self._gate_from_raw(self._last_gate_raw)
 
-        # RL outputs actions in the same space as the environment
+        # RL outputs the native action plus one trainable gate scalar.
         self.action_space = gym.spaces.Box(
-            low=self._action_low.copy(),
-            high=self._action_high.copy(),
+            low=np.concatenate([
+                self._action_low,
+                np.array([-1.0], dtype=np.float32),
+            ]).astype(np.float32),
+            high=np.concatenate([
+                self._action_high,
+                np.array([1.0], dtype=np.float32),
+            ]).astype(np.float32),
             dtype=np.float32,
         )
 
@@ -251,28 +261,6 @@ class AdaptiveResidualRLWrapper(gym.Wrapper):
         self._episode_gate_values: list[float] = []
         self._episode_residual_norms: list[float] = []
 
-        # Lazy-init numpy gate (used only when no SB3 extractor)
-        self._numpy_gate = None
-
-    def _get_gate_value(self, obs: np.ndarray) -> float:
-        """Compute gate via the gating network (numpy path)."""
-        try:
-            from .gating import GatingNetwork, TORCH_AVAILABLE
-        except ImportError:
-            TORCH_AVAILABLE = False
-
-        if not TORCH_AVAILABLE:
-            return 0.0
-
-        if self._numpy_gate is None:
-            obs_dim = int(np.prod(self.observation_space.shape)) if self.augment_obs \
-                else int(np.prod(self.env.observation_space.shape))
-            self._numpy_gate = GatingNetwork(
-                input_dim=obs_dim,
-                init_beta=self.gate_init_beta,
-            )
-        return self._numpy_gate.get_gate_value(obs)
-
     def reset(
         self,
         *,
@@ -281,8 +269,12 @@ class AdaptiveResidualRLWrapper(gym.Wrapper):
     ) -> Tuple[np.ndarray, Dict[str, Any]]:
         obs, info = self.env.reset(seed=seed, options=options)
         self.baseline.reset()
-        self._last_baseline_action = np.zeros(self._action_dim, dtype=np.float32)
-        self._last_gate_value = 0.0
+        self._last_baseline_action = np.asarray(
+            self.baseline.compute_action(self.env), dtype=np.float32
+        )
+        self.baseline.reset()
+        self._last_gate_raw = 0.0
+        self._last_gate_value = self._gate_from_raw(self._last_gate_raw)
         self._episode_gate_values = []
         self._episode_residual_norms = []
 
@@ -290,30 +282,30 @@ class AdaptiveResidualRLWrapper(gym.Wrapper):
             obs = self._augment_obs(obs)
 
         info['baseline_action'] = self._last_baseline_action.copy()
+        info['gate_raw'] = self._last_gate_raw
         info['gate_value'] = self._last_gate_value
         return obs, info
 
     def step(
-        self, rl_action: np.ndarray,
+        self, policy_action: np.ndarray,
     ) -> Tuple[np.ndarray, float, bool, bool, Dict[str, Any]]:
-        rl_action = np.asarray(rl_action, dtype=np.float32)
+        policy_action = np.asarray(policy_action, dtype=np.float32)
+        if policy_action.shape[0] != self._action_dim + 1:
+            raise ValueError(
+                "AdaptiveResidualRLWrapper expects action shape "
+                f"({self._action_dim + 1},), got {policy_action.shape}"
+            )
+
+        rl_action = np.clip(
+            policy_action[:self._action_dim],
+            self._action_low,
+            self._action_high,
+        ).astype(np.float32)
+        gate_raw = float(np.clip(policy_action[-1], -1.0, 1.0))
+        g = self._gate_from_raw(gate_raw)
 
         baseline_action = self.baseline.compute_action(self.env)
         baseline_action = np.asarray(baseline_action, dtype=np.float32)
-
-        # Gate value (numpy fallback; during SB3 training the
-        # AdaptiveResidualExtractor provides the true gradient path)
-        if self.augment_obs:
-            obs_for_gate = self._augment_obs_raw(
-                self._last_obs if hasattr(self, '_last_obs') else
-                np.zeros(self.env.observation_space.shape[0], dtype=np.float32),
-                baseline_action,
-            )
-        else:
-            obs_for_gate = getattr(self, '_last_obs',
-                                    np.zeros(self.env.observation_space.shape[0], dtype=np.float32))
-
-        g = self._get_gate_value(obs_for_gate)
 
         combined = np.clip(
             g * rl_action + (1.0 - g) * baseline_action,
@@ -324,11 +316,13 @@ class AdaptiveResidualRLWrapper(gym.Wrapper):
         obs, reward, terminated, truncated, info = self.env.step(combined)
         self._last_obs = obs.copy()
 
-        residual_norm = float(np.linalg.norm(rl_action - baseline_action))
+        residual_action = combined - baseline_action
+        residual_norm = float(np.linalg.norm(residual_action))
         if self.residual_penalty > 0.0:
             reward -= self.residual_penalty * residual_norm
 
         self._last_baseline_action = baseline_action.copy()
+        self._last_gate_raw = gate_raw
         self._last_gate_value = g
         self._episode_gate_values.append(g)
         self._episode_residual_norms.append(residual_norm)
@@ -336,7 +330,11 @@ class AdaptiveResidualRLWrapper(gym.Wrapper):
         info['baseline_action'] = baseline_action
         info['rl_action'] = rl_action
         info['combined_action'] = combined
+        info['residual_action'] = residual_action
+        info['gate_raw'] = gate_raw
         info['gate_value'] = g
+        info['gate_scale'] = self.gate_scale
+        info['gate_init_beta'] = self.gate_init_beta
         info['residual_norm'] = residual_norm
         info['baseline_info'] = self.baseline.get_info()
 
@@ -360,12 +358,9 @@ class AdaptiveResidualRLWrapper(gym.Wrapper):
     def _augment_obs(self, obs: np.ndarray) -> np.ndarray:
         return np.concatenate([obs, self._last_baseline_action]).astype(np.float32)
 
-    def _augment_obs_raw(self, obs: np.ndarray, baseline: np.ndarray) -> np.ndarray:
-        return np.concatenate([obs, baseline]).astype(np.float32)
-
-    def set_gate_network(self, gate_net) -> None:
-        """Inject a trained GatingNetwork for evaluation."""
-        self._numpy_gate = gate_net
+    def _gate_from_raw(self, gate_raw: float) -> float:
+        logit = self.gate_scale * float(gate_raw) + self.gate_init_beta
+        return float(1.0 / (1.0 + np.exp(-logit)))
 
 
 # ---------------------------------------------------------------------------
@@ -381,6 +376,7 @@ def wrap_residual_rl(
     residual_penalty: float = 0.0,
     mode: str = 'additive',
     gate_init_beta: float = -2.0,
+    gate_scale: float = 10.0,
 ) -> gym.Wrapper:
     """One-liner to wrap an AUV env for residual RL training.
 
@@ -394,6 +390,7 @@ def wrap_residual_rl(
         mode: ``'additive'`` for standard residual, ``'adaptive'`` for
               learned gating (DR-MPC style).
         gate_init_beta: Initial gating bias (adaptive mode only).
+        gate_scale: Gate slope used in adaptive mode.
 
     Returns:
         A wrapped environment ready for SB3 training.
@@ -409,6 +406,7 @@ def wrap_residual_rl(
             augment_obs=augment_obs,
             residual_penalty=residual_penalty,
             gate_init_beta=gate_init_beta,
+            gate_scale=gate_scale,
         )
 
     return ResidualRLWrapper(

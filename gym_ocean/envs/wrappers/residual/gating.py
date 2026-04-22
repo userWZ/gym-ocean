@@ -13,10 +13,11 @@ the RL policy takes over.  A learnable bias ``beta`` (initialised
 negatively) biases the network toward the baseline at the start of
 training, giving safe initial behaviour identical to PID/MPC.
 
-The gating network is a lightweight MLP that runs *inside* the
-wrapper, but its parameters are embedded into the SB3 policy via
-a custom feature extractor so that back-propagation flows through
-the entire actor-critic graph.
+The current production AR-PPO wrapper uses an action-space gate:
+the policy outputs ``[u_rl, gate_raw]`` and the wrapper maps the final
+scalar through ``sigmoid(k * gate_raw + beta)``.  That path guarantees
+the gate is optimised by the policy gradient.  The modules below remain
+available for analysis experiments and feature-extractor ablations.
 
 For practical purposes we expose a **standalone PyTorch module**
 that can be:

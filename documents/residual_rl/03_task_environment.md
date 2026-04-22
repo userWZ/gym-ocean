@@ -2,7 +2,7 @@
 title: 多任务实验环境
 version: 2.0.0
 created: 2026-03-01
-updated: 2026-03-01
+updated: 2026-04-19
 author: Wang Zihao
 status: draft
 ---
@@ -11,11 +11,12 @@ status: draft
 
 ## 一、Gym-Ocean 仿真平台概述
 
-Gym-Ocean 是一个面向水下航行器 (AUV) 导航与控制的 Gymnasium 兼容仿真平台，提供：
+Gym-Ocean 是一个面向水下航行器 (AUV) 导航与控制的 Gymnasium 兼容仿真平台。平台保留多类任务环境；当前 Residual RL 论文主线只启用 PathFollowing、Hover、TrajectoryTracking、TerrainFollowing 四个任务，Docking 暂缓。
 
 | 能力 | 描述 |
 |------|------|
-| 7 种任务环境 | PathFollowing, Hover, TrajectoryTracking, Docking, DataCollection, TerrainFollowing, TidalNav |
+| 主研究任务 | PathFollowing, Hover, TrajectoryTracking, TerrainFollowing |
+| 扩展/暂缓任务 | Docking, DataCollection, TidalNav |
 | 多种载具模型 | NTNU（轻量，推荐 RL）、Remus100（高保真）、TTAUV（重型） |
 | 真实海洋环境 | JONSWAP 波谱、多尺度海流（平均流 + 涡旋 + 湍流）、GEBCO 海底地形 |
 | 经典控制器库 | PID、MPC、LQR、SMC、LOS 导引律 |
@@ -36,7 +37,7 @@ Gym-Ocean 是一个面向水下航行器 (AUV) 导航与控制的 Gymnasium 兼�
 
 ---
 
-## 二、四大实验任务
+## 二、四个主实验任务
 
 ### 2.1 PathFollowing（主实验任务）
 
@@ -48,12 +49,12 @@ Gym-Ocean 是一个面向水下航行器 (AUV) 导航与控制的 Gymnasium 兼�
 | 动作空间 | `[rudder, elevator]` (auto) 或 `[thrust, rudder, elevator]` (manual) |
 | 观测空间 | 载具状态 + 航向/俯仰误差 + 海流 + 声纳 + 能量 |
 | 基线控制器 | PID (`PIDBaselineController`) + MPC (`MPCController`) |
-| 课程阶段 | beginner → intermediate → advanced → proficient → expert |
+| 本研究难度 | calm → moderate → rough |
 | 奖励 | 横向误差 + 航向跟踪 + 速度跟踪 + 能耗 + 碰撞惩罚 |
 
 **为何选为主实验**：
 - 最完整的经典控制器覆盖（PID + MPC）
-- 有成熟的课程学习配置（5 阶段）
+- 有稳定的 calm / moderate / rough 配置
 - 文献支撑强：Model-based Offline RL for AUV Path-Following (Drones 2025)
 - PID 在简单场景足够好，但在复杂海流/障碍物下退化 → 残差修正价值显著
 
@@ -83,19 +84,19 @@ Gym-Ocean 是一个面向水下航行器 (AUV) 导航与控制的 Gymnasium 兼�
 
 **在论文中的角色**：展示残差 RL 在有时间约束的任务中的优势。PD 跟踪器难以同时满足位置精度和时间进度要求。
 
-### 2.4 Docking（辅助任务 — 精确控制）
+### 2.4 TerrainFollowing（主实验任务 — 贴底航行）
 
-**目标**：接近并对接水下对接站，要求精确的位置对准和方向对齐。
+**目标**：沿 3D 路径贴近海底航行，保持目标离底高度，同时避免地形碰撞和过大横向偏差。
 
 | 属性 | 详情 |
 |------|------|
-| 环境类 | `DockingEnv` |
+| 环境类 | `TerrainFollowingEnv` |
 | 动作空间 | 同上 |
-| 基线控制器 | PID (`DockingPIDBaselineController`) |
-| 奖励 | 距离 + 对准 + 碰撞惩罚 + 对接成功奖励 |
-| 文献参考 | TD3+Visual Servoing (OCEANS 2025), PID training wheels |
+| 基线控制器 | LOS-PID (`TerrainFollowingBaselineController`) |
+| 奖励 | clearance error + 横向误差 + 障碍/地形安全 + 能耗/平滑度 |
+| 难度 | calm / moderate / rough，其中 rough 标记为 stress test |
 
-**在论文中的角色**：验证残差 RL 在末段精确控制中的价值。PID 在远距离接近阶段表现合理，但在末段对准时缺乏精度。
+**在论文中的角色**：验证残差 RL 在强地形约束下是否能降低 clearance error、提升 progress，并保持 collision / unsafe termination 不高于 Pure PPO。
 
 ---
 
@@ -119,7 +120,7 @@ Gym-Ocean 是一个面向水下航行器 (AUV) 导航与控制的 Gymnasium 兼�
 | PathFollowing | +2 | 航向误差、俯仰误差 |
 | Hover | +3 | 与目标的相对位置 (dx, dy, dz) |
 | TrajectoryTracking | +6 | 参考点位置偏差 + 速度偏差 |
-| Docking | +4 | 对接站相对位置 + 对准角度 |
+| TerrainFollowing | +1/+2 | 离底高度误差、横向误差/路径进度 |
 
 ### 3.3 残差 RL 增强观测
 
@@ -145,7 +146,7 @@ Gym-Ocean 是一个面向水下航行器 (AUV) 导航与控制的 Gymnasium 兼�
 | Hover | Position PID | `HoverPIDBaselineController` | 位置/航向/深度三回路 |
 | Hover | LQR | `HoverLQRBaselineController` | 离散时间 Riccati 最优反馈 |
 | TrajectoryTracking | PD | `TrajectoryTrackingBaselineController` | 比例-微分跟踪 |
-| Docking | Approach PID | `DockingPIDBaselineController` | 两阶段：接近 + 精确 |
+| TerrainFollowing | LOS + PID | `TerrainFollowingBaselineController` | 路径导引 + 离底高度控制 |
 
 ### 4.2 各控制器的已知局限
 
@@ -154,7 +155,7 @@ Gym-Ocean 是一个面向水下航行器 (AUV) 导航与控制的 Gymnasium 兼�
 | PathFollowing PID | 稳态路径跟踪 | 急转弯、强侧流、密集障碍 |
 | Hover PID | 平静环境驻留 | 强海流扰动、位置偏移累积 |
 | TrajTracking PD | 慢速轨迹跟踪 | 快速机动、时间约束紧 |
-| Docking PID | 远距离接近 | 末段精确对准、侧向偏移修正 |
+| TerrainFollowing LOS-PID | 平缓地形贴底航行 | 崎岖地形、强流、clearance 约束与横向误差冲突 |
 
 这些已知局限正是残差 RL 的修正价值所在。
 
@@ -168,20 +169,15 @@ Gym-Ocean 是一个面向水下航行器 (AUV) 导航与控制的 Gymnasium 兼�
 defaults.yaml → {task}/default.yaml → curriculum/{level}.yaml → 运行时覆盖
 ```
 
-### 5.2 主实验配置（PathFollowing）
+### 5.2 Residual RL 主实验配置
 
-| 阶段 | 配置文件 | 海流 | 障碍物 | 路径复杂度 |
-|------|---------|------|--------|-----------|
-| beginner | `path_following/curriculum/beginner` | 无 | 无 | 简单直线 |
-| intermediate | `path_following/curriculum/intermediate` | 弱 | 少量 | 曲线 |
-| advanced | `path_following/curriculum/advanced` | 中 | 中等 | 复杂曲线 |
-| proficient | `path_following/curriculum/proficient` | 强 | 密集 | 3D 曲线 |
-| expert | `path_following/curriculum/expert` | 极强 | 密集 | 复杂 3D |
+| 任务 | calm | moderate | rough |
+|------|------|----------|-------|
+| PathFollowing | `residual_rl/pf_calm` | `residual_rl/pf_moderate` | `residual_rl/pf_rough` |
+| Hover | `residual_rl/hover_calm` | `residual_rl/hover_moderate` | `residual_rl/hover_strong` |
+| TrajectoryTracking | `residual_rl/tt_calm` | `residual_rl/tt_moderate` | `residual_rl/tt_rough` |
+| TerrainFollowing | `residual_rl/tf_calm` | `residual_rl/tf_moderate` | `residual_rl/tf_rough` |
 
 ### 5.3 辅助任务配置
 
-| 任务 | 配置文件 | 描述 |
-|------|---------|------|
-| Hover | `hover/benchmarks/hover_stability` | 标准悬停测试 |
-| TrajectoryTracking | `trajectory_tracking/default` | 默认轨迹跟踪 |
-| Docking | `docking/default` | 默认对接任务 |
+Docking 的 `residual_rl/dock_*` 配置仍保留在仓库中，作为后续研究扩展使用；当前默认脚本、注册表和论文实验不会遍历这些配置。

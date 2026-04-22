@@ -233,16 +233,15 @@ class TestAdaptiveResidualRLWrapper:
         assert 'gate_value' in info
 
     def test_adaptive_action_space_equals_env(self, terrain_env):
-        """Adaptive mode 策略输出完整动作（非残差）。"""
+        """Adaptive mode 策略输出完整动作 + 1 个 gate_raw。"""
         from gym_ocean.envs.wrappers.residual import wrap_residual_rl
 
         env = wrap_residual_rl(terrain_env, mode='adaptive')
-        np.testing.assert_array_equal(
-            env.action_space.low, terrain_env.action_space.low
-        )
-        np.testing.assert_array_equal(
-            env.action_space.high, terrain_env.action_space.high
-        )
+        assert env.action_space.shape[0] == terrain_env.action_space.shape[0] + 1
+        np.testing.assert_array_equal(env.action_space.low[:-1], terrain_env.action_space.low)
+        np.testing.assert_array_equal(env.action_space.high[:-1], terrain_env.action_space.high)
+        assert env.action_space.low[-1] == pytest.approx(-1.0)
+        assert env.action_space.high[-1] == pytest.approx(1.0)
 
     def test_adaptive_obs_augmentation(self, terrain_env):
         from gym_ocean.envs.wrappers.residual import wrap_residual_rl
@@ -265,7 +264,9 @@ class TestAdaptiveResidualRLWrapper:
         assert 'baseline_action' in info
         assert 'rl_action' in info
         assert 'combined_action' in info
+        assert 'gate_raw' in info
         assert 'gate_value' in info
+        assert 'residual_action' in info
         assert 'residual_norm' in info
 
     def test_adaptive_gate_in_range(self, terrain_env):
@@ -277,9 +278,72 @@ class TestAdaptiveResidualRLWrapper:
         for _ in range(10):
             action = env.action_space.sample()
             _, _, terminated, truncated, info = env.step(action)
+            assert -1.0 <= info['gate_raw'] <= 1.0
             assert 0.0 <= info['gate_value'] <= 1.0
             if terminated or truncated:
                 break
+
+    def test_adaptive_low_gate_matches_baseline(self, terrain_env):
+        """gate_raw=-1 时 gate 接近 0，执行动作应几乎等于 baseline。"""
+        from gym_ocean.envs.wrappers.residual import wrap_residual_rl
+
+        env = wrap_residual_rl(terrain_env, mode='adaptive')
+        env.reset(seed=42)
+
+        action = np.concatenate([
+            env.env.action_space.high,
+            np.array([-1.0], dtype=np.float32),
+        ]).astype(np.float32)
+        _, _, _, _, info = env.step(action)
+
+        np.testing.assert_allclose(
+            info['combined_action'], info['baseline_action'], atol=2e-5
+        )
+        assert info['gate_value'] < 1e-4
+
+    def test_adaptive_high_gate_matches_rl_action(self, terrain_env):
+        """gate_raw=1 时 gate 接近 1，执行动作应几乎等于 RL 动作。"""
+        from gym_ocean.envs.wrappers.residual import wrap_residual_rl
+
+        env = wrap_residual_rl(terrain_env, mode='adaptive')
+        env.reset(seed=42)
+
+        rl_action = env.env.action_space.high.astype(np.float32)
+        action = np.concatenate([
+            rl_action,
+            np.array([1.0], dtype=np.float32),
+        ]).astype(np.float32)
+        _, _, _, _, info = env.step(action)
+
+        np.testing.assert_allclose(info['combined_action'], rl_action, atol=1e-3)
+        assert info['gate_value'] > 0.999
+
+    def test_adaptive_gate_depends_on_policy_output(self, terrain_env):
+        """同一初始化下，gate 应随 policy 输出的 gate_raw 改变。"""
+        from gym_ocean.config import Config
+        from gym_ocean.envs import TerrainFollowingEnv
+        from gym_ocean.envs.wrappers.residual import wrap_residual_rl
+
+        env_low = wrap_residual_rl(terrain_env, mode='adaptive')
+        env_low.reset(seed=42)
+        action_low = np.concatenate([
+            np.zeros(env_low.env.action_space.shape, dtype=np.float32),
+            np.array([-1.0], dtype=np.float32),
+        ])
+        _, _, _, _, info_low = env_low.step(action_low)
+
+        config = Config.from_yaml('terrain_following/curriculum/stage1_basic')
+        env2 = TerrainFollowingEnv(env_config=config)
+        env_high = wrap_residual_rl(env2, mode='adaptive')
+        env_high.reset(seed=42)
+        action_high = np.concatenate([
+            np.zeros(env_high.env.action_space.shape, dtype=np.float32),
+            np.array([1.0], dtype=np.float32),
+        ])
+        _, _, _, _, info_high = env_high.step(action_high)
+
+        assert info_high['gate_value'] > info_low['gate_value']
+        env_high.close()
 
     def test_adaptive_episode_stats(self, terrain_env):
         """Adaptive wrapper 在回合结束时应写入 gate 统计。"""
@@ -406,13 +470,10 @@ class TestAdaptiveResidualExtractor:
         assert out.shape == (8, 65)  # 64 + 1
 
     def test_sb3_ppo_smoke(self):
-        """PPO + AdaptiveResidualExtractor 应能完成短训（smoke test）。"""
+        """AR-PPO action space 含 gate_raw，PPO 应能完成短训。"""
         torch = pytest.importorskip('torch')
         pytest.importorskip('stable_baselines3')
         from stable_baselines3 import PPO
-        from gym_ocean.envs.wrappers.residual.gating import (
-            AdaptiveResidualExtractor,
-        )
         from gym_ocean.config import Config
         from gym_ocean.envs import PathFollowingEnv
         from gym_ocean.envs.wrappers.residual import wrap_residual_rl
@@ -423,24 +484,22 @@ class TestAdaptiveResidualExtractor:
             base_env, baseline_name='pid', mode='adaptive', augment_obs=True
         )
 
-        action_dim = wrapped.action_space.shape[0]
+        assert wrapped.action_space.shape[0] == base_env.action_space.shape[0] + 1
         model = PPO(
             'MlpPolicy',
             wrapped,
             n_steps=64,
             batch_size=32,
             n_epochs=2,
-            policy_kwargs=dict(
-                features_extractor_class=AdaptiveResidualExtractor,
-                features_extractor_kwargs=dict(
-                    baseline_action_dim=action_dim,
-                    hidden_dim=16,
-                    feature_dim=16,
-                    init_beta=-2.0,
-                ),
-                net_arch=dict(pi=[32], vf=[32]),
-            ),
+            policy_kwargs=dict(net_arch=dict(pi=[32], vf=[32])),
             seed=0,
         )
         model.learn(total_timesteps=128)
+
+        obs, _ = wrapped.reset(seed=1)
+        action, _ = model.predict(obs, deterministic=True)
+        _, _, _, _, info = wrapped.step(action)
+        assert 'gate_raw' in info
+        assert 'gate_value' in info
+        assert 0.0 <= info['gate_value'] <= 1.0
         wrapped.close()

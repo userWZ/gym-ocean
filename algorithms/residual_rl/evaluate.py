@@ -44,38 +44,14 @@ import numpy as np
 project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
 
-RESULT_ROOT = Path(__file__).parent / "result"
-
-from stable_baselines3 import PPO, SAC
+from stable_baselines3 import PPO
 
 from gym_ocean.config import Config
-from gym_ocean.envs import (
-    TerrainFollowingEnv,
-    PathFollowingEnv,
-    HoverEnv,
-    TrajectoryTrackingEnv,
-    DockingEnv,
-)
 from gym_ocean.envs.wrappers.residual import (
     create_baseline_controller,
     wrap_residual_rl,
 )
-
-TASK_ENV_MAP = {
-    "terrain_following": TerrainFollowingEnv,
-    "path_following": PathFollowingEnv,
-    "hover": HoverEnv,
-    "trajectory_tracking": TrajectoryTrackingEnv,
-    "docking": DockingEnv,
-}
-
-TASK_DEFAULT_CONTROLLER = {
-    "terrain_following": "los_pid",
-    "path_following": "pid",
-    "hover": "hover_pid",
-    "trajectory_tracking": "trajectory_tracking",
-    "docking": "docking_pid",
-}
+from algorithms.residual_rl.registry import RESULT_ROOT, get_task, task_names
 
 
 # -----------------------------------------------------------------------
@@ -195,6 +171,10 @@ def run_episodes(
         ep_len = 0
         residual_norms: List[float] = []
         gate_values: List[float] = []
+        gate_raws: List[float] = []
+        action_smoothness: List[float] = []
+        energy_values: List[float] = []
+        prev_executed_action: Optional[np.ndarray] = None
         done = False
 
         while not done:
@@ -210,10 +190,25 @@ def run_episodes(
             ep_len += 1
             collector.collect(info)
 
+            executed_action = info.get("combined_action", action)
+            executed_action = np.asarray(executed_action, dtype=np.float32)
+            if prev_executed_action is not None:
+                action_smoothness.append(
+                    float(np.linalg.norm(executed_action - prev_executed_action))
+                )
+            prev_executed_action = executed_action
+
             if "residual_norm" in info:
                 residual_norms.append(info["residual_norm"])
+            if "gate_raw" in info:
+                gate_raws.append(info["gate_raw"])
             if "gate_value" in info:
                 gate_values.append(info["gate_value"])
+            tm = info.get("task_metrics", {})
+            for key in ("energy", "energy_consumed", "total_energy", "power"):
+                if key in tm:
+                    energy_values.append(float(tm[key]))
+                    break
 
             done = terminated or truncated
 
@@ -231,12 +226,22 @@ def run_episodes(
 
         if residual_norms:
             ep_result["mean_residual_norm"] = float(np.mean(residual_norms))
+            ep_result["max_residual_norm"] = float(np.max(residual_norms))
             ep_result["residual_active_ratio"] = float(
                 np.mean([n > 0.05 for n in residual_norms])
             )
+        if gate_raws:
+            ep_result["mean_gate_raw"] = float(np.mean(gate_raws))
+            ep_result["max_gate_raw"] = float(np.max(gate_raws))
         if gate_values:
             ep_result["mean_gate_value"] = float(np.mean(gate_values))
             ep_result["max_gate_value"] = float(np.max(gate_values))
+        if action_smoothness:
+            ep_result["action_smoothness_mean"] = float(np.mean(action_smoothness))
+            ep_result["action_smoothness_max"] = float(np.max(action_smoothness))
+        if energy_values:
+            ep_result["energy_mean"] = float(np.mean(energy_values))
+            ep_result["energy_sum"] = float(np.sum(energy_values))
 
         results.append(ep_result)
 
@@ -302,9 +307,21 @@ def build_summary(
     residual_norms = [r["mean_residual_norm"] for r in results if "mean_residual_norm" in r]
     if residual_norms:
         summary["residual_norm_mean"] = float(np.mean(residual_norms))
+    gate_raws = [r["mean_gate_raw"] for r in results if "mean_gate_raw" in r]
+    if gate_raws:
+        summary["gate_raw_mean"] = float(np.mean(gate_raws))
     gate_vals = [r["mean_gate_value"] for r in results if "mean_gate_value" in r]
     if gate_vals:
         summary["gate_value_mean"] = float(np.mean(gate_vals))
+    smooth_vals = [
+        r["action_smoothness_mean"] for r in results
+        if "action_smoothness_mean" in r
+    ]
+    if smooth_vals:
+        summary["action_smoothness_mean"] = float(np.mean(smooth_vals))
+    energy_vals = [r["energy_sum"] for r in results if "energy_sum" in r]
+    if energy_vals:
+        summary["energy_sum_mean"] = float(np.mean(energy_vals))
 
     return summary
 
@@ -380,7 +397,7 @@ def main():
     parser.add_argument(
         "--task",
         default="path_following",
-        choices=list(TASK_ENV_MAP.keys()),
+        choices=task_names(),
     )
     parser.add_argument("--config", default="residual_rl/pf_calm")
     parser.add_argument(
@@ -396,6 +413,7 @@ def main():
     parser.add_argument("--residual-model", default=None)
     parser.add_argument("--pure-rl-model", default=None)
     parser.add_argument("--scale", type=float, default=0.3)
+    parser.add_argument("--gate-scale", type=float, default=10.0)
     parser.add_argument("--episodes", type=int, default=50)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
@@ -406,9 +424,9 @@ def main():
     args = parser.parse_args()
 
     if args.controller == "auto":
-        args.controller = TASK_DEFAULT_CONTROLLER.get(args.task, "pid")
+        args.controller = get_task(args.task).baseline
 
-    env_cls = TASK_ENV_MAP[args.task]
+    env_cls = get_task(args.task).env_cls
     all_summaries: List[Dict[str, Any]] = []
     all_episodes: Dict[str, List[Dict[str, Any]]] = {}
 
@@ -437,6 +455,7 @@ def main():
             residual_scale=args.scale,
             augment_obs=True,
             mode=args.mode,
+            gate_scale=args.gate_scale,
         )
         model = PPO.load(args.residual_model)
         res_results = run_episodes(

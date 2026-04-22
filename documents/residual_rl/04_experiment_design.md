@@ -1,8 +1,8 @@
 ---
 title: 实验环境与设计
-version: 2.0.0
+version: 2.1.0
 created: 2026-03-01
-updated: 2026-04-13
+updated: 2026-04-19
 author: Wang Zihao
 status: draft
 ---
@@ -11,354 +11,224 @@ status: draft
 
 ## 一、实验总体目标
 
-通过六组实验系统性回答以下研究问题：
+本研究验证“经典控制 + 学习残差”的 AUV 快速高效控制路线：经典控制器提供低风险、可解释的默认动作，RL 只学习海流、地形和任务误差下的非线性修正。当前论文主线只包含四个任务：PathFollowing、Hover、TrajectoryTracking、TerrainFollowing。Docking 配置和适配器保留为后续扩展资产，但不进入默认实验矩阵。
 
 | RQ | 研究问题 | 对应实验 |
 |----|---------|---------|
-| RQ1 | 残差 RL 能否在性能上超越纯 PID、同时不劣于纯 RL？ | E1 |
-| RQ2 | 残差框架能否泛化到多种不同 AUV 任务？ | E2 |
-| RQ3 | Adaptive Blending 是否优于固定 α？最优 gating 策略是什么？ | E3 |
-| RQ4 | PID 数据 warm-start 能否加速收敛？哪种方式最有效？ | E4 |
-| RQ5 | 残差 RL 在不同难度环境中的鲁棒性如何？ | E5 |
-| RQ6 | Gate 网络学到了什么？何时/为何让 RL 介入？ | E6 |
+| RQ1 | Res-PPO 是否比 Pure PPO 更快达到 PID 性能，并在中/强海流下超过 PID？ | E1 |
+| RQ2 | AR-PPO 是否能在 PID 足够好时少介入、PID 失效时提高 gate？ | E2, E6 |
+| RQ3 | Residual RL 是否减少训练与评估中的碰撞、越界和大姿态偏差？ | E1, E4 |
+| RQ4 | PID 数据 warm-start 是否减少 online 交互步数而不降低最终性能？ | E5 |
+| RQ5 | 残差框架能否泛化到四类 AUV 控制任务？ | E1, E3 |
 
 ---
 
 ## 二、对比方法
 
-所有实验中使用以下对比方法（按需选取子集）：
+主矩阵采用 PPO 系列方法，避免把算法差异和残差结构差异混在一起。SAC、TD3 等 off-policy 方法可作为后续扩展，不作为本文默认 claim 的证据来源。
 
-| 方法 | 代号 | 架构 | 描述 |
+| 方法 | 代号 | 架构 | 说明 |
 |------|------|------|------|
-| PID/MPC/LQR 基线 | **PID** | $u = \pi_{\text{base}}(s)$ | 经典控制器，固定增益，无训练 |
-| 纯 PPO | **PPO** | $u = \pi_\theta(s)$ | 标准 PPO，从零学习完整策略 |
-| 纯 SAC | **SAC** | $u = \pi_\theta(s)$ | 标准 SAC，off-policy |
-| Demo-Aug SAC | **DA-SAC** | SAC + buffer 预填 | PID 数据预填 replay buffer，参考 OCEANS 2025 |
-| 标准残差 PPO | **Res-PPO** | $u = \pi_{\text{PID}} + 0.3\Delta\pi_\theta$ | 加法残差，固定 α=0.3 |
-| 残差 PPO + BC | **Res-PPO-BC** | 同上 + BC 预训练 | BC 预训练 + online PPO |
-| **Adaptive Residual PPO (Ours)** | **AR-PPO** | $u = g(s)\pi_\theta + (1-g(s))\pi_{\text{PID}}$ | 学习状态条件融合权重 |
+| 经典基线 | **PID / PD / LQR** | `u = pi_base(s)` | 按任务自动选择 PID、PD 或 LQR，无训练 |
+| 纯 PPO | **Pure PPO** | `u = pi_theta(s)` | 从零学习完整动作 |
+| 加法残差 PPO | **Res-PPO** | `u = u_base + alpha * delta_u` | 默认 `alpha=0.3` |
+| 自适应残差 PPO | **AR-PPO** | `u = g * u_RL + (1-g) * u_base` | policy 输出 `[u_RL, gate_raw]`，gate 由 PPO 直接训练 |
+| 预训练残差 PPO | **Res-PPO-BC** | Res-PPO + PID 数据 warm-start | 只进入预训练消融，不进入完整主矩阵 |
+
+AR-PPO 的 gate 定义为：
+
+```text
+g = sigmoid(k * gate_raw + beta)
+```
+
+默认 `k=10.0`、`beta=-2.0`，使初始策略偏向经典控制器。实验报告必须使用 `gate_raw` 和 `gate_value` 证明 gate 来自策略输出，而不是 wrapper 内部未训练网络。
 
 ---
 
-## 三、评估指标体系
+## 三、任务矩阵
 
-### 3.1 性能指标
+| 任务 | 基线控制器 | calm | moderate | rough | 论文定位 |
+|------|-----------|------|----------|-------|---------|
+| PathFollowing | PID / LOS | 500K | 500K | 1M | 主任务，验证路径跟踪与横向误差 |
+| Hover | PID / LQR | 500K | 1M | 1M | 抗流 station-keeping |
+| TrajectoryTracking | PD | 500K | 500K | 1M | 时间参数化轨迹跟踪 |
+| TerrainFollowing | LOS-PID | 1M | 1M | 1.5M | 贴底/离底高度控制；rough 作为 stress test |
 
-| 指标 | 符号 | 计算方式 | 单位 |
-|------|------|---------|------|
-| 平均跟踪误差 | MACTE | $\frac{1}{T}\sum_{t=1}^T |e_t|$，$e_t$ 为横向误差 | m |
-| 平均离底高度偏差 | MCE | $\frac{1}{T}\sum_{t=1}^T |h_t - h_{\text{target}}|$ | m |
-| 路径完成率 | PCR | 到达终点的 episode 占比 | % |
-| 平均回报 | $\bar{R}$ | episode 总 reward 的均值 ± 标准差 | — |
-
-### 3.2 安全指标
-
-| 指标 | 符号 | 计算方式 | 单位 |
-|------|------|---------|------|
-| 碰撞率 | CR | 发生碰撞的 episode 占比 | % |
-| 训练碰撞次数 | TC | 训练过程中累计碰撞步数 | 次 |
-| 最小离底高度 | MinCl | 所有步中最小的 clearance | m |
-| 最大姿态偏差 | MaxAtt | $\max(|\phi_t|, |\theta_t|)$ 的最大值 | deg |
-
-### 3.3 效率指标
-
-| 指标 | 符号 | 计算方式 | 单位 |
-|------|------|---------|------|
-| 收敛步数 | STC | 达到 PID 基线 90% 性能所需步数 | 步 |
-| 总能耗 | TE | episode 内累计能量消耗 | J |
-| 动作平滑度 | AS | $\frac{1}{T}\sum_{t=2}^T \|a_t - a_{t-1}\|$ | — |
-
-### 3.4 残差分析指标（本文独有）
-
-| 指标 | 符号 | 计算方式 | 说明 |
-|------|------|---------|------|
-| 残差激活比例 | RAR | $\frac{1}{T}\sum_{t=1}^T \mathbb{1}[\|\Delta u_t\| > 0.05]$ | RL 实际在多大比例的时间步介入修正 |
-| 平均残差范数 | MRN | $\frac{1}{T}\sum_{t=1}^T \|\Delta u_t\|$ | 残差的平均强度 |
-| 最大残差范数 | MaxRN | $\max_t \|\Delta u_t\|$ | 残差的峰值强度 |
-| 残差-误差相关性 | REC | $\text{corr}(\|\Delta u_t\|, |e_t|)$ | 残差是否在跟踪误差大时激活 |
+默认 seeds 为 `42, 43, 44`；每个模型评估 `50` episodes。quick run 只用于脚本与环境冒烟检查，不支撑论文定量结论。
 
 ---
 
-## 四、实验详细设计
+## 四、指标体系
 
-### E1: 基础性能对比
+### 4.1 性能指标
 
-**目的**：回答 RQ1 — 残差 RL 的基础性能定位。
+| 指标 | 说明 |
+|------|------|
+| Return | episode 总回报 |
+| Success Rate | 成功或任务完成 episode 占比 |
+| Episode Length | 平均 episode 长度 |
+| Progress / Time Progress | 路径或时间轨迹完成度 |
+| CTE RMSE | PathFollowing / TerrainFollowing 横向误差 RMSE |
+| Position Error RMSE | Hover / TrajectoryTracking 位置误差 RMSE |
+| Clearance Error RMSE | TerrainFollowing 离底高度误差 RMSE |
 
-**实验配置**：
+### 4.2 安全指标
 
-| 方法 | 训练 | 评估 |
+| 指标 | 说明 |
+|------|------|
+| Collision Rate | 碰撞终止比例 |
+| Deviation Termination | 横向偏差、位置偏差或离底高度异常终止比例 |
+| Min Clearance | TerrainFollowing 最小离底高度 |
+| Max Roll / Pitch | 姿态安全边界 |
+| Training Failures | 训练过程中累计失败 episode 或 unsafe termination |
+
+### 4.3 效率与控制质量
+
+| 指标 | 说明 |
+|------|------|
+| PID 90% / 100% 样本步数 | 达到 PID 性能阈值所需 online steps |
+| Learning Curve AUC | 同预算下累计学习效率 |
+| Energy | episode 能耗或功率累积 |
+| Action Smoothness | `mean(||u_t - u_{t-1}||)` |
+| Residual Norm | `||u_final - u_base||` |
+| Residual Active Ratio | 残差范数超过阈值的步比例 |
+
+### 4.4 可解释性指标
+
+| 指标 | 说明 |
+|------|------|
+| Gate Distribution | `gate_value` 在任务、难度、seed 上的分布 |
+| Gate-Error Correlation | gate 与 CTE、position error、clearance error 的相关性 |
+| Gate-Current Correlation | gate 与局部海流强度的相关性 |
+| Gate-Progress Profile | gate 随 episode progress / time progress 的变化 |
+
+---
+
+## 五、实验设计
+
+### E1: 四任务主矩阵
+
+**目的**：检验 Res-PPO / AR-PPO 相比 PID 和 Pure PPO 的性能、样本效率与安全性。
+
+| 维度 | 设置 |
+|------|------|
+| 任务 | PathFollowing、Hover、TrajectoryTracking、TerrainFollowing |
+| 难度 | calm、moderate、rough |
+| 方法 | PID/PD/LQR、Pure PPO、Res-PPO、AR-PPO |
+| Seeds | 42、43、44 |
+| 评估 | 每个 seed 50 episodes |
+
+**核心判据**：
+
+- PathFollowing：Residual 方法在 moderate / rough 至少一个难度上超过 PID 和 Pure PPO，且收敛步数少于 Pure PPO。
+- Hover：Residual 方法在中/强海流中降低位置误差或提高稳定保持时间。
+- TrajectoryTracking：若 PD 基线较强，Residual 方法至少不明显劣化，并在能耗、平滑度或强流鲁棒性上提供增益。
+- TerrainFollowing：Residual 方法降低 clearance error 或提高 progress，同时 collision / unsafe termination 不高于 Pure PPO。
+
+### E2: Adaptive Blending 消融
+
+**固定 `alpha` 消融**：在 PathFollowing moderate 与 Hover moderate 上比较 `alpha={0.1, 0.2, 0.3, 0.5}`。
+
+**gate 初始化消融**：在 PathFollowing moderate 上比较 `beta={-3, -2, -1, 0}`。
+
+**输出**：性能-安全 Pareto 图、gate 分布、gate 与任务误差相关性图。
+
+### E3: 鲁棒性消融
+
+训练条件与评估条件解耦，重点比较 train calm 后在 calm / moderate / rough 上的退化曲线。优先任务为 PathFollowing、Hover、TerrainFollowing。
+
+| 训练 | 评估 | 方法 |
 |------|------|------|
-| PID/MPC | 无训练 | 100 episodes × 5 levels |
-| PPO | 1M steps，4 并行环境 | 同上 |
-| SAC | 1M steps，1 环境 | 同上 |
-| DA-SAC | 1M steps + PID buffer | 同上 |
-| Res-PPO (α=0.3) | 1M steps，4 并行 | 同上 |
-| AR-PPO (Ours) | 1M steps，4 并行 | 同上 |
-
-**评估环境**：PathFollowing beginner → expert 全部 5 难度级别，每级 100 评估 episodes。
-
-**展示方式**：
-- 表格：5 stages × 4 methods 的 MACTE / MCE / PCR / CR 矩阵
-- 柱状图：各方法在 Stage 3 和 Stage 5 上的性能对比
-- 学习曲线：Return vs 训练步数（4 方法对比）
-
-**预期结论**：
-- Stage 1–2（简单环境）：PID ≈ Res-PPO > PPO（PID 足够好，残差无害）
-- Stage 3–5（困难环境）：Res-PPO > PPO > PID（残差 RL 的优势在困难环境中显现）
-- 训练安全性：Res-PPO >> PPO（碰撞次数显著减少）
-
----
-
-### E2: 多任务泛化性
-
-**目的**：回答 RQ2 — 验证残差框架的 plug-and-play 泛化能力。
-
-**实验配置**：
-
-| 任务 | 基线控制器 | 方法 |
-|------|-----------|------|
-| PathFollowing | PID | PID / PPO / Res-PPO / AR-PPO |
-| Hover | PID (or LQR) | PID / PPO / Res-PPO / AR-PPO |
-| TrajectoryTracking | PD Tracker | PD / PPO / Res-PPO / AR-PPO |
-| Docking | Docking PID | PID / PPO / Res-PPO / AR-PPO |
-
-**训练**：每个任务 × 每种方法 500K steps。
-
-**展示方式**：
-- 4×4 任务-方法矩阵（Return / Completion Rate / Safety）
-- 雷达图：每个方法在 4 个任务上的综合表现
-- 学习曲线：同一框架在不同任务上的收敛行为
-
-**预期结论**：
-- AR-PPO 在所有任务上均优于或不劣于 PID 基线
-- 多任务泛化性：同一框架无需修改即可迁移到新任务
-- 不同控制器（PID/LQR/PD）作为基线均能有效工作
-
----
-
-### E3: Adaptive Blending 消融
-
-**目的**：回答 RQ3 — 验证 gating network 的价值。
-
-**实验配置**：
-
-#### Part A: 固定 α 消融
-
-| α | 含义 | 训练 |
-|---|------|------|
-| 0.1 | 微调模式 | 1M steps |
-| 0.2 | 保守模式 | 1M steps |
-| **0.3** | **标准模式** | **1M steps** |
-| 0.5 | 激进模式 | 1M steps |
-| 1.0 | 全范围（≈ PID + 纯 RL） | 1M steps |
-
-#### Part B: 学习 gate 初始化消融
-
-| init_beta | 初始 g 均值 | 含义 |
-|-----------|-----------|------|
-| -3.0 | ~0.05 | 极度偏向 PID |
-| **-2.0** | **~0.12** | **默认（推荐）** |
-| -1.0 | ~0.27 | 中度偏向 PID |
-| 0.0 | ~0.50 | 均匀混合 |
-
-**评估环境**：PathFollowing intermediate，100 评估 episodes。
-
-**展示方式**：
-- **Pareto 前沿图**：X 轴 = 碰撞率，Y 轴 = 完成率，每个配置一个点
-- 折线图：各指标随 α / beta 的变化趋势
-- 对比：最优固定 α vs 学习 gate 的性能差距
-
-**预期结论**：
-- 学习 gate 在大多数情况下优于任意固定 α
-- init_beta = -2.0 是最佳初始化（安全与学习速度的平衡）
-- 固定 α=0.2-0.3 是次优选择
-
----
+| calm | calm / moderate / rough | PID、Pure PPO、Res-PPO、AR-PPO |
 
 ### E4: 训练安全性
 
-**目的**：回答 RQ4 — 残差 RL 的训练过程安全优势。
+比较 Pure PPO 与 Res-PPO / AR-PPO 在训练期的 collision、deviation、out-of-bounds、unsafe termination 累积曲线。训练日志按固定窗口聚合，展示前 50K steps 与全训练期两类视图。
 
-**实验配置**：
+### E5: PID 数据 warm-start
 
-| 方法 | 训练步数 | 环境 |
-|------|---------|------|
-| PPO | 500K | Stage 3 |
-| Res-PPO (α=0.3) | 500K | Stage 3 |
+使用 `collect_pid_data.py` 收集 PID 轨迹，使用 `pretrain_bc.py` 预训练残差策略，再进行 online PPO fine-tune。
 
-**关键指标**：训练过程中的碰撞统计。
+| 对比 | 数据 | Online 训练 | 任务 |
+|------|------|-------------|------|
+| Res-PPO | 无 | 默认预算 | PathFollowing moderate、TerrainFollowing moderate |
+| Res-PPO-BC | PID rollouts + BC | 默认预算或较低预算 | 同上 |
 
-**数据收集**：在训练的 Monitor wrapper 中记录每个 episode 的碰撞次数，按每 10K 步为窗口聚合。
+### E6: Gate 解释性分析
 
-**展示方式**：
-- **累积碰撞曲线**：X 轴 = 训练步数，Y 轴 = 累计碰撞次数（2 方法对比）
-- **碰撞密度图**：每 10K 步的碰撞次数随训练进度的变化
-- 训练初期（前 50K 步）的碰撞对比——验证 PID 兜底效应
-
-**预期结论**：
-- Res-PPO 训练碰撞次数减少 50%+
-- 训练前期（RL 策略未收敛时）差异最大
-- 收敛后两者碰撞率趋近
-
----
-
-### E5: Offline 预训练效果
-
-**目的**：回答 RQ5 — PID 数据预训练的价值。
-
-**实验配置**：
-
-| 变体 | 预训练 | Online 训练 | 总样本 |
-|------|--------|-----------|--------|
-| 冷启动 | 无 | 1M 步 | 1M |
-| BC 预训练 | 100 epochs BC (从 500 ep PID 数据) | 500K 步 | ~1.5M |
-| BC 预训练 + 少量 online | 同上 | 200K 步 | ~1.2M |
-
-**评估环境**：Stage 3，100 评估 episodes。
-
-**展示方式**：
-- **学习曲线对比**：Return vs online 训练步数（3 变体对比）
-- 表格：样本效率对比（达到特定性能阈值所需的 online 步数）
-- BC 预训练后、online 训练前的"零残差"性能（应接近 PID 基线）
-
-**预期结论**：
-- BC 预训练让策略从 PID 性能起步，避免了冷启动的性能陷阱
-- BC + 500K online ≈ 冷启动 1M online（样本效率提升 ~2×）
-- BC 预训练不损害最终性能（不会限制 RL 的学习上限）
-
----
-
-### E6: 跨任务迁移
-
-**目的**：回答 RQ6 — 残差策略的可迁移性。
-
-**实验设计**：
-
-1. 在 TerrainFollowing Stage 3 上训练 Res-PPO (α=0.3)
-2. 将残差网络权重迁移到 PathFollowing 任务
-3. 替换基线控制器为 PathFollowing PID
-4. 评估：
-   - 零样本性能（直接使用迁移后的残差网络）
-   - 少样本微调后的性能（100K 步 fine-tune）
-   - 从零训练的 Res-PPO 作为对比
-
-**评估环境**：PathFollowing/curriculum/advanced，100 评估 episodes。
-
-**展示方式**：
-- 表格：零样本 / 少样本 / 从零训练的性能对比
-- 学习曲线：迁移 + fine-tune vs 从零训练
-
-**预期结论**：
-- 零样本迁移性能有限（任务差异大）
-- 少样本微调 (100K 步) 显著优于从零训练同等步数
-- 残差网络学到的"修正模式"具有跨任务的通用性
-
----
-
-## 五、关键可视化列表
-
-| 编号 | 可视化 | 对应实验 | 说明 |
-|------|--------|---------|------|
-| V1 | 学习曲线对比图 | E1, E5 | Return vs 训练步数，多方法对比 |
-| V2 | 性能-安全 Pareto 前沿 | E2 | CR vs PCR，α 为参数 |
-| V3 | 各 stage 性能柱状图 | E1 | 5 stages × 4 methods |
-| V4 | 训练碰撞累积曲线 | E4 | PPO vs Res-PPO |
-| V5 | 3D 轨迹叠加图 | E3 | PID vs Res-PPO 在地形上的轨迹对比 |
-| V6 | 残差激活热力图 | E3 | 路径上的残差范数分布 |
-| V7 | α 消融折线图 | E2 | 各指标随 α 变化 |
-| V8 | BC 预训练效果曲线 | E5 | 冷启动 vs BC 预训练 |
-| V9 | 残差时序分析图 | E1 | 单 episode 中残差范数、误差、动作的时序 |
-| V10 | PID 失效案例集 | E3 | 3-5 个典型案例的详细分析 |
+只对 AR-PPO 完整模型执行。分析 `gate_raw`、`gate_value`、`baseline_action`、`rl_action`、`combined_action`、`residual_norm` 与任务误差、海流强度、episode progress 的关系。
 
 ---
 
 ## 六、实验执行
 
-### 6.1 计算资源
+### 6.1 产物路径
 
-| 资源 | 配置 |
+| 类型 | 路径 |
 |------|------|
-| GPU | 单卡（RL 训练不需要 GPU，仅 BC 预训练可选用） |
-| CPU 并行 | 4-8 个环境并行（SubprocVecEnv） |
-| 单实验耗时 | 1M 步 ≈ 2-4 小时（取决于环境复杂度） |
-| 全部实验估时 | ~50 GPU/CPU 小时 |
+| 模型、checkpoint、TensorBoard、配置快照 | `algorithms/residual_rl/output/` |
+| 评估 JSON、表格、图、gate 分析 | `algorithms/residual_rl/result/` |
 
 ### 6.2 可复现性
 
-- 所有实验使用固定随机种子 (seed=42)，多 seed 使用 42/123/456
-- 评估使用独立种子 (seed=0, 1, 2, ...)
-- 环境配置预设存储在 `gym_ocean/config/residual_rl/`
-- 训练配置存储在 `algorithms/residual_rl/configs/`
-- 论文实验脚本：`algorithms/residual_rl/run_paper_experiments.py`
+- 主结果必须来自 seeds `42, 43, 44` 的完整训练。
+- 评估默认 `50` episodes，必要时可扩展为 `100` episodes 做稳定性确认。
+- TerrainFollowing rough 保留为 stress test；若早期训练不稳定，报告中单独标注，不与常规难度混为一谈。
+- 所有环境配置来自 `gym_ocean/config/residual_rl/`，四任务注册表由 `algorithms/residual_rl/registry.py` 统一维护。
 
 ### 6.3 执行命令
 
 ```bash
+# 基础验证
+python3 -m pytest tests/unit/envs/test_residual_rl.py -q
+python3 algorithms/residual_rl/validate_envs.py
+
 # 论文全实验
-python algorithms/residual_rl/run_paper_experiments.py --all
+python3 algorithms/residual_rl/run_paper_experiments.py --all --seeds 42 43 44
 
-# 指定任务和难度
-python algorithms/residual_rl/run_paper_experiments.py \
-    --task path_following hover --difficulty calm moderate
+# 快速冒烟检查
+python3 algorithms/residual_rl/run_paper_experiments.py \
+    --task path_following --difficulty calm \
+    --method pid res_ppo ar_ppo --quick
 
-# 指定方法
-python algorithms/residual_rl/run_paper_experiments.py --method pid res_ppo ar_ppo
-
-# 快速测试（缩短训练步数）
-python algorithms/residual_rl/run_paper_experiments.py --task path_following --quick
-
-# 综合评估
-python algorithms/residual_rl/evaluate.py \
-    --task path_following --config residual_rl/pf_calm --episodes 100
+# 单模型综合评估
+python3 algorithms/residual_rl/evaluate.py \
+    --task path_following --config residual_rl/pf_calm --episodes 50
 
 # 消融实验
-python algorithms/residual_rl/run_ablation.py
+python3 algorithms/residual_rl/run_ablation.py --experiment scale_sensitivity
+python3 algorithms/residual_rl/run_ablation.py --experiment gate_init
+python3 algorithms/residual_rl/run_ablation.py --experiment robustness
 
-# 数据采集与 BC 预训练
-python algorithms/residual_rl/collect_pid_data.py
-python algorithms/residual_rl/pretrain_bc.py
+# PID 数据与 BC 预训练
+python3 algorithms/residual_rl/collect_pid_data.py \
+    --task path_following --config residual_rl/pf_moderate
+python3 algorithms/residual_rl/pretrain_bc.py \
+    --task path_following --config residual_rl/pf_moderate
+
+# 结果与 gate 分析
+python3 algorithms/residual_rl/analyze_results.py
+python3 algorithms/residual_rl/analyze_gating.py --task path_following --difficulty moderate
 ```
-
-### 6.4 实验进度追踪
-
-| 实验 | 状态 | 预计耗时 | 备注 |
-|------|------|---------|------|
-| 数据收集 | 待执行 | 1h | 3 stages × 500 episodes |
-| BC 预训练 | 待执行 | 10min | 100 epochs |
-| E1 基础对比 | 待执行 | 8h | 2 方法 × 1M 步 + 评估 |
-| E2 α 消融 | 待执行 | 10h | 5 组 × 1M 步 |
-| E3 PID 失效 | 待执行 | 6h | 2 stages × 1.5M 步 |
-| E4 训练安全 | 待执行 | 4h | 2 方法 × 500K 步 |
-| E5 预训练效果 | 待执行 | 6h | 3 变体训练 + 评估 |
-| E6 跨任务迁移 | 待执行 | 4h | 迁移 + fine-tune |
 
 ---
 
 ## 七、论文图表规划
 
-### 7.1 建议论文结构
+| 优先级 | 图表 | 对应实验 |
+|--------|------|----------|
+| P0 | 四任务主结果表：Return / Success / 关键误差 / Safety | E1 |
+| P0 | 学习曲线：Pure PPO vs Res-PPO vs AR-PPO | E1 |
+| P0 | PathFollowing 与 TerrainFollowing 轨迹叠加图 | E1 |
+| P1 | 性能-安全 Pareto 图：固定 `alpha` 与 AR-PPO | E2 |
+| P1 | Gate 分布与 Gate-Error 相关性图 | E2, E6 |
+| P1 | 训练安全曲线：累计 collision / deviation | E4 |
+| P2 | PID warm-start 学习曲线 | E5 |
+| P2 | 鲁棒性退化曲线：train calm, eval all | E3 |
+| P2 | 失败案例分析：Residual 方法何时无收益 | E1, E6 |
 
-| 章节 | 对应文档 | 核心图表 |
-|------|---------|---------|
-| Introduction | 01_background.md §1 | — |
-| Related Work | 01_background.md §3 | — |
-| Method | 02_method.md | 系统架构图, 动作组合公式 |
-| Task Environment | 03_task_environment.md | 环境示意图, 课程阶段表 |
-| Experiments | 04_experiment_design.md | V1-V10 |
-| Results & Discussion | （待实验后填充） | E1-E6 结果表/图 |
-| Conclusion | — | — |
+---
 
-### 7.2 核心图表优先级
+## 八、论文结论边界
 
-| 优先级 | 图表 | 说明 |
-|--------|------|------|
-| P0（必须） | V1 学习曲线 | 最基础的性能证据 |
-| P0 | V3 各 stage 柱状图 | 多环境下的系统性对比 |
-| P0 | V5 轨迹叠加图 | 最直观的效果展示 |
-| P1（重要） | V2 Pareto 前沿 | α 的影响分析 |
-| P1 | V4 训练碰撞曲线 | 安全性核心证据 |
-| P1 | V6 残差激活热力图 | 本文独有的分析 |
-| P2（补充） | V8 BC 效果 | 预训练价值 |
-| P2 | V9 时序分析 | 微观理解 |
-| P2 | V10 失效案例 | 定性分析 |
+结论按任务分层判断，不强行要求四任务同等提升。主结论只使用完整 3 seeds 结果；quick run、单 seed、stress test 只用于调试或定性说明。若某任务中经典控制器已经很强，Residual RL 的有效收益可以体现为更低能耗、更平滑动作、更少 unsafe termination 或更强 rough 条件鲁棒性。

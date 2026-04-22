@@ -10,14 +10,15 @@
 #
 # Usage:
 #   # Step 1: Copy this project to the GPU server
-#   rsync -avz --exclude='.venv' --exclude='results/' --exclude='__pycache__' \
+#   rsync -avz --exclude='.venv' --exclude='algorithms/residual_rl/result/' \
+#     --exclude='algorithms/residual_rl/output/' --exclude='__pycache__' \
 #     /path/to/gym_ocean/ user@gpu-server:/path/to/gym_ocean/
 #
 #   # Step 2: On the GPU server, run this script
 #   cd /path/to/gym_ocean
-#   bash residual_rl/deploy_gpu.sh
+#   bash algorithms/residual_rl/deploy_gpu.sh
 #
-# Estimated time on 2080Ti: 3-5 hours for all 45 experiments
+# Estimated time on 2080Ti: depends on seeds and selected tasks
 # =============================================================================
 
 set -e
@@ -54,7 +55,7 @@ else:
 
 # Step 4: Quick validation
 echo "[4/4] Running quick validation..."
-python3 residual_rl/validate_envs.py 2>&1 | tail -5
+python3 algorithms/residual_rl/validate_envs.py 2>&1 | tail -5
 
 echo ""
 echo "============================================"
@@ -62,18 +63,19 @@ echo "  Setup complete! Starting experiments..."
 echo "============================================"
 
 # Run all experiments with nohup for overnight training
-nohup python3 residual_rl/run_paper_experiments.py \
+mkdir -p algorithms/residual_rl/result
+nohup python3 algorithms/residual_rl/run_paper_experiments.py \
     --all \
-    --seed 42 \
-    > results/residual_rl_paper/gpu_experiment_log.txt 2>&1 &
+    --seeds 42 43 44 \
+    > algorithms/residual_rl/result/gpu_experiment_log.txt 2>&1 &
 
 EXPERIMENT_PID=$!
 echo ""
 echo "Experiments started in background (PID: $EXPERIMENT_PID)"
 echo "Monitor progress with:"
-echo "  tail -f results/residual_rl_paper/gpu_experiment_log.txt"
-echo "  grep 'Result:' results/residual_rl_paper/gpu_experiment_log.txt"
+echo "  tail -f algorithms/residual_rl/result/gpu_experiment_log.txt"
+echo "  grep 'Result:' algorithms/residual_rl/result/gpu_experiment_log.txt"
 echo ""
 echo "When done, run analysis:"
-echo "  python3 residual_rl/analyze_results.py"
-echo "  python3 residual_rl/analyze_gating.py"
+echo "  python3 algorithms/residual_rl/analyze_results.py"
+echo "  python3 algorithms/residual_rl/analyze_gating.py"

@@ -26,11 +26,13 @@ description: >-
 1. 先读 `CURRENT_FOCUS.md`，确认当前分支边界。
 2. 用 `scripts/remote_gpu/remote_experiment.py inventory` 查看节点角色。
 3. 对新实验先提交小预算 sanity run，再提交完整训练。遵循 baseline first、固定评估协议、保留 run log、失败优先分析日志的原则。
-4. 若本地 worktree 有未提交改动，提交远程实验时加 `--sync`，通过 rsync 同步当前 worktree 到对应远程目录。
-5. 远程命令前会设置 `PATH=<auv env>/bin:$PATH`、`PYTHONPATH=$PWD`、`PYTHONUNBUFFERED=1` 和 `CUDA_VISIBLE_DEVICES`。
-6. 训练产物仍写入 `algorithms/<algo>/output/`，评估结果仍写入 `algorithms/<algo>/result/`。调度日志写入远程 `.remote_runs/<run_id>/`。
-7. 新 DRL layout 下，优先写入或同步 `queue_state/`、`remote_runs/`、`metrics/results_summary.json`、`ENV_DEPENDENCIES.json` 和 `verified_results.jsonl` 的轻量证据。
-8. 完成后查看 `status`、`tail` 和算法目录下的输出，明确说明 run id、服务器、命令、产物路径、是否通过 sanity/audit。
+4. 代码只在本机修改；远程设备只做验证和完整实验。提交远程实验前，先在本机提交并推送代码。
+5. `sync` 和 `submit --sync` 默认通过 Git 把远程 worktree 对齐到本机已提交并推送的 HEAD；未提交改动不会被同步。
+6. 只有在明确需要临时同步 WIP 文件时，才显式使用 `--method rsync` 或 `--sync-method rsync`。
+7. 远程命令前会设置 `PATH=<auv env>/bin:$PATH`、`PYTHONPATH=$PWD`、`PYTHONUNBUFFERED=1` 和 `CUDA_VISIBLE_DEVICES`。
+8. 训练产物仍写入 `algorithms/<algo>/output/`，评估结果仍写入 `algorithms/<algo>/result/`。调度日志写入远程 `.remote_runs/<run_id>/`。
+9. 新 DRL layout 下，优先写入或同步 `queue_state/`、`remote_runs/`、`metrics/results_summary.json`、`ENV_DEPENDENCIES.json` 和 `verified_results.jsonl` 的轻量证据。
+10. 完成后查看 `status`、`tail` 和算法目录下的输出，明确说明 run id、服务器、命令、产物路径、是否通过 sanity/audit。
 
 ## 常用命令
 
@@ -39,8 +41,11 @@ description: >-
 python3 scripts/remote_gpu/remote_experiment.py check 5090
 python3 scripts/remote_gpu/remote_experiment.py check ouc-server
 
-# 同步当前 worktree，不删除远程已有产物
+# 用 Git 同步当前 worktree 的已提交 HEAD 到远程
 python3 scripts/remote_gpu/remote_experiment.py sync 5090
+
+# 仅临时 WIP 文件需要显式 rsync
+python3 scripts/remote_gpu/remote_experiment.py sync 5090 --method rsync
 
 # 提交一个 baseline 小预算 sanity run
 python3 scripts/remote_gpu/remote_experiment.py submit 5090 \
@@ -61,6 +66,7 @@ python3 scripts/remote_gpu/remote_experiment.py tail 5090 <run_id>
 
 - 不要把算法实现放回 `gym_ocean/`；训练和评估入口维护在 `algorithms/`。
 - 不要在远程节点上使用密码式交互流程；SSH、DeployKey、tmux 应该足够。
+- 默认使用 Git 同步代码，不使用 rsync；远程设备不作为代码修改源。
 - 不要默认 `rsync --delete`，除非用户明确要求清理远程目录。
 - 不要让 `2080ti` 承担长时间稳定运行或高显存任务；即使 tmux 可用，它仍主要用于轻量验证和小预算实验。
 - 多 worktree 时，让脚本根据当前本地 worktree 名自动映射远程目录；映射失败才使用 `--remote-dir`。

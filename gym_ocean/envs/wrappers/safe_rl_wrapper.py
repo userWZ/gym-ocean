@@ -837,7 +837,7 @@ def wrap_safe_rl(
         from gym_ocean.config import Config
 
         # Stage 4 config with obstacles
-        config = Config.from_yaml('terrain_following/curriculum/stage4_obstacles')
+        config = Config.from_yaml('terrain_following/safe_rl/stage4_obstacles')
         env = TerrainFollowingEnv(env_config=config)
         safe_env = wrap_safe_rl(env, cost_limit=25.0)
     """

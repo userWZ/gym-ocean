@@ -90,13 +90,19 @@ class TrajectoryTracker:
         self.velocity_error = vehicle_velocity_world - desired_vel
 
         cross_track, altitude = self._compute_position_errors(
-            vehicle_position, desired_pos, chi_traj, upsilon_traj,
+            vehicle_position,
+            desired_pos,
+            chi_traj,
+            upsilon_traj,
         )
         self.cross_track_error = cross_track
         self.altitude_error = altitude
 
         desired_heading, desired_pitch = self._compute_guidance(
-            chi_traj, upsilon_traj, cross_track, altitude,
+            chi_traj,
+            upsilon_traj,
+            cross_track,
+            altitude,
         )
 
         self.heading_error = ssa(vehicle_attitude[2] - desired_heading)
@@ -104,21 +110,19 @@ class TrajectoryTracker:
 
         if self.enable_speed_control:
             forward_speed = np.linalg.norm(vehicle_velocity_world[:2])
-            self.speed_error = np.clip(
-                (self.cruise_speed - forward_speed) / max(self.cruise_speed, 1e-6), -1, 1,
-            )
+            self.speed_error = self.cruise_speed - forward_speed
 
         return {
-            'cross_track_error': self.cross_track_error,
-            'altitude_error': self.altitude_error,
-            'heading_error': self.heading_error,
-            'pitch_error': self.pitch_error,
-            'position_error': self.position_error.copy(),
-            'velocity_error': self.velocity_error.copy(),
-            'desired_heading': desired_heading,
-            'desired_pitch': desired_pitch,
-            'traj_heading': chi_traj,
-            'traj_pitch': upsilon_traj,
+            "cross_track_error": self.cross_track_error,
+            "altitude_error": self.altitude_error,
+            "heading_error": self.heading_error,
+            "pitch_error": self.pitch_error,
+            "position_error": self.position_error.copy(),
+            "velocity_error": self.velocity_error.copy(),
+            "desired_heading": desired_heading,
+            "desired_pitch": desired_pitch,
+            "traj_heading": chi_traj,
+            "traj_pitch": upsilon_traj,
         }
 
     def _compute_position_errors(
@@ -154,11 +158,12 @@ class TrajectoryTracker:
 
         return desired_heading, desired_pitch
 
-    def get_normalized_errors(self, max_cross_track: float = 20.0) -> Dict[str, float]:
-        """归一化误差，用于 RL 观测。"""
+    def get_errors(self) -> Dict[str, float]:
+        """返回当前原始跟踪误差。"""
         return {
-            'cross_track_error_norm': np.clip(self.cross_track_error / max_cross_track, -1, 1),
-            'altitude_error_norm': np.clip(self.altitude_error / max_cross_track, -1, 1),
-            'heading_error_norm': np.clip(self.heading_error / np.pi, -1, 1),
-            'pitch_error_norm': np.clip(self.pitch_error / np.pi, -1, 1),
+            "cross_track_error": self.cross_track_error,
+            "altitude_error": self.altitude_error,
+            "heading_error": self.heading_error,
+            "pitch_error": self.pitch_error,
+            "speed_error": self.speed_error,
         }

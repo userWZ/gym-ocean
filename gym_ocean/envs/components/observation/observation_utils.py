@@ -181,4 +181,3 @@ def component_bounds(
     elif component == 'energy':
         return DEFAULT_RANGES.energy_state_bounds
     return None
-

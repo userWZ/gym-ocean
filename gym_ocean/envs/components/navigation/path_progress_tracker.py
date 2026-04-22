@@ -123,19 +123,16 @@ class PathProgressTracker:
 
         # --- 4. Lookahead 制导 ---
         desired_heading, desired_pitch = self._compute_guidance(
-            chi_path, upsilon_path,
-            self.cross_track_error, self.altitude_error
+            chi_path, upsilon_path, self.cross_track_error, self.altitude_error
         )
         vehicle_yaw = vehicle_attitude[2]
         vehicle_pitch = vehicle_attitude[1]
         self.heading_error = ssa(vehicle_yaw - desired_heading)
         self.pitch_error = ssa(vehicle_pitch - desired_pitch)
 
-        # --- 5. 巡航速度控制 ---
+        # --- 5. 巡航速度控制：保留原始速度误差 (m/s) ---
         if self.enable_speed_control and vehicle_velocity is not None:
-            self.speed_error = np.clip(
-                (self.cruise_speed - vehicle_velocity[0]) / 2.0, -1, 1
-            )
+            self.speed_error = self.cruise_speed - vehicle_velocity[0]
         else:
             self.speed_error = 0.0
 
@@ -159,8 +156,7 @@ class PathProgressTracker:
 
         pos = np.asarray(position)
         result = fminbound(
-            lambda u: np.sum((self.path(u) - pos) ** 2),
-            u_min, u_max, xtol=1e-6, maxfun=500
+            lambda u: np.sum((self.path(u) - pos) ** 2), u_min, u_max, xtol=1e-6, maxfun=500
         )
         return float(result)
 
@@ -225,7 +221,7 @@ class PathProgressTracker:
         chi_correction = np.arctan2(-cross_track_error, self.lookahead_distance)
         desired_heading = path_heading + chi_correction
 
-        lateral_dist = np.sqrt(cross_track_error ** 2 + self.lookahead_distance ** 2)
+        lateral_dist = np.sqrt(cross_track_error**2 + self.lookahead_distance**2)
         upsilon_correction = np.arctan2(altitude_error, lateral_dist)
         desired_pitch = path_pitch + upsilon_correction
 
@@ -235,16 +231,16 @@ class PathProgressTracker:
     # 输出
     # ----------------------------------------------------------------
 
-    def get_normalized_errors(self, max_cross_track: float = 20.0) -> Dict[str, float]:
-        """归一化误差，用于 RL 观测。"""
+    def get_errors(self) -> Dict[str, float]:
+        """返回当前原始跟踪误差。"""
         result = {
-            'cross_track_error_norm': np.clip(self.cross_track_error / max_cross_track, -1, 1),
-            'altitude_error_norm': np.clip(self.altitude_error / max_cross_track, -1, 1),
-            'heading_error_norm': np.clip(self.heading_error / np.pi, -1, 1),
-            'pitch_error_norm': np.clip(self.pitch_error / np.pi, -1, 1),
+            "cross_track_error": self.cross_track_error,
+            "altitude_error": self.altitude_error,
+            "heading_error": self.heading_error,
+            "pitch_error": self.pitch_error,
         }
         if self.enable_speed_control:
-            result['speed_error_norm'] = self.speed_error
+            result["speed_error"] = self.speed_error
         return result
 
     def _build_result(
@@ -255,18 +251,18 @@ class PathProgressTracker:
         desired_pitch: float,
     ) -> Dict[str, float]:
         result = {
-            'progress': self.progress,
-            'cross_track_error': self.cross_track_error,
-            'altitude_error': self.altitude_error,
-            'heading_error': self.heading_error,
-            'pitch_error': self.pitch_error,
-            'desired_heading': desired_heading,
-            'desired_pitch': desired_pitch,
-            'path_heading': chi_path,
-            'path_pitch': upsilon_path,
-            'waypoint_index': self.waypoint_index,
-            'waypoint_just_passed': self.waypoint_just_passed,
+            "progress": self.progress,
+            "cross_track_error": self.cross_track_error,
+            "altitude_error": self.altitude_error,
+            "heading_error": self.heading_error,
+            "pitch_error": self.pitch_error,
+            "desired_heading": desired_heading,
+            "desired_pitch": desired_pitch,
+            "path_heading": chi_path,
+            "path_pitch": upsilon_path,
+            "waypoint_index": self.waypoint_index,
+            "waypoint_just_passed": self.waypoint_just_passed,
         }
         if self.enable_speed_control:
-            result['speed_error'] = self.speed_error
+            result["speed_error"] = self.speed_error
         return result

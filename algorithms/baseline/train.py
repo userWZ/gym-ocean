@@ -1,34 +1,36 @@
 #!/usr/bin/env python3
+from __future__ import annotations
+
 """
 统一的 DRL 训练脚本
 
 功能：
 - 支持单场景、场景组、课程学习训练
-- 支持 PPO/SAC 算法
+- 支持 PPO/SAC/TD3/DDPG 算法
 - 支持模型迁移学习
 - 支持从 YAML 配置文件加载超参数
 - 支持多 GPU 训练配置
 
 Usage:
     # 训练单个场景
-    python baselines/train.py --scenario path_following/tests/test_path
+    python algorithms/baseline/train.py --scenario path_following/tests/test_path
 
     # 训练场景组
-    python baselines/train.py --scenario-group tests
-    python baselines/train.py --scenario-group curriculum
+    python algorithms/baseline/train.py --scenario-group tests
+    python algorithms/baseline/train.py --scenario-group curriculum
 
     # 课程学习（带模型迁移）
-    python baselines/train.py --scenario-group curriculum --curriculum-transfer
+    python algorithms/baseline/train.py --scenario-group curriculum --curriculum-transfer
 
     # 使用配置文件
-    python baselines/train.py --scenario-group curriculum --config configs/ppo.yaml
+    python algorithms/baseline/train.py --scenario-group curriculum --config configs/ppo.yaml
 
     # 从预训练模型继续训练
-    python baselines/train.py --scenario path_following/curriculum/intermediate \\
+    python algorithms/baseline/train.py --scenario path_following/curriculum/intermediate \\
         --pretrained results/.../best_model.zip
 
     # 快速测试训练
-    python baselines/train.py --scenario path_following/tests/test_path \\
+    python algorithms/baseline/train.py --scenario path_following/tests/test_path \\
         --timesteps 10000 --n-envs 2
 """
 
@@ -48,7 +50,7 @@ sys.path.insert(0, str(project_root))
 OUTPUT_ROOT = Path(__file__).parent / 'output'
 RESULT_ROOT = Path(__file__).parent / 'result'
 
-from stable_baselines3 import PPO, SAC
+from stable_baselines3 import DDPG, PPO, SAC, TD3
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 from stable_baselines3.common.callbacks import (
     EvalCallback,
@@ -68,6 +70,8 @@ import gym_ocean
 ALGORITHMS = {
     'ppo': PPO,
     'sac': SAC,
+    'td3': TD3,
+    'ddpg': DDPG,
 }
 
 
@@ -104,7 +108,7 @@ SCENARIO_GROUPS = {
         'terrain_following/curriculum/stage1_basic',
         'terrain_following/curriculum/stage2_slope',
         'terrain_following/curriculum/stage3_rocky',
-        'terrain_following/curriculum/stage4_obstacles',
+        'terrain_following/curriculum/stage4_complex',
         'terrain_following/curriculum/stage5_full',
     ],
 }
@@ -125,7 +129,7 @@ CURRICULUM_TIMESTEPS = {
     'terrain_following/curriculum/stage1_basic': 150_000,
     'terrain_following/curriculum/stage2_slope': 200_000,
     'terrain_following/curriculum/stage3_rocky': 250_000,
-    'terrain_following/curriculum/stage4_obstacles': 300_000,
+    'terrain_following/curriculum/stage4_complex': 300_000,
     'terrain_following/curriculum/stage5_full': 400_000,
 }
 
@@ -160,6 +164,37 @@ DEFAULT_SAC_CONFIG = {
     'train_freq': 1,
     'gradient_steps': 1,
     'ent_coef': 'auto',
+    'policy_kwargs': {
+        'net_arch': {'pi': [256, 256], 'qf': [256, 256]}
+    },
+}
+
+DEFAULT_TD3_CONFIG = {
+    'learning_rate': 1e-3,
+    'buffer_size': 1_000_000,
+    'learning_starts': 1000,
+    'batch_size': 256,
+    'tau': 0.005,
+    'gamma': 0.99,
+    'train_freq': 1,
+    'gradient_steps': 1,
+    'policy_delay': 2,
+    'target_policy_noise': 0.2,
+    'target_noise_clip': 0.5,
+    'policy_kwargs': {
+        'net_arch': {'pi': [256, 256], 'qf': [256, 256]}
+    },
+}
+
+DEFAULT_DDPG_CONFIG = {
+    'learning_rate': 1e-3,
+    'buffer_size': 1_000_000,
+    'learning_starts': 1000,
+    'batch_size': 256,
+    'tau': 0.005,
+    'gamma': 0.99,
+    'train_freq': 1,
+    'gradient_steps': 1,
     'policy_kwargs': {
         'net_arch': {'pi': [256, 256], 'qf': [256, 256]}
     },
@@ -208,6 +243,10 @@ def get_algo_kwargs(algo: str, config: Optional[Dict] = None) -> Dict[str, Any]:
         base_config = DEFAULT_PPO_CONFIG.copy()
     elif algo == 'sac':
         base_config = DEFAULT_SAC_CONFIG.copy()
+    elif algo == 'td3':
+        base_config = DEFAULT_TD3_CONFIG.copy()
+    elif algo == 'ddpg':
+        base_config = DEFAULT_DDPG_CONFIG.copy()
     else:
         raise ValueError(f"Unknown algorithm: {algo}")
     
@@ -216,9 +255,11 @@ def get_algo_kwargs(algo: str, config: Optional[Dict] = None) -> Dict[str, Any]:
         for key in ['learning_rate', 'batch_size', 'n_steps', 'n_epochs',
                     'gamma', 'gae_lambda', 'clip_range', 'ent_coef', 'vf_coef',
                     'max_grad_norm', 'buffer_size', 'tau', 'train_freq',
-                    'gradient_steps', 'learning_starts']:
+                    'gradient_steps', 'learning_starts', 'policy_delay',
+                    'target_policy_noise', 'target_noise_clip']:
             if key in config:
-                base_config[key] = config[key]
+                if key in base_config:
+                    base_config[key] = config[key]
         
         if 'policy_kwargs' in config:
             base_config['policy_kwargs'] = config['policy_kwargs']
@@ -240,6 +281,7 @@ def train_single_scenario(
     config: Optional[Dict] = None,
     curriculum_lr: float = 1e-4,
     verbose: bool = True,
+    progress_bar: bool = False,
 ) -> tuple[str, str]:
     """
     Train on a single scenario.
@@ -254,6 +296,7 @@ def train_single_scenario(
         config: Custom hyperparameter config
         curriculum_lr: Learning rate for curriculum transfer (smaller to protect learned knowledge)
         verbose: Print training info
+        progress_bar: Enable stable-baselines3 progress bar
     
     Returns:
         Tuple of (results_dir, best_model_path)
@@ -365,7 +408,7 @@ def train_single_scenario(
         model.learn(
             total_timesteps=total_timesteps,
             callback=callbacks,
-            progress_bar=True,
+            progress_bar=progress_bar,
         )
     except KeyboardInterrupt:
         print("\n⚠️ 训练被用户中断")
@@ -433,6 +476,7 @@ def train_scenario_group(
     curriculum_lr: float = 1e-4,
     use_recommended_timesteps: bool = False,
     continue_on_error: bool = False,
+    progress_bar: bool = False,
 ) -> Dict[str, Dict]:
     """
     Train on a group of scenarios.
@@ -448,6 +492,7 @@ def train_scenario_group(
         curriculum_lr: Learning rate for curriculum transfer
         use_recommended_timesteps: Use recommended timesteps for each scenario
         continue_on_error: Continue to next scenario if one fails
+        progress_bar: Enable stable-baselines3 progress bar
     
     Returns:
         Dictionary of results for each scenario
@@ -496,6 +541,7 @@ def train_scenario_group(
                 pretrained_model=pretrained,
                 config=config,
                 curriculum_lr=curriculum_lr,
+                progress_bar=progress_bar,
             )
             results[scenario] = {
                 'status': 'success',
@@ -541,7 +587,7 @@ def train_scenario_group(
             scenario_path = Path(scenario)
             eval_output = f"evaluation_plots/{scenario_path.parent}_{scenario_path.name}"
             print(f"\n# 评估 {scenario}")
-            print(f"python baselines/evaluate.py \\")
+            print(f"python algorithms/baseline/evaluate.py \\")
             print(f"    --model {model_path} \\")
             print(f"    --scenario {scenario} \\")
             print(f"    --n-episodes 5 --save-plots \\")
@@ -564,21 +610,21 @@ def main():
         epilog="""
 示例:
   # 训练单个场景
-  python baselines/train.py --scenario path_following/tests/test_path
+  python algorithms/baseline/train.py --scenario path_following/tests/test_path
 
   # 训练场景组
-  python baselines/train.py --scenario-group tests
+  python algorithms/baseline/train.py --scenario-group tests
 
   # 课程学习（带模型迁移，使用推荐步数）
-  python baselines/train.py --scenario-group curriculum \\
+  python algorithms/baseline/train.py --scenario-group curriculum \\
       --curriculum-transfer --use-recommended-timesteps
 
   # 地形跟踪课程学习
-  python baselines/train.py --scenario-group terrain_following \\
+  python algorithms/baseline/train.py --scenario-group terrain_following \\
       --curriculum-transfer --use-recommended-timesteps
 
   # 从预训练模型继续训练
-  python baselines/train.py --scenario path_following/curriculum/intermediate \\
+  python algorithms/baseline/train.py --scenario path_following/curriculum/intermediate \\
       --pretrained results/.../best_model.zip
 
 可用场景组:
@@ -651,6 +697,10 @@ def main():
         help='批量训练时，遇到错误继续下一个场景'
     )
     parser.add_argument(
+        '--progress-bar', action='store_true',
+        help='启用 stable-baselines3 进度条（远程 tmux 中默认关闭）'
+    )
+    parser.add_argument(
         '--list-scenarios', action='store_true',
         help='列出所有可用场景组'
     )
@@ -693,6 +743,7 @@ def main():
             curriculum_lr=args.curriculum_lr,
             use_recommended_timesteps=args.use_recommended_timesteps,
             continue_on_error=args.continue_on_error,
+            progress_bar=args.progress_bar,
         )
     else:
         train_single_scenario(
@@ -704,9 +755,9 @@ def main():
             pretrained_model=args.pretrained,
             config=config,
             curriculum_lr=args.curriculum_lr,
+            progress_bar=args.progress_bar,
         )
 
 
 if __name__ == '__main__':
     main()
-

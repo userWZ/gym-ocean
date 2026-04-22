@@ -49,31 +49,31 @@ class TerrainFollowingReward:
             target_clearance: 目标离地高度
             accept_rad: 航点接受半径
         """
-        self.k_cross_track = tracking_cfg.get('k_cross_track', 0.5)
-        self.k_heading = tracking_cfg.get('k_heading', 2.0)
-        self.k_progress = tracking_cfg.get('k_progress', 5.0)
-        self.max_cross_track = tracking_cfg.get('max_cross_track', 15.0)
+        self.k_cross_track = tracking_cfg.get("k_cross_track", 0.5)
+        self.k_heading = tracking_cfg.get("k_heading", 2.0)
+        self.k_progress = tracking_cfg.get("k_progress", 5.0)
+        self.max_cross_track = tracking_cfg.get("max_cross_track", 15.0)
         self.accept_rad = accept_rad
 
         # 高度保持参数 (v2: 连续势能场)
-        self.k_clearance = clearance_cfg.get('k_clearance', 0.1)
+        self.k_clearance = clearance_cfg.get("k_clearance", 0.1)
         self.target_clearance = target_clearance
-        self.k_above = clearance_cfg.get('k_above', 0.05)
-        self.k_below = clearance_cfg.get('k_below', 0.3)
-        self.k_critical = clearance_cfg.get('k_critical', 3.0)
-        self.critical_threshold = clearance_cfg.get('critical_threshold', 2.0)
-        self.clearance_max_reward = clearance_cfg.get('max_reward', 1.0)
+        self.k_above = clearance_cfg.get("k_above", 0.05)
+        self.k_below = clearance_cfg.get("k_below", 0.3)
+        self.k_critical = clearance_cfg.get("k_critical", 3.0)
+        self.critical_threshold = clearance_cfg.get("critical_threshold", 2.0)
+        self.clearance_max_reward = clearance_cfg.get("max_reward", 1.0)
 
         # 航点通过奖励参数
-        self.waypoint_base_bonus = tracking_cfg.get('waypoint_bonus', 5.0)
-        self.completion_bonus = tracking_cfg.get('completion_bonus', 20.0)
+        self.waypoint_base_bonus = tracking_cfg.get("waypoint_bonus", 5.0)
+        self.completion_bonus = tracking_cfg.get("completion_bonus", 20.0)
 
         # 姿态稳定参数
-        self.k_attitude = tracking_cfg.get('k_attitude', 0.1)
-        self.k_yaw_rate = tracking_cfg.get('k_yaw_rate', 0.05)
+        self.k_attitude = tracking_cfg.get("k_attitude", 0.1)
+        self.k_yaw_rate = tracking_cfg.get("k_yaw_rate", 0.05)
 
         # 碰撞惩罚（v2 碰撞缓冲模式下的单次惩罚）
-        self.collision_penalty = obstacle_cfg.get('collision_penalty', -20.0)
+        self.collision_penalty = obstacle_cfg.get("collision_penalty", -20.0)
 
         self.reset()
 
@@ -88,46 +88,41 @@ class TerrainFollowingReward:
         energy_monitor=None,
     ) -> Dict[str, float]:
         """计算一步奖励 v2，返回标准组件命名。"""
-        e = state_dict.get('cross_track_error', 0.0)
-        chi_error = state_dict.get('chi_error', 0.0)
-        prog = state_dict.get('progress', 0.0)
-        clearance = state_dict.get('clearance', self.target_clearance)
+        e = state_dict.get("cross_track_error", 0.0)
+        chi_error = state_dict.get("chi_error", 0.0)
+        prog = state_dict.get("progress", 0.0)
+        clearance = state_dict.get("clearance", self.target_clearance)
 
         reward_components: Dict[str, float] = {}
 
         # 1. 路径跟踪奖励
-        reward_components['tracking'] = self._compute_tracking_v2(e, chi_error, prog)
+        reward_components["tracking"] = self._compute_tracking_v2(e, chi_error, prog)
 
         # 2. 高度保持奖励（连续势能场）
-        reward_components['clearance'] = self._compute_clearance_v2(clearance)
+        reward_components["clearance"] = self._compute_clearance_v2(clearance)
 
         # 3. 航点通过奖励
-        reward_components['waypoint_bonus'] = self._compute_waypoint_bonus(state_dict)
+        reward_components["waypoint_bonus"] = self._compute_waypoint_bonus(state_dict)
 
         # 4. 姿态稳定性
-        reward_components['roll_stability'] = self._compute_attitude(state_dict)
+        reward_components["roll_stability"] = self._compute_attitude(state_dict)
 
         # 5. 碰撞惩罚
-        collided = state_dict.get('collided', False) or state_dict.get('seafloor_collision', False)
-        reward_components['collision'] = self.collision_penalty if collided else 0.0
+        collided = state_dict.get("collided", False) or state_dict.get("seafloor_collision", False)
+        reward_components["collision"] = self.collision_penalty if collided else 0.0
 
         # 兼容性占位
-        reward_components['smoothness'] = 0.0
-        reward_components['energy'] = 0.0
-        reward_components['obstacle_avoidance'] = 0.0
-        reward_components['completion'] = 0.0
+        reward_components["smoothness"] = 0.0
+        reward_components["energy"] = 0.0
+        reward_components["obstacle_avoidance"] = 0.0
+        reward_components["completion"] = 0.0
 
         self.prev_prog = prog
         self._last_action = np.array(action, copy=True)
 
         return reward_components
 
-    def _compute_tracking_v2(
-        self,
-        e: float,
-        chi_error: float,
-        prog: float
-    ) -> float:
+    def _compute_tracking_v2(self, e: float, chi_error: float, prog: float) -> float:
         """
         路径跟踪奖励 v2。
 
@@ -136,10 +131,10 @@ class TerrainFollowingReward:
         - 移除 pitch_error（俯仰由 clearance 间接控制，避免冲突）
         - k_progress 提高到 15.0，确保前进有足够正反馈
         """
-        e_norm = min(abs(e) / self.max_cross_track, 1.0)
-        cross_track_reward = -(e_norm ** 2) * self.k_cross_track
+        cross_track_ratio = min(abs(e) / self.max_cross_track, 1.0)
+        cross_track_reward = -(cross_track_ratio**2) * self.k_cross_track
 
-        heading_reward = -(chi_error ** 2) * self.k_heading
+        heading_reward = -(chi_error**2) * self.k_heading
 
         progress = max(0.0, prog - self.prev_prog)
         progress_reward = progress * self.k_progress
@@ -158,9 +153,9 @@ class TerrainFollowingReward:
         error = clearance - self.target_clearance
 
         if error >= 0:
-            reward = np.exp(-self.k_above * error ** 2) * self.clearance_max_reward
+            reward = np.exp(-self.k_above * error**2) * self.clearance_max_reward
         else:
-            reward = -self.k_below * error ** 2
+            reward = -self.k_below * error**2
             if clearance < self.critical_threshold:
                 reward -= self.k_critical * (self.critical_threshold - clearance)
 
@@ -173,27 +168,27 @@ class TerrainFollowingReward:
         每通过一个航点给予 base_bonus 分，越靠后的航点奖励越高。
         全部通过额外给 completion_bonus。
         """
-        if not state_dict.get('waypoint_just_passed', False):
-            if state_dict.get('reached_goal', False):
+        if not state_dict.get("waypoint_just_passed", False):
+            if state_dict.get("reached_goal", False):
                 return self.completion_bonus
             return 0.0
 
-        wp_idx = state_dict.get('waypoint_index', 0)
-        total_wp = state_dict.get('total_waypoints', 1)
+        wp_idx = state_dict.get("waypoint_index", 0)
+        total_wp = state_dict.get("total_waypoints", 1)
 
         progress_factor = (wp_idx + 1) / max(total_wp, 1)
         bonus = self.waypoint_base_bonus * (0.5 + 0.5 * progress_factor)
 
-        if state_dict.get('reached_goal', False):
+        if state_dict.get("reached_goal", False):
             bonus += self.completion_bonus
 
         return bonus
 
     def _compute_attitude(self, state_dict: Dict[str, Any]) -> float:
         """姿态稳定性奖励 (简化版)。"""
-        roll = state_dict.get('roll', 0.0)
-        attitude = state_dict.get('attitude')
+        roll = state_dict.get("roll", 0.0)
+        attitude = state_dict.get("attitude")
         if attitude is not None and isinstance(attitude, np.ndarray) and attitude.size >= 1:
             roll = attitude[0]
-        yaw_rate = state_dict.get('yaw_rate', 0.0)
-        return -(roll ** 2) * self.k_attitude - (yaw_rate ** 2) * self.k_yaw_rate
+        yaw_rate = state_dict.get("yaw_rate", 0.0)
+        return -(roll**2) * self.k_attitude - (yaw_rate**2) * self.k_yaw_rate

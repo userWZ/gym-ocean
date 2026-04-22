@@ -161,7 +161,6 @@ run_ppo_rs() {
     
     # 使用普通 PPO（通过 algorithms/baseline/train.py）
     local exp_name="ppo_rs_${TIMESTAMP}"
-    
     for stage in 1 2 3 4 5; do
         local scenario="terrain_following/curriculum/stage${stage}_*"
         

@@ -41,7 +41,7 @@ class TerrainFollowingEnv(BaseAUVEnv):
         - attitude: 姿态稳定性
     """
 
-    task_name = 'terrain_following'
+    task_name = "terrain_following"
 
     MAX_CLEARANCE_NORM = 30.0
 
@@ -63,9 +63,9 @@ class TerrainFollowingEnv(BaseAUVEnv):
 
         reward_configs = self.env_config.reward_configs
         self.reward_model = TerrainFollowingReward(
-            tracking_cfg=reward_configs.get('tracking', {}),
-            clearance_cfg=reward_configs.get('clearance', {}),
-            obstacle_cfg=reward_configs.get('obstacle_avoidance', {}),
+            tracking_cfg=reward_configs.get("tracking", {}),
+            clearance_cfg=reward_configs.get("clearance", {}),
+            obstacle_cfg=reward_configs.get("obstacle_avoidance", {}),
             target_clearance=self._target_clearance,
             accept_rad=self._acceptance_radius,
         )
@@ -73,7 +73,7 @@ class TerrainFollowingEnv(BaseAUVEnv):
         self._lookahead_distance = self.task_config.lookahead_distance
         self._cruise_speed = self.task_config.cruise_speed
 
-        self._init_fls('terrain_profile')
+        self._init_fls("terrain_profile")
         self._init_dvl()
 
         _PI = float(np.pi)
@@ -97,7 +97,9 @@ class TerrainFollowingEnv(BaseAUVEnv):
 
         if len(waypoints) > 1:
             delta = waypoints[1] - waypoints[0]
-            state[5] = np.arctan2(delta[1], delta[0]) + self.np_random.uniform(-np.pi/4, np.pi/4)
+            state[5] = np.arctan2(delta[1], delta[0]) + self.np_random.uniform(
+                -np.pi / 4, np.pi / 4
+            )
         else:
             state[5] = self.np_random.uniform(-np.pi, np.pi)
 
@@ -130,21 +132,24 @@ class TerrainFollowingEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset()
+            self.dvl.reset(seed=self._get_component_seed("dvl"))
         self._sonar_ranges = None
 
         return {
-            'task_name': self.task_name,
-            'n_waypoints': self._n_waypoints,
-            'path_length': self.path.length,
-            'target_clearance': self._target_clearance,
+            "task_name": self.task_name,
+            "n_waypoints": self._n_waypoints,
+            "path_length": self.path.length,
+            "target_clearance": self._target_clearance,
         }
 
     def _on_reset_complete(self) -> None:
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
-                self.vehicle.position, self.vehicle.attitude,
-                self.terrain, self.obstacles, self.np_random,
+                self.vehicle.position,
+                self.vehicle.attitude,
+                self.terrain,
+                self.obstacles,
+                self.np_random,
             )
         self.tracker.update(
             self.vehicle.position,
@@ -161,27 +166,30 @@ class TerrainFollowingEnv(BaseAUVEnv):
         )
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
-                self.vehicle.position, self.vehicle.attitude,
-                self.terrain, self.obstacles, self.np_random,
+                self.vehicle.position,
+                self.vehicle.attitude,
+                self.terrain,
+                self.obstacles,
+                self.np_random,
             )
         progress = self.tracker.progress
         clearance = self._compute_clearance()
 
         waypoint_info = {
-            'current_waypoint_index': self.tracker.waypoint_index,
-            'n_waypoints': self.tracker.n_waypoints,
-            'all_reached': self.tracker.all_waypoints_reached,
-            'goal_distance': self.tracker.get_distance_to_goal(self.vehicle.position),
+            "current_waypoint_index": self.tracker.waypoint_index,
+            "n_waypoints": self.tracker.n_waypoints,
+            "all_reached": self.tracker.all_waypoints_reached,
+            "goal_distance": self.tracker.get_distance_to_goal(self.vehicle.position),
         }
 
         return progress, {
-            'waypoints': waypoint_info,
-            'tracker': tracker_result,
-            'clearance': clearance,
-            'target_clearance': self._target_clearance,
-            'cross_track_error': self.tracker.cross_track_error,
-            'clearance_error': abs(clearance - self._target_clearance),
-            'path_length': self.path.length,
+            "waypoints": waypoint_info,
+            "tracker": tracker_result,
+            "clearance": clearance,
+            "target_clearance": self._target_clearance,
+            "cross_track_error": self.tracker.cross_track_error,
+            "clearance_error": abs(clearance - self._target_clearance),
+            "path_length": self.path.length,
         }
 
     def _compute_clearance(self) -> float:
@@ -198,23 +206,22 @@ class TerrainFollowingEnv(BaseAUVEnv):
         task_step_info: Dict[str, Any],
     ) -> Dict[str, Any]:
         """构建任务状态字典。"""
-        norm = self.tracker.get_normalized_errors()
-        waypoint_info = task_step_info['waypoints']
-        clearance = task_step_info['clearance']
+        waypoint_info = task_step_info["waypoints"]
+        clearance = task_step_info["clearance"]
 
         return {
-            'progress': progress,
-            'path_length': self.path.length,
-            'cross_track_error': self.tracker.cross_track_error,
-            'heading_error': self.tracker.heading_error,
-            'pitch_error': self.tracker.pitch_error,
-            'chi_error': norm['heading_error_norm'],
-            'upsilon_error': norm['pitch_error_norm'],
-            'reached_goal': waypoint_info.get('all_reached', False),
-            'goal_distance': waypoint_info.get('goal_distance', 0.0),
-            'clearance': clearance,
-            'target_clearance': self._target_clearance,
-            'clearance_error': abs(clearance - self._target_clearance),
+            "progress": progress,
+            "path_length": self.path.length,
+            "cross_track_error": self.tracker.cross_track_error,
+            "heading_error": self.tracker.heading_error,
+            "pitch_error": self.tracker.pitch_error,
+            "chi_error": self.tracker.heading_error,
+            "upsilon_error": self.tracker.pitch_error,
+            "reached_goal": waypoint_info.get("all_reached", False),
+            "goal_distance": waypoint_info.get("goal_distance", 0.0),
+            "clearance": clearance,
+            "target_clearance": self._target_clearance,
+            "clearance_error": abs(clearance - self._target_clearance),
         }
 
     def _build_task_observation(self) -> list:
@@ -235,38 +242,41 @@ class TerrainFollowingEnv(BaseAUVEnv):
     ) -> Tuple[float, Dict[str, float]]:
         """计算地形跟踪奖励 v2（含航点通过奖励）。"""
         if self.tracker.waypoint_just_passed:
-            state_dict['waypoint_just_passed'] = True
-            state_dict['waypoint_index'] = self.tracker._prev_waypoint_index
-            state_dict['total_waypoints'] = self.tracker.n_waypoints
+            state_dict["waypoint_just_passed"] = True
+            state_dict["waypoint_index"] = self.tracker._prev_waypoint_index
+            state_dict["total_waypoints"] = self.tracker.n_waypoints
         else:
-            state_dict['waypoint_just_passed'] = False
+            state_dict["waypoint_just_passed"] = False
 
         components = self.reward_model.compute(
             state_dict, action, energy_monitor=self.energy_monitor
         )
 
-        enabled = (self.env_config.rewards if self.env_config.rewards is not None
-                   else list(components.keys()))
+        enabled = (
+            self.env_config.rewards
+            if self.env_config.rewards is not None
+            else list(components.keys())
+        )
         weights = self.env_config.reward_weights or {}
 
         reward = 0.0
         info: Dict[str, float] = {}
 
         for name, raw_val in components.items():
-            info[f'raw_{name}'] = raw_val
+            info[f"raw_{name}"] = raw_val
             if name in enabled:
                 w = weights.get(name, 1.0)
                 weighted = w * raw_val
                 reward += weighted
-                info[f'weighted_{name}'] = weighted
+                info[f"weighted_{name}"] = weighted
 
-        info['total'] = reward
+        info["total"] = reward
         return reward, info
 
     def _get_obstacle_generation_context(self) -> Dict[str, Any]:
         return {
-            'reference_path': self.path,
-            'reference_points': self.waypoints,
+            "reference_path": self.path,
+            "reference_points": self.waypoints,
         }
 
     def _get_task_reference_length(self) -> float:
@@ -274,19 +284,19 @@ class TerrainFollowingEnv(BaseAUVEnv):
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         """检查是否成功完成任务。"""
-        if state_dict.get('reached_goal', False):
+        if state_dict.get("reached_goal", False):
             self.termination_tracker.set_success(
-                progress=state_dict.get('progress', 0),
-                path_length=state_dict.get('path_length', 0),
-                goal_distance=state_dict.get('goal_distance', 0),
+                progress=state_dict.get("progress", 0),
+                path_length=state_dict.get("path_length", 0),
+                goal_distance=state_dict.get("goal_distance", 0),
             )
             return True
 
-        goal_distance = state_dict.get('goal_distance', float('inf'))
+        goal_distance = state_dict.get("goal_distance", float("inf"))
         if goal_distance < self._goal_threshold:
             self.termination_tracker.set_success(
-                progress=state_dict.get('progress', 0),
-                path_length=state_dict.get('path_length', 0),
+                progress=state_dict.get("progress", 0),
+                path_length=state_dict.get("path_length", 0),
                 goal_distance=goal_distance,
             )
             return True
@@ -296,11 +306,12 @@ class TerrainFollowingEnv(BaseAUVEnv):
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
         """路径偏离 / 航向异常 / 碰撞 / 步数用尽 / 姿态超限。"""
         if self.termination_tracker.check_path_deviation(
-            state_dict, max_cross_track_error=self._max_cross_track_error,
+            state_dict,
+            max_cross_track_error=self._max_cross_track_error,
         ):
             return True
 
-        heading_error = abs(state_dict.get('heading_error', 0.0))
+        heading_error = abs(state_dict.get("heading_error", 0.0))
         if self.step_count > 200 and heading_error > np.pi * 0.75:
             self.termination_tracker.set_truncated(
                 TerminationReason.HEADING_DEVIATION,
@@ -310,5 +321,5 @@ class TerrainFollowingEnv(BaseAUVEnv):
 
         return self._check_base_truncation(state_dict)
 
-    def get_termination_reason(self) -> 'TerminationReason':
+    def get_termination_reason(self) -> "TerminationReason":
         return self.termination_tracker.reason

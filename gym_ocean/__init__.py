@@ -72,7 +72,14 @@ except ImportError as e:
 
 # Import vehicles and navigation
 try:
-    from .vehicles import Remus100, Remus100Config, TTAUV, TTAUVConfig
+    from .vehicles import (
+        Remus100,
+        Remus100Config,
+        TTAUV,
+        TTAUVConfig,
+        BlueROV2Heavy,
+        BlueROV2HeavyConfig,
+    )
     from .envs.components.navigation import PathFollower, TrajectoryTracker
     from .envs.components.generation import Trajectory
     from .vehicles import RK45Integrator
@@ -83,6 +90,8 @@ except ImportError:
     Remus100Config = None
     TTAUV = None
     TTAUVConfig = None
+    BlueROV2Heavy = None
+    BlueROV2HeavyConfig = None
 
 # Import config utilities
 try:
@@ -181,6 +190,8 @@ if _VEHICLES_AVAILABLE:
         'Remus100Config',
         'TTAUV',
         'TTAUVConfig',
+        'BlueROV2Heavy',
+        'BlueROV2HeavyConfig',
         'PathFollower',
         'TrajectoryTracker',
         'Trajectory',

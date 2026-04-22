@@ -1,8 +1,9 @@
 ---
 title: 任务环境模块
-version: 5.2.0
+version: 5.3.0
 created: 2025-12-17
-updated: 2026-04-08
+updated: 2026-04-19
+author: Gym-Ocean Team
 status: published
 ---
 
@@ -119,6 +120,16 @@ class BaseAUVEnv:
         # 6. _compute_reward()
         # 7. 判断终止/截断
 ```
+
+### 随机种子语义
+
+`BaseAUVEnv` 统一管理 Gymnasium 随机流。推荐训练入口只传入一次 master seed：显式
+`env.reset(seed=...)` 会重置主随机流；配置中的 `task_config.seed` / `env.seed` 只作为首次
+无参 `reset()` 的默认 master seed。后续 `reset()` 不会反复读取配置 seed，而是沿用并推进
+`self.np_random`。
+
+每个回合会从主随机流确定一个 episode seed 根，并为地形、洋流、DVL 等组件派生独立
+seed，避免组件内部随机数消耗互相影响。环境不应通过全局 `np.random.seed()` 控制随机性。
 
 ### 子类扩展点
 

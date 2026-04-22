@@ -190,6 +190,8 @@ checkpoints/
 runs/
 wandb/
 tensorboard/
+.remote_runs/
+tmp/
 
 # Safe RL Experiment outputs
 experiments/safe_rl/results/
@@ -234,4 +236,3 @@ demo_output/
 evaluation_plots/
 algorithms/*/output/
 algorithms/*/result/
-

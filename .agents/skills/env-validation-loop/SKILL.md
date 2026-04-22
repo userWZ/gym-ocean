@@ -1,0 +1,68 @@
+---
+name: env-validation-loop
+description: >-
+  验证 Gym-Ocean Gymnasium 任务环境是否能被 DRL 训练实验正式引用。覆盖 API/space/config、
+  seed 确定性、物理/安全不变量、reward/termination/success 审计、random rollout、
+  trainability smoke、ENV_CONTEXT/ENV_CONTRACT 和 env validation verdict。
+---
+
+# Gym-Ocean Environment Validation Loop
+
+## 目标
+
+在任何正式训练 claim 前，先证明任务环境本身可信。环境验证不证明算法有效，只决定训练
+结果是否可以从 `exploratory` 升级为可比较证据。
+
+## 触发条件
+
+- 新建或修改 `gym_ocean/envs/` 任务环境。
+- 修改 `gym_ocean/environment/`、`vehicles/`、reward、termination、success condition。
+- 新增或修改将进入训练的 scenario/curriculum/benchmark YAML。
+- 训练结果异常，需要判断问题是否来自环境定义。
+
+## 工作流
+
+1. 先读 `CURRENT_FOCUS.md` 和 `AGENTS.md`。
+2. 同时使用相关工程 skill：
+   - 环境代码：`env_architect` + `tdd_guardian`
+   - YAML preset：`yaml_master`
+3. 建立 `analysis/env_validation/result/<env_validation_id>/`。
+4. 写入或检查：
+   - `ENV_CONTEXT.json`
+   - `ENV_CONTRACT.md`
+   - `config_snapshot/`
+5. 运行验证块：
+   - Gymnasium reset/step/space/API。
+   - config load 与 SHA256。
+   - seed determinism。
+   - 物理、安全、边界和约束不变量。
+   - reward components、termination reason、success condition。
+   - random policy rollout。
+   - `env-trainability-gate`。
+6. 输出 verdict：
+   - `validated`
+   - `validated_with_warnings`
+   - `exploratory_only`
+   - `failed`
+
+## 产物
+
+```text
+analysis/env_validation/result/<env_validation_id>/
+├── ENV_CONTEXT.json
+├── ENV_CONTRACT.md
+├── config_snapshot/
+├── rollout_checks/
+├── trainability_smoke/
+├── metrics/
+├── reports/
+├── audit/
+└── index.json
+```
+
+## 硬规则
+
+- 环境 verdict 为 `failed` 时，不允许启动正式训练 claim。
+- verdict 为 `exploratory_only` 时，训练只能用于调试或 pilot。
+- 训练 run 必须通过 `ENV_DEPENDENCIES.json` 引用环境验证结果。
+- 不要用训练 reward 反推环境正确性；环境正确性必须有独立证据。

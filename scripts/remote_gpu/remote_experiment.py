@@ -154,6 +154,25 @@ def local_git_root(start: Optional[Path] = None) -> Path:
     return Path(result.stdout.strip())
 
 
+def local_git_value(local_root: Path, *args: str) -> str:
+    result = subprocess.run(
+        ["git", *args],
+        cwd=str(local_root),
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    if result.returncode != 0:
+        detail = result.stderr.strip()
+        raise SystemExit(f"错误：读取本地 git 状态失败：{detail}")
+    return result.stdout.strip()
+
+
+def local_git_dirty(local_root: Path) -> bool:
+    return bool(local_git_value(local_root, "status", "--porcelain"))
+
+
 def host_by_name(host_name: str) -> HostSpec:
     try:
         return HOSTS[host_name]
@@ -302,6 +321,42 @@ def sync_worktree(
     subprocess.run(args, check=True)
 
 
+def sync_git_worktree(
+    host: HostSpec,
+    *,
+    local_root: Path,
+    remote_dir: str,
+) -> None:
+    branch = local_git_value(local_root, "branch", "--show-current")
+    commit = local_git_value(local_root, "rev-parse", "HEAD")
+    short_commit = local_git_value(local_root, "rev-parse", "--short", "HEAD")
+
+    if local_git_dirty(local_root):
+        print(
+            "提示：本地 worktree 有未提交改动；git sync 只同步已提交的 HEAD。"
+            "如需临时同步未提交文件，请显式使用 --method rsync。",
+            flush=True,
+        )
+
+    remote_command = f"""
+set -e
+cd {quote(remote_dir)}
+current_branch=$(git branch --show-current)
+if [ "$current_branch" != {quote(branch)} ]; then
+  echo "错误：远程目录当前分支为 $current_branch，期望 {quote(branch)}" >&2
+  exit 2
+fi
+git fetch origin {quote(branch)} --quiet
+git cat-file -e {quote(commit)}^{{commit}}
+git reset --hard {quote(commit)}
+git status --short --branch
+git rev-parse --short HEAD
+"""
+    print("同步远程 worktree 到本地已提交 HEAD：")
+    print(f"host={host.ssh_name} remote_dir={remote_dir} branch={branch} commit={short_commit}", flush=True)
+    run_ssh(host, remote_command, check=True)
+
+
 def cmd_check(args: argparse.Namespace) -> None:
     host_names = list(HOSTS) if args.all else [args.host]
     local_root = local_git_root()
@@ -364,13 +419,26 @@ def cmd_sync(args: argparse.Namespace) -> None:
     host = host_by_name(args.host)
     local_root = local_git_root()
     remote_dir = remote_dir_for_worktree(host, local_root, args.remote_dir)
-    sync_worktree(
-        host,
-        local_root=local_root,
-        remote_dir=remote_dir,
-        dry_run=args.dry_run,
-        delete=args.delete,
-    )
+    if args.method == "git":
+        if args.dry_run:
+            branch = local_git_value(local_root, "branch", "--show-current")
+            short_commit = local_git_value(local_root, "rev-parse", "--short", "HEAD")
+            print(
+                "[dry-run] 将通过 git 同步远程："
+                f" host={host.ssh_name} remote_dir={remote_dir} branch={branch} commit={short_commit}"
+            )
+            return
+        if args.delete:
+            raise SystemExit("错误：--delete 只适用于 --method rsync。")
+        sync_git_worktree(host, local_root=local_root, remote_dir=remote_dir)
+    else:
+        sync_worktree(
+            host,
+            local_root=local_root,
+            remote_dir=remote_dir,
+            dry_run=args.dry_run,
+            delete=args.delete,
+        )
 
 
 def cmd_submit(args: argparse.Namespace) -> None:
@@ -388,13 +456,24 @@ def cmd_submit(args: argparse.Namespace) -> None:
     gpus = args.gpus or host.default_gpus
 
     if args.sync:
-        sync_worktree(
-            host,
-            local_root=local_root,
-            remote_dir=remote_dir,
-            dry_run=args.dry_run,
-            delete=False,
-        )
+        if args.sync_method == "git":
+            if args.dry_run:
+                branch = local_git_value(local_root, "branch", "--show-current")
+                short_commit = local_git_value(local_root, "rev-parse", "--short", "HEAD")
+                print(
+                    "[dry-run] 提交前将通过 git 同步远程："
+                    f" host={host.ssh_name} remote_dir={remote_dir} branch={branch} commit={short_commit}"
+                )
+            else:
+                sync_git_worktree(host, local_root=local_root, remote_dir=remote_dir)
+        else:
+            sync_worktree(
+                host,
+                local_root=local_root,
+                remote_dir=remote_dir,
+                dry_run=args.dry_run,
+                delete=False,
+            )
 
     run_name = slugify(args.name or command.split()[0])
     timestamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -496,7 +575,13 @@ def build_parser() -> argparse.ArgumentParser:
     sync = subparsers.add_parser("sync", help="同步当前本地 worktree 到远程")
     sync.add_argument("host", choices=sorted(HOSTS))
     sync.add_argument("--remote-dir", help="显式指定远程 worktree 目录")
-    sync.add_argument("--dry-run", action="store_true", help="只展示 rsync 会同步什么")
+    sync.add_argument(
+        "--method",
+        choices=("git", "rsync"),
+        default="git",
+        help="git 同步已提交 HEAD；rsync 临时同步未提交文件",
+    )
+    sync.add_argument("--dry-run", action="store_true", help="只展示将执行的同步动作")
     sync.add_argument(
         "--delete",
         action="store_true",
@@ -509,7 +594,13 @@ def build_parser() -> argparse.ArgumentParser:
     submit.add_argument("--name", help="实验短名称，会进入 tmux session/run id")
     submit.add_argument("--gpus", help="覆盖 CUDA_VISIBLE_DEVICES")
     submit.add_argument("--remote-dir", help="显式指定远程 worktree 目录")
-    submit.add_argument("--sync", action="store_true", help="提交前先 rsync 当前 worktree")
+    submit.add_argument("--sync", action="store_true", help="提交前先同步当前 worktree")
+    submit.add_argument(
+        "--sync-method",
+        choices=("git", "rsync"),
+        default="git",
+        help="submit --sync 时的同步方式",
+    )
     submit.add_argument("--dry-run", action="store_true", help="只打印远程脚本，不提交")
     submit.add_argument("--allow-limited", action="store_true", help="允许使用轻量节点")
     submit.add_argument("--shell", help="直接传入一整段 shell 命令")

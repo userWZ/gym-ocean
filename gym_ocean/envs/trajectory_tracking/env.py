@@ -238,8 +238,8 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         task_step_info: Dict[str, Any],
     ) -> Dict[str, Any]:
         """构建完整的 state_dict。"""
-        pos_err_norm = float(np.linalg.norm(self.tracker.position_error))
-        vel_err_norm = float(np.linalg.norm(self.tracker.velocity_error))
+        position_error_magnitude = float(np.linalg.norm(self.tracker.position_error))
+        velocity_error_magnitude = float(np.linalg.norm(self.tracker.velocity_error))
 
         duration = self._trajectory.duration
         time_progress = min(self.current_time / duration, 1.0) if duration > 0 else 0.0
@@ -256,8 +256,8 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             "cross_track_error": self.tracker.cross_track_error,
             "position_error": self.tracker.position_error,
             "velocity_error": self.tracker.velocity_error,
-            "position_error_norm": pos_err_norm,
-            "velocity_error_norm": vel_err_norm,
+            "position_error_magnitude": position_error_magnitude,
+            "velocity_error_magnitude": velocity_error_magnitude,
             "heading_error": self.tracker.heading_error,
             "pitch_error": self.tracker.pitch_error,
             "roll": self.vehicle.roll,
@@ -358,7 +358,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
         """失败：位置误差过大 / 终点未到达 / 碰撞 / 步数用尽 / 姿态异常。"""
-        pos_err = state_dict.get("position_error_norm", 0.0)
+        pos_err = state_dict.get("position_error_magnitude", 0.0)
         if pos_err > self._max_position_error:
             self.termination_tracker.set_truncated(
                 TerminationReason.CROSS_TRACK_EXCEEDED,

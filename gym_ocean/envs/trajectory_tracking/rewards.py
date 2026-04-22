@@ -90,8 +90,8 @@ class TrajectoryTrackingReward:
         return components
 
     def _compute_tracking(self, s: Dict[str, Any]) -> float:
-        pos_err = s.get("position_error_norm", 0.0)
-        vel_err = s.get("velocity_error_norm", 0.0)
+        pos_err = s.get("position_error_magnitude", 0.0)
+        vel_err = s.get("velocity_error_magnitude", 0.0)
         heading_err = abs(s.get("heading_error", 0.0))
 
         r_pos = -self.k_position * np.tanh(pos_err / self.position_scale)

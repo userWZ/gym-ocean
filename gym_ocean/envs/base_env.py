@@ -101,6 +101,8 @@ class BaseAUVEnv(gym.Env, ABC):
             from ..config import resolve_task_config
 
             self.task_config = resolve_task_config(self.task_name, {})
+        self._config_seed = self._resolve_config_seed()
+        self._config_seed_consumed = False
 
         # 子系统初始化
         self._initialize_vehicle()
@@ -234,17 +236,18 @@ class BaseAUVEnv(gym.Env, ABC):
 
         流程：种子 → 世界生成 → 任务初始化 → 载具出生 → 障碍物 → 传感器就绪。
         """
-        effective_seed = self._resolve_reset_seed(seed)
-        self._episode_seed = effective_seed
-        super().reset(seed=effective_seed)
-        if effective_seed is not None:
-            np.random.seed(effective_seed % (2**31))
-            self.environs_config.seed = effective_seed
-            if hasattr(self.environs_config.current, "seed"):
-                self.environs_config.current.seed = effective_seed
+        reset_seed = self._resolve_reset_seed(seed)
+        self._config_seed_consumed = True
+        super().reset(seed=reset_seed)
+        self._episode_seed = self._resolve_episode_seed(reset_seed)
 
         # 世界生成
-        self._environs = self._environs_generator.generate(self.environs_config)
+        terrain_rng = np.random.default_rng(self._get_component_seed("terrain"))
+        self._environs = self._environs_generator.generate(
+            self.environs_config,
+            terrain_rng=terrain_rng,
+            current_seed=self._get_component_seed("current"),
+        )
         self.obstacles = []
         self.current = self._environs.current
         self.terrain = self._environs.terrain
@@ -681,11 +684,8 @@ class BaseAUVEnv(gym.Env, ABC):
             rng=self.np_random,
         )
 
-    def _resolve_reset_seed(self, seed: Optional[int]) -> Optional[int]:
-        """解析本回合有效种子，显式 reset(seed) 优先于配置种子。"""
-        if seed is not None:
-            return int(seed)
-
+    def _resolve_config_seed(self) -> Optional[int]:
+        """解析配置中的主 seed；仅作为环境首次 reset 的默认 seed。"""
         task_seed = getattr(self.task_config, "seed", None)
         if task_seed is not None:
             return int(task_seed)
@@ -695,6 +695,24 @@ class BaseAUVEnv(gym.Env, ABC):
             return int(env_seed)
 
         return None
+
+    def _resolve_reset_seed(self, seed: Optional[int]) -> Optional[int]:
+        """解析 Gymnasium reset(seed) 使用的 seed。
+
+        显式 reset(seed) 优先；配置 seed 只在第一次 reset() 时初始化主 RNG，
+        后续无参 reset() 沿用并推进同一条随机流。
+        """
+        if seed is not None:
+            return int(seed)
+        if not self._config_seed_consumed:
+            return self._config_seed
+        return None
+
+    def _resolve_episode_seed(self, reset_seed: Optional[int]) -> int:
+        """为本回合派生稳定的组件 seed 根。"""
+        if reset_seed is not None:
+            return int(reset_seed) % (2**32)
+        return int(self.np_random.integers(0, 2**32, dtype=np.uint32))
 
     def _get_component_seed(self, component_name: str) -> Optional[int]:
         """从回合 seed 派生组件 seed，避免传感器扰动主 RNG 流。"""

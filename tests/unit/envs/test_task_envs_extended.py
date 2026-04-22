@@ -39,6 +39,22 @@ class TestPathFollowingEnvExtended:
         assert env.tracker.progress >= 0
 
     @pytest.mark.unit
+    def test_task_state_uses_raw_heading_errors(self, env):
+        """测试任务状态使用原始航向/俯仰误差。"""
+        env.reset(seed=42)
+        env.tracker.heading_error = np.pi / 2
+        env.tracker.pitch_error = -np.pi / 3
+
+        state = env._build_task_state(
+            {},
+            env.tracker.progress,
+            {"waypoints": {"all_reached": False, "goal_distance": 10.0}},
+        )
+
+        assert state["chi_error"] == pytest.approx(np.pi / 2)
+        assert state["upsilon_error"] == pytest.approx(-np.pi / 3)
+
+    @pytest.mark.unit
     def test_reward_info(self, env):
         """测试奖励信息。"""
         env.reset(seed=42)
@@ -128,6 +144,20 @@ class TestTrajectoryTrackingEnv:
         assert hasattr(env, "trajectory") or hasattr(env, "_trajectory")
 
     @pytest.mark.unit
+    def test_task_state_uses_error_magnitude_names(self, env):
+        """测试轨迹状态使用原始误差长度命名。"""
+        env.reset(seed=42)
+        env.tracker.position_error = np.array([3.0, 4.0, 0.0])
+        env.tracker.velocity_error = np.array([0.0, 0.0, -2.0])
+
+        state = env._build_task_state({}, 0.0, {})
+
+        assert state["position_error_magnitude"] == pytest.approx(5.0)
+        assert state["velocity_error_magnitude"] == pytest.approx(2.0)
+        assert "position_error_norm" not in state
+        assert "velocity_error_norm" not in state
+
+    @pytest.mark.unit
     def test_terminal_success_requires_goal_threshold(self, env):
         """测试轨迹结束时必须满足终点误差阈值才算成功。"""
         env.reset(seed=42)
@@ -149,7 +179,7 @@ class TestTrajectoryTrackingEnv:
         fail_state = {
             "trajectory_complete": True,
             "terminal_goal_reached": False,
-            "position_error_norm": env._goal_threshold * 1.2,
+            "position_error_magnitude": env._goal_threshold * 1.2,
             "goal_distance": env._goal_threshold * 1.2,
             "heading_error": 0.0,
         }
@@ -158,17 +188,54 @@ class TestTrajectoryTrackingEnv:
         assert env.get_termination_reason().value == "goal_not_reached"
 
     @pytest.mark.unit
-    def test_task_config_seed_controls_trajectory(self):
-        """测试 task_config.seed 在未显式传入 reset(seed) 时仍可复现轨迹。"""
+    def test_config_seed_initializes_rng_once(self):
+        """测试配置 seed 只初始化随机流一次，后续 reset() 会继续推进。"""
+        from gym_ocean.config import Config
+        from gym_ocean.envs import TrajectoryTrackingEnv
+
+        def make_config():
+            return Config.from_dict(
+                {
+                    "task": "trajectory_tracking",
+                    "env": {"current": "calm", "terrain": "flat", "seed": 123},
+                    "task_config": {
+                        "seed": 123,
+                        "trajectory_type": "straight",
+                        "randomness": 1.0,
+                        "enable_fls": False,
+                    },
+                }
+            )
+
+        env_a = TrajectoryTrackingEnv(env_config=make_config(), render_mode=None)
+        env_b = TrajectoryTrackingEnv(env_config=make_config(), render_mode=None)
+
+        try:
+            env_a.reset()
+            first_velocity_a = env_a._trajectory.velocity(0.0).copy()
+
+            env_b.reset()
+            first_velocity_b = env_b._trajectory.velocity(0.0).copy()
+            np.testing.assert_allclose(first_velocity_a, first_velocity_b, atol=1e-10)
+
+            env_a.reset()
+            second_velocity_a = env_a._trajectory.velocity(0.0).copy()
+            assert not np.allclose(first_velocity_a, second_velocity_a)
+        finally:
+            env_a.close()
+            env_b.close()
+
+    @pytest.mark.unit
+    def test_explicit_reset_seed_does_not_persist_to_later_unseeded_resets(self):
+        """测试显式 reset(seed) 不会写回配置并污染后续非显式 reset。"""
         from gym_ocean.config import Config
         from gym_ocean.envs import TrajectoryTrackingEnv
 
         config = Config.from_dict(
             {
                 "task": "trajectory_tracking",
-                "env": {"current": "calm", "terrain": "flat", "seed": 123},
+                "env": {"current": "calm", "terrain": "flat"},
                 "task_config": {
-                    "seed": 123,
                     "trajectory_type": "straight",
                     "randomness": 1.0,
                     "enable_fls": False,
@@ -178,11 +245,19 @@ class TestTrajectoryTrackingEnv:
 
         env = TrajectoryTrackingEnv(env_config=config, render_mode=None)
         try:
+            env.reset(seed=123)
+            seeded_velocity = env._trajectory.velocity(0.0).copy()
+
+            assert env.env_config.env.seed is None
+            assert env.env_config.env.current.seed is None
+
             env.reset()
-            vel1 = env._trajectory.velocity(0.0).copy()
-            env.reset()
-            vel2 = env._trajectory.velocity(0.0).copy()
-            np.testing.assert_allclose(vel1, vel2, atol=1e-10)
+            unseeded_velocity = env._trajectory.velocity(0.0).copy()
+
+            assert env._episode_seed is not None
+            assert env.env_config.env.seed is None
+            assert env.env_config.env.current.seed is None
+            assert not np.allclose(seeded_velocity, unseeded_velocity)
         finally:
             env.close()
 
@@ -278,7 +353,9 @@ class TestDepthTrackingEnv:
             env._target_depth = env._depth_range[1]
 
             obs = env._get_observation()
-            expected_rate = abs(env._depth_range[1] - env._depth_range[0]) / env.env_config.step_size
+            expected_rate = (
+                abs(env._depth_range[1] - env._depth_range[0]) / env.env_config.step_size
+            )
 
             assert abs(obs[-1]) == pytest.approx(expected_rate)
             assert env.observation_space.high[-1] >= expected_rate
@@ -329,6 +406,26 @@ class TestTerrainFollowingEnv:
         env.reset(seed=42)
 
         assert env.terrain is not None
+
+    @pytest.mark.unit
+    def test_task_state_uses_raw_heading_errors(self, env):
+        """测试任务状态使用原始航向/俯仰误差。"""
+        env.reset(seed=42)
+        env.tracker.heading_error = -np.pi / 2
+        env.tracker.pitch_error = np.pi / 4
+        clearance = env._compute_clearance()
+
+        state = env._build_task_state(
+            {},
+            env.tracker.progress,
+            {
+                "waypoints": {"all_reached": False, "goal_distance": 10.0},
+                "clearance": clearance,
+            },
+        )
+
+        assert state["chi_error"] == pytest.approx(-np.pi / 2)
+        assert state["upsilon_error"] == pytest.approx(np.pi / 4)
 
     @pytest.mark.unit
     def test_clearance_tracking(self, env):

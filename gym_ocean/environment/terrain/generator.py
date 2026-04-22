@@ -29,6 +29,7 @@ Usage:
 """
 
 from typing import Tuple, Optional, List, Dict, Any
+
 try:
     from typing import Literal
 except ImportError:
@@ -69,6 +70,7 @@ class TerrainGenerator:
         terrain_data: np.ndarray,
         x_bounds: Tuple[float, float],
         y_bounds: Tuple[float, float],
+        rng: Optional[np.random.Generator] = None,
     ):
         """
         Initialize generator with raw terrain data.
@@ -81,13 +83,18 @@ class TerrainGenerator:
         self._modified_data = terrain_data.copy()
         self.x_bounds = x_bounds
         self.y_bounds = y_bounds
+        self._rng = rng if rng is not None else np.random.default_rng()
 
         self._x = np.linspace(x_bounds[0], x_bounds[1], terrain_data.shape[0])
         self._y = np.linspace(y_bounds[0], y_bounds[1], terrain_data.shape[1])
-        self._X, self._Y = np.meshgrid(self._x, self._y, indexing='ij')
+        self._X, self._Y = np.meshgrid(self._x, self._y, indexing="ij")
 
     @classmethod
-    def from_terrain(cls, terrain: 'Terrain') -> 'TerrainGenerator':
+    def from_terrain(
+        cls,
+        terrain: "Terrain",
+        rng: Optional[np.random.Generator] = None,
+    ) -> "TerrainGenerator":
         """
         Create generator from a Terrain object.
 
@@ -101,6 +108,7 @@ class TerrainGenerator:
             terrain.terrain_data,
             (terrain.x_min, terrain.x_max),
             (terrain.y_min, terrain.y_max),
+            rng=rng,
         )
 
     @classmethod
@@ -112,7 +120,8 @@ class TerrainGenerator:
         features: Optional[List[Dict[str, Any]]] = None,
         resolution: int = 100,
         noise_amplitude: float = 0.0,
-    ) -> 'Terrain':
+        rng: Optional[np.random.Generator] = None,
+    ) -> "Terrain":
         """
         Generate terrain with geological features.
 
@@ -137,38 +146,38 @@ class TerrainGenerator:
         terrain = Terrain.generate_flat(x_bounds, y_bounds, base_z, resolution)
 
         if features:
-            generator = cls.from_terrain(terrain)
+            generator = cls.from_terrain(terrain, rng=rng)
 
             for feature in features:
-                ftype = feature.get('type', '').lower()
+                ftype = feature.get("type", "").lower()
 
-                if ftype == 'seamount':
+                if ftype == "seamount":
                     generator.add_seamount(
-                        center=feature.get('center', (0, 0)),
-                        height=feature.get('height', 20),
-                        radius=feature.get('radius', 30),
-                        shape=feature.get('shape', 'gaussian')
+                        center=feature.get("center", (0, 0)),
+                        height=feature.get("height", 20),
+                        radius=feature.get("radius", 30),
+                        shape=feature.get("shape", "gaussian"),
                     )
-                elif ftype == 'canyon':
+                elif ftype == "canyon":
                     generator.add_canyon(
-                        start=feature.get('start', (0, 0)),
-                        end=feature.get('end', (100, 0)),
-                        depth=feature.get('depth', 20),
-                        width=feature.get('width', 20)
+                        start=feature.get("start", (0, 0)),
+                        end=feature.get("end", (100, 0)),
+                        depth=feature.get("depth", 20),
+                        width=feature.get("width", 20),
                     )
-                elif ftype == 'ridge':
+                elif ftype == "ridge":
                     generator.add_ridge(
-                        start=feature.get('start', (0, 0)),
-                        end=feature.get('end', (100, 0)),
-                        height=feature.get('height', 15),
-                        width=feature.get('width', 30)
+                        start=feature.get("start", (0, 0)),
+                        end=feature.get("end", (100, 0)),
+                        height=feature.get("height", 15),
+                        width=feature.get("width", 30),
                     )
-                elif ftype == 'shelf':
+                elif ftype == "shelf":
                     generator.add_continental_shelf(
-                        position=feature.get('position', 0),
-                        transition_width=feature.get('width', 30),
-                        shallow_z=feature.get('shallow_z', -20),
-                        deep_z=feature.get('deep_z', -80)
+                        position=feature.get("position", 0),
+                        transition_width=feature.get("width", 30),
+                        shallow_z=feature.get("shallow_z", -20),
+                        deep_z=feature.get("deep_z", -80),
                     )
 
             if noise_amplitude > 0:
@@ -183,8 +192,8 @@ class TerrainGenerator:
         center: Position2D,
         height: float,
         radius: float,
-        shape: Literal['gaussian', 'cone', 'plateau'] = 'gaussian'
-    ) -> 'TerrainGenerator':
+        shape: Literal["gaussian", "cone", "plateau"] = "gaussian",
+    ) -> "TerrainGenerator":
         """
         Add a seamount (underwater volcanic mountain).
 
@@ -202,29 +211,23 @@ class TerrainGenerator:
             Self for method chaining
         """
         cx, cy = center
-        dist = np.sqrt((self._X - cx)**2 + (self._Y - cy)**2)
+        dist = np.sqrt((self._X - cx) ** 2 + (self._Y - cy) ** 2)
 
-        if shape == 'gaussian':
+        if shape == "gaussian":
             sigma = radius / 3.0
             feature = height * np.exp(-(dist**2) / (2 * sigma**2))
 
-        elif shape == 'cone':
-            feature = np.where(
-                dist < radius,
-                height * (1 - dist / radius),
-                0
-            )
+        elif shape == "cone":
+            feature = np.where(dist < radius, height * (1 - dist / radius), 0)
 
-        elif shape == 'plateau':
+        elif shape == "plateau":
             flat_radius = radius * 0.6
             feature = np.where(
                 dist < flat_radius,
                 height,
                 np.where(
-                    dist < radius,
-                    height * (1 - (dist - flat_radius) / (radius - flat_radius)),
-                    0
-                )
+                    dist < radius, height * (1 - (dist - flat_radius) / (radius - flat_radius)), 0
+                ),
             )
         else:
             feature = np.zeros_like(self._X)
@@ -234,12 +237,8 @@ class TerrainGenerator:
         return self
 
     def add_canyon(
-        self,
-        start: Position2D,
-        end: Position2D,
-        depth: float,
-        width: float
-    ) -> 'TerrainGenerator':
+        self, start: Position2D, end: Position2D, depth: float, width: float
+    ) -> "TerrainGenerator":
         """
         Add a submarine canyon.
 
@@ -268,13 +267,11 @@ class TerrainGenerator:
         closest_x = x0 + t * dx
         closest_y = y0 + t * dy
 
-        dist_to_line = np.sqrt((self._X - closest_x)**2 + (self._Y - closest_y)**2)
+        dist_to_line = np.sqrt((self._X - closest_x) ** 2 + (self._Y - closest_y) ** 2)
 
         half_width = width / 2
         canyon_depth = np.where(
-            dist_to_line < half_width,
-            depth * (1 - dist_to_line / half_width),
-            0
+            dist_to_line < half_width, depth * (1 - dist_to_line / half_width), 0
         )
 
         taper = np.sin(t * np.pi)
@@ -285,12 +282,8 @@ class TerrainGenerator:
         return self
 
     def add_ridge(
-        self,
-        start: Position2D,
-        end: Position2D,
-        height: float,
-        width: float
-    ) -> 'TerrainGenerator':
+        self, start: Position2D, end: Position2D, height: float, width: float
+    ) -> "TerrainGenerator":
         """
         Add an ocean ridge.
 
@@ -317,7 +310,7 @@ class TerrainGenerator:
         closest_x = x0 + t * dx
         closest_y = y0 + t * dy
 
-        dist_to_line = np.sqrt((self._X - closest_x)**2 + (self._Y - closest_y)**2)
+        dist_to_line = np.sqrt((self._X - closest_x) ** 2 + (self._Y - closest_y) ** 2)
 
         sigma = width / 4
         ridge_height = height * np.exp(-(dist_to_line**2) / (2 * sigma**2))
@@ -335,8 +328,8 @@ class TerrainGenerator:
         transition_width: float = 30.0,
         shallow_z: float = -20.0,
         deep_z: float = -80.0,
-        direction: Literal['north', 'south', 'east', 'west'] = 'north'
-    ) -> 'TerrainGenerator':
+        direction: Literal["north", "south", "east", "west"] = "north",
+    ) -> "TerrainGenerator":
         """
         Add a continental shelf transition.
 
@@ -352,12 +345,12 @@ class TerrainGenerator:
         Returns:
             Self for method chaining
         """
-        if direction in ['north', 'south']:
+        if direction in ["north", "south"]:
             coord = self._X
         else:
             coord = self._Y
 
-        if direction in ['south', 'west']:
+        if direction in ["south", "west"]:
             coord = -coord
             position = -position
 
@@ -370,11 +363,7 @@ class TerrainGenerator:
 
         return self
 
-    def add_noise(
-        self,
-        amplitude: float = 2.0,
-        smoothness: float = 1.0
-    ) -> 'TerrainGenerator':
+    def add_noise(self, amplitude: float = 2.0, smoothness: float = 1.0) -> "TerrainGenerator":
         """
         Add random noise for natural roughness.
 
@@ -385,11 +374,12 @@ class TerrainGenerator:
         Returns:
             Self for method chaining
         """
-        noise = np.random.randn(*self._modified_data.shape) * amplitude
+        noise = self._rng.normal(0.0, amplitude, size=self._modified_data.shape)
 
         if smoothness > 0:
             try:
                 from scipy.ndimage import gaussian_filter
+
                 noise = gaussian_filter(noise, sigma=smoothness)
             except ImportError:
                 pass
@@ -404,8 +394,9 @@ class TerrainGenerator:
         height_range: Tuple[float, float] = (3.0, 15.0),
         radius_range: Tuple[float, float] = (5.0, 20.0),
         positions: Optional[np.ndarray] = None,
-        seed: Optional[int] = None
-    ) -> 'TerrainGenerator':
+        seed: Optional[int] = None,
+        rng: Optional[np.random.Generator] = None,
+    ) -> "TerrainGenerator":
         """
         添加海底岩石群（作为静态障碍物的替代方案）。
 
@@ -415,12 +406,15 @@ class TerrainGenerator:
             radius_range: 岩石半径范围 (min, max) 米
             positions: 可选的指定位置数组 (n, 2)
             seed: 随机种子
+            rng: 随机数生成器，优先级低于 seed
 
         Returns:
             Self for method chaining
         """
         if seed is not None:
-            np.random.seed(seed)
+            rng = np.random.default_rng(seed)
+        elif rng is None:
+            rng = self._rng
 
         x_min, x_max = self.x_bounds
         y_min, y_max = self.y_bounds
@@ -430,16 +424,16 @@ class TerrainGenerator:
             n_rocks = len(positions)
         else:
             margin = max(radius_range) * 2
-            x_positions = np.random.uniform(x_min + margin, x_max - margin, n_rocks)
-            y_positions = np.random.uniform(y_min + margin, y_max - margin, n_rocks)
+            x_positions = rng.uniform(x_min + margin, x_max - margin, n_rocks)
+            y_positions = rng.uniform(y_min + margin, y_max - margin, n_rocks)
             positions = np.column_stack([x_positions, y_positions])
 
         for i in range(n_rocks):
             cx, cy = positions[i]
-            height = np.random.uniform(*height_range)
-            radius = np.random.uniform(*radius_range)
+            height = rng.uniform(*height_range)
+            radius = rng.uniform(*radius_range)
 
-            shape = np.random.choice(['gaussian', 'cone', 'plateau'], p=[0.5, 0.3, 0.2])
+            shape = rng.choice(["gaussian", "cone", "plateau"], p=[0.5, 0.3, 0.2])
 
             self.add_seamount(center=(cx, cy), height=height, radius=radius, shape=shape)
 
@@ -453,8 +447,8 @@ class TerrainGenerator:
         height_range: Tuple[float, float] = (2.0, 10.0),
         radius_range: Tuple[float, float] = (3.0, 12.0),
         density_falloff: bool = True,
-        seed: Optional[int] = None
-    ) -> 'TerrainGenerator':
+        seed: Optional[int] = None,
+    ) -> "TerrainGenerator":
         """
         在指定区域添加岩石群（岩石密度从中心向外递减）。
 
@@ -470,20 +464,19 @@ class TerrainGenerator:
         Returns:
             Self for method chaining
         """
-        if seed is not None:
-            np.random.seed(seed)
+        rng = np.random.default_rng(seed) if seed is not None else self._rng
 
         cx, cy = center
         positions = []
 
         for _ in range(n_rocks):
             if density_falloff:
-                r = np.abs(np.random.normal(0, field_radius / 2))
+                r = np.abs(rng.normal(0, field_radius / 2))
                 r = min(r, field_radius)
             else:
-                r = np.random.uniform(0, field_radius)
+                r = rng.uniform(0, field_radius)
 
-            theta = np.random.uniform(0, 2 * np.pi)
+            theta = rng.uniform(0, 2 * np.pi)
             x = cx + r * np.cos(theta)
             y = cy + r * np.sin(theta)
             positions.append([x, y])
@@ -493,15 +486,12 @@ class TerrainGenerator:
             height_range=height_range,
             radius_range=radius_range,
             positions=np.array(positions),
-            seed=None
+            rng=rng,
         )
 
     def add_fractal(
-        self,
-        scale: float = 10.0,
-        octaves: int = 4,
-        persistence: float = 0.5
-    ) -> 'TerrainGenerator':
+        self, scale: float = 10.0, octaves: int = 4, persistence: float = 0.5
+    ) -> "TerrainGenerator":
         """
         Add fractal noise for realistic terrain variation.
 
@@ -526,9 +516,9 @@ class TerrainGenerator:
             ny = self._Y * frequency / y_range
 
             noise = (
-                np.sin(nx * np.pi) * np.cos(ny * np.pi) +
-                np.sin(nx * np.pi * 1.5) * np.cos(ny * np.pi * 1.5) +
-                np.sin(nx * np.pi * 2.3) * np.cos(ny * np.pi * 2.3)
+                np.sin(nx * np.pi) * np.cos(ny * np.pi)
+                + np.sin(nx * np.pi * 1.5) * np.cos(ny * np.pi * 1.5)
+                + np.sin(nx * np.pi * 2.3) * np.cos(ny * np.pi * 2.3)
             ) / 3
 
             fractal += amplitude * noise
@@ -537,18 +527,17 @@ class TerrainGenerator:
 
         return self
 
-    def build(self) -> 'Terrain':
+    def build(self) -> "Terrain":
         """
         Build and return the modified terrain.
 
         Returns:
             New Terrain object with all applied modifications
         """
-       
 
         return Terrain(
             terrain_data=self._modified_data,
             x_bounds=self.x_bounds,
             y_bounds=self.y_bounds,
-            resolution=self._modified_data.shape[0]
+            resolution=self._modified_data.shape[0],
         )

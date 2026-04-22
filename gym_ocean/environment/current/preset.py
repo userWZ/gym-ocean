@@ -8,7 +8,7 @@ Provides:
 """
 
 from copy import deepcopy
-from typing import Any, Dict, List, Tuple, TYPE_CHECKING
+from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 import numpy as np
 
@@ -253,6 +253,7 @@ class CurrentPreset:
         bounds: "BoundsConfig",
         terrain: Any,
         obstacles: List[Any] = None,
+        seed: Optional[int] = None,
     ) -> Current:
         """
         Create Current from global CurrentConfig.
@@ -262,6 +263,7 @@ class CurrentPreset:
             bounds: BoundsConfig with x/y/z bounds
             terrain: Terrain object (or None)
             obstacles: Obstacle list
+            seed: Optional episode-derived seed. Overrides config.seed when provided.
 
         Returns:
             Current instance
@@ -271,12 +273,8 @@ class CurrentPreset:
 
         preset_name = config.preset
         current_config = get_preset(preset_name)
-        configured_seed = getattr(config, "seed", None)
-        current_seed = (
-            int(configured_seed)
-            if configured_seed is not None
-            else int(np.random.randint(0, 2**31))
-        )
+        configured_seed = seed if seed is not None else getattr(config, "seed", None)
+        current_seed = int(configured_seed) if configured_seed is not None else None
         current_rng = np.random.default_rng(current_seed)
 
         if not current_config.eddy_field.enabled:

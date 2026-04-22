@@ -191,7 +191,6 @@ class PathFollowingEnv(BaseAUVEnv):
         task_step_info: Dict[str, Any],
     ) -> Dict[str, Any]:
         """构建任务状态字典。"""
-        norm = self.tracker.get_normalized_errors()
         waypoint_info = task_step_info["waypoints"]
 
         return {
@@ -200,8 +199,8 @@ class PathFollowingEnv(BaseAUVEnv):
             "cross_track_error": self.tracker.cross_track_error,
             "heading_error": self.tracker.heading_error,
             "pitch_error": self.tracker.pitch_error,
-            "chi_error": norm["heading_error_norm"],
-            "upsilon_error": norm["pitch_error_norm"],
+            "chi_error": self.tracker.heading_error,
+            "upsilon_error": self.tracker.pitch_error,
             "reached_goal": waypoint_info.get("all_reached", False),
             "goal_distance": waypoint_info.get("goal_distance", 0.0),
         }

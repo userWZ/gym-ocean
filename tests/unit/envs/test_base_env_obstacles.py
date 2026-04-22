@@ -193,7 +193,7 @@ def world_stub():
 def test_reset_generates_obstacles_after_task_scene_and_spawn_setup(world_stub):
     """障碍物生成应在任务场景和出生点确定后，使用显式上下文。"""
     env = _DummyResetEnv()
-    env._environs_generator = SimpleNamespace(generate=lambda cfg: world_stub)
+    env._environs_generator = SimpleNamespace(generate=lambda cfg, **kwargs: world_stub)
 
     captured: Dict[str, Optional[np.ndarray]] = {}
 

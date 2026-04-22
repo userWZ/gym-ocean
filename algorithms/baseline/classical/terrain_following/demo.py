@@ -18,12 +18,12 @@ from pathlib import Path
 import numpy as np
 
 # Add project root to path
-project_root = Path(__file__).parent.parent.parent.parent
+project_root = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(project_root))
 
 from gym_ocean.envs.terrain_following import TerrainFollowingEnv
 from gym_ocean.visualization import AUVVisualizer
-from baselines.classical.terrain_following.pid import PIDController
+from algorithms.baseline.classical.terrain_following.pid import PIDController
 
 
 def run_demo(args):
@@ -178,4 +178,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-

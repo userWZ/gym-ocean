@@ -56,15 +56,15 @@ class DockingEnv(BaseAUVEnv):
         - 接触速度 ≤ max_contact_velocity (默认 0.3 m/s)
     """
 
-    task_name = 'docking'
+    task_name = "docking"
 
     REWARD_SCHEMA = {
-        'distance': (3.0, False),
-        'alignment': (1.0, True),
-        'speed': (0.3, True),
-        'corridor': (0.5, False),
-        'collision': (20.0, True),
-        'contact': (200.0, False),
+        "distance": (3.0, False),
+        "alignment": (1.0, True),
+        "speed": (0.3, True),
+        "corridor": (0.5, False),
+        "collision": (20.0, True),
+        "contact": (200.0, False),
     }
 
     def __init__(self, docking_position: Optional[np.ndarray] = None, *args, **kwargs):
@@ -81,11 +81,11 @@ class DockingEnv(BaseAUVEnv):
         self._reward_weights = self._load_reward_weights()
 
         cone_cfg = self.task_config.approach_cone or {}
-        cone_angle = cone_cfg.get('angle', 30) if isinstance(cone_cfg, dict) else 30
+        cone_angle = cone_cfg.get("angle", 30) if isinstance(cone_cfg, dict) else 30
 
-        funnel_cfg = getattr(self.task_config, 'funnel', None) or {}
-        funnel_half_length = funnel_cfg.get('half_length', 2.0)
-        funnel_half_width = funnel_cfg.get('half_width', 0.5)
+        funnel_cfg = getattr(self.task_config, "funnel", None) or {}
+        funnel_half_length = funnel_cfg.get("half_length", 2.0)
+        funnel_half_width = funnel_cfg.get("half_width", 0.5)
 
         self.reward_model = DockingReward(
             weights=self._reward_weights,
@@ -100,11 +100,11 @@ class DockingEnv(BaseAUVEnv):
         )
 
         self._docking_position = self._external_docking_position
-        self._approach_phase = 'approach'
+        self._approach_phase = "approach"
 
         if self.task_config.enable_usbl:
-            usbl_preset = getattr(self.task_config, 'beacon_noise', 'no_noise')
-            usbl_cfg = USBLConfig.from_dict({'preset': usbl_preset})
+            usbl_preset = getattr(self.task_config, "beacon_noise", "no_noise")
+            usbl_cfg = USBLConfig.from_dict({"preset": usbl_preset})
             self.usbl = USBL(usbl_cfg)
         else:
             self.usbl = None
@@ -140,14 +140,14 @@ class DockingEnv(BaseAUVEnv):
             state[6] = 0.5
             return state
 
-        approach_dir = self.docking_station['approach_direction']
+        approach_dir = self.docking_station["approach_direction"]
 
         # Difficulty-dependent initialization
-        if self._difficulty == 'easy':
+        if self._difficulty == "easy":
             distance = self.np_random.uniform(3, 8)
             lateral_offset = self.np_random.uniform(-1.5, 1.5)
             heading_offset = self.np_random.uniform(-np.pi / 8, np.pi / 8)
-        elif self._difficulty == 'hard':
+        elif self._difficulty == "hard":
             distance = self.np_random.uniform(20, 40)
             lateral_offset = self.np_random.uniform(-10, 10)
             heading_offset = self.np_random.uniform(-np.pi, np.pi)
@@ -178,24 +178,44 @@ class DockingEnv(BaseAUVEnv):
         station_config = self.task_config.docking_station or {}
 
         self.docking_station = {
-            'type': station_config.get('type', 'cylinder'),
-            'radius': station_config.get('radius', 3.0),
-            'height': station_config.get('height', 2.0),
-            'dock_opening': station_config.get('dock_opening', {
-                'radius': 1.5, 'depth': 2.0,
-            }),
-            'approach_cone': self.task_config.approach_cone or station_config.get('approach_cone', {
-                'length': 15.0, 'angle': 30, 'visible': True,
-            }),
-            'beacons': self.task_config.beacons or station_config.get('beacons', {
-                'count': 4, 'radius': 0.4, 'color': 'yellow',
-            }),
-            'approach_direction': np.array([1, 0, 0]),
-            'randomization': self.task_config.randomization or station_config.get('randomization', {
-                'enabled': False,
-                'position': {'x_range': [30, 100], 'y_range': [-50, 50], 'z_range': [-40, -15]},
-                'direction': {'mode': 'fixed', 'fixed_direction': [1, 0, 0]},
-            }),
+            "type": station_config.get("type", "cylinder"),
+            "radius": station_config.get("radius", 3.0),
+            "height": station_config.get("height", 2.0),
+            "dock_opening": station_config.get(
+                "dock_opening",
+                {
+                    "radius": 1.5,
+                    "depth": 2.0,
+                },
+            ),
+            "approach_cone": self.task_config.approach_cone
+            or station_config.get(
+                "approach_cone",
+                {
+                    "length": 15.0,
+                    "angle": 30,
+                    "visible": True,
+                },
+            ),
+            "beacons": self.task_config.beacons
+            or station_config.get(
+                "beacons",
+                {
+                    "count": 4,
+                    "radius": 0.4,
+                    "color": "yellow",
+                },
+            ),
+            "approach_direction": np.array([1, 0, 0]),
+            "randomization": self.task_config.randomization
+            or station_config.get(
+                "randomization",
+                {
+                    "enabled": False,
+                    "position": {"x_range": [30, 100], "y_range": [-50, 50], "z_range": [-40, -15]},
+                    "direction": {"mode": "fixed", "fixed_direction": [1, 0, 0]},
+                },
+            ),
         }
 
     def _load_reward_weights(self) -> Dict[str, float]:
@@ -208,7 +228,7 @@ class DockingEnv(BaseAUVEnv):
 
     def _task_reset(self) -> Dict[str, Any]:
         self._randomize_docking_station()
-        self._approach_phase = 'approach'
+        self._approach_phase = "approach"
         self._dock_distance = self._max_distance
         self.reward_model.reset()
         if self.usbl is not None:
@@ -218,64 +238,73 @@ class DockingEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset()
+            self.dvl.reset(seed=self._get_component_seed("dvl"))
 
         return {
-            'task_name': self.task_name,
-            'docking_position': self._docking_position.tolist(),
-            'docking_distance_threshold': self._docking_distance_threshold,
-            'alignment_threshold': np.rad2deg(self._alignment_threshold),
-            'max_distance': self._max_distance,
-            'approach_direction': self.docking_station['approach_direction'].tolist(),
-            'difficulty': self._difficulty,
+            "task_name": self.task_name,
+            "docking_position": self._docking_position.tolist(),
+            "docking_distance_threshold": self._docking_distance_threshold,
+            "alignment_threshold": np.rad2deg(self._alignment_threshold),
+            "max_distance": self._max_distance,
+            "approach_direction": self.docking_station["approach_direction"].tolist(),
+            "difficulty": self._difficulty,
         }
 
     def _randomize_docking_station(self) -> None:
-        rand_config = self.docking_station.get('randomization', {})
+        rand_config = self.docking_station.get("randomization", {})
 
         if self._external_docking_position is not None:
             self._docking_position = np.asarray(self._external_docking_position)
-        elif rand_config.get('enabled', False):
-            pos_config = rand_config.get('position', {})
-            x = self.np_random.uniform(*pos_config.get('x_range', [30, 100]))
-            y = self.np_random.uniform(*pos_config.get('y_range', [-50, 50]))
-            z = self.np_random.uniform(*pos_config.get('z_range', [-40, -15]))
+        elif rand_config.get("enabled", False):
+            pos_config = rand_config.get("position", {})
+            x = self.np_random.uniform(*pos_config.get("x_range", [30, 100]))
+            y = self.np_random.uniform(*pos_config.get("y_range", [-50, 50]))
+            z = self.np_random.uniform(*pos_config.get("z_range", [-40, -15]))
             self._docking_position = np.array([x, y, z])
         else:
             self._docking_position = np.zeros(3)
 
-        if rand_config.get('enabled', False):
-            dir_config = rand_config.get('direction', {})
-            mode = dir_config.get('mode', 'fixed')
-            if mode == 'random_horizontal':
+        if rand_config.get("enabled", False):
+            dir_config = rand_config.get("direction", {})
+            mode = dir_config.get("mode", "fixed")
+            if mode == "random_horizontal":
                 angle = self.np_random.uniform(0, 2 * np.pi)
-                self.docking_station['approach_direction'] = np.array([np.cos(angle), np.sin(angle), 0])
-            elif mode == 'random_3d':
+                self.docking_station["approach_direction"] = np.array(
+                    [np.cos(angle), np.sin(angle), 0]
+                )
+            elif mode == "random_3d":
                 yaw = self.np_random.uniform(0, 2 * np.pi)
-                pitch_range = dir_config.get('pitch_range', [-15, 15])
+                pitch_range = dir_config.get("pitch_range", [-15, 15])
                 pitch = np.deg2rad(self.np_random.uniform(*pitch_range))
-                self.docking_station['approach_direction'] = np.array([
-                    np.cos(yaw) * np.cos(pitch), np.sin(yaw) * np.cos(pitch), np.sin(pitch),
-                ])
+                self.docking_station["approach_direction"] = np.array(
+                    [
+                        np.cos(yaw) * np.cos(pitch),
+                        np.sin(yaw) * np.cos(pitch),
+                        np.sin(pitch),
+                    ]
+                )
             else:
-                self.docking_station['approach_direction'] = np.array(
-                    dir_config.get('fixed_direction', [1, 0, 0])
+                self.docking_station["approach_direction"] = np.array(
+                    dir_config.get("fixed_direction", [1, 0, 0])
                 )
         else:
-            self.docking_station['approach_direction'] = np.array([1, 0, 0])
+            self.docking_station["approach_direction"] = np.array([1, 0, 0])
 
     def _get_obstacle_generation_context(self) -> Dict[str, Any]:
         if self._docking_position is None:
             return {}
         return {
-            'reference_points': np.asarray([self._docking_position]),
+            "reference_points": np.asarray([self._docking_position]),
         }
 
     def _on_reset_complete(self) -> None:
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
-                self.vehicle.position, self.vehicle.attitude,
-                self.terrain, self.obstacles, self.np_random,
+                self.vehicle.position,
+                self.vehicle.attitude,
+                self.terrain,
+                self.obstacles,
+                self.np_random,
             )
         self._corridor_info = self._compute_approach_corridor_info()
 
@@ -287,15 +316,24 @@ class DockingEnv(BaseAUVEnv):
         self._corridor_info = self._compute_approach_corridor_info()
 
         # Phase transitions
-        if distance <= self._docking_distance_threshold * 3 and alignment_error <= self._alignment_threshold * 2:
-            self._approach_phase = 'alignment'
-        if distance <= self._docking_distance_threshold * 1.5 and alignment_error <= self._alignment_threshold * 1.5:
-            self._approach_phase = 'docking'
+        if (
+            distance <= self._docking_distance_threshold * 3
+            and alignment_error <= self._alignment_threshold * 2
+        ):
+            self._approach_phase = "alignment"
+        if (
+            distance <= self._docking_distance_threshold * 1.5
+            and alignment_error <= self._alignment_threshold * 1.5
+        ):
+            self._approach_phase = "docking"
 
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
-                self.vehicle.position, self.vehicle.attitude,
-                self.terrain, self.obstacles, self.np_random,
+                self.vehicle.position,
+                self.vehicle.attitude,
+                self.terrain,
+                self.obstacles,
+                self.np_random,
             )
 
         contact_speed = float(np.linalg.norm(self.vehicle.velocity))
@@ -305,16 +343,16 @@ class DockingEnv(BaseAUVEnv):
         progress = max(0.0, 1 - distance / max(1.0, max_dist))
 
         return progress, {
-            'docking_distance': distance,
-            'docking_alignment': alignment_error,
-            'approach_phase': self._approach_phase,
-            'approach_speed': self._corridor_info.get('approach_speed', 0.0),
-            'lateral_speed': self._corridor_info.get('lateral_speed', 0.0),
-            'cone_deviation': self._corridor_info.get('cone_deviation', np.pi),
-            'along_distance': self._corridor_info.get('along_distance', distance),
-            'lateral_distance': self._corridor_info.get('lateral_distance', 0.0),
-            'contact_speed': contact_speed,
-            'entry_angle': entry_angle,
+            "docking_distance": distance,
+            "docking_alignment": alignment_error,
+            "approach_phase": self._approach_phase,
+            "approach_speed": self._corridor_info.get("approach_speed", 0.0),
+            "lateral_speed": self._corridor_info.get("lateral_speed", 0.0),
+            "cone_deviation": self._corridor_info.get("cone_deviation", np.pi),
+            "along_distance": self._corridor_info.get("along_distance", distance),
+            "lateral_distance": self._corridor_info.get("lateral_distance", 0.0),
+            "contact_speed": contact_speed,
+            "entry_angle": entry_angle,
         }
 
     def _build_task_state(
@@ -325,24 +363,28 @@ class DockingEnv(BaseAUVEnv):
     ) -> Dict[str, Any]:
         return {
             **task_step_info,
-            'docking_position': self._docking_position,
-            'progress': progress,
+            "docking_position": self._docking_position,
+            "progress": progress,
         }
 
     def _build_task_observation(self) -> list:
         parts = []
         if self.usbl is not None:
             if self._docking_position is not None:
-                parts.append(self.usbl.to_observation(
-                    self.vehicle.position, self.vehicle.attitude,
-                    self._docking_position, self.np_random,
-                ))
+                parts.append(
+                    self.usbl.to_observation(
+                        self.vehicle.position,
+                        self.vehicle.attitude,
+                        self._docking_position,
+                        self.np_random,
+                    )
+                )
             else:
                 parts.append(np.zeros(self.usbl.observation_size, dtype=np.float32))
 
-        approach_speed = self._corridor_info.get('approach_speed', 0.0)
-        lateral_speed = self._corridor_info.get('lateral_speed', 0.0)
-        cone_dev = self._corridor_info.get('cone_deviation', np.pi)
+        approach_speed = self._corridor_info.get("approach_speed", 0.0)
+        lateral_speed = self._corridor_info.get("lateral_speed", 0.0)
+        cone_dev = self._corridor_info.get("cone_deviation", np.pi)
 
         parts.append(np.array([approach_speed, lateral_speed], dtype=np.float32))
         parts.append(np.array([cone_dev], dtype=np.float32))
@@ -372,15 +414,15 @@ class DockingEnv(BaseAUVEnv):
         """计算 AUV 相对理想进近走廊的位置和速度信息。"""
         if self._docking_position is None:
             return {
-                'cone_deviation': np.pi,
-                'approach_speed': 0.0,
-                'lateral_speed': 0.0,
-                'along_distance': 0.0,
-                'lateral_distance': 0.0,
+                "cone_deviation": np.pi,
+                "approach_speed": 0.0,
+                "lateral_speed": 0.0,
+                "along_distance": 0.0,
+                "lateral_distance": 0.0,
             }
 
         rel = self._docking_position - self.vehicle.position
-        approach_dir = self.docking_station['approach_direction']
+        approach_dir = self.docking_station["approach_direction"]
 
         along = float(np.dot(rel, approach_dir))
         lateral_vec = rel - along * approach_dir
@@ -397,11 +439,11 @@ class DockingEnv(BaseAUVEnv):
         lateral_speed = float(np.linalg.norm(lateral_vel))
 
         return {
-            'cone_deviation': cone_deviation,
-            'approach_speed': approach_speed,
-            'lateral_speed': lateral_speed,
-            'along_distance': along,
-            'lateral_distance': lateral_dist,
+            "cone_deviation": cone_deviation,
+            "approach_speed": approach_speed,
+            "lateral_speed": lateral_speed,
+            "along_distance": along,
+            "lateral_distance": lateral_dist,
         }
 
     def _compute_entry_angle(self) -> float:
@@ -413,19 +455,18 @@ class DockingEnv(BaseAUVEnv):
         """
         if self._docking_position is None:
             return 0.0
-        approach_dir = self.docking_station['approach_direction']
+        approach_dir = self.docking_station["approach_direction"]
         heading = self.vehicle.heading
         approach_heading = np.arctan2(approach_dir[1], approach_dir[0])
         return float(geomutils.ssa(heading - approach_heading))
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
-        distance = state_dict.get('docking_distance', float('inf'))
-        alignment = state_dict.get('docking_alignment', float('inf'))
-        contact_speed = state_dict.get('contact_speed', float('inf'))
+        distance = state_dict.get("docking_distance", float("inf"))
+        alignment = state_dict.get("docking_alignment", float("inf"))
+        contact_speed = state_dict.get("contact_speed", float("inf"))
 
         in_dock_zone = (
-            distance <= self._docking_distance_threshold
-            and alignment <= self._alignment_threshold
+            distance <= self._docking_distance_threshold and alignment <= self._alignment_threshold
         )
         if in_dock_zone and contact_speed <= self._max_contact_velocity:
             self.termination_tracker.set_success(
@@ -437,9 +478,9 @@ class DockingEnv(BaseAUVEnv):
         return False
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
-        distance = state_dict.get('docking_distance', float('inf'))
-        alignment = state_dict.get('docking_alignment', float('inf'))
-        contact_speed = state_dict.get('contact_speed', float('inf'))
+        distance = state_dict.get("docking_distance", float("inf"))
+        alignment = state_dict.get("docking_alignment", float("inf"))
+        contact_speed = state_dict.get("contact_speed", float("inf"))
 
         if distance > self._max_distance:
             self.termination_tracker.set_truncated(
@@ -450,8 +491,7 @@ class DockingEnv(BaseAUVEnv):
             return True
 
         in_dock_zone = (
-            distance <= self._docking_distance_threshold
-            and alignment <= self._alignment_threshold
+            distance <= self._docking_distance_threshold and alignment <= self._alignment_threshold
         )
         if in_dock_zone and contact_speed > self._max_contact_velocity:
             self.termination_tracker.set_truncated(

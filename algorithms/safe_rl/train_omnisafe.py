@@ -35,6 +35,7 @@ import torch
 
 # 添加项目路径
 sys.path.insert(0, str(Path(__file__).parent.parent))
+OUTPUT_ROOT = Path(__file__).parent / "output"
 
 import gymnasium as gym
 import omnisafe
@@ -160,7 +161,9 @@ def train_safe_rl(
     # 创建输出目录
     if output_dir is None:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        output_dir = f"algorithms/safe_rl/output/{algo}_{scenario.replace('/', '_')}_{timestamp}"
+        output_dir = str(
+            OUTPUT_ROOT / "omnisafe" / f"{algo}_{scenario.replace('/', '_')}_{timestamp}"
+        )
     
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)

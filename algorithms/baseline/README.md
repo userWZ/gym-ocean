@@ -151,7 +151,7 @@ python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../be
 | stage1_basic | 150,000 | 基础平坦地形 |
 | stage2_slope | 200,000 | 斜坡地形 |
 | stage3_rocky | 250,000 | 岩石地形 |
-| stage4_obstacles | 300,000 | 地形 + 障碍物 |
+| stage4_complex | 300,000 | 复杂地形 + 障碍物 |
 | stage5_full | 400,000 | 完整场景 |
 
 ## 超参数配置
@@ -221,14 +221,14 @@ tensorboard --logdir algorithms/baseline/output
 ```
 
 ```bash
-# 启动后台训练
-./algorithms/baseline/start_training.sh
+# 快捷训练
+./_run_train.sh
 
 # 查看日志
-tail -f algorithms/baseline/output/train_main_*.log
+tail -f /tmp/wpnav_train2.log
 
-# 停止训练
-./algorithms/baseline/stop_training.sh
+# 快捷评估
+./_run_eval.sh
 ```
 
 ## 依赖

@@ -13,6 +13,7 @@ import numpy as np
 
 class MovementPattern(Enum):
     """Movement patterns for dynamic obstacles."""
+
     STATIC = "static"
     LINEAR = "linear"
     CIRCULAR = "circular"
@@ -31,13 +32,10 @@ class Obstacle:
         radius: Obstacle radius (meters)
     """
 
-    shape: str = 'sphere'
+    shape: str = "sphere"
 
     def __init__(
-        self,
-        position: np.ndarray,
-        radius: float = 5.0,
-        obstacle_id: Optional[int] = None
+        self, position: np.ndarray, radius: float = 5.0, obstacle_id: Optional[int] = None
     ):
         self.position = np.asarray(position, dtype=np.float64)
         self.radius = radius
@@ -75,7 +73,7 @@ class Obstacle:
         return None
 
     def return_plot_variables(self) -> List[np.ndarray]:
-        u, v = np.mgrid[0:2*np.pi:20j, 0:np.pi:10j]
+        u, v = np.mgrid[0 : 2 * np.pi : 20j, 0 : np.pi : 10j]
         x = self.position[0] + self.radius * np.cos(u) * np.sin(v)
         y = self.position[1] + self.radius * np.sin(u) * np.sin(v)
         z = self.position[2] + self.radius * np.cos(v)
@@ -94,7 +92,7 @@ class CapsuleObstacle:
         radius: Capsule radius (meters)
     """
 
-    shape: str = 'capsule'
+    shape: str = "capsule"
 
     def __init__(
         self,
@@ -208,7 +206,7 @@ class CylinderObstacle:
         radius: Cylinder radius (meters)
     """
 
-    shape: str = 'cylinder'
+    shape: str = "cylinder"
 
     def __init__(
         self,
@@ -287,10 +285,12 @@ class CylinderObstacle:
         perp1 = np.cross(self.axis, [0, 0, 1] if abs(self.axis[2]) < 0.9 else [1, 0, 0])
         perp1 = perp1 / np.linalg.norm(perp1)
         perp2 = np.cross(self.axis, perp1)
-        pts = (self.position[None, None, :]
-               + hh[:, :, None] * self.axis[None, None, :]
-               + self.radius * np.cos(uu)[:, :, None] * perp1
-               + self.radius * np.sin(uu)[:, :, None] * perp2)
+        pts = (
+            self.position[None, None, :]
+            + hh[:, :, None] * self.axis[None, None, :]
+            + self.radius * np.cos(uu)[:, :, None] * perp1
+            + self.radius * np.sin(uu)[:, :, None] * perp2
+        )
         return [pts[:, :, 0], pts[:, :, 1], pts[:, :, 2]]
 
 
@@ -308,7 +308,8 @@ class MovingObstacle(Obstacle):
         radius: float = 5.0,
         obstacle_id: Optional[int] = None,
         movement_pattern: MovementPattern = MovementPattern.LINEAR,
-        movement_params: Optional[Dict[str, Any]] = None
+        movement_params: Optional[Dict[str, Any]] = None,
+        rng: Optional[np.random.Generator] = None,
     ):
         """
         Initialize moving obstacle.
@@ -325,13 +326,12 @@ class MovingObstacle(Obstacle):
         self.initial_position = self.position.copy()
         self.movement_pattern = movement_pattern
         self.time = 0.0
+        self._rng = rng if rng is not None else np.random.default_rng()
 
         self._setup_movement(velocity, movement_params)
 
     def _setup_movement(
-        self,
-        velocity: Optional[np.ndarray],
-        movement_params: Optional[Dict[str, Any]]
+        self, velocity: Optional[np.ndarray], movement_params: Optional[Dict[str, Any]]
     ) -> None:
         """Configure movement parameters based on pattern."""
         if movement_params is None:
@@ -345,7 +345,7 @@ class MovingObstacle(Obstacle):
             if velocity is None:
                 velocity = np.array([1.0, 0.0, 0.0])
             if np.isscalar(velocity):
-                direction = np.random.randn(3)
+                direction = self._rng.standard_normal(3)
                 direction = direction / np.linalg.norm(direction)
                 self.velocity = direction * velocity
             else:
@@ -353,48 +353,47 @@ class MovingObstacle(Obstacle):
 
         elif self.movement_pattern == MovementPattern.CIRCULAR:
             self.velocity_magnitude = velocity if np.isscalar(velocity) else 1.0
-            self.radius_circular = movement_params.get('radius', 10.0)
-            axis = movement_params.get('axis', [0, 0, 1])
+            self.radius_circular = movement_params.get("radius", 10.0)
+            axis = movement_params.get("axis", [0, 0, 1])
             self.axis = np.array(axis, dtype=np.float64)
             self.axis = self.axis / np.linalg.norm(self.axis)
             self.center = np.array(
-                movement_params.get('center', self.initial_position),
-                dtype=np.float64
+                movement_params.get("center", self.initial_position), dtype=np.float64
             )
             self.phase = 0.0
             self.velocity = np.zeros(3)
 
         elif self.movement_pattern == MovementPattern.RANDOM_WALK:
             self.velocity_magnitude = velocity if np.isscalar(velocity) else 1.0
-            self.change_direction_interval = movement_params.get('change_interval', 5.0)
+            self.change_direction_interval = movement_params.get("change_interval", 5.0)
             self.last_direction_change = 0.0
-            direction = np.random.randn(3)
+            direction = self._rng.standard_normal(3)
             self.velocity = direction / np.linalg.norm(direction) * self.velocity_magnitude
 
         elif self.movement_pattern == MovementPattern.OSCILLATING:
             if velocity is None:
                 velocity = np.array([1.0, 0.0, 0.0])
             self.velocity_amplitude = np.asarray(velocity, dtype=np.float64)
-            self.frequency = movement_params.get('frequency', 0.5)
-            self.phase_offset = movement_params.get('phase_offset', 0.0)
+            self.frequency = movement_params.get("frequency", 0.5)
+            self.phase_offset = movement_params.get("phase_offset", 0.0)
             self.velocity = np.zeros(3)
 
         elif self.movement_pattern == MovementPattern.CURRENT_DRIFT:
             # 随洋流漂移 - 速度由外部洋流提供
-            self.current_coupling = movement_params.get('current_coupling', 0.8)
-            self.base_drift = movement_params.get('base_drift', np.zeros(3))
+            self.current_coupling = movement_params.get("current_coupling", 0.8)
+            self.base_drift = movement_params.get("base_drift", np.zeros(3))
             self.velocity = np.array(self.base_drift, dtype=np.float64)
             self._current_velocity = np.zeros(3)  # 由外部设置
 
         elif self.movement_pattern == MovementPattern.WAYPOINT_PATH:
             # 沿航点路径运动
-            waypoints = movement_params.get('waypoints', None)
+            waypoints = movement_params.get("waypoints", None)
             if waypoints is None:
                 waypoints = [self.initial_position, self.initial_position + [50, 0, 0]]
             self.waypoints = np.array(waypoints, dtype=np.float64)
             self.current_waypoint_idx = 0
             self.velocity_magnitude = velocity if np.isscalar(velocity) else 1.0
-            self.loop = movement_params.get('loop', True)
+            self.loop = movement_params.get("loop", True)
             self._update_waypoint_velocity()
 
     def update(self, dt: float) -> None:
@@ -428,7 +427,7 @@ class MovingObstacle(Obstacle):
 
         elif self.movement_pattern == MovementPattern.RANDOM_WALK:
             if self.time - self.last_direction_change >= self.change_direction_interval:
-                direction = np.random.randn(3)
+                direction = self._rng.standard_normal(3)
                 self.velocity = direction / np.linalg.norm(direction) * self.velocity_magnitude
                 self.last_direction_change = self.time
             self.position = self.position + self.velocity * dt
@@ -451,7 +450,7 @@ class MovingObstacle(Obstacle):
                 target = self.waypoints[self.current_waypoint_idx]
                 direction = target - self.position
                 distance = np.linalg.norm(direction)
-                
+
                 if distance < self.velocity_magnitude * dt * 2:
                     # 到达航点，切换到下一个
                     self.current_waypoint_idx += 1
@@ -467,7 +466,7 @@ class MovingObstacle(Obstacle):
         self.time = 0.0
         if self.movement_pattern == MovementPattern.RANDOM_WALK:
             self.last_direction_change = 0.0
-            direction = np.random.randn(3)
+            direction = self._rng.standard_normal(3)
             self.velocity = direction / np.linalg.norm(direction) * self.velocity_magnitude
         elif self.movement_pattern == MovementPattern.WAYPOINT_PATH:
             self.current_waypoint_idx = 0
@@ -479,7 +478,7 @@ class MovingObstacle(Obstacle):
     def set_current_velocity(self, current_velocity: np.ndarray) -> None:
         """
         Set the current velocity for CURRENT_DRIFT mode.
-        
+
         Args:
             current_velocity: 3D current velocity [vx, vy, vz]
         """
@@ -493,7 +492,7 @@ class MovingObstacle(Obstacle):
         if self.current_waypoint_idx >= len(self.waypoints):
             self.velocity = np.zeros(3)
             return
-        
+
         target = self.waypoints[self.current_waypoint_idx]
         direction = target - self.position
         distance = np.linalg.norm(direction)
@@ -509,7 +508,7 @@ class MovingObstacle(Obstacle):
         Returns:
             List of [X, Y, Z] mesh grids for plotting
         """
-        u, v = np.mgrid[0:2*np.pi:20j, 0:np.pi:10j]
+        u, v = np.mgrid[0 : 2 * np.pi : 20j, 0 : np.pi : 10j]
         x = self.position[0] + self.radius * np.cos(u) * np.sin(v)
         y = self.position[1] + self.radius * np.sin(u) * np.sin(v)
         z = self.position[2] + self.radius * np.cos(v)
@@ -522,7 +521,7 @@ def create_obstacles_on_path(
     min_radius: float = 4.0,
     max_radius: float = 10.0,
     offset_range: float = 15.0,
-    seed: Optional[int] = None
+    seed: Optional[int] = None,
 ) -> list:
     """
     Create static obstacles near a path.
@@ -538,13 +537,12 @@ def create_obstacles_on_path(
     Returns:
         List of Obstacle objects
     """
-    if seed is not None:
-        np.random.seed(seed)
+    rng = np.random.default_rng(seed)
 
     obstacles = []
 
     # Distribute obstacles along path (from 20% to 80% of path length)
-    if hasattr(path, 'length'):
+    if hasattr(path, "length"):
         path_length = path.length
     else:
         path_length = 100.0  # Default assumption
@@ -556,11 +554,11 @@ def create_obstacles_on_path(
         path_point = path(s)
 
         # Add random offset perpendicular to path
-        offset = np.random.uniform(-offset_range, offset_range, size=3)
-        offset[2] = np.random.uniform(-5, 5)  # Smaller vertical offset
+        offset = rng.uniform(-offset_range, offset_range, size=3)
+        offset[2] = rng.uniform(-5, 5)  # Smaller vertical offset
 
         position = path_point + offset
-        radius = np.random.uniform(min_radius, max_radius)
+        radius = rng.uniform(min_radius, max_radius)
 
         obstacles.append(Obstacle(position, radius, obstacle_id=i))
 
@@ -572,7 +570,7 @@ def create_random_obstacles(
     bounds: tuple = ((-50, 50), (-50, 50), (-30, -5)),
     min_radius: float = 4.0,
     max_radius: float = 10.0,
-    seed: Optional[int] = None
+    seed: Optional[int] = None,
 ) -> list:
     """
     Create randomly placed static obstacles.
@@ -587,18 +585,19 @@ def create_random_obstacles(
     Returns:
         List of Obstacle objects
     """
-    if seed is not None:
-        np.random.seed(seed)
+    rng = np.random.default_rng(seed)
 
     obstacles = []
 
     for i in range(n_obstacles):
-        position = np.array([
-            np.random.uniform(bounds[0][0], bounds[0][1]),
-            np.random.uniform(bounds[1][0], bounds[1][1]),
-            np.random.uniform(bounds[2][0], bounds[2][1])
-        ])
-        radius = np.random.uniform(min_radius, max_radius)
+        position = np.array(
+            [
+                rng.uniform(bounds[0][0], bounds[0][1]),
+                rng.uniform(bounds[1][0], bounds[1][1]),
+                rng.uniform(bounds[2][0], bounds[2][1]),
+            ]
+        )
+        radius = rng.uniform(min_radius, max_radius)
         obstacles.append(Obstacle(position, radius, obstacle_id=i))
 
     return obstacles

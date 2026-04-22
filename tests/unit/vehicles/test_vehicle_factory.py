@@ -11,6 +11,7 @@ from gym_ocean.vehicles import (
     get_vehicle_info,
     NTNU,
     Remus100,
+    BlueROV2Heavy,
 )
 
 
@@ -40,6 +41,15 @@ def test_create_with_config_dict():
     assert vehicle.config.step_size == 0.05
 
 
+def test_create_bluerov2_default():
+    """Test creating BlueROV2 Heavy with default config."""
+    vehicle = create_vehicle('bluerov2')
+
+    assert isinstance(vehicle, BlueROV2Heavy)
+    assert vehicle.state.shape == (12,)
+    assert vehicle.action_spec['dim'] == 8
+
+
 def test_create_with_kwargs():
     """Test creating vehicle with kwargs."""
     vehicle = create_vehicle('ntnu', step_size=0.02)
@@ -60,6 +70,7 @@ def test_get_available_vehicles():
     assert isinstance(vehicles, list)
     assert 'ntnu' in vehicles
     assert 'remus100' in vehicles
+    assert 'bluerov2' in vehicles
 
 
 def test_get_vehicle_info_all():
@@ -69,6 +80,7 @@ def test_get_vehicle_info_all():
     assert isinstance(info, dict)
     assert 'ntnu' in info
     assert 'remus100' in info
+    assert 'bluerov2' in info
     assert 'mass' in info['ntnu']
 
 
@@ -113,7 +125,12 @@ def test_vehicle_functionality():
     state = remus.step(action, dt=0.1)
     assert state.shape == (12,)
 
+    # Test BlueROV2 Heavy
+    bluerov2 = create_vehicle('bluerov2')
+    bluerov2.reset()
+    state = bluerov2.step(np.zeros(8), dt=0.1)
+    assert state.shape == (12,)
+
 
 if __name__ == '__main__':
     pytest.main([__file__, '-v'])
-

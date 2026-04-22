@@ -31,13 +31,14 @@ from .rewards import TargetTrackingReward
 class TargetTrackingEnv(BaseAUVEnv):
     """动态目标追踪任务环境。"""
 
-    task_name = 'target_tracking'
-    _default_config_yaml = 'target_tracking/default'
+    task_name = "target_tracking"
+    _default_config_yaml = "target_tracking/default"
 
     def __init__(self, env_config=None, *args, **kwargs):
         if env_config is None:
             try:
                 from ...config import Config
+
                 env_config = Config.from_yaml(self._default_config_yaml)
             except Exception:
                 pass
@@ -61,9 +62,11 @@ class TargetTrackingEnv(BaseAUVEnv):
         self._elevation_tolerance = np.deg2rad(self.task_config.elevation_tolerance_deg)
 
         if self.task_config.enable_usbl:
-            usbl_cfg = (self.env_config.usbl
-                        if isinstance(self.env_config.usbl, USBLConfig)
-                        else USBLConfig())
+            usbl_cfg = (
+                self.env_config.usbl
+                if isinstance(self.env_config.usbl, USBLConfig)
+                else USBLConfig()
+            )
             self.usbl = USBL(usbl_cfg)
         else:
             self.usbl = None
@@ -73,9 +76,9 @@ class TargetTrackingEnv(BaseAUVEnv):
 
         reward_configs = self.env_config.reward_configs
         self.reward_model = TargetTrackingReward(
-            range_cfg=reward_configs.get('range_tracking', {}),
-            bearing_cfg=reward_configs.get('bearing_alignment', {}),
-            visibility_cfg=reward_configs.get('visibility', {}),
+            range_cfg=reward_configs.get("range_tracking", {}),
+            bearing_cfg=reward_configs.get("bearing_alignment", {}),
+            visibility_cfg=reward_configs.get("visibility", {}),
             max_distance=self._max_distance,
         )
 
@@ -88,14 +91,18 @@ class TargetTrackingEnv(BaseAUVEnv):
             ub = self.usbl.observation_bounds
             task_lows.append(ub.low)
             task_highs.append(ub.high)
-        task_lows.append(np.array(
-            [-_rel_v_max, -_rel_v_max, -_rel_v_max, -_md, -_rel_v_max, 0.0],
-            dtype=np.float32,
-        ))
-        task_highs.append(np.array(
-            [_rel_v_max, _rel_v_max, _rel_v_max, _md, _rel_v_max, float(self._hold_duration)],
-            dtype=np.float32,
-        ))
+        task_lows.append(
+            np.array(
+                [-_rel_v_max, -_rel_v_max, -_rel_v_max, -_md, -_rel_v_max, 0.0],
+                dtype=np.float32,
+            )
+        )
+        task_highs.append(
+            np.array(
+                [_rel_v_max, _rel_v_max, _rel_v_max, _md, _rel_v_max, float(self._hold_duration)],
+                dtype=np.float32,
+            )
+        )
         task_bounds = ObsBounds(
             low=np.concatenate(task_lows),
             high=np.concatenate(task_highs),
@@ -112,30 +119,32 @@ class TargetTrackingEnv(BaseAUVEnv):
         self._target_collision = False
         self._closing_speed = 0.0
         self._relative_speed = 0.0
-        self._distance_to_target = float('inf')
-        self._distance_error = float('inf')
+        self._distance_to_target = float("inf")
+        self._distance_error = float("inf")
 
     def _initialize_vehicle_state(self) -> np.ndarray:
         state = np.zeros(12)
 
-        heading_unit = np.array([
-            np.cos(self._target_heading),
-            np.sin(self._target_heading),
-            0.0,
-        ])
-        lateral_unit = np.array([
-            -heading_unit[1],
-            heading_unit[0],
-            0.0,
-        ])
+        heading_unit = np.array(
+            [
+                np.cos(self._target_heading),
+                np.sin(self._target_heading),
+                0.0,
+            ]
+        )
+        lateral_unit = np.array(
+            [
+                -heading_unit[1],
+                heading_unit[0],
+                0.0,
+            ]
+        )
 
         spawn_distance = self._target_distance + self.np_random.uniform(-2.0, 2.0)
         lateral_offset = self.np_random.uniform(-4.0, 4.0)
 
         vehicle_pos = (
-            self._target_position
-            - heading_unit * spawn_distance
-            + lateral_unit * lateral_offset
+            self._target_position - heading_unit * spawn_distance + lateral_unit * lateral_offset
         )
         vehicle_pos[2] = self._target_position[2] + self.np_random.uniform(-1.5, 1.5)
         vehicle_pos = self._clip_position_to_world(vehicle_pos)
@@ -156,8 +165,8 @@ class TargetTrackingEnv(BaseAUVEnv):
         self._lost_target_steps = 0
         self._target_measurement = None
         self._target_collision = False
-        self._distance_to_target = float('inf')
-        self._distance_error = float('inf')
+        self._distance_to_target = float("inf")
+        self._distance_error = float("inf")
         self._closing_speed = 0.0
         self._relative_speed = 0.0
         self._sonar_ranges = None
@@ -167,22 +176,25 @@ class TargetTrackingEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset()
+            self.dvl.reset(seed=self._get_component_seed("dvl"))
         self.reward_model.reset()
 
         return {
-            'task_name': self.task_name,
-            'target_distance': self._target_distance,
-            'distance_tolerance': self._distance_tolerance,
-            'max_distance': self._max_distance,
-            'motion_pattern': self._motion_pattern,
+            "task_name": self.task_name,
+            "target_distance": self._target_distance,
+            "distance_tolerance": self._distance_tolerance,
+            "max_distance": self._max_distance,
+            "motion_pattern": self._motion_pattern,
         }
 
     def _on_reset_complete(self) -> None:
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
-                self.vehicle.position, self.vehicle.attitude,
-                self.terrain, self.obstacles, self.np_random,
+                self.vehicle.position,
+                self.vehicle.attitude,
+                self.terrain,
+                self.obstacles,
+                self.np_random,
             )
         self._refresh_tracking_state()
 
@@ -200,17 +212,21 @@ class TargetTrackingEnv(BaseAUVEnv):
             )
 
         return self.current_time, {
-            'target_position': self._target_position.copy(),
-            'target_velocity': self._target_velocity.copy(),
-            'distance_to_target': self._distance_to_target,
-            'distance_error': self._distance_error,
-            'target_detected': bool(self._target_measurement and self._target_measurement['detected']),
-            'target_quality': 0.0 if self._target_measurement is None else self._target_measurement['quality'],
-            'tracking_stable_steps': self._tracking_stable_steps,
-            'lost_target_steps': self._lost_target_steps,
-            'closing_speed': self._closing_speed,
-            'relative_speed': self._relative_speed,
-            'target_collision': self._target_collision,
+            "target_position": self._target_position.copy(),
+            "target_velocity": self._target_velocity.copy(),
+            "distance_to_target": self._distance_to_target,
+            "distance_error": self._distance_error,
+            "target_detected": bool(
+                self._target_measurement and self._target_measurement["detected"]
+            ),
+            "target_quality": (
+                0.0 if self._target_measurement is None else self._target_measurement["quality"]
+            ),
+            "tracking_stable_steps": self._tracking_stable_steps,
+            "lost_target_steps": self._lost_target_steps,
+            "closing_speed": self._closing_speed,
+            "relative_speed": self._relative_speed,
+            "target_collision": self._target_collision,
         }
 
     def _build_task_state(
@@ -220,30 +236,45 @@ class TargetTrackingEnv(BaseAUVEnv):
         task_step_info: Dict[str, Any],
     ) -> Dict[str, Any]:
         measurement = self._target_measurement or {
-            'range': 1.0, 'azimuth': 0.0, 'elevation': 0.0,
-            'quality': 0.0, 'detected': False,
+            "range": 1.0,
+            "azimuth": 0.0,
+            "elevation": 0.0,
+            "quality": 0.0,
+            "detected": False,
         }
 
         return {
             **task_step_info,
-            'progress': progress,
-            'azimuth_error': float(measurement['azimuth']),
-            'elevation_error': float(measurement['elevation']),
-            'tracking_success': self._tracking_stable_steps >= self._hold_duration,
+            "progress": progress,
+            "azimuth_error": float(measurement["azimuth"]),
+            "elevation_error": float(measurement["elevation"]),
+            "tracking_success": self._tracking_stable_steps >= self._hold_duration,
         }
 
     def _build_task_observation(self) -> list:
         parts = []
         if self.usbl is not None:
             if self._target_measurement is None or self._target_position is None:
-                parts.append(np.array([
-                    self.usbl.config.max_range, 0.0, 0.0, 0.0,
-                ], dtype=np.float32))
+                parts.append(
+                    np.array(
+                        [
+                            self.usbl.config.max_range,
+                            0.0,
+                            0.0,
+                            0.0,
+                        ],
+                        dtype=np.float32,
+                    )
+                )
             else:
-                parts.append(self.usbl.to_observation(
-                    self.vehicle.position, self.vehicle.attitude,
-                    self._target_position, self.np_random,
-                ))
+                parts.append(
+                    self.usbl.to_observation(
+                        self.vehicle.position,
+                        self.vehicle.attitude,
+                        self._target_position,
+                        self.np_random,
+                    )
+                )
 
         rel_vel_body = self._compute_relative_velocity_body()
         parts.append(rel_vel_body.astype(np.float32))
@@ -272,17 +303,17 @@ class TargetTrackingEnv(BaseAUVEnv):
             weight = reward_weights.get(component_name, 1.0)
             weighted_value = component_value * weight
             total_reward += weighted_value
-            reward_info[f'r_{component_name}'] = weighted_value
-            reward_info[f'r_{component_name}_raw'] = component_value
+            reward_info[f"r_{component_name}"] = weighted_value
+            reward_info[f"r_{component_name}_raw"] = component_value
 
         reward_info.update(detail_info)
-        reward_info['total'] = total_reward
+        reward_info["total"] = total_reward
         return total_reward, reward_info
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         if self._tracking_stable_steps >= self._hold_duration:
             self.termination_tracker.set_success(
-                distance_to_target=state_dict.get('distance_to_target', 0.0),
+                distance_to_target=state_dict.get("distance_to_target", 0.0),
                 stable_steps=self._tracking_stable_steps,
             )
             return True
@@ -290,10 +321,10 @@ class TargetTrackingEnv(BaseAUVEnv):
         return False
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
-        if state_dict.get('distance_to_target', float('inf')) > self._max_distance:
+        if state_dict.get("distance_to_target", float("inf")) > self._max_distance:
             self.termination_tracker.set_truncated(
                 TerminationReason.OUT_OF_BOUNDS,
-                distance_to_target=state_dict.get('distance_to_target', float('inf')),
+                distance_to_target=state_dict.get("distance_to_target", float("inf")),
                 max_distance=self._max_distance,
             )
             return True
@@ -306,17 +337,17 @@ class TargetTrackingEnv(BaseAUVEnv):
             )
             return True
 
-        if state_dict.get('target_collision', False):
+        if state_dict.get("target_collision", False):
             self.termination_tracker.set_truncated(
                 TerminationReason.COLLISION_OBSTACLE,
-                distance_to_target=state_dict.get('distance_to_target', 0.0),
+                distance_to_target=state_dict.get("distance_to_target", 0.0),
                 target_collision_distance=self._target_collision_distance,
             )
             return True
 
         return self._check_base_truncation(state_dict)
 
-    def get_termination_reason(self) -> 'TerminationReason':
+    def get_termination_reason(self) -> "TerminationReason":
         return self.termination_tracker.reason
 
     # ------------------------------------------------------------------
@@ -347,18 +378,21 @@ class TargetTrackingEnv(BaseAUVEnv):
         speed_mod = 0.15 * np.sin(phase)
         speed = np.clip(self._target_speed + speed_mod, 0.3, self._max_target_speed)
 
-        if self._motion_pattern == 'patrol':
+        if self._motion_pattern == "patrol":
             heading = self._target_heading + 0.35 * np.sin(phase)
         else:
             heading = self._target_heading
 
         vertical_velocity = self._vertical_rate * np.sin(0.5 * phase)
 
-        return np.array([
-            speed * np.cos(heading),
-            speed * np.sin(heading),
-            vertical_velocity,
-        ], dtype=np.float64)
+        return np.array(
+            [
+                speed * np.cos(heading),
+                speed * np.sin(heading),
+                vertical_velocity,
+            ],
+            dtype=np.float64,
+        )
 
     def _advance_target(self) -> None:
         dt = self.env_config.step_size
@@ -435,8 +469,11 @@ class TargetTrackingEnv(BaseAUVEnv):
             )
         else:
             self._target_measurement = {
-                'range': 0.0, 'azimuth': 0.0,
-                'elevation': 0.0, 'quality': 0.0, 'detected': False,
+                "range": 0.0,
+                "azimuth": 0.0,
+                "elevation": 0.0,
+                "quality": 0.0,
+                "detected": False,
             }
 
         rel_world = self._target_position - self.vehicle.position
@@ -447,15 +484,13 @@ class TargetTrackingEnv(BaseAUVEnv):
         self._relative_speed = float(np.linalg.norm(rel_vel_world))
 
         if self._distance_to_target > 1e-6:
-            self._closing_speed = float(
-                np.dot(rel_vel_world, rel_world) / self._distance_to_target
-            )
+            self._closing_speed = float(np.dot(rel_vel_world, rel_world) / self._distance_to_target)
         else:
             self._closing_speed = 0.0
 
         self._target_collision = self._distance_to_target <= self._target_collision_distance
 
-        if self._target_measurement['detected']:
+        if self._target_measurement["detected"]:
             self._lost_target_steps = 0
         else:
             self._lost_target_steps += 1
@@ -466,16 +501,16 @@ class TargetTrackingEnv(BaseAUVEnv):
             self._tracking_stable_steps = 0
 
     def _is_tracking_stable(self) -> bool:
-        if self._target_measurement is None or not self._target_measurement['detected']:
+        if self._target_measurement is None or not self._target_measurement["detected"]:
             return False
 
         if abs(self._distance_error) > self._distance_tolerance:
             return False
 
-        if abs(self._target_measurement['azimuth']) > self._azimuth_tolerance:
+        if abs(self._target_measurement["azimuth"]) > self._azimuth_tolerance:
             return False
 
-        if abs(self._target_measurement['elevation']) > self._elevation_tolerance:
+        if abs(self._target_measurement["elevation"]) > self._elevation_tolerance:
             return False
 
         return True

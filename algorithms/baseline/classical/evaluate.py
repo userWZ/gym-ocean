@@ -16,7 +16,7 @@ import numpy as np
 import yaml
 
 # Add project root to path
-project_root = Path(__file__).parent.parent.parent
+project_root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(project_root))
 
 from gym_ocean import PathFollowingEnv, HoverEnv
@@ -25,12 +25,12 @@ from gym_ocean import PathFollowingEnv, HoverEnv
 # Controller registry
 CONTROLLERS = {
     'path_following': {
-        'pid': 'baselines.classical.path_following.pid.PIDController',
-        'mpc': 'baselines.classical.path_following.mpc.MPCController',
+        'pid': 'algorithms.baseline.classical.path_following.pid.PIDController',
+        'mpc': 'algorithms.baseline.classical.path_following.mpc.MPCController',
     },
     'hover': {
-        'pid': 'baselines.classical.hover.pid.PIDController',
-        'lqr': 'baselines.classical.hover.lqr.LQRController',
+        'pid': 'algorithms.baseline.classical.hover.pid.PIDController',
+        'lqr': 'algorithms.baseline.classical.hover.lqr.LQRController',
     },
 }
 

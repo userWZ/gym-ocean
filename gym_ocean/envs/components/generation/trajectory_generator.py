@@ -79,14 +79,14 @@ class Trajectory:
         if speed < 1e-6:
             return np.array([0.0, 0.0, 0.0])
         yaw = np.arctan2(v[1], v[0])
-        pitch = np.arctan2(-v[2], np.sqrt(v[0]**2 + v[1]**2))
+        pitch = np.arctan2(-v[2], np.sqrt(v[0] ** 2 + v[1] ** 2))
         return np.array([0.0, pitch, yaw])
 
     def get_direction_angles(self, t: float) -> Tuple[float, float]:
         """返回 (azimuth, elevation)。"""
         v = self.velocity(t)
         azimuth = float(np.arctan2(v[1], v[0]))
-        elevation = float(np.arctan2(-v[2], np.sqrt(v[0]**2 + v[1]**2)))
+        elevation = float(np.arctan2(-v[2], np.sqrt(v[0] ** 2 + v[1] ** 2)))
         return azimuth, elevation
 
     def is_complete(self, t: float) -> bool:
@@ -108,11 +108,11 @@ class Trajectory:
         return np.array([self.position(t) for t in ts])
 
 
-
 @dataclass
 class TrajectoryConfig:
     """轨迹生成配置。"""
-    type: Literal['helix', 'figure8', 'lawnmower', 'sinusoidal', 'straight'] = 'sinusoidal'
+
+    type: Literal["helix", "figure8", "lawnmower", "sinusoidal", "straight"] = "sinusoidal"
     cruise_speed: float = 1.5
     duration: float = 120.0
     depth_range: Tuple[float, float] = (-15.0, -5.0)
@@ -124,13 +124,13 @@ class TrajectoryConfig:
     seed: Optional[int] = None
 
     @classmethod
-    def from_dict(cls, data) -> 'TrajectoryConfig':
+    def from_dict(cls, data) -> "TrajectoryConfig":
         if data is None:
             return cls()
         if isinstance(data, cls):
             return data
         if isinstance(data, dict):
-            known = {f.name for f in __import__('dataclasses').fields(cls)}
+            known = {f.name for f in __import__("dataclasses").fields(cls)}
             return cls(**{k: v for k, v in data.items() if k in known})
         return cls()
 
@@ -138,6 +138,7 @@ class TrajectoryConfig:
 def generate_trajectory(
     config: TrajectoryConfig,
     terrain=None,
+    rng: Optional[np.random.Generator] = None,
 ) -> Trajectory:
     """
     根据配置生成 Trajectory 对象。
@@ -145,29 +146,33 @@ def generate_trajectory(
     Args:
         config: 轨迹配置
         terrain: 可选的 Terrain 对象（用于地形约束）
+        rng: 可选随机数生成器；未提供时回退到 config.seed
 
     Returns:
         Trajectory（Trajectory 子类），position/velocity/acceleration 均由解析公式定义
     """
     generators = {
-        'helix': _build_helix,
-        'figure8': _build_figure8,
-        'lawnmower': _build_lawnmower,
-        'sinusoidal': _build_sinusoidal,
-        'straight': _build_straight,
+        "helix": _build_helix,
+        "figure8": _build_figure8,
+        "lawnmower": _build_lawnmower,
+        "sinusoidal": _build_sinusoidal,
+        "straight": _build_straight,
     }
     build_fn = generators.get(config.type)
     if build_fn is None:
-        raise ValueError(f"Unknown trajectory type: {config.type}. "
-                         f"Available: {list(generators.keys())}")
+        raise ValueError(
+            f"Unknown trajectory type: {config.type}. " f"Available: {list(generators.keys())}"
+        )
 
-    rng = np.random.default_rng(config.seed)
+    if rng is None:
+        rng = np.random.default_rng(config.seed)
     return build_fn(config, rng, terrain)
 
 
 # ══════════════════════════════════════════════════════════════════════════
 # 螺旋轨迹
 # ══════════════════════════════════════════════════════════════════════════
+
 
 def _build_helix(
     cfg: TrajectoryConfig,
@@ -191,25 +196,31 @@ def _build_helix(
     x0, y0, z_start = cfg.start_position or (0.0, 0.0, z0)
 
     def pos(t):
-        return np.array([
-            x0 + R * np.cos(omega * t),
-            y0 + R * np.sin(omega * t),
-            z_start + dz * t,
-        ])
+        return np.array(
+            [
+                x0 + R * np.cos(omega * t),
+                y0 + R * np.sin(omega * t),
+                z_start + dz * t,
+            ]
+        )
 
     def vel(t):
-        return np.array([
-            -R * omega * np.sin(omega * t),
-            R * omega * np.cos(omega * t),
-            dz,
-        ])
+        return np.array(
+            [
+                -R * omega * np.sin(omega * t),
+                R * omega * np.cos(omega * t),
+                dz,
+            ]
+        )
 
     def acc(t):
-        return np.array([
-            -R * omega**2 * np.cos(omega * t),
-            -R * omega**2 * np.sin(omega * t),
-            0.0,
-        ])
+        return np.array(
+            [
+                -R * omega**2 * np.cos(omega * t),
+                -R * omega**2 * np.sin(omega * t),
+                0.0,
+            ]
+        )
 
     return Trajectory(pos, vel, acc, T)
 
@@ -217,6 +228,7 @@ def _build_helix(
 # ══════════════════════════════════════════════════════════════════════════
 # 8 字形轨迹 (Lissajous 1:2)
 # ══════════════════════════════════════════════════════════════════════════
+
 
 def _build_figure8(
     cfg: TrajectoryConfig,
@@ -240,25 +252,31 @@ def _build_figure8(
     dz = (cfg.depth_range[1] - cfg.depth_range[0]) * 0.1
 
     def pos(t):
-        return np.array([
-            x0 + a * np.sin(omega * t),
-            y0 + b * np.sin(2 * omega * t),
-            z0 + dz * np.sin(omega * t),
-        ])
+        return np.array(
+            [
+                x0 + a * np.sin(omega * t),
+                y0 + b * np.sin(2 * omega * t),
+                z0 + dz * np.sin(omega * t),
+            ]
+        )
 
     def vel(t):
-        return np.array([
-            a * omega * np.cos(omega * t),
-            b * 2 * omega * np.cos(2 * omega * t),
-            dz * omega * np.cos(omega * t),
-        ])
+        return np.array(
+            [
+                a * omega * np.cos(omega * t),
+                b * 2 * omega * np.cos(2 * omega * t),
+                dz * omega * np.cos(omega * t),
+            ]
+        )
 
     def acc(t):
-        return np.array([
-            -a * omega**2 * np.sin(omega * t),
-            -b * 4 * omega**2 * np.sin(2 * omega * t),
-            -dz * omega**2 * np.sin(omega * t),
-        ])
+        return np.array(
+            [
+                -a * omega**2 * np.sin(omega * t),
+                -b * 4 * omega**2 * np.sin(2 * omega * t),
+                -dz * omega**2 * np.sin(omega * t),
+            ]
+        )
 
     return Trajectory(pos, vel, acc, T)
 
@@ -266,6 +284,7 @@ def _build_figure8(
 # ══════════════════════════════════════════════════════════════════════════
 # 正弦蛇形轨迹
 # ══════════════════════════════════════════════════════════════════════════
+
 
 def _build_sinusoidal(
     cfg: TrajectoryConfig,
@@ -289,25 +308,31 @@ def _build_sinusoidal(
     dz = (cfg.depth_range[1] - cfg.depth_range[0]) * 0.15
 
     def pos(t):
-        return np.array([
-            x0 + vx * t,
-            y0 + A * np.sin(omega * t),
-            z0 + dz * np.sin(0.5 * omega * t),
-        ])
+        return np.array(
+            [
+                x0 + vx * t,
+                y0 + A * np.sin(omega * t),
+                z0 + dz * np.sin(0.5 * omega * t),
+            ]
+        )
 
     def vel(t):
-        return np.array([
-            vx,
-            A * omega * np.cos(omega * t),
-            dz * 0.5 * omega * np.cos(0.5 * omega * t),
-        ])
+        return np.array(
+            [
+                vx,
+                A * omega * np.cos(omega * t),
+                dz * 0.5 * omega * np.cos(0.5 * omega * t),
+            ]
+        )
 
     def acc(t):
-        return np.array([
-            0.0,
-            -A * omega**2 * np.sin(omega * t),
-            -dz * 0.25 * omega**2 * np.sin(0.5 * omega * t),
-        ])
+        return np.array(
+            [
+                0.0,
+                -A * omega**2 * np.sin(omega * t),
+                -dz * 0.25 * omega**2 * np.sin(0.5 * omega * t),
+            ]
+        )
 
     return Trajectory(pos, vel, acc, T)
 
@@ -315,6 +340,7 @@ def _build_sinusoidal(
 # ══════════════════════════════════════════════════════════════════════════
 # 等速直线轨迹
 # ══════════════════════════════════════════════════════════════════════════
+
 
 def _build_straight(
     cfg: TrajectoryConfig,
@@ -350,6 +376,7 @@ def _build_straight(
 # 锯齿形覆盖轨迹
 # ══════════════════════════════════════════════════════════════════════════
 
+
 def _build_lawnmower(
     cfg: TrajectoryConfig,
     rng: np.random.Generator,
@@ -380,13 +407,13 @@ def _build_lawnmower(
 
         leg_dist = abs(ex - sx)
         leg_dt = leg_dist / speed
-        segments.append(['leg', t_acc, t_acc + leg_dt, sx, ex, y_off, z_mean])
+        segments.append(["leg", t_acc, t_acc + leg_dt, sx, ex, y_off, z_mean])
         t_acc += leg_dt
 
         if i < n_legs - 1:
             turn_dt = leg_spacing / speed
             y_next = y0 + (i + 1) * leg_spacing
-            segments.append(['turn', t_acc, t_acc + turn_dt, ex, ex, y_off, y_next, z_mean])
+            segments.append(["turn", t_acc, t_acc + turn_dt, ex, ex, y_off, y_next, z_mean])
             t_acc += turn_dt
 
     T = cfg.duration
@@ -397,7 +424,7 @@ def _build_lawnmower(
 
     def _find_segment(t):
         for seg in segments:
-            if seg[0] == 'leg':
+            if seg[0] == "leg":
                 _, ts, te, sx, ex, y, z = seg
                 if ts <= t <= te + 1e-9:
                     return seg
@@ -409,7 +436,7 @@ def _build_lawnmower(
 
     def pos(t):
         seg = _find_segment(t)
-        if seg[0] == 'leg':
+        if seg[0] == "leg":
             _, ts, te, sx, ex, y, z = seg
             frac = (t - ts) / max(te - ts, 1e-9)
             return np.array([sx + (ex - sx) * frac, y, z])
@@ -420,7 +447,7 @@ def _build_lawnmower(
 
     def vel(t):
         seg = _find_segment(t)
-        if seg[0] == 'leg':
+        if seg[0] == "leg":
             _, ts, te, sx, ex, y, z = seg
             dt = max(te - ts, 1e-9)
             return np.array([(ex - sx) / dt, 0.0, 0.0])

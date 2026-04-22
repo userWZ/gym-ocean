@@ -58,7 +58,7 @@ class PhysicalRanges:
 
     power_max: float = 100.0
     energy_max: float = 10000.0
-    efficiency_max: float = 2.0
+    efficiency_max: float = 100.0
 
     @property
     def vehicle_state_bounds(self) -> ObsBounds:
@@ -178,5 +178,3 @@ def component_bounds(
     elif component == 'energy':
         return DEFAULT_RANGES.energy_state_bounds
     return None
-
-

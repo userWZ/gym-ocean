@@ -96,6 +96,7 @@ HOSTS: Dict[str, HostSpec] = {
 
 
 RSYNC_EXCLUDES = (
+    ".git",
     ".git/",
     "__pycache__/",
     ".pytest_cache/",

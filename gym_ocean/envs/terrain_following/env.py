@@ -17,6 +17,7 @@ from ..components.navigation import PathProgressTracker
 from ..components.generation import generate_terrain_following_waypoints
 from ..components.observation import (
     build_heading_errors,
+    component_bounds,
     ObsBounds,
 )
 from ..components import TerminationReason
@@ -44,6 +45,7 @@ class TerrainFollowingEnv(BaseAUVEnv):
     task_name = "terrain_following"
 
     MAX_CLEARANCE_NORM = 30.0
+    TERRAIN_PROFILE_NORM = 50.0
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -83,6 +85,47 @@ class TerrainFollowingEnv(BaseAUVEnv):
             high=np.array([_PI, _PI, MAX_C, MAX_C], dtype=np.float32),
         )
         self.observation_space = self._build_obs_space(task_bounds)
+
+    def _build_component_observation(self, component: str) -> np.ndarray:
+        """地形跟踪中将 FLS range 转为相对地形剖面，避免把原始量程直接喂给策略。"""
+        if component == "fls":
+            return self._build_fls_terrain_profile_observation()
+        return super()._build_component_observation(component)
+
+    def _common_obs_bounds(self) -> ObsBounds:
+        """FLS 组件在本任务中表示归一化地形相对高度，而不是原始距离。"""
+        enabled = self._enabled_components()
+        if not enabled:
+            return ObsBounds(
+                low=np.array([], dtype=np.float32), high=np.array([], dtype=np.float32)
+            )
+
+        low_parts = []
+        high_parts = []
+        for component in enabled:
+            if component == "fls":
+                low_parts.append(np.full(self.fls.n_beams, -1.0, dtype=np.float32))
+                high_parts.append(np.full(self.fls.n_beams, 1.0, dtype=np.float32))
+            else:
+                bounds = component_bounds(component, fls=self.fls, dvl=self.dvl)
+                low_parts.append(bounds.low)
+                high_parts.append(bounds.high)
+
+        return ObsBounds(low=np.concatenate(low_parts), high=np.concatenate(high_parts))
+
+    def _build_fls_terrain_profile_observation(self) -> np.ndarray:
+        """由当前 terrain_profile FLS 回波反推出地形相对高度剖面。"""
+        if self.fls is None:
+            return np.array([], dtype=np.float32)
+        if self._sonar_ranges is None:
+            return np.zeros(self.fls.n_beams, dtype=np.float32)
+
+        profile = self.fls.get_terrain_profile_from_ranges(
+            self._sonar_ranges,
+            self.vehicle.position,
+            self.vehicle.attitude,
+        )
+        return np.nan_to_num(profile, nan=0.0, posinf=1.0, neginf=-1.0).astype(np.float32)
 
     def _initialize_vehicle_state(self) -> np.ndarray:
         """在第一个航点附近随机化位置和朝向。"""

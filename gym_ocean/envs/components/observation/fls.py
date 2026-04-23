@@ -13,6 +13,10 @@ following FLS installations).
 Typical configurations:
     terrain_following: 3h × 6v beams, 60° h_fov, depression -5°~-50°, range 60m
     obstacle_avoidance: 8h × 3v beams, 120° h_fov, depression -30°~+30°, range 30m
+
+Vertical beam angles follow the project world convention where the sea surface is
+near z=0 and the seafloor has smaller z. Negative vertical angles therefore point
+below the vehicle body axis.
 """
 
 from __future__ import annotations
@@ -103,7 +107,7 @@ class FLS:
         for h in h_angles:
             for v in v_angles:
                 cos_v = np.cos(v)
-                dirs.append([np.cos(h) * cos_v, np.sin(h) * cos_v, -np.sin(v)])
+                dirs.append([np.cos(h) * cos_v, np.sin(h) * cos_v, np.sin(v)])
         return np.array(dirs, dtype=np.float64)
 
     def scan(

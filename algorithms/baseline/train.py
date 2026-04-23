@@ -51,7 +51,7 @@ OUTPUT_ROOT = Path(__file__).parent / 'output'
 RESULT_ROOT = Path(__file__).parent / 'result'
 
 from stable_baselines3 import DDPG, PPO, SAC, TD3
-from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 from stable_baselines3.common.callbacks import (
     EvalCallback,
     CheckpointCallback,
@@ -226,6 +226,56 @@ def create_vec_env(scenario: str, n_envs: int = 1, seed: int = 0):
         ])
 
 
+def _find_vecnormalize_path(model_path: Optional[str]) -> Optional[Path]:
+    """Locate saved VecNormalize statistics near a model checkpoint."""
+    if not model_path:
+        return None
+    model_parent = Path(model_path).parent
+    for name in ("vecnormalize.pkl", "vec_normalize.pkl"):
+        candidate = model_parent / name
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def _maybe_wrap_vecnormalize(
+    train_env,
+    eval_env,
+    *,
+    use_vec_normalize: bool,
+    norm_reward: bool,
+    pretrained_model: Optional[str] = None,
+):
+    """Apply VecNormalize consistently to train/eval envs."""
+    if not use_vec_normalize:
+        return train_env, eval_env
+
+    stats_path = _find_vecnormalize_path(pretrained_model)
+    if stats_path is not None:
+        train_env = VecNormalize.load(str(stats_path), train_env)
+        train_env.training = True
+        train_env.norm_reward = norm_reward
+
+        eval_env = VecNormalize.load(str(stats_path), eval_env)
+    else:
+        train_env = VecNormalize(
+            train_env,
+            norm_obs=True,
+            norm_reward=norm_reward,
+            clip_obs=10.0,
+        )
+        eval_env = VecNormalize(
+            eval_env,
+            norm_obs=True,
+            norm_reward=False,
+            clip_obs=10.0,
+        )
+
+    eval_env.training = False
+    eval_env.norm_reward = False
+    return train_env, eval_env
+
+
 # ==============================================================================
 # 配置加载
 # ==============================================================================
@@ -280,6 +330,8 @@ def train_single_scenario(
     pretrained_model: Optional[str] = None,
     config: Optional[Dict] = None,
     curriculum_lr: float = 1e-4,
+    use_vec_normalize: bool = False,
+    norm_reward: bool = True,
     verbose: bool = True,
     progress_bar: bool = False,
 ) -> tuple[str, str]:
@@ -333,6 +385,8 @@ def train_single_scenario(
             'n_envs': n_envs,
             'seed': seed,
             'pretrained_model': pretrained_model,
+            'vec_normalize': use_vec_normalize,
+            'norm_reward': norm_reward,
         }, f, default_flow_style=False)
     
     if verbose:
@@ -342,6 +396,8 @@ def train_single_scenario(
         print(f"算法: {algo.upper()}")
         print(f"总步数: {total_timesteps:,}")
         print(f"并行环境数: {n_envs}")
+        if use_vec_normalize:
+            print(f"观测归一化: VecNormalize(norm_reward={norm_reward})")
         print(f"结果目录: {results_dir}")
         if pretrained_model:
             print(f"🔄 迁移学习: 从 {pretrained_model} 加载")
@@ -351,6 +407,13 @@ def train_single_scenario(
     # Create environments
     train_env = create_vec_env(scenario, n_envs=n_envs, seed=seed)
     eval_env = create_vec_env(scenario, n_envs=1, seed=seed + 1000)
+    train_env, eval_env = _maybe_wrap_vecnormalize(
+        train_env,
+        eval_env,
+        use_vec_normalize=use_vec_normalize,
+        norm_reward=norm_reward,
+        pretrained_model=pretrained_model,
+    )
     
     # Create or load model
     algo_class = ALGORITHMS[algo]
@@ -416,6 +479,8 @@ def train_single_scenario(
     # Save final model
     final_model_path = results_dir / 'final_model'
     model.save(str(final_model_path))
+    if use_vec_normalize and isinstance(train_env, VecNormalize):
+        train_env.save(str(results_dir / 'vecnormalize.pkl'))
     
     # Determine best model path
     best_model_path = results_dir / 'best_model.zip'
@@ -430,6 +495,8 @@ def train_single_scenario(
         print("\n" + "=" * 70)
         print("训练完成!")
         print(f"最佳模型: {results_dir}/best_model.zip")
+        if use_vec_normalize:
+            print(f"归一化统计: {results_dir}/vecnormalize.pkl")
         print(f"检查点: {checkpoint_dir}")
         print(f"日志: {log_dir}")
         print("=" * 70)
@@ -449,6 +516,8 @@ def train_single_scenario(
         print(f"    --model {results_dir}/best_model.zip \\")
         print(f"    --scenario {scenario} \\")
         print(f"    --n-episodes 5 \\")
+        if use_vec_normalize:
+            print(f"    --vec-normalize {results_dir}/vecnormalize.pkl \\")
         print(f"    --save-plots \\")
         print(f"    --output-dir {eval_output_dir}")
         
@@ -474,6 +543,8 @@ def train_scenario_group(
     config: Optional[Dict] = None,
     curriculum_transfer: bool = False,
     curriculum_lr: float = 1e-4,
+    use_vec_normalize: bool = False,
+    norm_reward: bool = True,
     use_recommended_timesteps: bool = False,
     continue_on_error: bool = False,
     progress_bar: bool = False,
@@ -541,6 +612,8 @@ def train_scenario_group(
                 pretrained_model=pretrained,
                 config=config,
                 curriculum_lr=curriculum_lr,
+                use_vec_normalize=use_vec_normalize,
+                norm_reward=norm_reward,
                 progress_bar=progress_bar,
             )
             results[scenario] = {
@@ -590,6 +663,8 @@ def train_scenario_group(
             print(f"python algorithms/baseline/evaluate.py \\")
             print(f"    --model {model_path} \\")
             print(f"    --scenario {scenario} \\")
+            if use_vec_normalize:
+                print(f"    --vec-normalize {Path(model_path).parent / 'vecnormalize.pkl'} \\")
             print(f"    --n-episodes 5 --save-plots \\")
             print(f"    --output-dir {eval_output}")
     
@@ -701,6 +776,14 @@ def main():
         help='启用 stable-baselines3 进度条（远程 tmux 中默认关闭）'
     )
     parser.add_argument(
+        '--vec-normalize', action='store_true',
+        help='启用 VecNormalize 观测归一化，并保存/加载归一化统计'
+    )
+    parser.add_argument(
+        '--no-norm-reward', action='store_true',
+        help='使用 VecNormalize 时不归一化 reward'
+    )
+    parser.add_argument(
         '--list-scenarios', action='store_true',
         help='列出所有可用场景组'
     )
@@ -741,6 +824,8 @@ def main():
             config=config,
             curriculum_transfer=args.curriculum_transfer,
             curriculum_lr=args.curriculum_lr,
+            use_vec_normalize=args.vec_normalize,
+            norm_reward=not args.no_norm_reward,
             use_recommended_timesteps=args.use_recommended_timesteps,
             continue_on_error=args.continue_on_error,
             progress_bar=args.progress_bar,
@@ -755,6 +840,8 @@ def main():
             pretrained_model=args.pretrained,
             config=config,
             curriculum_lr=args.curriculum_lr,
+            use_vec_normalize=args.vec_normalize,
+            norm_reward=not args.no_norm_reward,
             progress_bar=args.progress_bar,
         )
 

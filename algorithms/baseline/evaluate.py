@@ -41,6 +41,8 @@ sys.path.insert(0, str(project_root))
 RESULT_ROOT = Path(__file__).parent / 'result'
 
 from stable_baselines3 import DDPG, PPO, SAC, TD3
+from stable_baselines3.common.monitor import Monitor
+from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 import gym_ocean
 from gym_ocean.visualization import (
     AUVVisualizer,
@@ -85,6 +87,90 @@ ALGORITHMS = {
 }
 
 
+def _info_success(info: Dict) -> bool:
+    """统一读取 Gym-Ocean success，避免只依赖 Monitor 的 episode 字段。"""
+    termination = info.get('termination', {})
+    if 'success' in termination:
+        return bool(termination.get('success', False))
+    if 'episode_summary' in info:
+        return bool(info['episode_summary'].get('success', False))
+    return bool(info.get('episode', {}).get('success', False))
+
+
+def _find_vecnormalize_path(model_path: Path, explicit_path: Optional[str]) -> Optional[Path]:
+    if explicit_path:
+        path = Path(explicit_path)
+        return path if path.exists() else None
+    for name in ('vecnormalize.pkl', 'vec_normalize.pkl'):
+        candidate = model_path.parent / name
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def _evaluate_model_vecnormalize(
+    model,
+    scenario: str,
+    vecnormalize_path: Path,
+    n_episodes: int = 10,
+    seed: int = 0,
+):
+    """Evaluate a VecNormalize-trained model without rendering side effects."""
+
+    def make_env():
+        env = gym_ocean.make(scenario)
+        env.reset(seed=seed)
+        return Monitor(env)
+
+    env = DummyVecEnv([make_env])
+    env = VecNormalize.load(str(vecnormalize_path), env)
+    env.training = False
+    env.norm_reward = False
+    model.set_env(env)
+
+    all_rewards = []
+    all_lengths = []
+    successes = 0
+
+    for episode in range(n_episodes):
+        env.seed(seed + episode)
+        obs = env.reset()
+        episode_reward = 0.0
+        episode_length = 0
+        done = False
+        last_info = {}
+
+        while not done:
+            action, _ = model.predict(obs, deterministic=True)
+            obs, reward, done_arr, infos = env.step(action)
+            episode_reward += float(reward[0])
+            episode_length += 1
+            done = bool(done_arr[0])
+            last_info = infos[0]
+
+        success = _info_success(last_info)
+        successes += int(success)
+        all_rewards.append(episode_reward)
+        all_lengths.append(episode_length)
+
+        success_str = "success" if success else "failed"
+        print(f"Episode {episode + 1} done after {episode_length} steps")
+        print(f"  Episode {episode + 1}: {success_str}, reward={episode_reward:.2f}")
+
+    env.close()
+
+    return {
+        'mean_reward': float(np.mean(all_rewards)),
+        'std_reward': float(np.std(all_rewards)),
+        'min_reward': float(np.min(all_rewards)),
+        'max_reward': float(np.max(all_rewards)),
+        'mean_length': float(np.mean(all_lengths)),
+        'success_rate': successes / n_episodes,
+        'all_rewards': [float(r) for r in all_rewards],
+        'all_lengths': [int(l) for l in all_lengths],
+    }
+
+
 def evaluate_model(
     model,
     scenario: str,
@@ -96,6 +182,7 @@ def evaluate_model(
     save_video: bool = False,
     video_fps: int = 30,
     output_dir: Optional[str] = None,
+    vecnormalize_path: Optional[Path] = None,
 ):
     """
     评估模型在单个场景上的表现
@@ -112,6 +199,17 @@ def evaluate_model(
         video_fps: 视频帧率 (默认: 30)
         output_dir: 输出目录
     """
+    if vecnormalize_path is not None:
+        if render_mode or save_plots or save_screenshot or save_video:
+            print("警告: VecNormalize 评估使用向量环境，本次忽略渲染/绘图输出")
+        return _evaluate_model_vecnormalize(
+            model,
+            scenario,
+            vecnormalize_path,
+            n_episodes=n_episodes,
+            seed=seed,
+        )
+
     # 确定环境渲染模式
     # 注意：matplotlib 渲染使用 AUVVisualizer，不需要设置环境渲染模式
     env_render_mode = None
@@ -215,7 +313,7 @@ def evaluate_model(
         termination_details = termination.get('details', {})
 
         # 检查是否成功
-        is_success = info.get('episode', {}).get('success', False)
+        is_success = _info_success(info)
         if is_success:
             successes += 1
 
@@ -376,6 +474,12 @@ def main():
         default=None,
         help='图像/视频保存目录 (默认: 模型目录下的 evaluation_plots)'
     )
+    parser.add_argument(
+        '--vec-normalize',
+        type=str,
+        default=None,
+        help='VecNormalize 统计文件路径；未指定时自动查找模型目录下的 vecnormalize.pkl'
+    )
 
     args = parser.parse_args()
 
@@ -412,6 +516,9 @@ def main():
         return
 
     print(f"加载模型: {model_path}")
+    vecnormalize_path = _find_vecnormalize_path(model_path, args.vec_normalize)
+    if vecnormalize_path is not None:
+        print(f"加载归一化统计: {vecnormalize_path}")
 
     # 依次尝试加载支持的 baseline 算法
     load_errors = {}
@@ -483,6 +590,7 @@ def main():
             save_video=args.save_video,
             video_fps=args.video_fps,
             output_dir=output_dir,
+            vecnormalize_path=vecnormalize_path,
         )
 
         # 移除详细数据用于显示

@@ -436,6 +436,29 @@ class TestTerrainFollowingEnv:
         assert hasattr(env, "_target_clearance")
         assert env._target_clearance > 0
 
+    @pytest.mark.unit
+    def test_fls_observation_is_relative_terrain_profile(self, env):
+        """测试地形跟踪的 FLS 观测为归一化相对地形剖面，而非原始距离。"""
+        obs, _ = env.reset(seed=42)
+
+        offset = 0
+        fls_slice = None
+        for component in env._enabled_components():
+            size = env._build_component_observation(component).shape[0]
+            if component == "fls":
+                fls_slice = slice(offset, offset + size)
+                break
+            offset += size
+
+        assert fls_slice is not None
+        fls_obs = obs[fls_slice]
+        np.testing.assert_allclose(env.observation_space.low[fls_slice], -1.0)
+        np.testing.assert_allclose(env.observation_space.high[fls_slice], 1.0)
+        assert np.all(np.isfinite(fls_obs))
+        assert np.all(fls_obs >= -1.0)
+        assert np.all(fls_obs <= 1.0)
+        assert np.mean(fls_obs) < 0.0
+
 
 class TestDataCollectionEnv:
     """DataCollectionEnv 测试。"""

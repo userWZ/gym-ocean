@@ -6,6 +6,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+import pytest
+
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "remote_gpu" / "remote_experiment.py"
@@ -57,3 +59,28 @@ def test_build_remote_script_sets_runtime_environment():
     assert 'export PYTHONPATH="$PWD:${PYTHONPATH:-}"' in script
     assert "export CUDA_VISIBLE_DEVICES=0" in script
     assert "bash -c \"$COMMAND\"" in script
+
+
+def test_sync_defaults_to_git_method():
+    remote_experiment = load_remote_experiment_module()
+
+    parser = remote_experiment.build_parser()
+    sync_args = parser.parse_args(["sync", "5090"])
+    submit_args = parser.parse_args(["submit", "5090", "--sync", "--shell", "true"])
+
+    assert sync_args.command_name == "sync"
+    assert submit_args.command_name == "submit"
+    assert not hasattr(sync_args, "method")
+    assert not hasattr(submit_args, "sync_method")
+
+
+def test_rsync_sync_entry_points_are_removed():
+    remote_experiment = load_remote_experiment_module()
+    parser = remote_experiment.build_parser()
+
+    assert not hasattr(remote_experiment, "sync_worktree")
+    assert not hasattr(remote_experiment, "RSYNC_EXCLUDES")
+    with pytest.raises(SystemExit):
+        parser.parse_args(["sync", "5090", "--method", "rsync"])
+    with pytest.raises(SystemExit):
+        parser.parse_args(["submit", "5090", "--sync", "--sync-method", "rsync"])

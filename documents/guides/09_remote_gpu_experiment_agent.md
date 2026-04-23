@@ -48,9 +48,6 @@ python3 scripts/remote_gpu/remote_experiment.py check ouc-server
 # 用 Git 同步当前本地 worktree 的已提交 HEAD 到远程对应目录
 python3 scripts/remote_gpu/remote_experiment.py sync 5090
 
-# 只有临时 WIP 文件需要显式 rsync
-python3 scripts/remote_gpu/remote_experiment.py sync 5090 --method rsync
-
 # 提交远程实验
 python3 scripts/remote_gpu/remote_experiment.py submit 5090 --name baseline_sanity --sync -- \
   python algorithms/baseline/train.py \
@@ -118,6 +115,5 @@ CUDA_VISIBLE_DEVICES=<selected gpus>
 - 需要多 seed、多配置并行时，优先用 `ouc-server`，默认避开已占用风险更高的 GPU 3。
 - 需要入口 smoke test 或小预算单卡验证时，可以使用 `2080ti`，但不要默认提交长任务。
 - 代码只在本机修改；远程设备只做验证和完整实验。
-- 默认用 Git 同步已提交并推送的 HEAD；本地未提交改动不会进入远程实验。
-- 只有明确需要临时 WIP 文件时，才使用 `--method rsync` 或 `--sync-method rsync`。
-- 不默认使用 `rsync --delete`，避免误删远程实验产物。
+- 只用 Git/Gitee 同步已提交并推送的 HEAD；本地未提交改动不会进入远程实验。
+- 不提供本地文件直拷同步或远程目录清理入口。

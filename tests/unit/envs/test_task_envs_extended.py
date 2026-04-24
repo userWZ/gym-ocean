@@ -472,6 +472,19 @@ class TestTerrainFollowingEnv:
         assert env.get_termination_reason().value == "altitude_exceeded"
 
     @pytest.mark.unit
+    def test_reward_model_uses_task_clearance_band(self, env):
+        """测试 env 会把任务 clearance band 传给 reward，并偏好目标带内高度。"""
+        env.reset(seed=42)
+
+        assert tuple(env.reward_model.clearance_range) == tuple(env._clearance_range)
+
+        in_band_reward = env.reward_model._compute_clearance_v2(env._target_clearance)
+        above_band_reward = env.reward_model._compute_clearance_v2(env._clearance_range[1] + 10.0)
+
+        assert in_band_reward > above_band_reward
+        assert above_band_reward < 0.0
+
+    @pytest.mark.unit
     def test_fls_observation_is_relative_terrain_profile(self, env):
         """测试地形跟踪的 FLS 观测为归一化相对地形剖面，而非原始距离。"""
         obs, _ = env.reset(seed=42)

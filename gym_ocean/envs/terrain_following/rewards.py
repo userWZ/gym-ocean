@@ -3,7 +3,7 @@
 
 v2 改进：
 - 从 7 个组件精简为 4 个核心组件
-- clearance 使用连续势能场替代分段惩罚（消除梯度跳变）
+- clearance 使用 band-aware 连续势能场
 - 新增航点通过即时奖励（增强正反馈）
 - 移除 energy/smoothness/obstacle_avoidance 低效组件
 - 提高进度奖励权重，确保前进有足够激励
@@ -55,14 +55,24 @@ class TerrainFollowingReward:
         self.max_cross_track = tracking_cfg.get("max_cross_track", 15.0)
         self.accept_rad = accept_rad
 
-        # 高度保持参数 (v2: 连续势能场)
+        # 高度保持参数 (v2: band-aware 连续势能场)
         self.k_clearance = clearance_cfg.get("k_clearance", 0.1)
         self.target_clearance = target_clearance
-        self.k_above = clearance_cfg.get("k_above", 0.05)
-        self.k_below = clearance_cfg.get("k_below", 0.3)
+        self.clearance_range = tuple(
+            clearance_cfg.get(
+                "clearance_range",
+                (
+                    target_clearance - 1.0,
+                    target_clearance + 1.0,
+                ),
+            )
+        )
+        self.k_above = clearance_cfg.get("k_above", 1.0)
+        self.k_below = clearance_cfg.get("k_below", 1.5)
         self.k_critical = clearance_cfg.get("k_critical", 3.0)
         self.critical_threshold = clearance_cfg.get("critical_threshold", 2.0)
         self.clearance_max_reward = clearance_cfg.get("max_reward", 1.0)
+        self.clearance_penalty_clip = clearance_cfg.get("penalty_clip", 10.0)
 
         # 航点通过奖励参数
         self.waypoint_base_bonus = tracking_cfg.get("waypoint_bonus", 5.0)
@@ -146,20 +156,29 @@ class TerrainFollowingReward:
         高度保持奖励 v2 — 连续势能场。
 
         设计原则:
-        - 连续可微，无分段跳变，梯度信号稳定
-        - 不对称：高于目标仅奖励衰减（仍为正），低于目标才惩罚
+        - 在目标 clearance band 内给正奖励，越接近目标越高
+        - 超出 band 后转为负奖励，防止“高空走路径”钻空子
+        - 低于 band 的惩罚比高于 band 更强，保留安全侧偏置
         - 极端惩罚仅在 clearance < critical_threshold 时触发
         """
-        error = clearance - self.target_clearance
+        lower, upper = sorted(self.clearance_range)
+        half_band = max((upper - lower) * 0.5, 1e-6)
+        normalized_error = (clearance - self.target_clearance) / half_band
 
-        if error >= 0:
-            reward = np.exp(-self.k_above * error**2) * self.clearance_max_reward
+        if lower <= clearance <= upper:
+            reward = self.clearance_max_reward * max(0.0, 1.0 - normalized_error**2)
+            return float(reward)
+
+        if clearance > upper:
+            band_gap = (clearance - upper) / half_band
+            reward = -self.k_clearance * self.k_above * band_gap**2
         else:
-            reward = -self.k_below * error**2
+            band_gap = (lower - clearance) / half_band
+            reward = -self.k_clearance * self.k_below * band_gap**2
             if clearance < self.critical_threshold:
                 reward -= self.k_critical * (self.critical_threshold - clearance)
 
-        return reward
+        return float(max(reward, -self.clearance_penalty_clip))
 
     def _compute_waypoint_bonus(self, state_dict: Dict[str, Any]) -> float:
         """

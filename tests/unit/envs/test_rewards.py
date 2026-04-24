@@ -181,6 +181,7 @@ class TestTerrainFollowingReward:
         clearance_cfg = {
             "k_clearance": 3.0,
             "target_clearance": 8.0,
+            "clearance_range": [6.0, 10.0],
         }
         obstacle_cfg = {
             "sonar_range": 25.0,
@@ -211,6 +212,43 @@ class TestTerrainFollowingReward:
 
         assert "tracking" in components
         assert "clearance" in components
+        assert components["clearance"] > 0.0
+
+    @pytest.mark.unit
+    def test_clearance_penalizes_flying_above_target_band(self, reward_model):
+        """测试高于目标带时 clearance 奖励转为负值。"""
+        high_clearance_reward = reward_model._compute_clearance_v2(20.0)
+        target_clearance_reward = reward_model._compute_clearance_v2(8.0)
+
+        assert target_clearance_reward > 0.0
+        assert high_clearance_reward < 0.0
+
+    @pytest.mark.unit
+    def test_clearance_penalty_uses_k_clearance(self):
+        """测试 k_clearance 会影响超出目标带时的惩罚强度。"""
+        from gym_ocean.envs.terrain_following.rewards import TerrainFollowingReward
+
+        tracking_cfg = {"k_progress": 5.0}
+        obstacle_cfg = {"sonar_range": 25.0}
+        weak_penalty = TerrainFollowingReward(
+            tracking_cfg,
+            {"k_clearance": 0.05, "clearance_range": [6.0, 10.0]},
+            obstacle_cfg,
+            target_clearance=8.0,
+            accept_rad=1.0,
+        )
+        strong_penalty = TerrainFollowingReward(
+            tracking_cfg,
+            {"k_clearance": 0.5, "clearance_range": [6.0, 10.0]},
+            obstacle_cfg,
+            target_clearance=8.0,
+            accept_rad=1.0,
+        )
+
+        weak_reward = weak_penalty._compute_clearance_v2(20.0)
+        strong_reward = strong_penalty._compute_clearance_v2(20.0)
+
+        assert strong_reward < weak_reward
 
 
 class TestDataCollectionReward:

@@ -64,9 +64,11 @@ class TerrainFollowingEnv(BaseAUVEnv):
         self.tracker: Optional[PathProgressTracker] = None
 
         reward_configs = self.env_config.reward_configs
+        clearance_cfg = dict(reward_configs.get("clearance", {}))
+        clearance_cfg.setdefault("clearance_range", tuple(self._clearance_range))
         self.reward_model = TerrainFollowingReward(
             tracking_cfg=reward_configs.get("tracking", {}),
-            clearance_cfg=reward_configs.get("clearance", {}),
+            clearance_cfg=clearance_cfg,
             obstacle_cfg=reward_configs.get("obstacle_avoidance", {}),
             target_clearance=self._target_clearance,
             accept_rad=self._acceptance_radius,

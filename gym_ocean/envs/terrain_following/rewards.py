@@ -51,6 +51,7 @@ class TerrainFollowingReward:
         """
         self.k_cross_track = tracking_cfg.get("k_cross_track", 0.5)
         self.k_heading = tracking_cfg.get("k_heading", 2.0)
+        self.k_pitch = tracking_cfg.get("k_pitch", 1.0)
         self.k_progress = tracking_cfg.get("k_progress", 5.0)
         self.max_cross_track = tracking_cfg.get("max_cross_track", 15.0)
         self.accept_rad = accept_rad
@@ -67,12 +68,12 @@ class TerrainFollowingReward:
                 ),
             )
         )
-        self.k_above = clearance_cfg.get("k_above", 1.0)
+        self.k_above = clearance_cfg.get("k_above", 0.4)
         self.k_below = clearance_cfg.get("k_below", 1.5)
         self.k_critical = clearance_cfg.get("k_critical", 3.0)
         self.critical_threshold = clearance_cfg.get("critical_threshold", 2.0)
         self.clearance_max_reward = clearance_cfg.get("max_reward", 1.0)
-        self.clearance_penalty_clip = clearance_cfg.get("penalty_clip", 10.0)
+        self.clearance_penalty_clip = clearance_cfg.get("penalty_clip", 3.0)
 
         # 航点通过奖励参数
         self.waypoint_base_bonus = tracking_cfg.get("waypoint_bonus", 5.0)
@@ -100,13 +101,19 @@ class TerrainFollowingReward:
         """计算一步奖励 v2，返回标准组件命名。"""
         e = state_dict.get("cross_track_error", 0.0)
         chi_error = state_dict.get("chi_error", 0.0)
+        upsilon_error = state_dict.get("upsilon_error", 0.0)
         prog = state_dict.get("progress", 0.0)
         clearance = state_dict.get("clearance", self.target_clearance)
 
         reward_components: Dict[str, float] = {}
 
         # 1. 路径跟踪奖励
-        reward_components["tracking"] = self._compute_tracking_v2(e, chi_error, prog)
+        reward_components["tracking"] = self._compute_tracking_v2(
+            e,
+            chi_error,
+            upsilon_error,
+            prog,
+        )
 
         # 2. 高度保持奖励（连续势能场）
         reward_components["clearance"] = self._compute_clearance_v2(clearance)
@@ -132,24 +139,31 @@ class TerrainFollowingReward:
 
         return reward_components
 
-    def _compute_tracking_v2(self, e: float, chi_error: float, prog: float) -> float:
+    def _compute_tracking_v2(
+        self,
+        e: float,
+        chi_error: float,
+        upsilon_error: float,
+        prog: float,
+    ) -> float:
         """
         路径跟踪奖励 v2。
 
         改进:
         - 横向误差归一化到 [0,1] 后平方，避免量纲问题
-        - 移除 pitch_error（俯仰由 clearance 间接控制，避免冲突）
+        - 保留 pitch_error，给局部垂向制导明确训练信号
         - k_progress 提高到 15.0，确保前进有足够正反馈
         """
         cross_track_ratio = min(abs(e) / self.max_cross_track, 1.0)
         cross_track_reward = -(cross_track_ratio**2) * self.k_cross_track
 
         heading_reward = -(chi_error**2) * self.k_heading
+        pitch_reward = -(upsilon_error**2) * self.k_pitch
 
         progress = max(0.0, prog - self.prev_prog)
         progress_reward = progress * self.k_progress
 
-        return cross_track_reward + heading_reward + progress_reward
+        return cross_track_reward + heading_reward + pitch_reward + progress_reward
 
     def _compute_clearance_v2(self, clearance: float) -> float:
         """

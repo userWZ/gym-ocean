@@ -250,6 +250,15 @@ class TestTerrainFollowingReward:
 
         assert strong_reward < weak_reward
 
+    @pytest.mark.unit
+    def test_tracking_penalizes_pitch_error(self, reward_model):
+        """测试 tracking 会对 pitch 误差给出额外惩罚。"""
+        small_pitch = reward_model._compute_tracking_v2(0.2, 0.1, 0.05, 10.0)
+        reward_model.reset()
+        large_pitch = reward_model._compute_tracking_v2(0.2, 0.1, 0.6, 10.0)
+
+        assert large_pitch < small_pitch
+
 
 class TestDataCollectionReward:
     """DataCollection 奖励计算器测试。"""

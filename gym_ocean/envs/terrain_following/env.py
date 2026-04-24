@@ -265,6 +265,7 @@ class TerrainFollowingEnv(BaseAUVEnv):
             "clearance": clearance,
             "target_clearance": self._target_clearance,
             "clearance_error": abs(clearance - self._target_clearance),
+            "clearance_within_target_band": self._is_clearance_within_target_band(clearance),
         }
 
     def _build_task_observation(self) -> list:
@@ -325,22 +326,29 @@ class TerrainFollowingEnv(BaseAUVEnv):
     def _get_task_reference_length(self) -> float:
         return self.path.length if self.path is not None else 0.0
 
-    def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
-        """检查是否成功完成任务。"""
+    def _terminal_goal_condition_met(self, state_dict: Dict[str, Any]) -> bool:
+        """是否已触发终端目标判定。"""
         if state_dict.get("reached_goal", False):
+            return True
+        goal_distance = state_dict.get("goal_distance", float("inf"))
+        return goal_distance < self._goal_threshold
+
+    def _is_clearance_within_target_band(self, clearance: float) -> bool:
+        """终端 success 需要当前 clearance 落在任务目标带内。"""
+        min_clearance, max_clearance = self._clearance_range
+        return min_clearance <= clearance <= max_clearance
+
+    def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
+        """检查是否成功完成任务：到达终点且终端 clearance 合格。"""
+        if self._terminal_goal_condition_met(state_dict) and state_dict.get(
+            "clearance_within_target_band", False
+        ):
             self.termination_tracker.set_success(
                 progress=state_dict.get("progress", 0),
                 path_length=state_dict.get("path_length", 0),
                 goal_distance=state_dict.get("goal_distance", 0),
-            )
-            return True
-
-        goal_distance = state_dict.get("goal_distance", float("inf"))
-        if goal_distance < self._goal_threshold:
-            self.termination_tracker.set_success(
-                progress=state_dict.get("progress", 0),
-                path_length=state_dict.get("path_length", 0),
-                goal_distance=goal_distance,
+                clearance=state_dict.get("clearance", 0),
+                clearance_range=list(self._clearance_range),
             )
             return True
 
@@ -348,6 +356,18 @@ class TerrainFollowingEnv(BaseAUVEnv):
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
         """路径偏离 / 航向异常 / 碰撞 / 步数用尽 / 姿态超限。"""
+        if self._terminal_goal_condition_met(state_dict) and not state_dict.get(
+            "clearance_within_target_band", False
+        ):
+            self.termination_tracker.set_truncated(
+                TerminationReason.ALTITUDE_EXCEEDED,
+                goal_distance=state_dict.get("goal_distance", 0.0),
+                clearance=state_dict.get("clearance", 0.0),
+                clearance_range=list(self._clearance_range),
+                target_clearance=state_dict.get("target_clearance", self._target_clearance),
+            )
+            return True
+
         if self.termination_tracker.check_path_deviation(
             state_dict,
             max_cross_track_error=self._max_cross_track_error,

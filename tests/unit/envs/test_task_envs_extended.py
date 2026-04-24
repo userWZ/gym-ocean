@@ -437,6 +437,41 @@ class TestTerrainFollowingEnv:
         assert env._target_clearance > 0
 
     @pytest.mark.unit
+    def test_terminal_success_requires_clearance_band(self, env):
+        """测试地形跟踪成功要求终端 clearance 落在目标带内。"""
+        env.reset(seed=42)
+
+        success_state = {
+            "reached_goal": True,
+            "progress": 1.0,
+            "path_length": 100.0,
+            "goal_distance": env._goal_threshold * 0.5,
+            "clearance": env._target_clearance,
+            "target_clearance": env._target_clearance,
+            "clearance_within_target_band": True,
+        }
+        assert env._is_terminated(success_state) is True
+        assert env.get_termination_reason().value == "success"
+
+    @pytest.mark.unit
+    def test_terminal_clearance_miss_truncates(self, env):
+        """测试已到终点但终端 clearance 超出目标带时记为 altitude_exceeded。"""
+        env.reset(seed=42)
+
+        fail_state = {
+            "reached_goal": True,
+            "progress": 1.0,
+            "path_length": 100.0,
+            "goal_distance": env._goal_threshold * 0.5,
+            "clearance": env._clearance_range[1] + 20.0,
+            "target_clearance": env._target_clearance,
+            "clearance_within_target_band": False,
+        }
+        assert env._is_terminated(fail_state) is False
+        assert env._is_truncated(fail_state) is True
+        assert env.get_termination_reason().value == "altitude_exceeded"
+
+    @pytest.mark.unit
     def test_fls_observation_is_relative_terrain_profile(self, env):
         """测试地形跟踪的 FLS 观测为归一化相对地形剖面，而非原始距离。"""
         obs, _ = env.reset(seed=42)

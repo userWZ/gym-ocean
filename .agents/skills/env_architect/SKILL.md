@@ -1,4 +1,5 @@
 ---
+name: env_architect
 description: 专门负责检查和完善新建/修改的任务环境，确保其符合 Gymnasium 规范并通过测试。
 ---
 

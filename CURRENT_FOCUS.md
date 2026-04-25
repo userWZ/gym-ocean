@@ -34,6 +34,9 @@ Gym-Ocean 现在同时承担两类职责：
 | 渲染和可视化 | `gym_ocean/visualization/`、`pyvista_renderer` | 先定位渲染后端和可复现场景 |
 | 文档或协作规则 | `AGENTS.md`、`documents/guides/11_drl_research_agent_architecture.md`、相关长期文档 | 长期文档原位更新，历史记录才新建日期文件 |
 
+默认以 `.agents/skills/*/SKILL.md` 作为任务工作流入口；`.agents/subagents/` 仅在用户明确要求
+subagent/并行代理时作为 prompt card 使用。
+
 ## 3. 当前研究纪律
 
 - **环境验证先于训练结论**：新环境或重要环境改动如果要进入训练实验，必须有 `env_validation_id` 或明确标记为 `exploratory_only`。

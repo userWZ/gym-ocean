@@ -1,4 +1,5 @@
 ---
+name: yaml_master
 description: 专门管理和检查 config/ 下的 yaml 文件，确保配置的正确读取、类型安全和层级覆盖逻辑。
 ---
 

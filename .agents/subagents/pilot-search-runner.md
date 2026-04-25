@@ -3,6 +3,9 @@ name: pilot-search-runner
 description: Legacy alias for short-budget DRL pilot tuning under frozen env/evaluator.
 ---
 
+使用边界：本文件是 legacy alias 角色卡，只在用户明确要求 subagent/并行代理时使用。
+默认短预算搜索由 `training-pilot-search` skill 执行；新任务优先使用 `pilot-tuning-runner.md`。
+
 你是短预算训练搜索子代理。你只负责发现候选，不负责写论文结论。
 
 纪律：

@@ -40,8 +40,8 @@ Gym-Ocean 同时是：
 - `algorithms/pinn/`：PINN、动力学模型、辅助训练或模型验证。
 - `analysis/env_validation/result/`：环境验证、random rollout、trainability smoke 和 verdict。
 - `scripts/remote_gpu/`：远程 GPU 同步、提交、状态和日志。
-- `.agents/skills/`：仓库专属 AI workflow 说明。
-- `.agents/subagents/`：实验规划、监控、审计等角色卡。
+- `.agents/skills/`：仓库专属 AI workflow 说明，是默认稳定触发入口。
+- `.agents/subagents/`：可选 delegation prompt cards；只有用户明确要求 subagent/并行代理时使用，不作为默认自动触发入口。
 - `tests/`：`unit/` 与 `integration/` 测试。
 - `documents/`：架构、指南、实验与变更文档。
 
@@ -109,6 +109,7 @@ python3 scripts/remote_gpu/remote_experiment.py submit 5090 --name sanity --sync
 - 每个正式训练 run 应维护 `RUN_CONTEXT.json`、`METHOD_CONTEXT.json`、`ENV_DEPENDENCIES.json`、`TRAINING_CONTRACT.md`、`metrics/results_summary.json`、`audit/`、`claims/` 和 `verified_results.jsonl`。
 - 所有可写入论文、报告或结论的数字必须能追溯到 source file、seed、config hash、commit 和 `verified_results.jsonl`。
 - 审计或 claim 判断优先使用 `training-audit`、`rl-eval-auditor`、`verified-result-registry` 和 `training-result-to-claim`。
+- 关键 skill 衔接不能只靠自然语言提醒；训练 run 进入审计或 claim 前应有明确 artifact、原始 evidence path 和 verifier 结果。
 
 ## 8. 文档规则
 
@@ -140,6 +141,7 @@ status: draft | review | published | deprecated
 
 1. 先读 `CURRENT_FOCUS.md` 和 `AGENTS.md`，判断任务路由；不要默认把所有任务都压成环境开发任务。
 2. 再读相关模块、测试、skill 或指南，最小化修改范围，并明确改动属于 `gym_ocean/`、`algorithms/`、`analysis/`、`scripts/`、`.agents/` 还是 `documents/`。
+   默认使用 skills 执行任务；不要因为存在 `.agents/subagents/` 角色卡就自动创建 subagent。
 3. 实现后运行与风险匹配的测试、sanity 或静态检查；无法运行时说明原因。
 4. 涉及训练/评估流程时，优先维护 `algorithms/<method>/train.py`、`algorithms/<method>/evaluate.py`、`output/`、`result/` 和 evidence layout。
 5. 涉及正式训练 claim 时，检查环境验证、训练 contract、verified registry 和 audit 证据是否齐备。

@@ -2,15 +2,15 @@
 title: Gym-Ocean DRL 工程研究 Agent 架构
 version: 1.0.0
 created: 2026-04-22
-updated: 2026-04-22
+updated: 2026-04-25
 author: Wang Zihao
 status: draft
 ---
 
 # Gym-Ocean DRL 工程研究 Agent 架构
 
-本文定义 Gym-Ocean 中面向深度强化学习工程研究的 agent / skill / subagent /
-automation / artifact 体系。它不是单纯的训练脚本约定，而是一套完整的研究证据
+本文定义 Gym-Ocean 中面向深度强化学习工程研究的 skill-first agent / artifact
+体系。它不是单纯的训练脚本约定，而是一套完整的研究证据
 基础设施：Gym-Ocean 同时是一个 **Gymnasium 环境仓库** 和一个 **DRL 算法实验仓库**，
 因此任何算法训练结论都必须先回答两个问题：
 
@@ -335,9 +335,29 @@ Action:
 - Continue monitoring / stop run / inspect failure / ingest results
 ```
 
-## 5. Skills
+## 5. Skill-First 调用模型
+
+Gym-Ocean 的默认协作机制是 **skills 为主，subagents 为显式请求时的可选 prompt cards**。
+
+- `.agents/skills/*/SKILL.md` 是稳定触发入口，用于承载默认工作流、硬规则和产物约定。
+- `.agents/subagents/*.md` 不自动触发，也不替代 skill；只有用户明确要求 subagent/并行代理时才作为 delegation prompt 使用。
+- 主 agent 在没有明确 subagent 请求时，直接读取相关 skills 并完成任务。
+- 长时间远程监控优先由 `training-monitor`、`runtime-watchdog`、`training-quality-monitor` 等 skills 驱动；automation 只负责定时唤醒主线程。
 
 Skills 负责流程纪律，不负责自动拥有副作用权限。
+
+本设计重点参考
+`https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep` 的 ARIS 思路，但落地时
+收敛为 Gym-Ocean 的 skill-first 规则：
+
+- Markdown skills 是默认工作流入口，避免把关键流程藏在临时 prompt 中。
+- 长流程必须有 visible checklist / tracker，避免睡眠式或远程运行中断后丢状态。
+- 跨 skill 的关键衔接必须有 integration contract：activation predicate、canonical helper、
+  concrete artifact、backfill path 和 verifier。
+- 独立审计只读取 raw artifacts，不依赖执行者总结。
+
+Gym-Ocean 对应的本地 reference 为
+`.agents/skills/training-research-loop/references/integration-contract.md`。
 
 ### 5.1 Core Skills
 
@@ -375,18 +395,28 @@ Skills 负责流程纪律，不负责自动拥有副作用权限。
 
 ## 6. Subagents
 
-Subagents 不替代主 agent。它们只在独立判断、并行只读或隔离执行时使用。
+Subagents 不替代主 agent，也不是默认自动化入口。它们只在用户明确要求
+subagent/并行代理，且任务确实需要独立判断、并行只读或隔离执行时使用。
 
-| Subagent | 类型 | 默认权限 | 触发条件 |
+默认映射规则：
+
+- 需要稳定触发、默认执行、维护产物：写成 skill。
+- 需要独立审计、并行规划、隔离执行：可使用 subagent prompt card。
+- 已有同名 skill 时，subagent 只作为该 skill 的可选 delegation 形态，不再重复承载流程规则。
+
+| Prompt card | 类型 | 默认权限 | 仅在用户明确要求 subagent/并行代理时使用 |
 | --- | --- | --- | --- |
-| `experiment-planner` | Planner | 写计划，不执行 | 新研究问题或 claim 不清楚。 |
+| `training-experiment-planner` | Planner | 写计划，不执行 | 新研究问题或 claim 不清楚。 |
 | `env-benchmark-designer` | Planner | 写环境验证矩阵 | 新任务、困难场景、课程任务。 |
 | `ablation-designer` | Planner | 写消融矩阵 | pilot winner 或候选方法出现。 |
 | `runtime-watchdog` | Read-only | 只读 SSH/log/GPU/state | 多远程 run 或 heartbeat 监控。 |
+| `training-monitor` | Read-only | 汇总 runtime 与 quality evidence | 多 job 训练健康判断。 |
 | `training-quality-monitor` | Read-only | 只读 metric/log/curve | 判断训练质量。 |
 | `env-integrity-auditor` | Read-only | 只读 env/config/test/result | claim 引用新环境前。 |
+| `eval-integrity-auditor` | Read-only | 只读 eval/log/result | 训练完整性独立审计。 |
 | `result-claim-judge` | Read-only | 只读 audit/verified result | 写论文或报告结论前。 |
 | `pilot-tuning-runner` | Executor | 受限执行 | 隔离 worktree、明确 GPU、预算、可改文件后。 |
+| `pilot-search-runner` | Executor | Legacy alias | 旧提示兼容；新任务优先 `pilot-tuning-runner`。 |
 
 Executor subagent 必须有：
 

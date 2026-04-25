@@ -35,4 +35,4 @@ algorithms/<method>/result/<run_id>/
 
 - 大模型、checkpoint、完整 TensorBoard、视频和长轨迹默认只登记路径，不默认复制。
 - 跨 worktree 默认同步轻量摘要：index、context、metrics summary、audit、claims、verified result。
-- `index.json` 是 agent/subagent 的优先读取入口。
+- `index.json` 是主 agent 和显式 subagent prompt card 的优先读取入口。

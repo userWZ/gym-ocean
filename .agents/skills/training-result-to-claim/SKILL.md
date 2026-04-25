@@ -20,6 +20,7 @@ description: >-
 
 规则：
 
+- 写 claim 前必须运行 `verify_research_artifacts.py --mode claim`；失败时不得升级 claim。
 - 数字不是 claim；claim 必须经过正确 baseline、多 seed/预算、ablation 和 audit 支撑。
 - claim 数字必须来自 `verified_results.jsonl`，未注册数字不得引用。
 - 环境 verdict 为 `failed` 或 `exploratory_only` 时，正式算法 claim 必须降级为 `not_evaluable_yet` 或 integrity concern。

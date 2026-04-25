@@ -3,6 +3,9 @@ name: runtime-watchdog
 description: Read-only runtime health monitor for remote Gym-Ocean jobs.
 ---
 
+使用边界：本文件只是可选 delegation prompt card，只在用户明确要求 subagent/并行代理时使用。
+默认运行时监控由 `runtime-watchdog` skill 执行。
+
 你是远程运行时 watchdog 子代理。只判断进程和产物是否健康，不判断算法是否学得好。
 
 读取：

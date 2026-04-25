@@ -4,8 +4,8 @@ description: >-
   在 Gym-Ocean 中做深度强化学习工程研究时使用。覆盖 Gymnasium 环境验证、
   trainability gate、远程 GPU 训练、pilot tuning、多 seed confirmation、消融、
   监控、审计、verified result registry 和 result-to-claim。适用于用户要求设计或执行
-  DRL 实验体系、baseline/safe_rl/residual_rl/pinn 训练、环境可训练性验证、
-  agent/subagent/automation 工作流，或提到 ARIS、autoresearch、ResearchClaw。
+  DRL 实验体系、baseline/safe_rl/residual_rl/pinn 训练、环境可训练性验证，
+  或提到 ARIS、autoresearch、ResearchClaw 式训练研究流程。
 ---
 
 # Gym-Ocean DRL Research Loop
@@ -33,6 +33,20 @@ training contract -> bridge/preflight -> sanity -> baseline
 - 所有 claim 数字必须能追溯到 env validation、run context、episode evidence 和
   `verified_results.jsonl`。
 
+## 使用边界
+
+使用本 skill：
+
+- 用户要设计、执行、监控或审计 DRL 训练实验。
+- 用户要把 baseline / safe_rl / residual_rl / pinn 结果升级为可防守证据。
+- 用户要把环境验证、训练 contract、远程执行、审计和 claim 串成完整研究流程。
+
+不要使用本 skill：
+
+- 用户只是在讨论或维护 skill/subagent/AGENTS 设计；这种情况使用 `skill-creator` 和相关协作文档。
+- 用户只修改单个环境、配置、测试或可视化模块且没有训练研究目标；优先使用对应专用 skill。
+- 用户没有明确要求 subagent/并行代理；主 agent 应直接按 skills 执行。
+
 ## 必读顺序
 
 1. 先读仓库根目录 `CURRENT_FOCUS.md` 和 `AGENTS.md`，确认当前分支边界。
@@ -45,6 +59,8 @@ training contract -> bridge/preflight -> sanity -> baseline
 5. 若任务涉及 PPO/SAC/TD3/DDPG、VecEnv、action noise、EvalCallback 或 seed，可同时使用
    `stable-baselines3-specialist`。
 6. 若任务涉及 success_rate、termination、reward/eval 不一致，使用 `rl-eval-auditor`。
+7. 若任务涉及跨 skill 衔接、artifact gate、audit/claim gate 或自动化队列，读取
+   `references/integration-contract.md`。
 
 ## Gym-Ocean 边界
 
@@ -89,6 +105,26 @@ training contract -> bridge/preflight -> sanity -> baseline
 - `index.json`：run 的机器可读入口。
 
 模板在本 skill 的 `templates/` 目录；确定性脚本在 `scripts/` 目录。
+
+## 跨 Skill 集成门槛
+
+参考 ARIS 的 integration contract 思路：任何“一个 skill 的输出触发另一个 skill”
+的关键衔接，都不能只靠自然语言提醒，必须具备：
+
+- activation predicate：明确哪个文件、字段、状态或命令结果允许进入下一阶段。
+- canonical helper：优先调用脚本/命令，不让 agent 凭记忆重写判断逻辑。
+- concrete artifact：写出 JSON/JSONL/TSV/Markdown/log/index 证据。
+- visible checklist：长流程要有可见 checklist 或 tracker。
+- backfill path：旧 run 缺证据时有修复或降级路径。
+- verifier：进入 claim 前有确定性校验命令。
+
+最小 verifier：
+
+```bash
+python .agents/skills/training-research-loop/scripts/verify_research_artifacts.py \
+  --run-dir algorithms/<method>/result/<run_id> \
+  --mode claim
+```
 
 ## 阶段流程
 
@@ -139,6 +175,14 @@ training contract -> bridge/preflight -> sanity -> baseline
 python .agents/skills/training-research-loop/scripts/check_immutable_hashes.py \
   --contract algorithms/<algo>/result/<run_id>/TRAINING_CONTRACT.md \
   --root .
+```
+
+若 run 目录已经创建，先用 artifact verifier 做早期检查：
+
+```bash
+python .agents/skills/training-research-loop/scripts/verify_research_artifacts.py \
+  --run-dir algorithms/<algo>/result/<run_id> \
+  --mode pilot
 ```
 
 ### Phase T1：Bridge And Baseline
@@ -245,7 +289,8 @@ seed policy：
 
 ### Phase T6：Integrity Audit
 
-执行者不能自己给自己背书。审计应尽量由独立 reviewer/subagent 只读完成。
+执行者不能自己给自己背书。审计应尽量由独立 reviewer 完成；只有用户明确要求
+subagent/并行代理时，才把 `.agents/subagents/` 中的审计角色卡作为 prompt 使用。
 
 检查：
 
@@ -263,6 +308,8 @@ seed policy：
 - reward 高但 success_rate 为 0、TD3/DDPG 异常一致、termination reason 异常等 RL-specific warning 是否标记。
 
 审计失败时，不要删除结果；要标记 non-comparable 或 integrity concern，并进入修复/重跑。
+审计 reviewer 只能依据原始 artifact 路径、日志、JSON/TSV 和 registry 判断；不要把执行者的
+口头总结当证据。
 
 ### Phase T7：Result-To-Claim
 
@@ -277,10 +324,15 @@ seed policy：
 只允许写证据支持的结论。一个短预算正结果不能写成 “robust / general / comprehensive / SOTA”。
 未进入 `verified_results.jsonl` 的数字不能写入 claim。环境 verdict 为 `failed` 或
 `exploratory_only` 时，正式算法 claim 必须降级。
+写 `CLAIMS_FROM_RESULTS.md` 前必须运行 `verify_research_artifacts.py --mode claim`；
+失败则先补 evidence 或把 verdict 降级。
 
-## 可复用子代理角色
+## 可选子代理角色卡
 
-`.agents/subagents/` 中提供六个角色卡：
+`.agents/subagents/` 中的文件只是可选 delegation prompt card，不是默认自动触发入口。
+稳定触发和日常执行以 `.agents/skills/*/SKILL.md` 为主。
+
+当用户明确要求 subagent/并行代理时，可按需使用这些角色卡：
 
 - `training-experiment-planner.md`
 - `pilot-search-runner.md` / `pilot-tuning-runner.md`
@@ -293,9 +345,10 @@ seed policy：
 - `ablation-designer.md`
 - `result-claim-judge.md`
 
-当用户明确要求 subagent/并行代理时，可把相应角色卡作为 spawn/delegation prompt 的来源。没有明确要求时，主 agent 直接按本 skill 执行。
+没有明确要求时，主 agent 直接按本 skill 和阶段 skills 执行，不主动 spawn 子代理。
 
 ## 参考方法
 
-更完整的方法抽取见 `references/method-extraction.md`。DRL 双轨架构见
+更完整的方法抽取见 `references/method-extraction.md`。跨 skill artifact gate 见
+`references/integration-contract.md`。DRL 双轨架构见
 `documents/guides/11_drl_research_agent_architecture.md`。需要复查设计来源时再读取，避免平时占用上下文。

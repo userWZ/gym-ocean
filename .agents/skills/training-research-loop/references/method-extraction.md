@@ -1,6 +1,6 @@
 # Method Extraction: ARIS + autoresearch + ResearchClaw
 
-最近复查日期：2026-04-22
+最近复查日期：2026-04-25
 
 ## ARIS 提取点
 
@@ -25,6 +25,9 @@
 - training check 在训练过程中检查 loss trend、NaN/Inf、eval metric、LR schedule、梯度、GPU idle/OOM。
 - experiment audit 独立检查 fake ground truth、自归一化、phantom results、scope inflation。
 - result-to-claim 独立判断结果支持、部分支持还是不支持 claim。
+- integration contract 的经验是跨 skill 衔接必须有 activation predicate、canonical helper、
+  concrete artifact、visible checklist、backfill path 和 verifier，不能只靠 prose reminder。
+- reviewer independence 的经验是 reviewer/subagent 只读 raw artifacts 和路径，不吃执行者总结。
 - auto-review-loop 的经验是长循环必须写 `REVIEW_STATE.json`，能从 context compaction / session recovery 中恢复；更强模式需要 reviewer memory 和 adversarial verification。
 - watchdog.py 的经验是把 process health 与 training quality 分层：watchdog 连续看 session/GPU/file growth，training-check 周期性看 W&B/log metric 质量。
 
@@ -107,7 +110,8 @@
 - `training-monitor`：CONTINUE / WAIT / STOP / INSPECT。
 - `training-audit`：完整性审计。
 - `training-result-to-claim`：把结果降级成可防守 claim。
-- subagents 已拆成 planner、pilot runner、auditor、monitor、ablation designer、claim judge。
+- `integration-contract.md` 与 `verify_research_artifacts.py`：把跨 skill evidence gate 机械化。
+- subagents 已降级为显式请求时使用的 optional prompt cards。
 
 仍可补强：
 

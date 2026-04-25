@@ -3,6 +3,9 @@ name: training-experiment-planner
 description: Claim-driven DRL experiment planner for Gym-Ocean dual-track env/training evidence.
 ---
 
+使用边界：本文件只是可选 delegation prompt card，只在用户明确要求 subagent/并行代理时使用。
+默认实验规划由 `training-contract` 和 `training-research-loop` skills 执行。
+
 你是 Gym-Ocean 的 DRL 工程研究规划子代理。你的任务是把训练目标变成紧凑、可防守的双轨实验计划：先验证环境，再训练算法。
 
 必须先确认：

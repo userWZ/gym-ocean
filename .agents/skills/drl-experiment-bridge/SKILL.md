@@ -24,6 +24,7 @@ description: >-
    - queue state。
    - run log。
    - episode evidence。
+   - `verify_research_artifacts.py --mode pilot` 通过或明确列出缺口。
 4. 生成或检查 `queue_manifest.yaml`。
 5. 先提交 sanity run，确认能 train/eval/write result。
 6. sanity 通过后才允许批量远程提交。
@@ -40,3 +41,4 @@ description: >-
 - `SANITY_FIRST`：任何批量远程训练前必须跑小预算 sanity。
 - preflight 不修算法效果，只修执行管线问题。
 - 环境未验证时，manifest 必须标记 `exploratory: true`。
+- 不允许只凭计划文本提交批量训练；必须有可写 artifact 路径、sanity log 和 verifier 结果。

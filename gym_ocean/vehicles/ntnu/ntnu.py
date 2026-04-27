@@ -84,10 +84,10 @@ class NTNU:
             12D state vector
         """
         if state is not None:
-            state = np.asarray(state)
-            if state.shape[0] != 12:
+            state = np.asarray(state, dtype=float)
+            if state.shape != (12,):
                 raise ValueError(
-                    f"Invalid state dimension: {state.shape[0]}. "
+                    f"Invalid state shape: {state.shape}. "
                     f"Expected 12D state vector [x,y,z,φ,θ,ψ,u,v,w,p,q,r]"
                 )
             self._state = state.copy()
@@ -176,6 +176,8 @@ class NTNU:
             Clipped action
         """
         action = np.asarray(action, dtype=np.float32)
+        if action.shape != (3,):
+            raise ValueError(f"NTNU action must have shape (3,), got {action.shape}")
 
         # Clip to valid ranges
         action[0] = np.clip(action[0], 0, 1)      # thrust

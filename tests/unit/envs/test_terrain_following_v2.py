@@ -31,6 +31,35 @@ def test_terrain_route_progress_ignores_vertical_error():
     assert tracker_low.cross_track_error == pytest.approx(tracker_high.cross_track_error)
 
 
+def test_terrain_route_tracker_accepts_column_vectors():
+    """tracker 应将列向量规整为物理 1D 向量，避免训练子进程中形状漂移。"""
+    from gym_ocean.environment.terrain import Terrain
+    from gym_ocean.envs.components.navigation import TerrainProgressTracker, TerrainRouteProfile
+
+    terrain = Terrain.generate_flat(
+        x_bounds=(-10, 120),
+        y_bounds=(-20, 20),
+        seafloor_z=-50.0,
+    )
+    route = TerrainRouteProfile(
+        np.array([[0.0, 0.0], [100.0, 0.0]]),
+        terrain,
+        target_clearance=10.0,
+        clearance_range=(8.0, 12.0),
+    )
+    tracker = TerrainProgressTracker(route)
+
+    result = tracker.update(
+        np.array([[20.0], [3.0], [-40.0]]),
+        np.array([[1.2], [0.0], [0.0]]),
+        np.zeros((3, 1)),
+    )
+
+    assert result["progress"] == pytest.approx(20.0)
+    assert result["cross_track_error"] == pytest.approx(3.0)
+    assert result["speed_error"] == pytest.approx(0.3)
+
+
 def test_terrain_route_target_clearance_is_terrain_derived():
     """目标 z 应由海床高度和目标 clearance 派生。"""
     from gym_ocean.environment.terrain import Terrain

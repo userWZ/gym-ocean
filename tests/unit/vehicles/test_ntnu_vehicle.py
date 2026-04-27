@@ -36,6 +36,14 @@ def test_ntnu_reset():
     assert np.allclose(state2[:6], custom_state[:6])
 
 
+def test_ntnu_reset_rejects_non_1d_state():
+    """NTNU state 必须保持严格 1D，避免数组维度污染到环境 tracker。"""
+    auv = NTNU()
+
+    with pytest.raises(ValueError, match="shape"):
+        auv.reset(np.zeros((12, 1)))
+
+
 def test_ntnu_step():
     """Test simulation step."""
     auv = NTNU()
@@ -146,6 +154,14 @@ def test_ntnu_validate_action():
     assert -1 <= validated[2] <= 1
 
 
+def test_ntnu_validate_action_rejects_non_1d_action():
+    """NTNU action 必须是严格 1D 三通道向量。"""
+    auv = NTNU()
+
+    with pytest.raises(ValueError, match="shape"):
+        auv.validate_action(np.zeros((3, 1)))
+
+
 def test_ntnu_chi_upsilon():
     """Test course angle and flight path angle computation."""
     config = NTNUConfig()
@@ -199,4 +215,3 @@ def test_ntnu_config():
 
 if __name__ == '__main__':
     pytest.main([__file__, '-v'])
-

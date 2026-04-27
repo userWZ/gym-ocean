@@ -5,8 +5,6 @@ from __future__ import annotations
 from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
-from scipy.optimize import fminbound
-
 from ....utils import ssa
 
 
@@ -77,6 +75,9 @@ class TerrainRouteProfile:
 
     def target_z_at_xy(self, xy: np.ndarray) -> float:
         """由地形和目标 clearance 派生目标 z，并保证不越过海面安全边界。"""
+        xy = np.asarray(xy, dtype=np.float64).reshape(-1)
+        if xy.size < 2:
+            raise ValueError("xy 至少需要包含 2 个坐标")
         x, y = float(xy[0]), float(xy[1])
         raw_z = self.terrain.get_seafloor_z(x, y) + self.target_clearance
         return float(min(raw_z, self.surface_z))
@@ -103,7 +104,10 @@ class TerrainRouteProfile:
         return np.array([xy[0], xy[1], self.target_z_at_xy(xy)], dtype=np.float64)
 
     def clearance_at_position(self, position: np.ndarray) -> float:
-        x, y, z = np.asarray(position, dtype=np.float64)
+        position = np.asarray(position, dtype=np.float64).reshape(-1)
+        if position.size < 3:
+            raise ValueError("position 至少需要包含 3 个坐标")
+        x, y, z = position[:3]
         if hasattr(self.terrain, "get_clearance"):
             return float(self.terrain.get_clearance(x, y, z))
         return float(z - self.terrain.get_seafloor_z(x, y))
@@ -173,6 +177,11 @@ class TerrainProgressTracker:
         vehicle_velocity: Optional[np.ndarray],
         vehicle_attitude: np.ndarray,
     ) -> Dict[str, float]:
+        vehicle_position = self._coerce_vector(vehicle_position, "vehicle_position", 3)
+        vehicle_attitude = self._coerce_vector(vehicle_attitude, "vehicle_attitude", 3)
+        if vehicle_velocity is not None:
+            vehicle_velocity = self._coerce_vector(vehicle_velocity, "vehicle_velocity", 3)
+
         raw_progress = self._find_closest_progress_xy(vehicle_position)
         self.progress = max(self.progress, raw_progress)
 
@@ -207,15 +216,37 @@ class TerrainProgressTracker:
         u_max = min(self.path.length, self.progress + self.search_ahead)
         if u_max - u_min < 1e-9:
             return self.progress
-        xy = np.asarray(position[:2], dtype=np.float64)
-        result = fminbound(
-            lambda u: np.sum((self.path.xy_at(u) - xy) ** 2),
-            u_min,
-            u_max,
-            xtol=1e-6,
-            maxfun=500,
-        )
-        return float(result)
+        xy = self._coerce_vector(position, "position", 3)[:2]
+
+        best_progress = self.progress
+        best_distance_sq = float("inf")
+        for idx, segment_length in enumerate(self.path.segment_lengths):
+            seg_start = float(self.path.us[idx])
+            seg_end = float(self.path.us[idx + 1])
+            lo = max(u_min, seg_start)
+            hi = min(u_max, seg_end)
+            if hi < lo:
+                continue
+
+            p0 = self.path.xy_waypoints[idx]
+            p1 = self.path.xy_waypoints[idx + 1]
+            direction = p1 - p0
+            segment_length_sq = float(np.dot(direction, direction))
+            if segment_length_sq < 1e-12:
+                continue
+
+            raw_t = float(np.dot(xy - p0, direction) / segment_length_sq)
+            lo_t = (lo - seg_start) / segment_length
+            hi_t = (hi - seg_start) / segment_length
+            t = float(np.clip(raw_t, lo_t, hi_t))
+            candidate_progress = seg_start + t * segment_length
+            candidate_xy = p0 + t * direction
+            distance_sq = float(np.sum((candidate_xy - xy) ** 2))
+            if distance_sq < best_distance_sq:
+                best_distance_sq = distance_sq
+                best_progress = candidate_progress
+
+        return float(np.clip(best_progress, u_min, u_max))
 
     @staticmethod
     def _compute_cross_track_error(
@@ -223,8 +254,19 @@ class TerrainProgressTracker:
         path_xy: np.ndarray,
         path_heading: float,
     ) -> float:
-        delta = np.asarray(vehicle_position[:2], dtype=np.float64) - path_xy
+        delta = TerrainProgressTracker._coerce_vector(
+            vehicle_position, "vehicle_position", 3
+        )[:2] - path_xy
         return float(-np.sin(path_heading) * delta[0] + np.cos(path_heading) * delta[1])
+
+    @staticmethod
+    def _coerce_vector(value: np.ndarray, name: str, expected_size: int) -> np.ndarray:
+        vector = np.asarray(value, dtype=np.float64).reshape(-1)
+        if vector.size != expected_size:
+            raise ValueError(f"{name} 必须是 {expected_size} 维向量，收到形状 {np.shape(value)}")
+        if not np.isfinite(vector).all():
+            raise ValueError(f"{name} 包含 NaN 或 Inf")
+        return vector
 
     def _compute_guidance(
         self,
@@ -264,7 +306,8 @@ class TerrainProgressTracker:
 
     def get_distance_to_goal(self, vehicle_position: np.ndarray) -> float:
         final_xy = self.path.xy_waypoints[-1]
-        return float(np.linalg.norm(np.asarray(vehicle_position[:2]) - final_xy))
+        position = self._coerce_vector(vehicle_position, "vehicle_position", 3)
+        return float(np.linalg.norm(position[:2] - final_xy))
 
     def get_errors(self) -> Dict[str, float]:
         result = {

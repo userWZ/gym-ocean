@@ -151,6 +151,7 @@ class TerrainFollowingVisualizer(TaskVisualizer):
         return {
             'terrain_clearance': float(clearance),
             'seafloor_z': float(seafloor_z),
+            'target_clearance': float(getattr(env, '_target_clearance', 5.0)),
         }
     
     def get_error_data(self, env) -> List[float]:
@@ -211,7 +212,7 @@ class TerrainFollowingVisualizer(TaskVisualizer):
             axes[0].axhline(y=0, color='r', linestyle='--', linewidth=2, label='Seafloor')
             
             # 安全区域标注
-            target_clearance = 5.0  # 默认目标离地高度
+            target_clearance = task_data[0].get('target_clearance', 5.0)
             axes[0].axhline(y=target_clearance, color='g', linestyle='--', 
                            alpha=0.7, label=f'Target ({target_clearance}m)')
             axes[0].fill_between(t, 0, clearance, 
@@ -382,3 +383,12 @@ class TerrainFollowingVisualizer(TaskVisualizer):
                         plotter.add_mesh(line, color='orange', line_width=1, opacity=0.6)
                 except Exception:
                     pass
+
+
+@register('terrain_following_v2')
+class TerrainFollowingV2Visualizer(TerrainFollowingVisualizer):
+    """Terrain-following v2 复用地形跟踪可视化组件。"""
+
+    @property
+    def task_name(self) -> str:
+        return 'terrain_following_v2'

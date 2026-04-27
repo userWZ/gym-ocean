@@ -8,6 +8,7 @@ Gym-Ocean: 基于 Gymnasium 的水下航行器强化学习环境。
 - DockingEnv
 - DataCollectionEnv
 - TerrainFollowingEnv
+- TerrainFollowingV2Env
 - TargetTrackingEnv
 
 环境创建方式（推荐）：
@@ -46,6 +47,7 @@ from .envs import (
     DockingEnv,
     DataCollectionEnv,
     TerrainFollowingEnv,
+    TerrainFollowingV2Env,
     TidalNavEnv,
     WaypointNavEnv,
     DepthTrackingEnv,
@@ -132,6 +134,13 @@ try:
             max_episode_steps=4000,
         )
 
+    register(
+        id='Ocean-TerrainFollowing-v2',
+        entry_point='gym_ocean.envs:TerrainFollowingV2Env',
+        kwargs={},
+        max_episode_steps=4000,
+    )
+
 except Exception as e:
     print(f"Warning: Could not register Gymnasium environments: {e}")
 
@@ -148,6 +157,7 @@ __all__ = [
     'DockingEnv',
     'DataCollectionEnv',
     'TerrainFollowingEnv',
+    'TerrainFollowingV2Env',
     'TidalNavEnv',
     'WaypointNavEnv',
     'DepthTrackingEnv',
@@ -219,6 +229,7 @@ _TASK_ENV_MAP = {
     'docking': DockingEnv,
     'data_collection': DataCollectionEnv,
     'terrain_following': TerrainFollowingEnv,
+    'terrain_following_v2': TerrainFollowingV2Env,
     'tidal_nav': TidalNavEnv,
     'waypoint_nav': WaypointNavEnv,
     'depth_tracking': DepthTrackingEnv,

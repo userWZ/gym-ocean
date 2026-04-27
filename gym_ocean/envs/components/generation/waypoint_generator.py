@@ -267,6 +267,70 @@ def generate_terrain_following_waypoints(
     return np.array(waypoints)
 
 
+def generate_terrain_following_xy_waypoints(
+    rng: np.random.Generator,
+    terrain,
+    *,
+    n_waypoints: int = 6,
+    spread: float = 100.0,
+    y_amplitude: float = 30.0,
+    randomness: float = 0.3,
+    start_position: Optional[Tuple[float, float, float]] = None,
+    current=None,
+    eddy_safety_distance: float = 30.0,
+) -> np.ndarray:
+    """生成地形跟踪 v2 使用的水平 XY 路线航点。
+
+    v2 中垂向目标由 ``terrain(x, y) + target_clearance`` 派生，XY 路线只负责
+    水平进度和横向误差，避免 3D 插值路径在复杂地形中穿入海床。
+    """
+    n_waypoints = max(n_waypoints, 2)
+    bounds = terrain.bounds
+    x_bounds = bounds['x']
+    y_bounds = bounds['y']
+
+    if start_position is not None:
+        start_x, start_y = start_position[0], start_position[1]
+    else:
+        margin = 10.0
+        start_x = x_bounds[0] + margin + spread * 0.1
+        y_center = (y_bounds[0] + y_bounds[1]) / 2
+        y_range = (y_bounds[1] - y_bounds[0]) * 0.3
+        start_y = y_center + rng.uniform(-y_range / 2, y_range / 2)
+
+    segment_length = spread / max(n_waypoints - 1, 1)
+    waypoints = []
+
+    for i in range(n_waypoints):
+        t = i / max(n_waypoints - 1, 1)
+        x = start_x + i * segment_length
+        base_y_offset = y_amplitude * np.sin(2 * np.pi * t)
+        random_y_offset = randomness * y_amplitude * rng.uniform(-0.5, 0.5)
+        y = start_y + base_y_offset + random_y_offset
+
+        x = np.clip(x, x_bounds[0] + 5, x_bounds[1] - 5)
+        y = np.clip(y, y_bounds[0] + 5, y_bounds[1] - 5)
+
+        if current is not None and hasattr(current, 'is_safe_from_eddies'):
+            if not current.is_safe_from_eddies(np.array([x, y, 0.0]), eddy_safety_distance):
+                for attempt in range(1, 11):
+                    offset = eddy_safety_distance * 0.5 * attempt
+                    for sign in (1.0, -1.0):
+                        y_cand = np.clip(
+                            y + offset * sign, y_bounds[0] + 5, y_bounds[1] - 5)
+                        if current.is_safe_from_eddies(
+                                np.array([x, y_cand, 0.0]), eddy_safety_distance):
+                            y = y_cand
+                            break
+                    else:
+                        continue
+                    break
+
+        waypoints.append(np.array([x, y]))
+
+    return np.array(waypoints)
+
+
 def _get_max_seafloor_z_in_radius(
     terrain,
     x: float,

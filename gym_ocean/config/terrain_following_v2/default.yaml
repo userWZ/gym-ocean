@@ -1,0 +1,74 @@
+# Terrain Following v2 默认配置
+task: terrain_following_v2
+
+env:
+  current:
+    preset: calm
+  terrain:
+    preset: slope
+    base_depth: -50.0
+    resolution: 120
+    noise_amplitude: 1.0
+  bounds:
+    x: [-180, 220]
+    y: [-160, 160]
+    z: [-80, 0]
+
+min_reward: -10000
+max_steps: 4000
+
+task_config:
+  path:
+    type: terrain_following_v2
+    n_waypoints: 10
+    spread: 180.0
+  obstacles:
+    preset: none
+  lookahead_distance: 8.0
+  cruise_speed: 1.2
+  waypoint_acceptance: 2.0
+  max_cross_track_error: 18.0
+  goal_threshold: 6.0
+  clearance_range: [8.0, 12.0]
+  y_amplitude: 25.0
+  randomness: 0.15
+  min_clearance_band_occupancy: 0.85
+  success_progress_ratio: 0.98
+  critical_clearance: 2.0
+  max_reference_pitch: 0.65
+  route_generation_attempts: 12
+  route_feasibility_samples: 240
+  surface_margin: 2.0
+  enable_fls: true
+  fls:
+    preset: terrain_profile
+  enable_dvl: false
+  dvl:
+    preset: navigation
+
+rewards:
+  - tracking
+  - clearance
+  - roll_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  tracking: 0.6
+  clearance: 0.8
+  roll_stability: 0.3
+  smoothness: 0.1
+  energy: 0.2
+
+reward_configs:
+  tracking:
+    k_cross_track: 0.4
+    k_heading: 1.5
+    k_pitch: 0.7
+    k_progress: 5.0
+    max_cross_track: 18.0
+  clearance:
+    k_clearance: 0.12
+    k_above: 0.4
+    k_below: 1.5
+    critical_threshold: 2.0

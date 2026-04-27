@@ -178,6 +178,13 @@ class TerrainFollowingTaskConfig(BaseTaskConfig):
     clearance_range: tuple = (5.0, 12.0)
     y_amplitude: float = 30.0
     randomness: float = 0.3
+    min_clearance_band_occupancy: float = 0.85
+    success_progress_ratio: float = 0.98
+    critical_clearance: float = 1.0
+    max_reference_pitch: float = 0.75
+    route_generation_attempts: int = 8
+    route_feasibility_samples: int = 200
+    surface_margin: float = 2.0
     enable_fls: bool = True
     max_roll: float = 1.31
     max_pitch: float = 1.48
@@ -351,6 +358,7 @@ TASK_CONFIG_REGISTRY: Dict[str, type] = {
     "trajectory_tracking": TrajectoryTrackingTaskConfig,
     "data_collection": DataCollectionTaskConfig,
     "terrain_following": TerrainFollowingTaskConfig,
+    "terrain_following_v2": TerrainFollowingTaskConfig,
     "tidal_nav": TidalNavTaskConfig,
     "waypoint_nav": WaypointNavTaskConfig,
     "depth_tracking": DepthTrackingTaskConfig,

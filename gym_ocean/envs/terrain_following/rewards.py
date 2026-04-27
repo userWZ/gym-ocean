@@ -104,6 +104,7 @@ class TerrainFollowingReward:
         upsilon_error = state_dict.get("upsilon_error", 0.0)
         prog = state_dict.get("progress", 0.0)
         clearance = state_dict.get("clearance", self.target_clearance)
+        target_clearance = state_dict.get("target_clearance", self.target_clearance)
 
         reward_components: Dict[str, float] = {}
 
@@ -116,7 +117,7 @@ class TerrainFollowingReward:
         )
 
         # 2. 高度保持奖励（连续势能场）
-        reward_components["clearance"] = self._compute_clearance_v2(clearance)
+        reward_components["clearance"] = self._compute_clearance_v2(clearance, target_clearance)
 
         # 3. 航点通过奖励
         reward_components["waypoint_bonus"] = self._compute_waypoint_bonus(state_dict)
@@ -165,7 +166,11 @@ class TerrainFollowingReward:
 
         return cross_track_reward + heading_reward + pitch_reward + progress_reward
 
-    def _compute_clearance_v2(self, clearance: float) -> float:
+    def _compute_clearance_v2(
+        self,
+        clearance: float,
+        target_clearance: Optional[float] = None,
+    ) -> float:
         """
         高度保持奖励 v2 — 连续势能场。
 
@@ -177,7 +182,8 @@ class TerrainFollowingReward:
         """
         lower, upper = sorted(self.clearance_range)
         half_band = max((upper - lower) * 0.5, 1e-6)
-        normalized_error = (clearance - self.target_clearance) / half_band
+        target = self.target_clearance if target_clearance is None else target_clearance
+        normalized_error = (clearance - target) / half_band
 
         if lower <= clearance <= upper:
             reward = self.clearance_max_reward * max(0.0, 1.0 - normalized_error**2)

@@ -5,9 +5,11 @@
 """
 
 from .env import TerrainFollowingEnv
+from .v2_env import TerrainFollowingV2Env
 from .rewards import TerrainFollowingReward
 
 __all__ = [
     'TerrainFollowingEnv',
+    'TerrainFollowingV2Env',
     'TerrainFollowingReward',
 ]

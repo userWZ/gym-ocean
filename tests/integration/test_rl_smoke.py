@@ -33,6 +33,7 @@ ALL_ENV_IDS = [
     "Ocean-Docking-v0",
     "Ocean-DataCollection-v0",
     "Ocean-TerrainFollowing-v0",
+    "Ocean-TerrainFollowing-v2",
     "Ocean-TidalNav-v0",
     "Ocean-WaypointNav-v0",
     "Ocean-DepthTracking-v0",

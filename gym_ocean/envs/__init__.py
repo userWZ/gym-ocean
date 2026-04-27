@@ -8,6 +8,7 @@ Gym-Ocean 环境模块
 - DockingEnv: 对接任务
 - DataCollectionEnv: 数据采集任务（前往传感器节点收集数据）
 - TerrainFollowingEnv: 地形跟踪任务
+- TerrainFollowingV2Env: 地形跟踪 v2 任务
 - WaypointNavEnv: 航点导航任务（依次到达多个随机航点）
 - DepthTrackingEnv: 深度跟踪任务（跟踪时变深度剖面）
 - TargetTrackingEnv: 动态目标追踪任务
@@ -25,7 +26,7 @@ from .docking import DockingEnv
 from .hover import HoverEnv
 from .path_following import PathFollowingEnv
 from .trajectory_tracking import TrajectoryTrackingEnv
-from .terrain_following import TerrainFollowingEnv
+from .terrain_following import TerrainFollowingEnv, TerrainFollowingV2Env
 from .tidal_nav import TidalNavEnv
 from .waypoint_nav import WaypointNavEnv
 from .depth_tracking import DepthTrackingEnv
@@ -53,6 +54,7 @@ __all__ = [
     'DockingEnv',
     'DataCollectionEnv',
     'TerrainFollowingEnv',
+    'TerrainFollowingV2Env',
     'TidalNavEnv',
     'WaypointNavEnv',
     'DepthTrackingEnv',

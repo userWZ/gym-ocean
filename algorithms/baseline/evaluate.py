@@ -114,6 +114,7 @@ def _evaluate_model_vecnormalize(
     vecnormalize_path: Path,
     n_episodes: int = 10,
     seed: int = 0,
+    model_path: Optional[Path] = None,
 ):
     """Evaluate a VecNormalize-trained model without rendering side effects."""
 
@@ -126,7 +127,10 @@ def _evaluate_model_vecnormalize(
     env = VecNormalize.load(str(vecnormalize_path), env)
     env.training = False
     env.norm_reward = False
-    model.set_env(env)
+    if model_path is not None:
+        model = model.__class__.load(str(model_path), env=env)
+    else:
+        model.set_env(env)
 
     all_rewards = []
     all_lengths = []
@@ -183,6 +187,7 @@ def evaluate_model(
     video_fps: int = 30,
     output_dir: Optional[str] = None,
     vecnormalize_path: Optional[Path] = None,
+    model_path: Optional[Path] = None,
 ):
     """
     评估模型在单个场景上的表现
@@ -208,6 +213,7 @@ def evaluate_model(
             vecnormalize_path,
             n_episodes=n_episodes,
             seed=seed,
+            model_path=model_path,
         )
 
     # 确定环境渲染模式
@@ -591,6 +597,7 @@ def main():
             video_fps=args.video_fps,
             output_dir=output_dir,
             vecnormalize_path=vecnormalize_path,
+            model_path=model_path,
         )
 
         # 移除详细数据用于显示

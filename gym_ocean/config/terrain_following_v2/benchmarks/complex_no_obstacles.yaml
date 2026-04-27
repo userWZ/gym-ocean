@@ -1,0 +1,74 @@
+# Terrain Following v2 复杂无障碍评估场景
+task: terrain_following_v2
+
+env:
+  current:
+    preset: eddy_rich
+  terrain:
+    preset: complex
+    base_depth: -55.0
+    resolution: 180
+  bounds:
+    x: [-260, 340]
+    y: [-240, 240]
+    z: [-95, 0]
+
+min_reward: -10000
+max_steps: 6000
+
+task_config:
+  path:
+    type: terrain_following_v2
+    n_waypoints: 16
+    spread: 340.0
+  obstacles:
+    preset: none
+    count: 0
+  lookahead_distance: 9.0
+  cruise_speed: 1.2
+  waypoint_acceptance: 2.0
+  max_cross_track_error: 14.0
+  goal_threshold: 6.5
+  clearance_range: [9.0, 11.0]
+  y_amplitude: 85.0
+  randomness: 0.35
+  min_clearance_band_occupancy: 0.90
+  success_progress_ratio: 0.98
+  critical_clearance: 3.0
+  max_reference_pitch: 0.90
+  route_generation_attempts: 36
+  route_feasibility_samples: 360
+  surface_margin: 3.0
+  enable_fls: true
+  fls:
+    preset: terrain_profile
+  enable_dvl: false
+  dvl:
+    preset: navigation
+
+rewards:
+  - tracking
+  - clearance
+  - roll_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  tracking: 0.6
+  clearance: 0.8
+  roll_stability: 0.3
+  smoothness: 0.1
+  energy: 0.2
+
+reward_configs:
+  tracking:
+    k_cross_track: 0.4
+    k_heading: 1.5
+    k_pitch: 0.7
+    k_progress: 5.0
+    max_cross_track: 14.0
+  clearance:
+    k_clearance: 0.12
+    k_above: 0.4
+    k_below: 1.5
+    critical_threshold: 3.0

@@ -98,6 +98,31 @@ def test_terrain_following_v2_config_loads_and_make_works():
         env.close()
 
 
+def test_terrain_following_v2_complex_no_obstacles_config():
+    """复杂评估 preset 应提高地形/洋流/路线难度，但不生成障碍物。"""
+    import gym_ocean
+    from gym_ocean.config import Config
+
+    config = Config.from_yaml("terrain_following_v2/benchmarks/complex_no_obstacles")
+    assert config.task == "terrain_following_v2"
+    assert config.env.terrain.preset == "complex"
+    assert config.env.current.preset == "eddy_rich"
+    assert config.task_config.obstacles.preset == "none"
+    assert config.task_config.obstacles.count == 0
+    assert config.task_config.path.n_waypoints > 10
+    assert config.task_config.path.spread > 180.0
+
+    env = gym_ocean.make("terrain_following_v2/benchmarks/complex_no_obstacles")
+    try:
+        obs, info = env.reset(seed=42)
+        assert env.observation_space.contains(obs)
+        assert len(env.obstacles) == 0
+        assert info["task"]["path_length"] > 180.0
+        assert info["task"]["route_feasibility"]["min_target_clearance"] > 0.0
+    finally:
+        env.close()
+
+
 def test_terrain_following_v2_gym_registration_reset_step():
     """公开 Gymnasium id 应能 reset/step，观测需落在空间内。"""
     import gym_ocean  # noqa: F401  # 触发注册

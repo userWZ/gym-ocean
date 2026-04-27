@@ -1,0 +1,24 @@
+# PPO terrain-following-v2 tuned pilot.
+# 目标：降低 on-policy 更新抖动并增加探索，检查 PPO 是否能摆脱 clearance-band occupancy 失败。
+
+algorithm: PPO
+
+learning_rate: 0.0001
+n_steps: 1024
+batch_size: 256
+n_epochs: 8
+gamma: 0.995
+gae_lambda: 0.97
+clip_range: 0.15
+ent_coef: 0.02
+vf_coef: 0.5
+max_grad_norm: 0.5
+
+policy_kwargs:
+  net_arch:
+    pi: [256, 256]
+    vf: [256, 256]
+
+save_freq: 50000
+eval_freq: 10000
+n_eval_episodes: 10

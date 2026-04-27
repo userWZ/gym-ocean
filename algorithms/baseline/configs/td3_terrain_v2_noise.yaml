@@ -1,0 +1,27 @@
+# TD3 terrain-following-v2 exploration pilot.
+# 目标：加入显式动作噪声，给 deterministic actor-critic 一个公平的探索起点。
+
+algorithm: TD3
+
+learning_rate: 0.0003
+buffer_size: 1000000
+learning_starts: 5000
+batch_size: 256
+tau: 0.005
+gamma: 0.995
+train_freq: 1
+gradient_steps: 1
+policy_delay: 2
+target_policy_noise: 0.15
+target_noise_clip: 0.4
+action_noise_std: 0.12
+action_noise_mean: 0.0
+
+policy_kwargs:
+  net_arch:
+    pi: [256, 256]
+    qf: [256, 256]
+
+save_freq: 50000
+eval_freq: 10000
+n_eval_episodes: 10

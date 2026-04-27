@@ -1,0 +1,34 @@
+# Terrain Following v2 Safe-RL 配置覆盖。
+# 该文件在 terrain_following_v2/default.yaml 之上叠加安全 cost，不改变任务成功条件。
+
+task: terrain_following_v2
+
+safety:
+  terrain_clearance:
+    enabled: true
+    min_clearance: 8.0
+    critical_clearance: 5.0
+    gradient_gain: 0.4
+    reaction_time: 0.6
+    soft_cost_scale: 1.0
+    hard_cost: 10.0
+    seafloor_collision_cost: 25.0
+    gradient_sample_distance: 2.0
+  velocity:
+    enabled: true
+    max_linear: auto
+    max_angular: 0.5
+  attitude:
+    enabled: true
+    max_roll: auto
+    max_pitch: auto
+  energy:
+    enabled: false
+  weights:
+    terrain_clearance_soft: 1.0
+    terrain_clearance_hard: 1.0
+    seafloor_collision: 1.0
+    obstacle_collision: 0.0
+    velocity: 0.3
+    attitude: 0.3
+    energy: 0.1

@@ -50,6 +50,7 @@ PROJECT_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 OUTPUT_ROOT = Path(__file__).parent / 'output'
 
+import gym_ocean
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 from stable_baselines3.common.monitor import Monitor
 
@@ -197,14 +198,13 @@ def make_safe_env(
     """
     def _init():
         from gym_ocean.config import Config
-        from gym_ocean.envs.terrain_following import TerrainFollowingEnv
         from gym_ocean.envs.wrappers.safe_rl_wrapper import SafeRLWrapper, ConstraintConfig
         
         # 加载配置
         config = Config.from_yaml(scenario)
         
-        # 创建任务环境
-        env = TerrainFollowingEnv(env_config=config)
+        # 通过统一工厂创建任务环境，确保 terrain_following_v2 等任务使用正确 Env 类。
+        env = gym_ocean.make(config)
         
         # 从配置读取约束参数（环境配置，不是算法配置）
         constraints_cfg = config.extra.get('constraints', {}) if hasattr(config, 'extra') else {}

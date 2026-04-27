@@ -333,7 +333,7 @@ class SafeRLWrapper(gym.Wrapper):
     def _should_use_terrain_safety(self) -> bool:
         """地形跟踪任务默认使用地形净空安全约束。"""
         env = self.env.unwrapped if hasattr(self.env, 'unwrapped') else self.env
-        if getattr(env, 'task_name', None) != 'terrain_following':
+        if getattr(env, 'task_name', None) not in {'terrain_following', 'terrain_following_v2'}:
             return False
         safety = getattr(getattr(env, 'env_config', None), 'safety', None)
         terrain_cfg = getattr(safety, 'terrain_clearance', None)

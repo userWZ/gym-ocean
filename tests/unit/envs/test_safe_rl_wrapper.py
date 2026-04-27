@@ -223,4 +223,25 @@ class TestTerrainSafetyCost:
         )
 
         assert constraint['clearance_closing_rate'] > 0
-        assert constraint['safe_clearance'] > terrain_safe_env.env.unwrapped.env_config.safety.terrain_clearance.min_clearance
+        min_clearance = (
+            terrain_safe_env.env.unwrapped.env_config.safety.terrain_clearance.min_clearance
+        )
+        assert constraint['safe_clearance'] > min_clearance
+
+    @pytest.mark.unit
+    def test_terrain_v2_uses_terrain_safety_cost(self):
+        import gym_ocean
+        from gym_ocean.envs.wrappers import SafeRLWrapper
+
+        base_env = gym_ocean.make('terrain_following_v2/safe_rl/default')
+        safe_env = SafeRLWrapper(base_env, cost_limit=20.0)
+        try:
+            obs, info = safe_env.reset(seed=42)
+            action = safe_env.action_space.sample()
+            obs, reward, terminated, truncated, info = safe_env.step(action)
+
+            assert safe_env._should_use_terrain_safety()
+            assert 'terrain_clearance_soft' in info['costs']['components']
+            assert info['constraint']['thresholds']['min_clearance'] == pytest.approx(8.0)
+        finally:
+            safe_env.close()

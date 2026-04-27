@@ -58,6 +58,7 @@ from stable_baselines3.common.callbacks import (
     CallbackList,
 )
 from stable_baselines3.common.monitor import Monitor
+from stable_baselines3.common.noise import NormalActionNoise
 from stable_baselines3.common.utils import set_random_seed
 
 import gym_ocean
@@ -181,6 +182,7 @@ DEFAULT_TD3_CONFIG = {
     'policy_delay': 2,
     'target_policy_noise': 0.2,
     'target_noise_clip': 0.5,
+    'action_noise_std': 0.1,
     'policy_kwargs': {
         'net_arch': {'pi': [256, 256], 'qf': [256, 256]}
     },
@@ -195,6 +197,7 @@ DEFAULT_DDPG_CONFIG = {
     'gamma': 0.99,
     'train_freq': 1,
     'gradient_steps': 1,
+    'action_noise_std': 0.1,
     'policy_kwargs': {
         'net_arch': {'pi': [256, 256], 'qf': [256, 256]}
     },
@@ -306,7 +309,8 @@ def get_algo_kwargs(algo: str, config: Optional[Dict] = None) -> Dict[str, Any]:
                     'gamma', 'gae_lambda', 'clip_range', 'ent_coef', 'vf_coef',
                     'max_grad_norm', 'buffer_size', 'tau', 'train_freq',
                     'gradient_steps', 'learning_starts', 'policy_delay',
-                    'target_policy_noise', 'target_noise_clip']:
+                    'target_policy_noise', 'target_noise_clip',
+                    'action_noise_std', 'action_noise_mean']:
             if key in config:
                 if key in base_config:
                     base_config[key] = config[key]
@@ -315,6 +319,21 @@ def get_algo_kwargs(algo: str, config: Optional[Dict] = None) -> Dict[str, Any]:
             base_config['policy_kwargs'] = config['policy_kwargs']
     
     return base_config
+
+
+def attach_action_noise(algo: str, algo_kwargs: Dict[str, Any], action_space) -> None:
+    """为 TD3/DDPG 添加显式探索噪声，并从 SB3 kwargs 中移除配置字段。"""
+    noise_std = algo_kwargs.pop('action_noise_std', None)
+    noise_mean = algo_kwargs.pop('action_noise_mean', 0.0)
+    if algo not in {'td3', 'ddpg'}:
+        return
+    if noise_std is None:
+        return
+
+    action_dim = int(np.prod(action_space.shape))
+    mean = np.full(action_dim, float(noise_mean), dtype=np.float32)
+    sigma = np.full(action_dim, float(noise_std), dtype=np.float32)
+    algo_kwargs['action_noise'] = NormalActionNoise(mean=mean, sigma=sigma)
 
 
 # ==============================================================================
@@ -414,6 +433,7 @@ def train_single_scenario(
         norm_reward=norm_reward,
         pretrained_model=pretrained_model,
     )
+    attach_action_noise(algo, algo_kwargs, train_env.action_space)
     
     # Create or load model
     algo_class = ALGORITHMS[algo]

@@ -1,0 +1,23 @@
+# SAC terrain-following-v2 stable pilot.
+# 目标：在已成功的 SAC baseline 上降低学习率，检查多 seed 稳定性和 clearance margin。
+
+algorithm: SAC
+
+learning_rate: 0.0001
+buffer_size: 1000000
+learning_starts: 5000
+batch_size: 256
+tau: 0.005
+gamma: 0.995
+train_freq: 1
+gradient_steps: 1
+ent_coef: auto
+
+policy_kwargs:
+  net_arch:
+    pi: [256, 256]
+    qf: [256, 256]
+
+save_freq: 50000
+eval_freq: 10000
+n_eval_episodes: 10

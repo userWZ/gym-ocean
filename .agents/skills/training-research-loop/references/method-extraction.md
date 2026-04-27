@@ -92,7 +92,7 @@
 
 - Research-Claw 更像研究操作系统，不是训练 harness；最值得借鉴的是 local-first、dashboard、task/monitor、workspace git tracking、自动化提醒与 prompt bootstrap 分层。
 - skills over raw prompts：把领域流程拆成可发现、可卸载、可组合的 `SKILL.md`，避免一个巨大 AGENTS 文件承载所有训练规则。
-- prompt bootstrap 分层：主会话、subagent、cron/heartbeat 不应该加载同样上下文；训练监控 heartbeat 只需要状态文件、日志路径、停止准则和当前 run contract。
+- prompt bootstrap 分层：主会话、skills、cron/heartbeat 不应该加载同样上下文；训练监控 heartbeat 只需要状态文件、日志路径、停止准则和当前 run contract。
 - monitor 系统把“创建监控、运行监控、历史、报告、上下文”变成工具接口；Gym-Ocean 可以先用文件/heartbeat 轻量实现，再考虑 dashboard。
 - 安全经验：workspace 写入边界、危险命令 guard、git 版本历史和 human-in-loop 协议是自动训练的底座；尤其是自动清理、删除 checkpoint、终止远程实例时要有明确规则。
 
@@ -100,14 +100,14 @@
 
 已有：
 
-- `training-contract`：冻结 evaluator、metric、budget、可编辑文件和 rollback。
-- `training-pilot-search`：baseline first、单假设、短预算、commit、results.tsv、keep/revert。
+- `training-contract`：冻结 evaluator、metric、budget、editable tuning surface 和 rollback。
+- `training-pilot-search`：baseline first、单假设、短预算、候选提交、results.tsv、keep/fail；executor 只运行已批准候选。
 - `training-confirmation`：多 seed/full budget、baseline、main candidate、ablation、simplicity/cost。
 - `training-queue`：manifest/state、阶段依赖、OOM retry、expected output。
 - `training-monitor`：CONTINUE / WAIT / STOP / INSPECT。
 - `training-audit`：完整性审计。
 - `training-result-to-claim`：把结果降级成可防守 claim。
-- subagents 已拆成 planner、pilot runner、auditor、monitor、ablation designer、claim judge。
+- subagents 降级为可选兼容角色卡；默认由主 Codex 串联 skills 完成 planner、pilot、auditor、monitor、ablation 和 claim judge。
 
 仍可补强：
 

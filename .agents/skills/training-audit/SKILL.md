@@ -18,11 +18,11 @@ description: >-
 
 核心原则：
 
-- 执行者收集路径，独立 reviewer/subagent 判断完整性。
+- 执行者收集路径，主 Codex 切换到独立审计 skill pass 判断完整性。
 - 没有完整性证据时标记 unverifiable，不要默认 supported。
 - WARN/FAIL 不删除结果，而是标记 non-comparable、integrity concern 或 required fixes。
 - 若缺少 `ENV_DEPENDENCIES.json`、环境 verdict 为 `failed/exploratory_only`，正式算法 claim 必须降级。
 - claim 中每个数字必须存在于 `verified_results.jsonl`，并能追溯到 JSON/TSV、seed、config hash 和 commit。
 - DRL 特有 warning 必须显式标记：reward 高但 success_rate 为 0、termination reason 分布异常、TD3/DDPG 结果异常一致、eval wrapper mismatch、episode evidence 缺失。
 
-若用户明确要求 subagent 审计，使用 `.agents/subagents/eval-integrity-auditor.md` 作为角色卡。
+若用户明确要求 subagent 审计，可把 `.agents/subagents/eval-integrity-auditor.md` 作为薄包装角色卡；默认直接使用本 skill。

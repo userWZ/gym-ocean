@@ -2,15 +2,15 @@
 title: Gym-Ocean DRL 工程研究 Agent 架构
 version: 1.0.0
 created: 2026-04-22
-updated: 2026-04-22
+updated: 2026-04-27
 author: Wang Zihao
 status: draft
 ---
 
 # Gym-Ocean DRL 工程研究 Agent 架构
 
-本文定义 Gym-Ocean 中面向深度强化学习工程研究的 agent / skill / subagent /
-automation / artifact 体系。它不是单纯的训练脚本约定，而是一套完整的研究证据
+本文定义 Gym-Ocean 中面向深度强化学习工程研究的 agent / skill / automation /
+artifact 体系。它不是单纯的训练脚本约定，而是一套完整的研究证据
 基础设施：Gym-Ocean 同时是一个 **Gymnasium 环境仓库** 和一个 **DRL 算法实验仓库**，
 因此任何算法训练结论都必须先回答两个问题：
 
@@ -109,13 +109,15 @@ training contract
 训练实验必须依赖一个明确的 `env_validation_id` 或环境验证状态。若环境未验证，
 训练 run 必须标记为 `exploratory`，不得支撑正式算法 claim。
 
-Training Track 允许自动 agent 在 contract 范围内执行 DRL 调参 pilot，例如：
+Training Track 允许主 Codex 在用户批准的 contract、`WRITE_SET` 和 editable tuning surface
+内实现 DRL 调参候选，例如：
 
 - learning rate、batch size、n_steps、buffer size、entropy coefficient。
 - reward scale、normalization、action noise。
 - seed 扩展、短预算阶段配置。
 
-Training Track 禁止自动 agent 修改：
+Pilot execution skill path 只运行已批准候选，不直接编辑代码或配置。Training Track 禁止任何
+自动流程修改：
 
 - evaluator。
 - success metric。
@@ -344,7 +346,7 @@ Skills 负责流程纪律，不负责自动拥有副作用权限。
 | Skill | 职责 |
 | --- | --- |
 | `training-research-loop` | DRL 双轨总入口，协调环境验证与训练研究。 |
-| `training-contract` | 冻结 evaluator、metric、budget、seed、可改文件和 rollback。 |
+| `training-contract` | 冻结 evaluator、metric、budget、seed、editable tuning surface 和 rollback。 |
 | `training-queue` | 多 job、多 seed、多配置、远程队列状态持久化。 |
 | `training-audit` | 审计 evaluator、metric、seed、结果和 claim 范围。 |
 | `training-result-to-claim` | 将结果降级成可防守 claim。 |
@@ -373,30 +375,22 @@ Skills 负责流程纪律，不负责自动拥有副作用权限。
 | `yaml_master` | 新增或修改 `gym_ocean/config/` YAML preset。 |
 | `remote-experiment-runner` | 远程 GPU、SSH、tmux、多 worktree 同步。 |
 
-## 6. Subagents
+## 6. Subagent 兼容层
 
-Subagents 不替代主 agent。它们只在独立判断、并行只读或隔离执行时使用。
+ARIS 风格设计在本仓库中落到 skills，而不是 subagents。Subagent 不再是默认架构层；
+`.agents/subagents/` 只作为兼容角色卡保留。
 
-| Subagent | 类型 | 默认权限 | 触发条件 |
-| --- | --- | --- | --- |
-| `experiment-planner` | Planner | 写计划，不执行 | 新研究问题或 claim 不清楚。 |
-| `env-benchmark-designer` | Planner | 写环境验证矩阵 | 新任务、困难场景、课程任务。 |
-| `ablation-designer` | Planner | 写消融矩阵 | pilot winner 或候选方法出现。 |
-| `runtime-watchdog` | Read-only | 只读 SSH/log/GPU/state | 多远程 run 或 heartbeat 监控。 |
-| `training-quality-monitor` | Read-only | 只读 metric/log/curve | 判断训练质量。 |
-| `env-integrity-auditor` | Read-only | 只读 env/config/test/result | claim 引用新环境前。 |
-| `result-claim-judge` | Read-only | 只读 audit/verified result | 写论文或报告结论前。 |
-| `pilot-tuning-runner` | Executor | 受限执行 | 隔离 worktree、明确 GPU、预算、可改文件后。 |
+默认流程：
 
-Executor subagent 必须有：
+- 规划使用 `training-research-loop`、`training-contract`、`drl-experiment-bridge`。
+- 执行使用 `remote-experiment-runner`、`training-pilot-search`、`training-queue`。
+- 监控使用 `runtime-watchdog`、`training-quality-monitor`、`training-monitor`。
+- 审计使用 `training-audit`、`rl-eval-auditor`、`verified-result-registry`、
+  `training-result-to-claim`。
 
-- worktree。
-- editable files。
-- immutable files。
-- max budget。
-- server/GPU。
-- keep/revert policy。
-- failure logging path。
+只有用户明确要求“使用 subagents / 并行代理 / 隔离审计代理”时，才把
+`.agents/subagents/<name>.md` 作为薄包装 prompt 使用。即使启用 subagent，权限仍由对应
+skill 决定；代码、配置和测试修改必须回到主 Codex 的 Engineering / Tuning Change 流程。
 
 ## 7. Automation
 
@@ -437,7 +431,8 @@ Heartbeat 必须停止的条件：
 
 ## 9. Repair And Tuning Policy
 
-允许自动修复：
+以下修复只允许在主 Codex Engineering / Tuning Change 流程中自动进行，并且必须有用户批准的
+`WRITE_SET`；execution skill path 发现这些问题时只输出 `ENGINEERING_HANDOFF`：
 
 - import、argparse、路径、目录创建。
 - YAML 加载和覆盖路径。
@@ -445,7 +440,8 @@ Heartbeat 必须停止的条件：
 - remote env PATH、PYTHONPATH、tmux 启动。
 - 明显的 logging / artifact index 缺失。
 
-允许自动 pilot tuning，但必须在 contract 中声明：
+允许主 Codex 实现自动 pilot tuning 候选，但必须在 contract 中声明并获得用户批准；
+pilot execution skill path 只运行已批准候选：
 
 - learning rate。
 - batch size。
@@ -467,11 +463,13 @@ Heartbeat 必须停止的条件：
 
 多个本地和远程 worktree 必须共享规范，但不共享所有大产物。
 
+代码同步默认只通过 Git/Gitee 传播已提交 commit；未提交 WIP 不进入远程实验。
+
 应同步：
 
 ```text
 .agents/skills/
-.agents/subagents/
+.agents/subagents/   # optional compatibility role cards
 .agents/research_state/schema/
 .agents/research_state/templates/
 .agents/research_state/tools/

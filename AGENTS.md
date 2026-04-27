@@ -41,7 +41,7 @@ Gym-Ocean 同时是：
 - `analysis/env_validation/result/`：环境验证、random rollout、trainability smoke 和 verdict。
 - `scripts/remote_gpu/`：远程 GPU 同步、提交、状态和日志。
 - `.agents/skills/`：仓库专属 AI workflow 说明。
-- `.agents/subagents/`：实验规划、监控、审计等角色卡。
+- `.agents/subagents/`：可选兼容角色卡；默认不作为核心流程入口，优先使用 `.agents/skills/`。
 - `tests/`：`unit/` 与 `integration/` 测试。
 - `documents/`：架构、指南、实验与变更文档。
 

@@ -65,6 +65,28 @@ class TestTerrain:
         assert z < 0  # Should be negative (underwater)
         assert abs(z - (-50.0)) < 5.0  # Approximately -50m
 
+    def test_seafloor_z_query_accepts_numpy_scalars_and_batches(self):
+        """Terrain 查询应同时支持 numpy 标量和向量，避免 route 采样退化。"""
+        from gym_ocean.environment.terrain import Terrain
+
+        terrain = Terrain.generate_flat(
+            x_bounds=(0, 100),
+            y_bounds=(0, 100),
+            seafloor_z=-50.0,
+            resolution=50
+        )
+
+        z_scalar = terrain.get_seafloor_z(np.float64(50.0), np.float64(50.0))
+        z_batch = terrain.get_seafloor_z(
+            np.array([0.0, 50.0, 100.0]),
+            np.array([0.0, 50.0, 100.0]),
+        )
+
+        assert isinstance(z_scalar, float)
+        assert z_scalar == pytest.approx(-50.0)
+        assert z_batch.shape == (3,)
+        assert np.allclose(z_batch, -50.0)
+
     def test_water_depth_query(self):
         """Test water depth query (positive value)."""
         from gym_ocean.environment.terrain import Terrain
@@ -228,5 +250,4 @@ class TestTerrainPreset:
         # Should have significant depth variation
         z_range = terrain.terrain_data.max() - terrain.terrain_data.min()
         assert z_range > 15  # Canyon creates depth variation
-
 

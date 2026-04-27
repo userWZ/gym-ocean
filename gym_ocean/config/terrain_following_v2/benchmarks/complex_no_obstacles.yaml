@@ -35,7 +35,7 @@ task_config:
   min_clearance_band_occupancy: 0.90
   success_progress_ratio: 0.98
   critical_clearance: 3.0
-  max_reference_pitch: 0.90
+  max_reference_pitch: 1.20
   route_generation_attempts: 36
   route_feasibility_samples: 360
   surface_margin: 3.0

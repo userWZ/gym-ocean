@@ -102,8 +102,15 @@ class Terrain:
         x_norm = np.clip((x_arr - self.x_min) / (self.x_max - self.x_min + 1e-10), 0, 1)
         y_norm = np.clip((y_arr - self.y_min) / (self.y_max - self.y_min + 1e-10), 0, 1)
 
-        col = np.clip((x_norm * (nx - 1)).astype(int), 0, nx - 1)
-        row = np.clip((y_norm * (ny - 1)).astype(int), 0, ny - 1)
+        col = (x_norm * (nx - 1)).astype(np.int64)
+        row = (y_norm * (ny - 1)).astype(np.int64)
+
+        if scalar:
+            col = int(min(max(col.item(), 0), nx - 1))
+            row = int(min(max(row.item(), 0), ny - 1))
+        else:
+            col = np.clip(col, 0, nx - 1)
+            row = np.clip(row, 0, ny - 1)
 
         result = self.terrain_data[row, col]
         return float(result) if scalar else result

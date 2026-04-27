@@ -18,7 +18,7 @@ description: >-
 
 核心原则：
 
-- 执行者收集路径，独立 reviewer 判断完整性；只有用户明确要求 subagent 审计时才使用角色卡。
+- 执行者收集路径，主 Codex 切换到独立审计 skill pass 判断完整性；只有用户明确要求 subagent 审计时才使用角色卡。
 - 审计输入必须优先是原始 artifact 路径、日志、JSON/TSV 和 registry，不接受执行者口头总结替代证据。
 - 审计前先运行 `verify_research_artifacts.py --mode confirmation` 或 `--mode claim`，失败项进入 required fixes。
 - 没有完整性证据时标记 unverifiable，不要默认 supported。
@@ -27,5 +27,4 @@ description: >-
 - claim 中每个数字必须存在于 `verified_results.jsonl`，并能追溯到 JSON/TSV、seed、config hash 和 commit。
 - DRL 特有 warning 必须显式标记：reward 高但 success_rate 为 0、termination reason 分布异常、TD3/DDPG 结果异常一致、eval wrapper mismatch、episode evidence 缺失。
 
-若用户明确要求 subagent 审计，使用 `.agents/subagents/eval-integrity-auditor.md` 作为角色卡，
-并只传递必要的原始 artifact 路径。
+若用户明确要求 subagent 审计，可把 `.agents/subagents/eval-integrity-auditor.md` 作为薄包装角色卡，并只传递必要的原始 artifact 路径；默认直接使用本 skill。

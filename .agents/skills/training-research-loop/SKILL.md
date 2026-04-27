@@ -4,8 +4,8 @@ description: >-
   在 Gym-Ocean 中做深度强化学习工程研究时使用。覆盖 Gymnasium 环境验证、
   trainability gate、远程 GPU 训练、pilot tuning、多 seed confirmation、消融、
   监控、审计、verified result registry 和 result-to-claim。适用于用户要求设计或执行
-  DRL 实验体系、baseline/safe_rl/residual_rl/pinn 训练、环境可训练性验证，
-  或提到 ARIS、autoresearch、ResearchClaw 式训练研究流程。
+  DRL 实验体系、baseline/safe_rl/residual_rl/pinn 训练、环境可训练性验证、
+  agent/skill/automation 工作流，或提到 ARIS、autoresearch、ResearchClaw。
 ---
 
 # Gym-Ocean DRL Research Loop
@@ -27,6 +27,8 @@ training contract -> bridge/preflight -> sanity -> baseline
 
 核心边界：
 
+- 实验相关请求默认是 Plan Only：除非用户明确批准执行和 `WRITE_SET`，不得创建文件、
+  生成脚本、提交远程任务或启动训练。
 - 环境验证先于训练结论。
 - `autoresearch` 风格 pilot 只负责发现候选。
 - ARIS 风格 confirmation/audit/result-to-claim 才能把候选升级为可防守证据。
@@ -46,6 +48,61 @@ training contract -> bridge/preflight -> sanity -> baseline
 - 用户只是在讨论或维护 skill/subagent/AGENTS 设计；这种情况使用 `skill-creator` 和相关协作文档。
 - 用户只修改单个环境、配置、测试或可视化模块且没有训练研究目标；优先使用对应专用 skill。
 - 用户没有明确要求 subagent/并行代理；主 agent 应直接按 skills 执行。
+
+## 执行权限模型
+
+所有实验相关请求默认分三阶段：
+
+```text
+Plan Only -> Dry Run -> Execute With Approved WRITE_SET
+```
+
+- Plan Only：只输出目标、命令、远程机器、artifact plan、临时产物和清理策略。
+- Dry Run：只允许读取文件、检查已有 CLI、检查远程状态和运行 `--dry-run`。
+- Execute：必须有用户明确批准的 `WRITE_SET`。只能写入 `WRITE_SET` 中的路径。
+
+未获批准时禁止：
+
+- 新增 task-specific helper `.py`。
+- 写入 `analysis/env_validation/scripts/`、`scripts/`、`gym_ocean/`、`tests/`、`documents/`。
+- 保存 `model.zip`、checkpoint、完整 TensorBoard、视频、长轨迹和完整大日志副本。
+- 启动远程训练或创建 heartbeat automation。
+
+## 角色分离
+
+实验执行 agent 不写代码。它只能读取已有文件、调用已有入口、提交远程实验、监控状态和
+收集轻量结果。工程修改或训练侧候选实现必须进入单独的 Engineering / Tuning Change
+流程，由主 Codex 在用户批准的 `WRITE_SET` 内完成。
+
+默认禁止实验执行 agent：
+
+- 新增或修改 `.py`、`.sh`、`.yaml`、环境代码、训练代码、测试或文档。
+- 为了让实验跑通而改 evaluator、metric、success condition、环境定义或配置真值。
+- 生成 helper script 或把临时代码写入仓库。
+
+如果实验需要代码或配置变更，必须停止并输出：
+
+```text
+ENGINEERING_HANDOFF
+Problem:
+Evidence:
+Required code/config changes:
+Suggested files:
+Suggested tests:
+Why execution cannot continue safely:
+```
+
+只有用户明确切换到工程修改流程后，才可以使用 `env_architect`、`tdd_guardian`、
+`yaml_master` 或普通代码编辑能力。
+
+主 Codex 的 Engineering / Tuning Change 流程可以编辑代码，但必须同时满足：
+
+- 用户明确批准 `WRITE_SET` 和 editable tuning surface。
+- 修改范围只限 contract 声明的训练侧文件或明确批准的工程修复文件。
+- 不修改 evaluator、success metric、environment ground truth、任务定义、termination 语义、
+  claim 数字来源或已冻结环境配置。
+- 修改后运行与风险匹配的测试、sanity 或 dry-run。
+- 若要远程运行，候选改动必须先提交并推送；远程只拉取已提交代码。
 
 ## 必读顺序
 
@@ -91,7 +148,7 @@ training contract -> bridge/preflight -> sanity -> baseline
 - `RUN_CONTEXT.json`
 - `METHOD_CONTEXT.json`
 - `ENV_DEPENDENCIES.json`
-- `TRAINING_CONTRACT.md`：锁定 evaluator、数据划分、指标、预算、可改文件。
+- `TRAINING_CONTRACT.md`：锁定 evaluator、数据划分、指标、预算、editable tuning surface。
 - `EXPERIMENT_PLAN.md`：claim-driven 正式实验计划。
 - `results.tsv`：pilot search 每轮结果，通常不提交。
 - `EXPERIMENT_TRACKER.tsv`：正式实验状态表。
@@ -164,10 +221,10 @@ python .agents/skills/training-research-loop/scripts/verify_research_artifacts.p
 - secondary metrics：VRAM、吞吐、参数量、wall-clock、稳定性。
 - `env_validation_id`、`ENV_DEPENDENCIES.json`、scenario/config hash 和 known warnings。
 - immutable files：eval、metric、数据 split、tokenizer、参考配置。
-- editable files：训练 loop、模型结构、optimizer、schedule、loss、训练侧 config。
+- editable tuning surface：主 Codex 可在批准 `WRITE_SET` 内修改的训练侧文件、参数或配置。
 - baseline / pilot / confirmation 命令。
 - pilot 与 confirmation 预算、timeout、seed policy。
-- keep / revert / crash / simplicity policy。
+- keep / fail / crash / simplicity policy；如需 revert，限定在隔离分支或专用 worktree。
 
 有 immutable files 后，使用：
 
@@ -201,16 +258,24 @@ python .agents/skills/training-research-loop/scripts/verify_research_artifacts.p
 
 ### Phase T2：Pilot Tuning
 
-采用 autoresearch 风格短预算搜索，但只允许 contract 允许的 DRL 调参：
+采用 autoresearch 风格短预算搜索，但先区分两个 workflow：
+
+- Pilot execution skill path：只运行已批准的候选命令或配置，写入批准的结果文件；
+  若需要改代码或配置，返回 `ENGINEERING_HANDOFF`。
+- 主 Codex 的 Engineering / Tuning Change 流程：在用户批准的 `WRITE_SET` 内实现候选，
+  然后交给对应 execution skill 或远程 runner 执行。
+
+候选实现阶段只允许 contract 允许的 DRL 调参：
 
 1. 记录起点 commit 和 git 状态。
 2. 形成一个单句 hypothesis。
-3. 只改 contract 允许的训练侧文件。
-4. commit 候选改动。
-5. 运行 pilot 命令，日志写入 `logs/pilot/` 或结果目录。
+3. 主 Codex 只能编辑 contract 允许且已批准的训练侧文件或参数。
+4. 提交候选改动，或把纯参数候选记录到批准的 run manifest。
+5. execution skill path 运行 pilot 命令，日志写入 `logs/pilot/` 或批准的结果目录。
 6. 用机械规则解析 metric。
 7. 把成功、失败、OOM、crash 都写入 `results.tsv`。
-8. 指标变好或性能持平但更简单/更省资源则 keep；否则 reset 回起点。
+8. 指标变好或性能持平但更简单/更省资源则 keep；否则标记失败。
+9. 需要 revert 时只在隔离分支或专用 worktree 中由主 Codex 非交互执行，不覆盖用户未提交改动。
 
 解析日志可用：
 
@@ -223,7 +288,7 @@ python .agents/skills/training-research-loop/scripts/extract_metrics.py \
   --json-out path/to/metric.json
 ```
 
-注意：如果当前 worktree 有用户未提交改动，不要使用 `git reset --hard` 覆盖它们。只在干净的专用分支或明确隔离的候选 commit 上执行 keep/revert。
+注意：如果当前 worktree 有用户未提交改动，不要使用 `git reset --hard` 覆盖它们。只在干净的专用分支或明确隔离的候选 commit 上执行 revert；pilot execution path 不自行 revert。
 
 允许调参包括 learning rate、batch size、PPO n_steps/n_epochs、SAC/TD3/DDPG
 buffer/learning_starts/action noise、reward scale、normalization 和 seed 扩展。
@@ -289,8 +354,8 @@ seed policy：
 
 ### Phase T6：Integrity Audit
 
-执行者不能自己给自己背书。审计应尽量由独立 reviewer 完成；只有用户明确要求
-subagent/并行代理时，才把 `.agents/subagents/` 中的审计角色卡作为 prompt 使用。
+执行者不能自己给自己背书。审计默认由主 Codex 切换到独立审计 skill pass 只读完成；
+只有用户明确要求并行隔离时才使用 subagent 包装。
 
 检查：
 
@@ -327,25 +392,15 @@ subagent/并行代理时，才把 `.agents/subagents/` 中的审计角色卡作�
 写 `CLAIMS_FROM_RESULTS.md` 前必须运行 `verify_research_artifacts.py --mode claim`；
 失败则先补 evidence 或把 verdict 降级。
 
-## 可选子代理角色卡
+## Subagent 兼容说明
 
-`.agents/subagents/` 中的文件只是可选 delegation prompt card，不是默认自动触发入口。
-稳定触发和日常执行以 `.agents/skills/*/SKILL.md` 为主。
+Gym-Ocean 的默认执行单元是 skill，不是 subagent。主 Codex 直接按本 skill 串联
+`env-validation-loop`、`training-contract`、`remote-experiment-runner`、`training-audit`
+等阶段入口。
 
-当用户明确要求 subagent/并行代理时，可按需使用这些角色卡：
-
-- `training-experiment-planner.md`
-- `pilot-search-runner.md` / `pilot-tuning-runner.md`
-- `eval-integrity-auditor.md`
-- `training-monitor.md`
-- `runtime-watchdog.md`
-- `training-quality-monitor.md`
-- `env-benchmark-designer.md`
-- `env-integrity-auditor.md`
-- `ablation-designer.md`
-- `result-claim-judge.md`
-
-没有明确要求时，主 agent 直接按本 skill 和阶段 skills 执行，不主动 spawn 子代理。
+`.agents/subagents/` 只作为兼容角色卡保留：只有用户明确要求“使用 subagents”、
+“并行代理”或“隔离审计代理”时，才把角色卡作为 delegation prompt 的薄包装。没有明确要求时，
+不要主动拆 subagent，也不要把 subagent 白名单当作必须维护的主流程。
 
 ## 参考方法
 

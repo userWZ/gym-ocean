@@ -1,0 +1,63 @@
+{
+  "run_id": "residual_rl_paper_sanity_20260502",
+  "status": "completed",
+  "scope": "exploratory_smoke_only",
+  "host": "ouc-server",
+  "remote_run_id": "go_20260502_094332_ouc-server_residual_pf_calm_smoke_cpu",
+  "commit": "080a6a9",
+  "task": "path_following",
+  "config": "residual_rl/pf_calm",
+  "seed": 42,
+  "training_budget_steps": 2048,
+  "evaluation_episodes": 2,
+  "started_at": "2026-05-02T09:43:34+08:00",
+  "finished_at": "2026-05-02T09:48:32+08:00",
+  "exit_code": 0,
+  "remote_result_root": "algorithms/residual_rl/result/remote_sanity/pf_calm_20260502_094334",
+  "remote_training_outputs": {
+    "res_ppo": "algorithms/residual_rl/output/remote_sanity/residual_path_following_ppo_additive_s0.3_20260502_094357/final_model.zip",
+    "ar_ppo": "algorithms/residual_rl/output/remote_sanity/residual_path_following_ppo_adaptive_s0.3_20260502_094615/final_model.zip"
+  },
+  "metrics": [
+    {
+      "method": "PID",
+      "return_mean": 386.1587197788284,
+      "return_std": 30.846795764418232,
+      "success_rate": 1.0,
+      "episode_length_mean": 1395.5,
+      "cross_track_error_rmse_mean": 0.9852331672541683,
+      "heading_error_rmse_mean": 0.28001754803968204,
+      "action_smoothness_mean": 0.0019118086527150058
+    },
+    {
+      "method": "Res-PPO",
+      "return_mean": 358.14120437014265,
+      "return_std": 16.523749217541877,
+      "success_rate": 1.0,
+      "episode_length_mean": 1397.0,
+      "cross_track_error_rmse_mean": 1.1058524718668816,
+      "heading_error_rmse_mean": 0.30978344397328456,
+      "residual_norm_mean": 0.10965541657554426,
+      "action_smoothness_mean": 0.0021073666619145907
+    },
+    {
+      "method": "AR-PPO",
+      "return_mean": 334.19515343368596,
+      "return_std": 38.367685246444125,
+      "success_rate": 1.0,
+      "episode_length_mean": 1464.0,
+      "cross_track_error_rmse_mean": 1.1245738220295132,
+      "heading_error_rmse_mean": 0.3227881295609643,
+      "residual_norm_mean": 0.04831316497859549,
+      "gate_raw_mean": -0.039707761891111804,
+      "gate_value_mean": 0.08889898425238288,
+      "action_smoothness_mean": 0.0018014838830914285
+    }
+  ],
+  "interpretation": {
+    "pipeline": "Remote training and evaluation pipeline is functional for PID, additive residual PPO, and adaptive residual PPO.",
+    "baseline": "PID remains the strongest policy in this 2048-step smoke, which is expected because the learned policies are barely trained.",
+    "adaptive_gate": "AR-PPO emits policy-controlled gate statistics; mean gate is low, consistent with the beta=-2 PID-biased initialization.",
+    "claim_status": "Do not use this smoke for paper claims; it only validates execution plumbing and metric capture."
+  }
+}

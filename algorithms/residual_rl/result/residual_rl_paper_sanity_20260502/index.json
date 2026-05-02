@@ -1,6 +1,6 @@
 {
   "run_id": "residual_rl_paper_sanity_20260502",
-  "status": "remote_sanity_attempt3_pending",
+  "status": "remote_smoke_cpu_completed",
   "created": "2026-05-02",
   "entrypoints": {
     "run_context": "RUN_CONTEXT.json",
@@ -12,8 +12,17 @@
     "tracker": "EXPERIMENT_TRACKER.tsv",
     "results": "results.tsv"
   },
-  "remote_run_id": "go_20260502_093341_ouc-server_residual_pf_calm_sanity_retry",
+  "remote_run_id": "go_20260502_093547_ouc-server_residual_pf_calm_sanity_attempt3",
+  "previous_remote_run_id_2": "go_20260502_093341_ouc-server_residual_pf_calm_sanity_retry",
   "previous_remote_run_id": "go_20260502_093215_ouc-server_residual_pf_calm_sanity",
-  "remote_run_status": "failed_with_missing_progress_bar_dependencies",
-  "next_action": "Commit progress bar fallback, push, and resubmit remote sanity on ouc-server."
+  "remote_run_status": "stopped_gpu_mlp_ppo_too_slow",
+  "remote_cpu_run_id": "go_20260502_094058_ouc-server_residual_pf_calm_sanity_cpu2",
+  "remote_smoke_run_id": "go_20260502_094332_ouc-server_residual_pf_calm_smoke_cpu",
+  "remote_smoke_status": "completed",
+  "remote_smoke_exit_code": 0,
+  "remote_smoke_finished_at": "2026-05-02T09:48:32+08:00",
+  "remote_smoke_result_root": "algorithms/residual_rl/result/remote_sanity/pf_calm_20260502_094334",
+  "remote_smoke_summary": "metrics/remote_smoke_summary.json",
+  "remote_smoke_report": "reports/REMOTE_SANITY_REPORT.md",
+  "next_action": "Run formal environment validation for the four-task residual matrix, then launch a queued baseline-first pilot with true smoke budgets before any long confirmation run."
 }

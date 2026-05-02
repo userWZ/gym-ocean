@@ -30,6 +30,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -58,6 +59,13 @@ ALGORITHMS = {
     'ppo': PPO,
     'sac': SAC,
 }
+
+
+def progress_bar_available() -> bool:
+    return (
+        importlib.util.find_spec('tqdm') is not None
+        and importlib.util.find_spec('rich') is not None
+    )
 
 
 def make_env(
@@ -227,7 +235,7 @@ def train(args):
     model.learn(
         total_timesteps=args.timesteps,
         callback=callbacks,
-        progress_bar=True,
+        progress_bar=progress_bar_available(),
     )
 
     # Save final model

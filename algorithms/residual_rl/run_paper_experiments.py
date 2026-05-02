@@ -11,6 +11,7 @@ CURRENT_FOCUS.md because its baseline controller is not strong enough yet.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import sys
 import time
@@ -50,6 +51,13 @@ from algorithms.residual_rl.registry import (
 
 
 N_ENVS = 4
+
+
+def _progress_bar_available() -> bool:
+    return (
+        importlib.util.find_spec("tqdm") is not None
+        and importlib.util.find_spec("rich") is not None
+    )
 
 
 def _make_pure_env(task: str, config_name: str, seed: int, rank: int = 0):
@@ -146,7 +154,7 @@ def train_ppo(
     model.learn(
         total_timesteps=timesteps,
         callback=CallbackList([eval_callback, checkpoint_callback]),
-        progress_bar=True,
+        progress_bar=_progress_bar_available(),
     )
     model.save(str(output_dir / "final_model"))
     train_env.close()
@@ -233,7 +241,7 @@ def train_residual(
     model.learn(
         total_timesteps=timesteps,
         callback=CallbackList([eval_callback, checkpoint_callback]),
-        progress_bar=True,
+        progress_bar=_progress_bar_available(),
     )
     model.save(str(output_dir / "final_model"))
     train_env.close()

@@ -1,6 +1,6 @@
 {
   "run_id": "residual_rl_paper_sanity_20260502",
-  "status": "remote_sanity_retry_pending",
+  "status": "remote_sanity_attempt3_pending",
   "created": "2026-05-02",
   "entrypoints": {
     "run_context": "RUN_CONTEXT.json",
@@ -12,7 +12,8 @@
     "tracker": "EXPERIMENT_TRACKER.tsv",
     "results": "results.tsv"
   },
-  "remote_run_id": "go_20260502_093215_ouc-server_residual_pf_calm_sanity",
-  "remote_run_status": "failed_with_python38_annotation_incompatibility",
-  "next_action": "Commit Python 3.8 annotation fix, push, and resubmit remote sanity on ouc-server."
+  "remote_run_id": "go_20260502_093341_ouc-server_residual_pf_calm_sanity_retry",
+  "previous_remote_run_id": "go_20260502_093215_ouc-server_residual_pf_calm_sanity",
+  "remote_run_status": "failed_with_missing_progress_bar_dependencies",
+  "next_action": "Commit progress bar fallback, push, and resubmit remote sanity on ouc-server."
 }

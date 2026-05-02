@@ -1,0 +1,28 @@
+{
+  "run_id": "residual_rl_paper_sanity_20260502",
+  "batch_id": "pilot_batch1",
+  "verdict": "pilot_comparable_with_warnings",
+  "formal_claim_allowed": false,
+  "checks": {
+    "remote_run_exit_code": 0,
+    "source_commit_recorded": true,
+    "env_validation_id_present": true,
+    "summary_files_present": true,
+    "methods_present_per_case": true,
+    "verified_registry_written": true,
+    "episode_evidence": "summary_only_for_pilot; detailed episodes not copied",
+    "gate_summary": "aggregated_from_remote_trajectories_without_copying_large_trajectory_files"
+  },
+  "warnings": [
+    "Pilot uses seed 42 and quick budgets only; no formal quantitative claim is supported.",
+    "Hover moderate has reward improvement for AR-PPO but success_rate remains 0.0.",
+    "TerrainFollowing moderate Res-PPO improves return but success_rate is 0.9 vs PID 1.0 and includes one obstacle collision.",
+    "TerrainFollowing rough residual methods do not clear the PID baseline gate.",
+    "Gate summary was recomputed from trajectory files because analyze_gating overwrote gate_correlation_summary.json on the second invocation."
+  ],
+  "required_next_steps": [
+    "Run multi-seed confirmation for promoted candidates only.",
+    "Keep pilot-only numbers out of paper quantitative claims until confirmation/audit.",
+    "Run targeted gating analysis after confirmation with non-overwriting output paths or separate copied summaries."
+  ]
+}

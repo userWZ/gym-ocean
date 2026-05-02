@@ -1,6 +1,6 @@
 {
   "run_id": "residual_rl_paper_sanity_20260502",
-  "status": "pilot_batch1_running",
+  "status": "pilot_batch1_completed",
   "created": "2026-05-02",
   "entrypoints": {
     "run_context": "RUN_CONTEXT.json",
@@ -29,7 +29,12 @@
   "formal_env_validation_id": "residual_rl_four_task_matrix_20260502",
   "formal_env_validation_path": "analysis/env_validation/result/residual_rl_four_task_matrix_20260502",
   "pilot_batch1_run_id": "go_20260502_103633_ouc-server_residual_pilot_batch1",
-  "pilot_batch1_status": "running",
+  "pilot_batch1_status": "completed",
   "pilot_batch1_started_at": "2026-05-02T10:36:35+08:00",
-  "next_action": "Monitor pilot batch1 on ouc-server, then parse summaries and run audit/registry only after all jobs finish."
+  "pilot_batch1_finished_at": "2026-05-02T17:56:48+08:00",
+  "pilot_batch1_summary": "metrics/pilot_batch1_summary.json",
+  "pilot_batch1_report": "reports/PILOT_BATCH1_REPORT.md",
+  "pilot_batch1_audit": "audit/PILOT_BATCH1_AUDIT.json",
+  "verified_results": "verified_results.jsonl",
+  "next_action": "Launch multi-seed confirmation for path_following/rough Res-PPO and safety-gated terrain_following/moderate Res-PPO, while keeping path_following/moderate and hover/moderate on the watchlist."
 }

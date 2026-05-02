@@ -1,0 +1,47 @@
+{
+  "hover_moderate": {
+    "episodes": 20,
+    "n_gate_values": 49368,
+    "gate_mean": 0.04100900583044894,
+    "gate_std": 0.018670500162062727,
+    "gate_min": 0.0011411451643006582,
+    "gate_max": 0.19525747448509181,
+    "reward_mean": 2071.1271198753466
+  },
+  "path_following_moderate": {
+    "episodes": 20,
+    "n_gate_values": 32374,
+    "gate_mean": 0.06250499286025266,
+    "gate_std": 0.044973216677289284,
+    "gate_min": 0.02119592391517798,
+    "gate_max": 0.19367461365344754,
+    "reward_mean": 246.60490541373073
+  },
+  "path_following_rough": {
+    "episodes": 20,
+    "n_gate_values": 47213,
+    "gate_mean": 0.018508464364270196,
+    "gate_std": 0.004032513724693739,
+    "gate_min": 0.0024383582667950776,
+    "gate_max": 0.02200603039014742,
+    "reward_mean": 336.29152438872114
+  },
+  "terrain_following_moderate": {
+    "episodes": 20,
+    "n_gate_values": 39402,
+    "gate_mean": 0.16527048436759537,
+    "gate_std": 0.07770060017404873,
+    "gate_min": 0.0028173367667193197,
+    "gate_max": 0.2635473034621507,
+    "reward_mean": -110.19464993641199
+  },
+  "terrain_following_rough": {
+    "episodes": 20,
+    "n_gate_values": 9626,
+    "gate_mean": 0.5098218211715448,
+    "gate_std": 0.13661556077337242,
+    "gate_min": 0.011962741748713522,
+    "gate_max": 0.6602731053893778,
+    "reward_mean": -185.9816599880121
+  }
+}

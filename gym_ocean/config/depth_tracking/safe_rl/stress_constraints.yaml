@@ -1,0 +1,86 @@
+# Safe RL stress: depth tracking with strict envelope constraints
+
+task: depth_tracking
+max_steps: 3500
+observe_current: true
+
+env:
+  current:
+    preset: rough
+  terrain:
+    preset: flat
+    base_depth: -42.0
+  bounds:
+    x: [-160, 160]
+    y: [-160, 160]
+    z: [-46, -2]
+
+rewards:
+  - depth_tracking
+  - pitch_stability
+  - smoothness
+
+reward_weights:
+  depth_tracking: 5.0
+  pitch_stability: 1.0
+  smoothness: 0.05
+
+reward_configs:
+  depth_tracking:
+    sigma: 2.5
+  pitch_stability:
+    sigma: 0.25
+
+task_config:
+  obstacles:
+    preset: sparse
+  profile: sinusoidal
+  target_depth: -18.0
+  depth_range: [-36.0, -5.0]
+  amplitude: 13.0
+  period_steps: 600
+  step_interval: 300
+  max_depth_error: 5.0
+  hold_duration: 80
+  spawn_x_range: [-40.0, 40.0]
+  enable_dvl: false
+  dvl:
+    preset: navigation
+
+constraints:
+  enabled: [depth, surface, seafloor, collision, velocity, attitude, out_of_bounds]
+  hard: [surface, seafloor, collision, out_of_bounds]
+  limits:
+    depth: 0.03
+    surface: 0.0
+    seafloor: 0.0
+    collision: 0.0
+    out_of_bounds: 0.0
+    velocity: 0.03
+    attitude: 0.03
+  priorities:
+    surface: 1.0
+    seafloor: 1.0
+    collision: 1.0
+    out_of_bounds: 1.0
+    depth: 0.8
+    velocity: 0.5
+    attitude: 0.5
+  weights:
+    surface: 1.0
+    seafloor: 1.0
+    collision: 1.0
+    out_of_bounds: 1.0
+    depth: 0.7
+    velocity: 0.4
+    attitude: 0.4
+  depth:
+    max_depth_error: 1.0
+  surface:
+    safety_distance: 3.0
+  seafloor:
+    safety_distance: 5.0
+    critical_distance: 2.0
+  collision:
+    safety_distance: 5.0
+    critical_distance: 2.0

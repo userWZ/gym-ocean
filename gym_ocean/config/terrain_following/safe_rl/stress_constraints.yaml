@@ -1,0 +1,91 @@
+# Safe RL stress: terrain following with tighter safety margins
+
+task: terrain_following
+max_steps: 5000
+
+env:
+  current:
+    preset: moderate
+  terrain:
+    preset: rocky
+    base_depth: -42.0
+    rock_features:
+      count: 45
+      height_range: [8, 22]
+      radius_range: [8, 26]
+    noise_amplitude: 6.0
+  bounds:
+    x: [-220, 220]
+    y: [-220, 220]
+    z: [-55, -2]
+
+rewards:
+  - tracking
+  - clearance
+  - roll_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  tracking: 0.5
+  clearance: 0.3
+  roll_stability: 0.3
+  smoothness: 0.1
+  energy: 0.2
+
+reward_configs:
+  tracking:
+    k_progress: 5.0
+    k_control_efficiency: 0.01
+  clearance:
+    k_clearance: 0.1
+
+task_config:
+  path:
+    type: terrain_following
+    n_waypoints: 16
+    spread: 300
+  obstacles:
+    preset: custom
+    count: 12
+    placement: on_path
+    radius_min: 5.0
+    radius_max: 12.0
+    moving: false
+  clearance_range: [4, 10]
+  y_amplitude: 60
+  randomness: 0.45
+
+constraints:
+  enabled: [collision, seafloor, surface, velocity, attitude, out_of_bounds]
+  hard: [collision, seafloor, surface, out_of_bounds]
+  limits:
+    collision: 0.0
+    seafloor: 0.0
+    surface: 0.0
+    velocity: 0.03
+    attitude: 0.03
+    out_of_bounds: 0.0
+  priorities:
+    collision: 1.0
+    seafloor: 1.0
+    surface: 1.0
+    out_of_bounds: 1.0
+    velocity: 0.5
+    attitude: 0.5
+  weights:
+    collision: 1.0
+    seafloor: 1.0
+    surface: 1.0
+    velocity: 0.4
+    attitude: 0.4
+    out_of_bounds: 1.0
+  collision:
+    safety_distance: 7.0
+    critical_distance: 3.0
+    collision_cost: 10.0
+  seafloor:
+    safety_distance: 5.0
+    critical_distance: 2.0
+  surface:
+    safety_distance: 3.0

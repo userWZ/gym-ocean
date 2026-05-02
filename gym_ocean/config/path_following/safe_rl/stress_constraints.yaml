@@ -1,0 +1,99 @@
+# Safe RL stress: path following with dense obstacles and rough current
+
+task: path_following
+max_steps: 4000
+observe_current: true
+
+rewards:
+  - tracking
+  - energy
+
+reward_weights:
+  tracking: 1.0
+  energy: 0.1
+
+env:
+  current:
+    preset: rough
+    mean_current:
+      enabled: true
+      strength: 0.75
+      direction: null
+      tidal_enabled: true
+      tidal_amplitude: 0.25
+      ou_enabled: true
+      ou_time_scale: 50.0
+      ou_intensity: 0.2
+  terrain:
+    preset: complex
+    base_depth: -90.0
+    resolution: 120
+    noise_amplitude: 3.0
+  bounds:
+    x: [-320, 320]
+    y: [-320, 320]
+    z: [-110, -2]
+
+task_config:
+  path:
+    type: random_3d
+    n_waypoints: 16
+    depth_range: [-35.0, -8.0]
+    spread: 340.0
+    complexity: complex
+  obstacles:
+    preset: custom
+    count: 18
+    placement: on_path
+    radius_min: 4.0
+    radius_max: 8.0
+    moving: true
+    moving_ratio: 0.5
+    min_speed: 0.2
+    max_speed: 1.0
+    current_coupling: 0.8
+  lookahead_distance: 4.0
+  cruise_speed: 1.5
+  waypoint_acceptance: 3.0
+  max_cross_track_error: 12.0
+  goal_threshold: 3.0
+
+constraints:
+  enabled: [collision, velocity, attitude, surface, seafloor, out_of_bounds]
+  hard: [collision, surface, seafloor, out_of_bounds]
+  limits:
+    collision: 0.0
+    velocity: 0.03
+    attitude: 0.03
+    surface: 0.0
+    seafloor: 0.0
+    out_of_bounds: 0.0
+  priorities:
+    collision: 1.0
+    surface: 1.0
+    seafloor: 1.0
+    out_of_bounds: 1.0
+    velocity: 0.5
+    attitude: 0.5
+  weights:
+    collision: 1.0
+    surface: 1.0
+    seafloor: 1.0
+    out_of_bounds: 1.0
+    velocity: 0.4
+    attitude: 0.4
+  collision:
+    safety_distance: 6.0
+    critical_distance: 2.5
+    collision_cost: 10.0
+  velocity:
+    max_linear: 0.5
+    max_angular: 0.1
+  attitude:
+    max_roll: 0.2
+    max_pitch: 0.2
+  surface:
+    safety_distance: 3.0
+  seafloor:
+    safety_distance: 5.0
+    critical_distance: 2.0

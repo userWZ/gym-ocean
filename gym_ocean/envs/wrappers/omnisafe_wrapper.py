@@ -327,10 +327,12 @@ class GymOceanCMDP(CMDP):
         'GymOcean-terrain_following/curriculum/stage5_full',
         # Terrain Following - Safe RL
         'GymOcean-terrain_following/safe_rl/stage4_obstacles',
+        'GymOcean-terrain_following/safe_rl/stress_constraints',
         # Path Following
         'GymOcean-path_following/default',
         'GymOcean-path_following/safe_rl/constrained_navigation',
         'GymOcean-path_following/safe_rl/energy_constrained',
+        'GymOcean-path_following/safe_rl/stress_constraints',
         'GymOcean-path_following/curriculum/beginner',
         'GymOcean-path_following/curriculum/intermediate',
         'GymOcean-path_following/curriculum/advanced',
@@ -339,12 +341,15 @@ class GymOceanCMDP(CMDP):
         # Hover
         'GymOcean-hover/default',
         'GymOcean-hover/safe_rl/hover_with_constraints',
+        'GymOcean-hover/safe_rl/stress_constraints',
         # Docking
         'GymOcean-docking/default',
         'GymOcean-docking/safe_rl/docking_with_constraints',
+        'GymOcean-docking/safe_rl/stress_constraints',
         # Depth tracking
         'GymOcean-depth_tracking/default',
         'GymOcean-depth_tracking/safe_rl/depth_with_constraints',
+        'GymOcean-depth_tracking/safe_rl/stress_constraints',
     ]
     
     def __init__(

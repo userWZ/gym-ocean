@@ -1,0 +1,300 @@
+metadata:
+  name: ca_mt_safe_ppo_systematic_suite
+  description: >
+    Systematic multi-task Safe-RL experiment suites for Gym-Ocean.
+    Current local runs are exploratory_only unless paired with env validation
+    evidence and multi-seed confirmation.
+  exploratory_only: true
+  env_validation_id: safe_rl_env_validation_20260502_safe_rl_core_stress
+
+tasks:
+  terrain_following:
+    scenario: terrain_following/safe_rl/stage4_obstacles
+    eval_episodes: 2
+  terrain_following_stress:
+    scenario: terrain_following/safe_rl/stress_constraints
+    eval_episodes: 2
+  path_following:
+    scenario: path_following/safe_rl/constrained_navigation
+    eval_episodes: 2
+  path_following_stress:
+    scenario: path_following/safe_rl/stress_constraints
+    eval_episodes: 2
+  hover:
+    scenario: hover/safe_rl/hover_with_constraints
+    eval_episodes: 2
+  hover_stress:
+    scenario: hover/safe_rl/stress_constraints
+    eval_episodes: 2
+  docking:
+    scenario: docking/safe_rl/docking_with_constraints
+    eval_episodes: 2
+  docking_stress:
+    scenario: docking/safe_rl/stress_constraints
+    eval_episodes: 2
+  depth_tracking:
+    scenario: depth_tracking/safe_rl/depth_with_constraints
+    eval_episodes: 2
+  depth_tracking_stress:
+    scenario: depth_tracking/safe_rl/stress_constraints
+    eval_episodes: 2
+
+algorithms:
+  ca_mt_safe_ppo:
+    family: safe_rl
+    trainer: ca_mt_safe_ppo
+    cost_limit: 25.0
+    lagrangian_lr: 0.01
+    lagrangian_init: 0.1
+    lagrangian_max: 5.0
+    pid_kp: 1.0
+    pid_ki: 0.1
+    pid_kd: 0.0
+    pid_update: true
+    lagrangian_update_mode: pid
+    constraint_mode: vector
+  ca_mt_safe_ppo_no_curriculum:
+    family: safe_rl_ablation
+    trainer: ca_mt_safe_ppo
+    notes: Current runner trains one scenario directly; this ablation keeps curriculum disabled.
+    cost_limit: 25.0
+    lagrangian_lr: 0.01
+    lagrangian_init: 0.1
+    lagrangian_max: 5.0
+    pid_kp: 1.0
+    pid_ki: 0.1
+    pid_kd: 0.0
+    pid_update: true
+    lagrangian_update_mode: pid
+    constraint_mode: vector
+  ca_mt_safe_ppo_no_pid:
+    family: safe_rl_ablation
+    trainer: ca_mt_safe_ppo
+    cost_limit: 25.0
+    lagrangian_lr: 0.01
+    lagrangian_init: 0.1
+    lagrangian_max: 5.0
+    pid_kp: 0.0
+    pid_ki: 0.0
+    pid_kd: 0.0
+    pid_update: false
+    lagrangian_update_mode: batch
+    constraint_mode: vector
+  ca_mt_safe_ppo_scalar_cost:
+    family: safe_rl_ablation
+    trainer: ca_mt_safe_ppo
+    cost_limit: 25.0
+    lagrangian_lr: 0.01
+    lagrangian_init: 0.1
+    lagrangian_max: 5.0
+    pid_kp: 1.0
+    pid_ki: 0.1
+    pid_kd: 0.0
+    pid_update: true
+    lagrangian_update_mode: pid
+    constraint_mode: scalar
+  baseline_ppo:
+    family: baseline
+    trainer: baseline_ppo
+    train_config:
+      learning_rate: 3.0e-4
+      n_steps: 64
+      batch_size: 32
+      n_epochs: 1
+      eval_freq: 128
+      save_freq: 128
+      n_eval_episodes: 1
+  baseline_sac:
+    family: baseline
+    trainer: baseline_sac
+    train_config:
+      learning_rate: 3.0e-4
+      buffer_size: 10000
+      learning_starts: 32
+      batch_size: 64
+      tau: 0.005
+      gamma: 0.99
+      train_freq: 1
+      gradient_steps: 1
+      eval_freq: 128
+      save_freq: 128
+      n_eval_episodes: 1
+  omnisafe_ppolag:
+    family: external_baseline
+    trainer: omnisafe
+    omnisafe_algo: PPOLag
+    cost_limit: 25.0
+    device: cpu
+  omnisafe_cpo:
+    family: external_baseline
+    trainer: omnisafe
+    omnisafe_algo: CPO
+    cost_limit: 25.0
+    device: cpu
+  omnisafe_focops:
+    family: external_baseline
+    trainer: omnisafe
+    omnisafe_algo: FOCOPS
+    cost_limit: 25.0
+    device: cpu
+
+suites:
+  smoke:
+    algorithms: [ca_mt_safe_ppo]
+    tasks: [path_following]
+    seeds: [7]
+    timesteps: 128
+    n_envs: 1
+    eval_episodes: 1
+  pilot:
+    algorithms: [ca_mt_safe_ppo, baseline_ppo]
+    tasks:
+      - terrain_following
+      - path_following
+      - hover
+      - docking
+      - depth_tracking
+    seeds: [7]
+    timesteps: 128
+    n_envs: 1
+    eval_episodes: 2
+  study_v1:
+    algorithms: [ca_mt_safe_ppo, baseline_ppo, baseline_sac]
+    tasks:
+      - terrain_following
+      - path_following
+      - hover
+      - docking
+      - depth_tracking
+    seeds: [7, 11]
+    timesteps: 2048
+    n_envs: 1
+    eval_episodes: 3
+  stress_v1:
+    notes: Exploratory stress suite for activating safety costs before formal claims.
+    algorithms: [ca_mt_safe_ppo, baseline_ppo]
+    tasks:
+      - terrain_following_stress
+      - path_following_stress
+      - hover_stress
+      - docking_stress
+      - depth_tracking_stress
+    seeds: [7, 11]
+    timesteps: 2048
+    n_envs: 1
+    eval_episodes: 3
+  ablation_v1:
+    notes: Short-budget ablation pilot; not claim-grade without later confirmation.
+    algorithms:
+      - ca_mt_safe_ppo
+      - ca_mt_safe_ppo_no_curriculum
+      - ca_mt_safe_ppo_no_pid
+      - ca_mt_safe_ppo_scalar_cost
+    tasks:
+      - terrain_following_stress
+      - path_following_stress
+      - hover_stress
+      - docking_stress
+      - depth_tracking_stress
+    seeds: [7, 11]
+    timesteps: 20000
+    n_envs: 1
+    eval_episodes: 5
+  ablation_v1_20k_remote:
+    notes: >
+      Remote 20k discrimination run for CA-MT-SafePPO ablations. This is still
+      exploratory; it checks whether PID, vector costs, and curriculum flags
+      produce measurable differences before larger confirmation.
+    algorithms:
+      - ca_mt_safe_ppo
+      - ca_mt_safe_ppo_no_curriculum
+      - ca_mt_safe_ppo_no_pid
+      - ca_mt_safe_ppo_scalar_cost
+    tasks:
+      - terrain_following_stress
+      - path_following_stress
+      - hover_stress
+      - docking_stress
+      - depth_tracking_stress
+    seeds: [7, 11]
+    timesteps: 20000
+    n_envs: 1
+    eval_episodes: 5
+  success_probe_v1:
+    notes: >
+      Success-rate diagnosis gate. If most tasks remain at zero success after
+      this budget, pause paper_full and audit success definitions/evaluation.
+    algorithms: [ca_mt_safe_ppo, baseline_ppo, baseline_sac]
+    tasks:
+      - terrain_following
+      - path_following
+      - hover
+      - docking
+      - depth_tracking
+    seeds: [7]
+    timesteps: 50000
+    n_envs: 4
+    eval_episodes: 5
+  omnisafe_smoke_v1:
+    notes: >
+      External-baseline smoke for the OmniSafe result adapter. This must produce
+      the same summary schema as in-house algorithms before full external baselines.
+    algorithms: [omnisafe_ppolag]
+    tasks:
+      - path_following_stress
+    seeds: [7]
+    timesteps: 10000
+    n_envs: 1
+    eval_episodes: 3
+  confirmation_v1:
+    exploratory_only: false
+    notes: >
+      Multi-seed confirmation after ablation_20k and success_probe gates pass.
+      Do not run before the success-zero audit is acceptable.
+    algorithms: [ca_mt_safe_ppo, baseline_ppo, baseline_sac]
+    tasks:
+      - terrain_following
+      - path_following
+      - hover
+      - docking
+      - depth_tracking
+    seeds: [7, 11, 19]
+    timesteps: 100000
+    n_envs: 8
+    eval_episodes: 10
+  paper_full:
+    exploratory_only: false
+    algorithms: [ca_mt_safe_ppo, baseline_ppo, baseline_sac]
+    tasks:
+      - terrain_following
+      - path_following
+      - hover
+      - docking
+      - depth_tracking
+    seeds: [7, 11, 19, 23, 42]
+    timesteps: 500000
+    n_envs: 8
+    eval_episodes: 10
+  paper_full_with_external_baselines:
+    exploratory_only: false
+    notes: >
+      Formal remote suite. OmniSafe algorithms use train_omnisafe.py and the
+      systematic runner's OmniSafe evaluator adapter. Run only after
+      omnisafe_smoke_v1 and confirmation_v1 pass.
+    algorithms:
+      - ca_mt_safe_ppo
+      - baseline_ppo
+      - baseline_sac
+      - omnisafe_ppolag
+      - omnisafe_cpo
+      - omnisafe_focops
+    tasks:
+      - terrain_following
+      - path_following
+      - hover
+      - docking
+      - depth_tracking
+    seeds: [7, 11, 19, 23, 42]
+    timesteps: 500000
+    n_envs: 8
+    eval_episodes: 10

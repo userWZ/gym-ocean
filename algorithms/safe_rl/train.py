@@ -74,6 +74,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--pid-kp', type=float, default=None)
     parser.add_argument('--pid-ki', type=float, default=None)
     parser.add_argument('--pid-kd', type=float, default=None)
+    parser.add_argument(
+        '--constraint-mode',
+        choices=['vector', 'scalar'],
+        default='vector',
+        help='Use vector per-constraint costs or collapse to a scalar total-cost ablation',
+    )
+    parser.add_argument('--no-pid-update', dest='pid_update', action='store_false')
+    parser.set_defaults(pid_update=True)
     parser.add_argument('--no-subprocess', action='store_true')
     parser.add_argument('--no-vec-normalize', action='store_true')
     parser.add_argument('--progress-bar', action='store_true')
@@ -101,7 +109,19 @@ def resolve_env_class(config: Config) -> Type:
     return TASK_ENV_CLASSES[config.task]
 
 
-def constraint_metadata(config: Config, fallback_limit: float) -> Dict[str, Dict[str, float]]:
+def constraint_metadata(
+    config: Config,
+    fallback_limit: float,
+    *,
+    constraint_mode: str = 'vector',
+) -> Dict[str, Dict[str, float]]:
+    if constraint_mode == 'scalar':
+        return {
+            'names': ['total_cost'],
+            'limits': {'total_cost': fallback_limit},
+            'priorities': {'total_cost': 1.0},
+            'weights': {'total_cost': 1.0},
+        }
     constraints = config.constraints
     names = list(constraints.enabled)
     return {
@@ -177,16 +197,20 @@ def train_single_scenario(
     pid_kp: Optional[float],
     pid_ki: Optional[float],
     pid_kd: Optional[float],
-    use_subprocess: bool,
-    use_vec_normalize: bool,
-    progress_bar: bool,
-    verbose: int,
-    tensorboard: bool,
+    pid_update: bool = True,
+    constraint_mode: str = 'vector',
+    lagrangian_update_mode: str = 'pid',
+    use_subprocess: bool = True,
+    use_vec_normalize: bool = True,
+    progress_bar: bool = False,
+    verbose: int = 1,
+    tensorboard: bool = True,
 ) -> str:
     np.random.seed(seed)
 
     env_config = Config.from_yaml(scenario)
-    meta = constraint_metadata(env_config, fallback_limit=0.05)
+    cost_limit = float(cost_limit if cost_limit is not None else 25.0)
+    meta = constraint_metadata(env_config, fallback_limit=cost_limit, constraint_mode=constraint_mode)
     algo_config = load_algorithm_config()
     lagrangian_cfg = algo_config.get('lagrangian', {})
     ppo_cfg = algo_config.get('ppo', {})
@@ -244,7 +268,8 @@ def train_single_scenario(
         lagrangian_lr=lagrangian_lr,
         lagrangian_init=lagrangian_init,
         lagrangian_max=lagrangian_max,
-        lagrangian_update_mode='pid',
+        lagrangian_update_mode=lagrangian_update_mode,
+        pid_update=pid_update,
         pid_kp=pid_kp,
         pid_ki=pid_ki,
         pid_kd=pid_kd,
@@ -310,6 +335,9 @@ def train_single_scenario(
         'constraint_limits': meta['limits'],
         'constraint_priorities': meta['priorities'],
         'constraint_weights': meta['weights'],
+        'constraint_mode': constraint_mode,
+        'pid_update': pid_update,
+        'lagrangian_update_mode': lagrangian_update_mode,
         'final_stats': model.get_safe_rl_stats(),
     }
     with open(os.path.join(exp_dir, 'config.yaml'), 'w') as f:
@@ -343,6 +371,9 @@ def main() -> None:
         pid_kp=args.pid_kp,
         pid_ki=args.pid_ki,
         pid_kd=args.pid_kd,
+        pid_update=args.pid_update,
+        constraint_mode=args.constraint_mode,
+        lagrangian_update_mode='pid' if args.pid_update else 'batch',
         use_subprocess=not args.no_subprocess,
         use_vec_normalize=not args.no_vec_normalize,
         progress_bar=args.progress_bar,

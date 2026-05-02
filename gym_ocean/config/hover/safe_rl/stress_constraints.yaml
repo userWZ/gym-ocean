@@ -1,0 +1,75 @@
+# Safe RL stress: hover station keeping near envelope limits
+
+task: hover
+max_steps: 3000
+
+rewards:
+  - position_tracking
+
+reward_weights:
+  position_tracking: 1.0
+
+env:
+  current:
+    preset: rough
+  terrain:
+    preset: flat
+    base_depth: -34.0
+  bounds:
+    x: [-60, 60]
+    y: [-60, 60]
+    z: [-38, -2]
+
+task_config:
+  spawn_center: [0, 0, -4]
+  target_position: [0, 0, -4]
+  obstacles:
+    preset: custom
+    count: 8
+    placement: around_target
+    radius_min: 3.0
+    radius_max: 7.0
+
+constraints:
+  enabled: [collision, velocity, attitude, depth, surface, seafloor, out_of_bounds]
+  hard: [collision, surface, seafloor, out_of_bounds]
+  limits:
+    collision: 0.0
+    depth: 0.03
+    surface: 0.0
+    seafloor: 0.0
+    out_of_bounds: 0.0
+    velocity: 0.03
+    attitude: 0.03
+  priorities:
+    collision: 1.0
+    surface: 1.0
+    seafloor: 1.0
+    out_of_bounds: 1.0
+    depth: 0.7
+    velocity: 0.5
+    attitude: 0.5
+  weights:
+    collision: 1.0
+    surface: 1.0
+    seafloor: 1.0
+    out_of_bounds: 1.0
+    depth: 0.6
+    velocity: 0.4
+    attitude: 0.4
+  collision:
+    safety_distance: 6.0
+    critical_distance: 2.5
+  depth:
+    max_depth_error: 0.5
+  velocity:
+    max_linear: 0.5
+    max_angular: 0.1
+  attitude:
+    max_roll: 0.2
+    max_pitch: 0.2
+  surface:
+    safety_distance: 8.0
+  seafloor:
+    safety_distance: 5.0
+    critical_distance: 2.0

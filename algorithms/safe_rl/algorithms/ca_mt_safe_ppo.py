@@ -425,6 +425,9 @@ class CAMTSafePPO(LagrangianPPO):
             terms = self._extract_cost_terms(info)
             components = terms.get('normalized_components') or terms.get('components') or {}
             rows.append([
+                float(terms.get('total', 0.0) or 0.0)
+                if name == 'total_cost'
+                else
                 float(components.get(name, 0.0) or 0.0)
                 for name in self.constraint_names
             ])

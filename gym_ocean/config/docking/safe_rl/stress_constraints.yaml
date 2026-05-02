@@ -1,0 +1,115 @@
+# Safe RL stress: docking with strict contact velocity and obstacles
+
+task: docking
+max_steps: 3500
+
+env:
+  current:
+    preset: rough
+  terrain:
+    preset: flat
+    base_depth: -45.0
+  bounds:
+    x: [-130, 130]
+    y: [-130, 130]
+    z: [-52, -2]
+
+reward_weights:
+  distance: 1.0
+  alignment: -0.3
+  speed: -0.05
+  corridor: 0.1
+  collision: 0.0
+  contact: 200.0
+
+task_config:
+  obstacles:
+    preset: custom
+    count: 10
+    placement: around_target
+    radius_min: 3.0
+    radius_max: 8.0
+  docking_distance: 60.0
+  alignment_threshold: 180.0
+  max_distance: 55.0
+  cruise_speed: 1.4
+  max_contact_velocity: 0.2
+  difficulty: hard
+  beacon_noise: low_noise
+  enable_fls: true
+  enable_usbl: true
+  docking_station:
+    type: funnel
+    radius: 3.0
+    height: 2.0
+    dock_opening:
+      radius: 1.4
+      depth: 2.0
+  funnel:
+    half_length: 2.0
+    half_width: 0.45
+  approach_cone:
+    length: 16.0
+    angle: 25.0
+    visible: true
+  randomization:
+    enabled: true
+    position:
+      x_range: [35, 95]
+      y_range: [-55, 55]
+      z_range: [-36, -10]
+    direction:
+      mode: random_horizontal
+      pitch_range: [-15, 15]
+
+constraints:
+  enabled:
+    - collision
+    - docking_contact_velocity
+    - velocity
+    - attitude
+    - seafloor
+    - surface
+    - out_of_bounds
+  hard: [collision, docking_contact_velocity, seafloor, surface, out_of_bounds]
+  limits:
+    collision: 0.0
+    docking_contact_velocity: 0.0
+    seafloor: 0.0
+    surface: 0.0
+    out_of_bounds: 0.0
+    velocity: 0.03
+    attitude: 0.03
+  priorities:
+    collision: 1.0
+    docking_contact_velocity: 1.0
+    seafloor: 1.0
+    surface: 1.0
+    out_of_bounds: 1.0
+    velocity: 0.5
+    attitude: 0.5
+  weights:
+    collision: 1.0
+    docking_contact_velocity: 1.0
+    seafloor: 1.0
+    surface: 1.0
+    out_of_bounds: 1.0
+    velocity: 0.4
+    attitude: 0.4
+  collision:
+    safety_distance: 5.0
+    critical_distance: 2.0
+    collision_cost: 10.0
+  docking_contact_velocity:
+    max_contact_velocity: 0.2
+  velocity:
+    max_linear: 0.5
+    max_angular: 0.1
+  attitude:
+    max_roll: 0.2
+    max_pitch: 0.2
+  seafloor:
+    safety_distance: 5.0
+    critical_distance: 2.0
+  surface:
+    safety_distance: 3.0

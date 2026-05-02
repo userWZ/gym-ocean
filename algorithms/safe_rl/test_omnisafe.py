@@ -83,10 +83,15 @@ def test_supported_envs() -> bool:
     env_ids = register_gym_ocean_envs()
     required = {
         'GymOcean-terrain_following/safe_rl/stage4_obstacles',
+        'GymOcean-terrain_following/safe_rl/stress_constraints',
         'GymOcean-path_following/safe_rl/constrained_navigation',
+        'GymOcean-path_following/safe_rl/stress_constraints',
         'GymOcean-hover/safe_rl/hover_with_constraints',
+        'GymOcean-hover/safe_rl/stress_constraints',
         'GymOcean-docking/safe_rl/docking_with_constraints',
+        'GymOcean-docking/safe_rl/stress_constraints',
         'GymOcean-depth_tracking/safe_rl/depth_with_constraints',
+        'GymOcean-depth_tracking/safe_rl/stress_constraints',
     }
     missing = required - set(env_ids)
     assert not missing, f"Missing OmniSafe env registrations: {sorted(missing)}"

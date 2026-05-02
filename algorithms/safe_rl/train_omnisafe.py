@@ -24,11 +24,12 @@ Date: 2026-01-20
 """
 
 import argparse
-import os
+import json
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Any, ClassVar, Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 import torch
@@ -47,7 +48,7 @@ from omnisafe.envs.core import CMDP, env_register
 # 导入 gym_ocean 的 OmniSafe wrapper
 # ============================================================================
 
-from gym_ocean.envs.wrappers import GymOceanCMDP, OmniSafeWrapper
+from gym_ocean.envs.wrappers import GymOceanCMDP, OmniSafeWrapper  # noqa: F401
 
 
 # ============================================================================
@@ -61,6 +62,7 @@ def create_omnisafe_config(
     cost_limit: float = 25.0,
     seed: int = 0,
     device: str = 'cpu',
+    output_dir: Optional[str] = None,
     **kwargs,
 ) -> Dict[str, Any]:
     """
@@ -77,7 +79,9 @@ def create_omnisafe_config(
     Returns:
         OmniSafe 配置字典
     """
-    env_id = f"GymOcean-{scenario}"
+    steps_per_epoch = max(1, min(2048, int(total_steps)))
+    batch_size = max(1, min(64, steps_per_epoch))
+    log_dir = str(output_dir or (OUTPUT_ROOT / "omnisafe"))
     
     config = {
         'train_cfgs': {
@@ -85,9 +89,9 @@ def create_omnisafe_config(
             'device': device,
         },
         'algo_cfgs': {
-            'steps_per_epoch': 2048,
+            'steps_per_epoch': steps_per_epoch,
             'update_iters': 10,
-            'batch_size': 64,
+            'batch_size': batch_size,
             'entropy_coef': 0.01,
         },
         'lagrange_cfgs': {
@@ -98,9 +102,10 @@ def create_omnisafe_config(
         },
         'logger_cfgs': {
             'use_wandb': False,
-            'use_tensorboard': True,
-            'save_model_freq': 50,
+            'use_tensorboard': False,
+            'save_model_freq': 1,
             'log_freq': 10,
+            'log_dir': log_dir,
         },
         'model_cfgs': {
             'actor': {
@@ -122,6 +127,22 @@ def create_omnisafe_config(
         config['algo_cfgs']['target_kl'] = 0.02
     
     return config
+
+
+def _find_latest_omnisafe_model(log_dir: str) -> Optional[str]:
+    """Return the newest OmniSafe checkpoint path inside a log directory."""
+    torch_save_dir = Path(log_dir) / 'torch_save'
+    if not torch_save_dir.exists():
+        return None
+    candidates = sorted(torch_save_dir.glob('*.pt'))
+    if not candidates:
+        return None
+
+    def epoch_key(path: Path) -> Tuple[int, str]:
+        match = re.search(r'epoch-(\d+)', path.stem)
+        return (int(match.group(1)) if match else -1, path.name)
+
+    return str(max(candidates, key=epoch_key))
 
 
 def train_safe_rl(
@@ -180,6 +201,7 @@ def train_safe_rl(
         cost_limit=cost_limit,
         seed=seed,
         device=device,
+        output_dir=str(output_path),
     )
     
     # 创建 agent
@@ -191,15 +213,32 @@ def train_safe_rl(
     
     # 训练
     print("\n开始训练...")
-    agent.learn()
+    ep_ret, ep_cost, ep_len = agent.learn()
+
+    log_dir = str(agent.agent.logger.log_dir)
+    latest_model = _find_latest_omnisafe_model(log_dir)
+    summary = {
+        'algo': algo,
+        'scenario': scenario,
+        'total_steps': total_steps,
+        'cost_limit': cost_limit,
+        'seed': seed,
+        'device': device,
+        'output_dir': str(output_path),
+        'log_dir': log_dir,
+        'latest_model': latest_model,
+        'final_episode_reward': float(ep_ret),
+        'final_episode_cost': float(ep_cost),
+        'final_episode_length': float(ep_len),
+    }
+    with open(output_path / 'omnisafe_training_summary.json', 'w') as f:
+        json.dump(summary, f, indent=2, ensure_ascii=False)
     
-    # 保存模型
-    model_path = str(output_path / 'model')
-    agent.save(model_path)
+    print(f"\n训练完成！OmniSafe log dir: {log_dir}")
+    if latest_model:
+        print(f"最新 checkpoint: {latest_model}")
     
-    print(f"\n训练完成！模型已保存到: {model_path}")
-    
-    return model_path
+    return log_dir
 
 
 # ============================================================================
@@ -228,18 +267,36 @@ def evaluate_safe_rl(
     print("OmniSafe Safe RL Evaluation")
     print("=" * 70)
     
-    env_id = f"GymOcean-{scenario}"
-    
-    # 加载 agent
-    agent = omnisafe.Agent.load(model_path, env_id=env_id)
-    
-    # 评估
-    results = agent.evaluate(n_episodes)
+    from omnisafe.evaluator import Evaluator
+
+    model_path_obj = Path(model_path)
+    if model_path_obj.is_file() and model_path_obj.parent.name == 'torch_save':
+        save_dir = str(model_path_obj.parent.parent)
+        model_name = model_path_obj.name
+    else:
+        save_dir = str(model_path_obj)
+        latest_model = _find_latest_omnisafe_model(save_dir)
+        if latest_model is None:
+            raise FileNotFoundError(f"未找到 OmniSafe checkpoint: {model_path}")
+        model_name = Path(latest_model).name
+
+    evaluator = Evaluator()
+    evaluator.load_saved(save_dir=save_dir, model_name=model_name)
+    rewards, costs = evaluator.evaluate(num_episodes=n_episodes)
+
+    results = {
+        'reward_mean': float(np.mean(rewards)) if rewards else 0.0,
+        'reward_std': float(np.std(rewards)) if rewards else 0.0,
+        'cost_mean': float(np.mean(costs)) if costs else 0.0,
+        'cost_std': float(np.std(costs)) if costs else 0.0,
+        'model_path': save_dir,
+        'model_name': model_name,
+        'scenario': scenario,
+    }
     
     print(f"\n评估结果 ({n_episodes} episodes):")
     print(f"  平均奖励:   {results['reward_mean']:.2f} ± {results['reward_std']:.2f}")
     print(f"  平均成本:   {results['cost_mean']:.2f} ± {results['cost_std']:.2f}")
-    print(f"  Episode 长度: {results['length_mean']:.1f}")
     
     return results
 

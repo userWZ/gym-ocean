@@ -1,6 +1,6 @@
 {
   "run_id": "residual_rl_paper_sanity_20260502",
-  "status": "env_validated_with_warnings",
+  "status": "pilot_batch1_running",
   "created": "2026-05-02",
   "entrypoints": {
     "run_context": "RUN_CONTEXT.json",
@@ -28,5 +28,8 @@
   "local_env_sanity_report": "reports/ENV_SANITY_REPORT.md",
   "formal_env_validation_id": "residual_rl_four_task_matrix_20260502",
   "formal_env_validation_path": "analysis/env_validation/result/residual_rl_four_task_matrix_20260502",
-  "next_action": "Launch the baseline-first pilot queue on ouc-server for path_following moderate/rough, hover moderate, and terrain_following moderate/rough."
+  "pilot_batch1_run_id": "go_20260502_103633_ouc-server_residual_pilot_batch1",
+  "pilot_batch1_status": "running",
+  "pilot_batch1_started_at": "2026-05-02T10:36:35+08:00",
+  "next_action": "Monitor pilot batch1 on ouc-server, then parse summaries and run audit/registry only after all jobs finish."
 }

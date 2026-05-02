@@ -4,6 +4,9 @@ stage: baseline_first_pilot
 exploratory: false
 claim_allowed: false
 env_validation_id: residual_rl_four_task_matrix_20260502
+remote_run_id: go_20260502_103633_ouc-server_residual_pilot_batch1
+remote_status: running
+started_at: "2026-05-02T10:36:35+08:00"
 host: ouc-server
 remote_dir: /disk1/all_users_sed/yangwj/gym_ocean_residual_rl
 env:

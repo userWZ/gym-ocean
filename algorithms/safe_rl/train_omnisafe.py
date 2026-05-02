@@ -104,7 +104,6 @@ def create_omnisafe_config(
             'use_wandb': False,
             'use_tensorboard': False,
             'save_model_freq': 1,
-            'log_freq': 10,
             'log_dir': log_dir,
         },
         'model_cfgs': {

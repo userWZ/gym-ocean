@@ -1,0 +1,9 @@
+{
+  "env_validation_id": "residual_rl_four_task_matrix_20260502",
+  "status": "passed_with_warnings",
+  "residual_validate_envs_command": "python3 algorithms/residual_rl/validate_envs.py",
+  "residual_validate_envs_result": "60/60 passed, 0 failed",
+  "evidence_log": "trainability_smoke/residual_validate_envs.log",
+  "full_trainability_gate": "not_available_for_all_12_presets",
+  "warning": "This is wrapper/API/baseline rollout smoke plus independent random rollout reports, not a full PPO/SAC trainability sweep for every residual preset."
+}

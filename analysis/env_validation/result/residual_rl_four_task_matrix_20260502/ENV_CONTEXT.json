@@ -1,0 +1,481 @@
+{
+  "env_validation_id": "residual_rl_four_task_matrix_20260502",
+  "created": "2026-05-02",
+  "updated": "2026-05-02",
+  "branch": "research/residual-rl",
+  "commit": "1e8f9a756ef1e7dd1ff4c116cbb1d4fd9d587ebd",
+  "verdict": "validated_with_warnings",
+  "claim_policy": "main_claim_allowed_with_audit_warnings",
+  "summary": {
+    "configs_total": 12,
+    "configs_passed": 3,
+    "configs_warning": 9,
+    "configs_failed": 0,
+    "main_claim_configs": 10,
+    "stress_test_configs": 2,
+    "residual_wrapper_sanity": "60/60 passed",
+    "independent_rollout_reports": "12/12 generated",
+    "full_trainability_gate": "not_available_for_all_12_presets"
+  },
+  "configs": [
+    {
+      "task": "path_following",
+      "difficulty": "calm",
+      "config": "residual_rl/pf_calm",
+      "config_path": "gym_ocean/config/residual_rl/pf_calm.yaml",
+      "config_sha256": "bdc851d0e2a1353a4a75db2a0b4e9bbab9139872f8caca86bcb97da136430330",
+      "baseline_controller": "pid",
+      "main_claim_candidate": true,
+      "stress_test": false,
+      "validation_report": "rollout_checks/config_reports/residual_rl_pf_calm.yaml",
+      "overall_status": "warning",
+      "warnings": [
+        "\u5e73\u5747\u5956\u52b1\u8fc7\u4e8e\u8d1f\u9762\uff0c\u667a\u80fd\u4f53\u53ef\u80fd\u96be\u4ee5\u5b66\u4e60\u3002\u8003\u8651\u8c03\u6574\u5956\u52b1\u5c3a\u5ea6\u6216\u6dfb\u52a0\u6b63\u5411\u5956\u52b1\u3002"
+      ],
+      "errors": [],
+      "random_policy": {
+        "episodes": 5,
+        "mean_reward": -641.0695129180982,
+        "std_reward": 194.4844812328066,
+        "mean_episode_length": 357.6,
+        "mean_step_reward": -1.7926999801960242,
+        "is_reward_sparse": false,
+        "is_reward_too_negative": true,
+        "is_variance_too_high": false,
+        "is_variance_too_low": false
+      },
+      "space_checks": {
+        "observation_shape": [
+          41
+        ],
+        "action_shape": [
+          3
+        ],
+        "has_nan_values": false,
+        "has_inf_values": false,
+        "out_of_bounds_count": 0
+      }
+    },
+    {
+      "task": "path_following",
+      "difficulty": "moderate",
+      "config": "residual_rl/pf_moderate",
+      "config_path": "gym_ocean/config/residual_rl/pf_moderate.yaml",
+      "config_sha256": "c6ee5ba3bea1bee43cb5dcfb6821837913fef5047c30940fac81084d907387c0",
+      "baseline_controller": "pid",
+      "main_claim_candidate": true,
+      "stress_test": false,
+      "validation_report": "rollout_checks/config_reports/residual_rl_pf_moderate.yaml",
+      "overall_status": "warning",
+      "warnings": [
+        "\u5e73\u5747\u5956\u52b1\u8fc7\u4e8e\u8d1f\u9762\uff0c\u667a\u80fd\u4f53\u53ef\u80fd\u96be\u4ee5\u5b66\u4e60\u3002\u8003\u8651\u8c03\u6574\u5956\u52b1\u5c3a\u5ea6\u6216\u6dfb\u52a0\u6b63\u5411\u5956\u52b1\u3002"
+      ],
+      "errors": [],
+      "random_policy": {
+        "episodes": 5,
+        "mean_reward": -610.2894809595061,
+        "std_reward": 185.21323171715028,
+        "mean_episode_length": 373.8,
+        "mean_step_reward": -1.6326631379334038,
+        "is_reward_sparse": false,
+        "is_reward_too_negative": true,
+        "is_variance_too_high": false,
+        "is_variance_too_low": false
+      },
+      "space_checks": {
+        "observation_shape": [
+          41
+        ],
+        "action_shape": [
+          3
+        ],
+        "has_nan_values": false,
+        "has_inf_values": false,
+        "out_of_bounds_count": 0
+      }
+    },
+    {
+      "task": "path_following",
+      "difficulty": "rough",
+      "config": "residual_rl/pf_rough",
+      "config_path": "gym_ocean/config/residual_rl/pf_rough.yaml",
+      "config_sha256": "7bc3c892845e5ecbefe4e4542b3d23e0d7053dcce1d6995dbcf67df9b8e54551",
+      "baseline_controller": "pid",
+      "main_claim_candidate": true,
+      "stress_test": false,
+      "validation_report": "rollout_checks/config_reports/residual_rl_pf_rough.yaml",
+      "overall_status": "warning",
+      "warnings": [
+        "\u5956\u52b1\u65b9\u5dee\u8fc7\u9ad8\uff0c\u53ef\u80fd\u5bfc\u81f4\u8bad\u7ec3\u4e0d\u7a33\u5b9a\u3002\u8003\u8651\u5956\u52b1\u5f52\u4e00\u5316\u6216\u88c1\u526a\u3002",
+        "\u5e73\u5747\u5956\u52b1\u8fc7\u4e8e\u8d1f\u9762\uff0c\u667a\u80fd\u4f53\u53ef\u80fd\u96be\u4ee5\u5b66\u4e60\u3002\u8003\u8651\u8c03\u6574\u5956\u52b1\u5c3a\u5ea6\u6216\u6dfb\u52a0\u6b63\u5411\u5956\u52b1\u3002"
+      ],
+      "errors": [],
+      "random_policy": {
+        "episodes": 5,
+        "mean_reward": -732.5111272057983,
+        "std_reward": 493.8870961905003,
+        "mean_episode_length": 384.4,
+        "mean_step_reward": -1.9055960645312129,
+        "is_reward_sparse": false,
+        "is_reward_too_negative": true,
+        "is_variance_too_high": true,
+        "is_variance_too_low": false
+      },
+      "space_checks": {
+        "observation_shape": [
+          41
+        ],
+        "action_shape": [
+          3
+        ],
+        "has_nan_values": false,
+        "has_inf_values": false,
+        "out_of_bounds_count": 0
+      }
+    },
+    {
+      "task": "hover",
+      "difficulty": "calm",
+      "config": "residual_rl/hover_calm",
+      "config_path": "gym_ocean/config/residual_rl/hover_calm.yaml",
+      "config_sha256": "1dd92a8e0a3b9b81490e90cbddf8fee7489ee0e6055a08bfdab57c91176a8393",
+      "baseline_controller": "hover_pid",
+      "main_claim_candidate": true,
+      "stress_test": false,
+      "validation_report": "rollout_checks/config_reports/residual_rl_hover_calm.yaml",
+      "overall_status": "passed",
+      "warnings": [],
+      "errors": [],
+      "random_policy": {
+        "episodes": 5,
+        "mean_reward": 155.04512788817001,
+        "std_reward": 6.697710779731254,
+        "mean_episode_length": 231.0,
+        "mean_step_reward": 0.671191029818918,
+        "is_reward_sparse": false,
+        "is_reward_too_negative": false,
+        "is_variance_too_high": false,
+        "is_variance_too_low": false
+      },
+      "space_checks": {
+        "observation_shape": [
+          42
+        ],
+        "action_shape": [
+          3
+        ],
+        "has_nan_values": false,
+        "has_inf_values": false,
+        "out_of_bounds_count": 0
+      }
+    },
+    {
+      "task": "hover",
+      "difficulty": "moderate",
+      "config": "residual_rl/hover_moderate",
+      "config_path": "gym_ocean/config/residual_rl/hover_moderate.yaml",
+      "config_sha256": "1c7d411ef1772de818687747df636d06a31497c21baf0c8f2577789c8fa5d8db",
+      "baseline_controller": "hover_pid",
+      "main_claim_candidate": true,
+      "stress_test": false,
+      "validation_report": "rollout_checks/config_reports/residual_rl_hover_moderate.yaml",
+      "overall_status": "passed",
+      "warnings": [],
+      "errors": [],
+      "random_policy": {
+        "episodes": 5,
+        "mean_reward": 177.81472689124985,
+        "std_reward": 34.5114427530441,
+        "mean_episode_length": 292.6,
+        "mean_step_reward": 0.6077058335312704,
+        "is_reward_sparse": false,
+        "is_reward_too_negative": false,
+        "is_variance_too_high": false,
+        "is_variance_too_low": false
+      },
+      "space_checks": {
+        "observation_shape": [
+          42
+        ],
+        "action_shape": [
+          3
+        ],
+        "has_nan_values": false,
+        "has_inf_values": false,
+        "out_of_bounds_count": 0
+      }
+    },
+    {
+      "task": "hover",
+      "difficulty": "rough",
+      "config": "residual_rl/hover_strong",
+      "config_path": "gym_ocean/config/residual_rl/hover_strong.yaml",
+      "config_sha256": "bc105b7964f2054745f8bbe1d1f60bfff239822d4c2263a82222275376da808f",
+      "baseline_controller": "hover_pid",
+      "main_claim_candidate": false,
+      "stress_test": true,
+      "validation_report": "rollout_checks/config_reports/residual_rl_hover_strong.yaml",
+      "overall_status": "passed",
+      "warnings": [],
+      "errors": [],
+      "random_policy": {
+        "episodes": 5,
+        "mean_reward": 153.04813167389798,
+        "std_reward": 59.08329278822684,
+        "mean_episode_length": 207.2,
+        "mean_step_reward": 0.7386492841404347,
+        "is_reward_sparse": false,
+        "is_reward_too_negative": false,
+        "is_variance_too_high": false,
+        "is_variance_too_low": false
+      },
+      "space_checks": {
+        "observation_shape": [
+          42
+        ],
+        "action_shape": [
+          3
+        ],
+        "has_nan_values": false,
+        "has_inf_values": false,
+        "out_of_bounds_count": 0
+      }
+    },
+    {
+      "task": "trajectory_tracking",
+      "difficulty": "calm",
+      "config": "residual_rl/tt_calm",
+      "config_path": "gym_ocean/config/residual_rl/tt_calm.yaml",
+      "config_sha256": "5b1b4d2619cd2368a63660584bc89ad5e35bdb4c1eb8fa34045f382c43dc99ca",
+      "baseline_controller": "trajectory_tracking",
+      "main_claim_candidate": true,
+      "stress_test": false,
+      "validation_report": "rollout_checks/config_reports/residual_rl_tt_calm.yaml",
+      "overall_status": "warning",
+      "warnings": [
+        "\u5e73\u5747\u5956\u52b1\u8fc7\u4e8e\u8d1f\u9762\uff0c\u667a\u80fd\u4f53\u53ef\u80fd\u96be\u4ee5\u5b66\u4e60\u3002\u8003\u8651\u8c03\u6574\u5956\u52b1\u5c3a\u5ea6\u6216\u6dfb\u52a0\u6b63\u5411\u5956\u52b1\u3002"
+      ],
+      "errors": [],
+      "random_policy": {
+        "episodes": 5,
+        "mean_reward": -746.68626746421,
+        "std_reward": 102.86673510892007,
+        "mean_episode_length": 343.4,
+        "mean_step_reward": -2.1743921591852353,
+        "is_reward_sparse": false,
+        "is_reward_too_negative": true,
+        "is_variance_too_high": false,
+        "is_variance_too_low": false
+      },
+      "space_checks": {
+        "observation_shape": [
+          51
+        ],
+        "action_shape": [
+          3
+        ],
+        "has_nan_values": false,
+        "has_inf_values": false,
+        "out_of_bounds_count": 40
+      }
+    },
+    {
+      "task": "trajectory_tracking",
+      "difficulty": "moderate",
+      "config": "residual_rl/tt_moderate",
+      "config_path": "gym_ocean/config/residual_rl/tt_moderate.yaml",
+      "config_sha256": "fd60601a410e649fa0d51dd253f1f1ef6f54d19322c7142eb57c3efeb1207b3b",
+      "baseline_controller": "trajectory_tracking",
+      "main_claim_candidate": true,
+      "stress_test": false,
+      "validation_report": "rollout_checks/config_reports/residual_rl_tt_moderate.yaml",
+      "overall_status": "warning",
+      "warnings": [
+        "\u5956\u52b1\u65b9\u5dee\u8fc7\u9ad8\uff0c\u53ef\u80fd\u5bfc\u81f4\u8bad\u7ec3\u4e0d\u7a33\u5b9a\u3002\u8003\u8651\u5956\u52b1\u5f52\u4e00\u5316\u6216\u88c1\u526a\u3002",
+        "\u5e73\u5747\u5956\u52b1\u8fc7\u4e8e\u8d1f\u9762\uff0c\u667a\u80fd\u4f53\u53ef\u80fd\u96be\u4ee5\u5b66\u4e60\u3002\u8003\u8651\u8c03\u6574\u5956\u52b1\u5c3a\u5ea6\u6216\u6dfb\u52a0\u6b63\u5411\u5956\u52b1\u3002"
+      ],
+      "errors": [],
+      "random_policy": {
+        "episodes": 5,
+        "mean_reward": -1379.1375826838198,
+        "std_reward": 490.28049902136104,
+        "mean_episode_length": 580.6,
+        "mean_step_reward": -2.3753661430999307,
+        "is_reward_sparse": false,
+        "is_reward_too_negative": true,
+        "is_variance_too_high": true,
+        "is_variance_too_low": false
+      },
+      "space_checks": {
+        "observation_shape": [
+          51
+        ],
+        "action_shape": [
+          3
+        ],
+        "has_nan_values": false,
+        "has_inf_values": false,
+        "out_of_bounds_count": 38
+      }
+    },
+    {
+      "task": "trajectory_tracking",
+      "difficulty": "rough",
+      "config": "residual_rl/tt_rough",
+      "config_path": "gym_ocean/config/residual_rl/tt_rough.yaml",
+      "config_sha256": "9c0c2151a900374a2e90ecf98240b4d1e41a6db0beb189b5b85a647fe0b564ef",
+      "baseline_controller": "trajectory_tracking",
+      "main_claim_candidate": false,
+      "stress_test": true,
+      "validation_report": "rollout_checks/config_reports/residual_rl_tt_rough.yaml",
+      "overall_status": "warning",
+      "warnings": [
+        "\u5956\u52b1\u65b9\u5dee\u8fc7\u4f4e\uff0c\u667a\u80fd\u4f53\u53ef\u80fd\u96be\u4ee5\u533a\u5206\u597d\u574f\u52a8\u4f5c\u3002\u8003\u8651\u589e\u52a0\u5956\u52b1\u5dee\u5f02\u5316\u3002",
+        "\u5956\u52b1\u4fe1\u53f7\u53ef\u80fd\u8fc7\u4e8e\u7a00\u758f\u3002\u8003\u8651\u6dfb\u52a0\u5bc6\u96c6\u7684\u5851\u5f62\u5956\u52b1\u3002"
+      ],
+      "errors": [],
+      "random_policy": {
+        "episodes": 5,
+        "mean_reward": 0.0,
+        "std_reward": 0.0,
+        "mean_episode_length": 334.8,
+        "mean_step_reward": 0.0,
+        "is_reward_sparse": true,
+        "is_reward_too_negative": false,
+        "is_variance_too_high": false,
+        "is_variance_too_low": true
+      },
+      "space_checks": {
+        "observation_shape": [
+          51
+        ],
+        "action_shape": [
+          3
+        ],
+        "has_nan_values": false,
+        "has_inf_values": false,
+        "out_of_bounds_count": 10
+      }
+    },
+    {
+      "task": "terrain_following",
+      "difficulty": "calm",
+      "config": "residual_rl/tf_calm",
+      "config_path": "gym_ocean/config/residual_rl/tf_calm.yaml",
+      "config_sha256": "e80a09995af236712436fad14bda6e9d4a2ec75b14d53b51710c783883f40015",
+      "baseline_controller": "los_pid",
+      "main_claim_candidate": true,
+      "stress_test": false,
+      "validation_report": "rollout_checks/config_reports/residual_rl_tf_calm.yaml",
+      "overall_status": "warning",
+      "warnings": [
+        "\u5e73\u5747\u5956\u52b1\u8fc7\u4e8e\u8d1f\u9762\uff0c\u667a\u80fd\u4f53\u53ef\u80fd\u96be\u4ee5\u5b66\u4e60\u3002\u8003\u8651\u8c03\u6574\u5956\u52b1\u5c3a\u5ea6\u6216\u6dfb\u52a0\u6b63\u5411\u5956\u52b1\u3002"
+      ],
+      "errors": [],
+      "random_policy": {
+        "episodes": 5,
+        "mean_reward": -593.647462226854,
+        "std_reward": 160.65697775235253,
+        "mean_episode_length": 280.0,
+        "mean_step_reward": -2.12016950795305,
+        "is_reward_sparse": false,
+        "is_reward_too_negative": true,
+        "is_variance_too_high": false,
+        "is_variance_too_low": false
+      },
+      "space_checks": {
+        "observation_shape": [
+          37
+        ],
+        "action_shape": [
+          3
+        ],
+        "has_nan_values": false,
+        "has_inf_values": false,
+        "out_of_bounds_count": 0
+      }
+    },
+    {
+      "task": "terrain_following",
+      "difficulty": "moderate",
+      "config": "residual_rl/tf_moderate",
+      "config_path": "gym_ocean/config/residual_rl/tf_moderate.yaml",
+      "config_sha256": "b220d557c014dc20aa5c4f97c96ea7d9f80f3400075534e10c76409f899f36ef",
+      "baseline_controller": "los_pid",
+      "main_claim_candidate": true,
+      "stress_test": false,
+      "validation_report": "rollout_checks/config_reports/residual_rl_tf_moderate.yaml",
+      "overall_status": "warning",
+      "warnings": [
+        "\u5e73\u5747\u5956\u52b1\u8fc7\u4e8e\u8d1f\u9762\uff0c\u667a\u80fd\u4f53\u53ef\u80fd\u96be\u4ee5\u5b66\u4e60\u3002\u8003\u8651\u8c03\u6574\u5956\u52b1\u5c3a\u5ea6\u6216\u6dfb\u52a0\u6b63\u5411\u5956\u52b1\u3002"
+      ],
+      "errors": [],
+      "random_policy": {
+        "episodes": 5,
+        "mean_reward": -687.466744388521,
+        "std_reward": 146.80847433989203,
+        "mean_episode_length": 199.6,
+        "mean_step_reward": -3.444222166275156,
+        "is_reward_sparse": false,
+        "is_reward_too_negative": true,
+        "is_variance_too_high": false,
+        "is_variance_too_low": false
+      },
+      "space_checks": {
+        "observation_shape": [
+          37
+        ],
+        "action_shape": [
+          3
+        ],
+        "has_nan_values": false,
+        "has_inf_values": false,
+        "out_of_bounds_count": 0
+      }
+    },
+    {
+      "task": "terrain_following",
+      "difficulty": "rough",
+      "config": "residual_rl/tf_rough",
+      "config_path": "gym_ocean/config/residual_rl/tf_rough.yaml",
+      "config_sha256": "a0a8120399209d1e01e6feb5de28a3119fee0757bc0eb91a72736b21a87bd70b",
+      "baseline_controller": "los_pid",
+      "main_claim_candidate": true,
+      "stress_test": false,
+      "validation_report": "rollout_checks/config_reports/residual_rl_tf_rough.yaml",
+      "overall_status": "warning",
+      "warnings": [
+        "\u5956\u52b1\u65b9\u5dee\u8fc7\u9ad8\uff0c\u53ef\u80fd\u5bfc\u81f4\u8bad\u7ec3\u4e0d\u7a33\u5b9a\u3002\u8003\u8651\u5956\u52b1\u5f52\u4e00\u5316\u6216\u88c1\u526a\u3002",
+        "\u5e73\u5747\u5956\u52b1\u8fc7\u4e8e\u8d1f\u9762\uff0c\u667a\u80fd\u4f53\u53ef\u80fd\u96be\u4ee5\u5b66\u4e60\u3002\u8003\u8651\u8c03\u6574\u5956\u52b1\u5c3a\u5ea6\u6216\u6dfb\u52a0\u6b63\u5411\u5956\u52b1\u3002"
+      ],
+      "errors": [],
+      "random_policy": {
+        "episodes": 5,
+        "mean_reward": -740.0234841058348,
+        "std_reward": 246.19670523521725,
+        "mean_episode_length": 435.4,
+        "mean_step_reward": -1.699640523899482,
+        "is_reward_sparse": false,
+        "is_reward_too_negative": true,
+        "is_variance_too_high": true,
+        "is_variance_too_low": false
+      },
+      "space_checks": {
+        "observation_shape": [
+          37
+        ],
+        "action_shape": [
+          3
+        ],
+        "has_nan_values": false,
+        "has_inf_values": false,
+        "out_of_bounds_count": 0
+      }
+    }
+  ],
+  "known_warnings": [
+    "Full PPO/SAC trainability gate is not available for all 12 residual presets without adding new tooling.",
+    "Hover rough and TrajectoryTracking rough are stress tests because their classical baseline quality gate previously reported unsafe termination rate above 5%.",
+    "Several random-policy reports are warning due reward scale or variance diagnostics; no NaN/Inf or environment creation errors were found."
+  ]
+}

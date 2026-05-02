@@ -12,7 +12,15 @@
 
 ## Stage 1: Remote Sanity
 
-Run on `ouc-server`, GPU `0`:
+Status: completed as exploratory smoke.
+
+Completed remote smoke:
+
+- Run ID: `go_20260502_094332_ouc-server_residual_pf_calm_smoke_cpu`
+- Result root: `algorithms/residual_rl/result/remote_sanity/pf_calm_20260502_094334`
+- Summary: PID, Res-PPO, and AR-PPO all trained/evaluated; AR-PPO emitted gate statistics.
+
+Original quick command, retained as the remote sanity template:
 
 ```bash
 python algorithms/residual_rl/run_paper_experiments.py \
@@ -32,7 +40,16 @@ Pass criteria:
 
 ## Stage 2: Confirmation Candidate Queue
 
-Do not start until Stage 1 passes.
+Do not start until Stage 1 passes and formal environment validation exists.
+
+Environment validation:
+
+- ID: `residual_rl_four_task_matrix_20260502`
+- Verdict: `validated_with_warnings`
+- Main-claim candidates: 10 residual presets
+- Stress tests: `hover/rough`, `trajectory_tracking/rough`
+
+First pilot queue:
 
 Priority order:
 
@@ -41,7 +58,9 @@ Priority order:
 3. TerrainFollowing moderate and rough: `pid ppo res_ppo ar_ppo`, seeds `42 43 44`.
 4. TrajectoryTracking moderate: `pid ppo res_ppo ar_ppo`, seeds `42 43 44`.
 
-Keep `hover/rough` and `trajectory_tracking/rough` as stress tests until their baseline status improves.
+Run seed `42` quick pilot first for the top five jobs, then expand winners to
+seeds `42 43 44`. Keep `hover/rough` and `trajectory_tracking/rough` as stress
+tests until their baseline status improves.
 
 ## Analysis
 

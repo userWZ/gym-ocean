@@ -1,6 +1,6 @@
 {
   "run_id": "residual_rl_paper_sanity_20260502",
-  "status": "remote_smoke_cpu_completed",
+  "status": "env_validated_with_warnings",
   "created": "2026-05-02",
   "entrypoints": {
     "run_context": "RUN_CONTEXT.json",
@@ -26,5 +26,7 @@
   "remote_smoke_report": "reports/REMOTE_SANITY_REPORT.md",
   "local_env_sanity_summary": "metrics/local_env_sanity_summary.json",
   "local_env_sanity_report": "reports/ENV_SANITY_REPORT.md",
-  "next_action": "Run formal environment validation for the four-task residual matrix, then launch a queued baseline-first pilot with true smoke budgets before any long confirmation run."
+  "formal_env_validation_id": "residual_rl_four_task_matrix_20260502",
+  "formal_env_validation_path": "analysis/env_validation/result/residual_rl_four_task_matrix_20260502",
+  "next_action": "Launch the baseline-first pilot queue on ouc-server for path_following moderate/rough, hover moderate, and terrain_following moderate/rough."
 }

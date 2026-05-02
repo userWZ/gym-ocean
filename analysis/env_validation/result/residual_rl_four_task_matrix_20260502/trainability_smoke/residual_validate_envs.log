@@ -1,0 +1,112 @@
+
+============================================================
+  path_following / pf_calm
+============================================================
+  [PASS] Config load: max_steps=4000, min_reward=-5000
+  [PASS] Basic env: obs=(41,), action=(3,), steps=10, reward=-5.94
+  [PASS] PID baseline: steps=200/200, avg_r=-0.004, status=running
+  [PASS] Additive wrapper: obs=(44,), steps=200
+  [PASS] Adaptive wrapper: obs=(44,), steps=200, gate=0.4120704546502798
+
+============================================================
+  path_following / pf_moderate
+============================================================
+  [PASS] Config load: max_steps=4000, min_reward=-5000
+  [PASS] Basic env: obs=(41,), action=(3,), steps=10, reward=-31.71
+  [PASS] PID baseline: steps=200/200, avg_r=-0.519, status=running
+  [PASS] Additive wrapper: obs=(44,), steps=200
+  [PASS] Adaptive wrapper: obs=(44,), steps=200, gate=0.36749455174484225
+
+============================================================
+  path_following / pf_rough
+============================================================
+  [PASS] Config load: max_steps=5000, min_reward=-8000
+  [PASS] Basic env: obs=(41,), action=(3,), steps=10, reward=0.86
+  [PASS] PID baseline: steps=200/200, avg_r=0.225, status=running
+  [PASS] Additive wrapper: obs=(44,), steps=200
+  [PASS] Adaptive wrapper: obs=(44,), steps=200, gate=0.4170669113253178
+
+============================================================
+  hover / hover_calm
+============================================================
+  [PASS] Config load: max_steps=2000, min_reward=-3000
+  [PASS] Basic env: obs=(42,), action=(3,), steps=10, reward=18.18
+  [PASS] PID baseline: steps=200/200, avg_r=1.280, status=running
+  [PASS] Additive wrapper: obs=(45,), steps=200
+  [PASS] Adaptive wrapper: obs=(45,), steps=200, gate=0.44241700657377886
+
+============================================================
+  hover / hover_moderate
+============================================================
+  [PASS] Config load: max_steps=2500, min_reward=-3000
+  [PASS] Basic env: obs=(42,), action=(3,), steps=10, reward=16.20
+  [PASS] PID baseline: steps=200/200, avg_r=0.916, status=running
+  [PASS] Additive wrapper: obs=(45,), steps=200
+  [PASS] Adaptive wrapper: obs=(45,), steps=200, gate=0.39119485224743955
+
+============================================================
+  hover / hover_strong
+============================================================
+  [PASS] Config load: max_steps=2500, min_reward=-5000
+  [PASS] Basic env: obs=(42,), action=(3,), steps=10, reward=15.94
+  [PASS] PID baseline: steps=200/200, avg_r=0.849, status=running
+  [PASS] Additive wrapper: obs=(45,), steps=200
+  [PASS] Adaptive wrapper: obs=(45,), steps=200, gate=0.4164899677962603
+
+============================================================
+  trajectory_tracking / tt_calm
+============================================================
+  [PASS] Config load: max_steps=4000, min_reward=-5000
+  [PASS] Basic env: obs=(51,), action=(3,), steps=10, reward=-8.05
+  [PASS] PID baseline: steps=200/200, avg_r=-1.508, status=running
+  [PASS] Additive wrapper: obs=(54,), steps=200
+  [PASS] Adaptive wrapper: obs=(54,), steps=200, gate=0.4034259592663531
+
+============================================================
+  trajectory_tracking / tt_moderate
+============================================================
+  [PASS] Config load: max_steps=4000, min_reward=-5000
+  [PASS] Basic env: obs=(51,), action=(3,), steps=10, reward=-7.60
+  [PASS] PID baseline: steps=200/200, avg_r=-0.760, status=running
+  [PASS] Additive wrapper: obs=(54,), steps=200
+  [PASS] Adaptive wrapper: obs=(54,), steps=200, gate=0.36359046560282776
+
+============================================================
+  trajectory_tracking / tt_rough
+============================================================
+  [PASS] Config load: max_steps=5000, min_reward=-8000
+  [PASS] Basic env: obs=(51,), action=(3,), steps=10, reward=0.00
+  [PASS] PID baseline: steps=200/200, avg_r=0.000, status=running
+  [PASS] Additive wrapper: obs=(54,), steps=200
+  [PASS] Adaptive wrapper: obs=(54,), steps=200, gate=0.40890837750837333
+
+============================================================
+  terrain_following / tf_calm
+============================================================
+  [PASS] Config load: max_steps=4000, min_reward=-5000
+  [PASS] Basic env: obs=(37,), action=(3,), steps=10, reward=-7.19
+  [PASS] PID baseline: steps=200/200, avg_r=0.109, status=running
+  [PASS] Additive wrapper: obs=(40,), steps=200
+  [PASS] Adaptive wrapper: obs=(40,), steps=200, gate=0.43212920710391034
+
+============================================================
+  terrain_following / tf_moderate
+============================================================
+  [PASS] Config load: max_steps=4000, min_reward=-5000
+  [PASS] Basic env: obs=(37,), action=(3,), steps=10, reward=-4.39
+  [PASS] PID baseline: steps=200/200, avg_r=0.003, status=running
+  [PASS] Additive wrapper: obs=(40,), steps=200
+  [PASS] Adaptive wrapper: obs=(40,), steps=200, gate=0.4423540066857437
+
+============================================================
+  terrain_following / tf_rough
+============================================================
+  [PASS] Config load: max_steps=5000, min_reward=-8000
+  [PASS] Basic env: obs=(37,), action=(3,), steps=10, reward=3.99
+  [PASS] PID baseline: steps=200/200, avg_r=0.427, status=running
+  [PASS] Additive wrapper: obs=(40,), steps=200
+  [PASS] Adaptive wrapper: obs=(40,), steps=200, gate=0.3904026679156759
+
+============================================================
+  SUMMARY: 60/60 passed, 0 failed
+============================================================

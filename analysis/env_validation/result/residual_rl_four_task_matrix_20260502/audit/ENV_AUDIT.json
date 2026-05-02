@@ -1,0 +1,23 @@
+{
+  "env_validation_id": "residual_rl_four_task_matrix_20260502",
+  "verdict": "validated_with_warnings",
+  "claim_policy": "main_claim_allowed_with_audit_warnings",
+  "checks": {
+    "config_snapshot": "present_for_12_residual_presets",
+    "config_hashes": "recorded",
+    "gymnasium_api_space": "covered_by_validate_env_reports_and_residual_validate_envs",
+    "random_rollout": "5_episodes_per_config_via_baseline_validate_env",
+    "residual_wrapper_smoke": "60/60_passed",
+    "formal_trainability_gate": "warning_missing_full_coverage",
+    "stress_tests": [
+      "hover/rough",
+      "trajectory_tracking/rough"
+    ]
+  },
+  "blocking_issues": [],
+  "warnings": [
+    "Full PPO/SAC trainability gate is not available for all 12 residual presets without adding new tooling.",
+    "Hover rough and TrajectoryTracking rough are stress tests because their classical baseline quality gate previously reported unsafe termination rate above 5%.",
+    "Several random-policy reports are warning due reward scale or variance diagnostics; no NaN/Inf or environment creation errors were found."
+  ]
+}

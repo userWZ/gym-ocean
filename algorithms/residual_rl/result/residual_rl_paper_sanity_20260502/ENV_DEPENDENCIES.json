@@ -1,18 +1,46 @@
 {
   "schema_version": "1.0",
   "created": "2026-05-02",
-  "validation_status": "exploratory_ready",
-  "formal_env_validation_id": null,
-  "formal_claim_allowed": false,
+  "validation_status": "validated_with_warnings",
+  "formal_env_validation_id": "residual_rl_four_task_matrix_20260502",
+  "formal_env_validation_path": "analysis/env_validation/result/residual_rl_four_task_matrix_20260502",
+  "formal_claim_allowed": true,
+  "claim_policy": "main_claim_allowed_with_audit_warnings",
   "local_validation_evidence": {
     "command": "python3 algorithms/residual_rl/validate_envs.py",
     "result": "60/60 passed",
-    "date": "2026-05-01"
+    "date": "2026-05-02",
+    "artifact": "analysis/env_validation/result/residual_rl_four_task_matrix_20260502/trainability_smoke/residual_validate_envs.log"
+  },
+  "formal_validation_evidence": {
+    "env_context": "analysis/env_validation/result/residual_rl_four_task_matrix_20260502/ENV_CONTEXT.json",
+    "env_contract": "analysis/env_validation/result/residual_rl_four_task_matrix_20260502/ENV_CONTRACT.md",
+    "random_policy_summary": "analysis/env_validation/result/residual_rl_four_task_matrix_20260502/rollout_checks/random_policy_summary.json",
+    "trainability_smoke_summary": "analysis/env_validation/result/residual_rl_four_task_matrix_20260502/trainability_smoke/results_summary.json",
+    "audit": "analysis/env_validation/result/residual_rl_four_task_matrix_20260502/audit/ENV_AUDIT.json",
+    "report": "analysis/env_validation/result/residual_rl_four_task_matrix_20260502/reports/ENV_VALIDATION_REPORT.md"
   },
   "known_warnings": [
-    "No analysis/env_validation/result/<env_validation_id>/ artifact exists yet.",
+    "Full PPO/SAC trainability gate is not available for all 12 residual presets without adding new tooling.",
     "Hover rough and TrajectoryTracking rough classical baselines still need tuning; treat as stress tests.",
-    "Quick runs and remote sanity may not support paper quantitative claims."
+    "Quick runs and remote sanity may not support paper quantitative claims.",
+    "Formal paper claims still require multi-seed confirmation, audit, and verified_results.jsonl registration."
+  ],
+  "main_claim_configs": [
+    "residual_rl/pf_calm",
+    "residual_rl/pf_moderate",
+    "residual_rl/pf_rough",
+    "residual_rl/hover_calm",
+    "residual_rl/hover_moderate",
+    "residual_rl/tt_calm",
+    "residual_rl/tt_moderate",
+    "residual_rl/tf_calm",
+    "residual_rl/tf_moderate",
+    "residual_rl/tf_rough"
+  ],
+  "stress_test_configs": [
+    "residual_rl/hover_strong",
+    "residual_rl/tt_rough"
   ],
   "config_hashes": {
     "residual_rl/pf_calm": "bdc851d0e2a1353a4a75db2a0b4e9bbab9139872f8caca86bcb97da136430330",

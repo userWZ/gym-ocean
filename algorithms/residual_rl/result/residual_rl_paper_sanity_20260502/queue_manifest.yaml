@@ -1,36 +1,98 @@
 project: gym_ocean_residual_rl
 run_id: residual_rl_paper_sanity_20260502
-stage: remote_sanity
-exploratory: true
+stage: baseline_first_pilot
+exploratory: false
 claim_allowed: false
+env_validation_id: residual_rl_four_task_matrix_20260502
 host: ouc-server
 remote_dir: /disk1/all_users_sed/yangwj/gym_ocean_residual_rl
 env:
   type: conda
   name: auv
 hardware:
-  gpus: [0]
+  gpus: [0, 1, 2]
   max_parallel: 1
 retry:
   oom_max_attempts: 0
   crash_max_attempts: 0
 completion:
-  expected_summary: algorithms/residual_rl/result/paper_summaries_*.json
-  expected_methods: [pid, res_ppo, ar_ppo]
+  expected_root: algorithms/residual_rl/result/paper
+  expected_methods: [pid, ppo, res_ppo, ar_ppo]
   metric_key: return_mean
+  claim_boundary: "pilot results only; no quantitative paper claim before confirmation/audit/registry"
 jobs:
-  - id: pf_calm_quick_seed42
-    stage: remote_sanity
+  - id: pf_moderate_quick_seed42
+    stage: pilot
     task: path_following
-    difficulty: calm
+    difficulty: moderate
     seed: 42
-    methods: [pid, res_ppo, ar_ppo]
+    methods: [pid, ppo, res_ppo, ar_ppo]
     gpus: "0"
     command: >-
       python algorithms/residual_rl/run_paper_experiments.py
       --task path_following
-      --difficulty calm
-      --method pid res_ppo ar_ppo
+      --difficulty moderate
+      --method pid ppo res_ppo ar_ppo
       --quick
       --seed 42
-    expected_output_root: algorithms/residual_rl/result/paper/path_following/calm
+    expected_output_root: algorithms/residual_rl/result/paper/path_following/moderate
+  - id: pf_rough_quick_seed42
+    stage: pilot
+    task: path_following
+    difficulty: rough
+    seed: 42
+    methods: [pid, ppo, res_ppo, ar_ppo]
+    gpus: "0"
+    command: >-
+      python algorithms/residual_rl/run_paper_experiments.py
+      --task path_following
+      --difficulty rough
+      --method pid ppo res_ppo ar_ppo
+      --quick
+      --seed 42
+    expected_output_root: algorithms/residual_rl/result/paper/path_following/rough
+  - id: hover_moderate_quick_seed42
+    stage: pilot
+    task: hover
+    difficulty: moderate
+    seed: 42
+    methods: [pid, ppo, res_ppo, ar_ppo]
+    gpus: "1"
+    command: >-
+      python algorithms/residual_rl/run_paper_experiments.py
+      --task hover
+      --difficulty moderate
+      --method pid ppo res_ppo ar_ppo
+      --quick
+      --seed 42
+    expected_output_root: algorithms/residual_rl/result/paper/hover/moderate
+  - id: tf_moderate_quick_seed42
+    stage: pilot
+    task: terrain_following
+    difficulty: moderate
+    seed: 42
+    methods: [pid, ppo, res_ppo, ar_ppo]
+    gpus: "2"
+    command: >-
+      python algorithms/residual_rl/run_paper_experiments.py
+      --task terrain_following
+      --difficulty moderate
+      --method pid ppo res_ppo ar_ppo
+      --quick
+      --seed 42
+    expected_output_root: algorithms/residual_rl/result/paper/terrain_following/moderate
+  - id: tf_rough_quick_seed42
+    stage: pilot
+    task: terrain_following
+    difficulty: rough
+    seed: 42
+    methods: [pid, ppo, res_ppo, ar_ppo]
+    gpus: "2"
+    command: >-
+      python algorithms/residual_rl/run_paper_experiments.py
+      --task terrain_following
+      --difficulty rough
+      --method pid ppo res_ppo ar_ppo
+      --quick
+      --seed 42
+    expected_output_root: algorithms/residual_rl/result/paper/terrain_following/rough

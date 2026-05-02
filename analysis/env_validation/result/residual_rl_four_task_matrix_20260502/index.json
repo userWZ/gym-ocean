@@ -1,0 +1,21 @@
+{
+  "env_validation_id": "residual_rl_four_task_matrix_20260502",
+  "status": "validated_with_warnings",
+  "created": "2026-05-02",
+  "updated": "2026-05-02",
+  "entrypoints": {
+    "env_context": "ENV_CONTEXT.json",
+    "env_contract": "ENV_CONTRACT.md",
+    "config_snapshot": "config_snapshot/residual_rl/",
+    "random_policy_summary": "rollout_checks/random_policy_summary.json",
+    "random_policy_episodes": "rollout_checks/random_policy_episodes.tsv",
+    "trainability_smoke": "trainability_smoke/results_summary.json",
+    "metrics_summary": "metrics/results_summary.json",
+    "env_audit": "audit/ENV_AUDIT.json",
+    "report": "reports/ENV_VALIDATION_REPORT.md"
+  },
+  "main_claim_configs": 10,
+  "stress_test_configs": 2,
+  "claim_policy": "main_claim_allowed_with_audit_warnings",
+  "next_action": "Reference this env_validation_id from residual_rl ENV_DEPENDENCIES, then run baseline-first pilot queue on ouc-server."
+}

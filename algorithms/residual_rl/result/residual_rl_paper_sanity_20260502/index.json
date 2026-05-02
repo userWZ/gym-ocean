@@ -1,6 +1,6 @@
 {
   "run_id": "residual_rl_paper_sanity_20260502",
-  "status": "pilot_batch1_completed",
+  "status": "confirmation_running",
   "created": "2026-05-02",
   "entrypoints": {
     "run_context": "RUN_CONTEXT.json",
@@ -36,5 +36,20 @@
   "pilot_batch1_report": "reports/PILOT_BATCH1_REPORT.md",
   "pilot_batch1_audit": "audit/PILOT_BATCH1_AUDIT.json",
   "verified_results": "verified_results.jsonl",
-  "next_action": "Launch multi-seed confirmation for path_following/rough Res-PPO and safety-gated terrain_following/moderate Res-PPO, while keeping path_following/moderate and hover/moderate on the watchlist."
+  "confirmation_runs": {
+    "path_following_rough": {
+      "run_id": "go_20260502_184720_ouc-server_residual_confirm_pf_rough",
+      "status": "running",
+      "started_at": "2026-05-02T18:47:22+08:00",
+      "gpu": "0"
+    },
+    "terrain_following_moderate": {
+      "run_id": "go_20260502_184728_ouc-server_residual_confirm_tf_moderate",
+      "status": "running",
+      "started_at": "2026-05-02T18:47:30+08:00",
+      "gpu": "2",
+      "gate": "safety_gated"
+    }
+  },
+  "next_action": "Monitor both confirmation runs on ouc-server; ingest summaries, run audit, and upgrade verified registry only after completion."
 }

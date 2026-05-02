@@ -30,6 +30,14 @@ error RMSE, action smoothness, residual norm, and adaptive gate statistics.
 - `terrain_following/moderate`
 - `terrain_following/rough`
 
+## Launched Confirmation Runs
+
+- `path_following/rough`: `go_20260502_184720_ouc-server_residual_confirm_pf_rough`
+  on `ouc-server` GPU `0`.
+- `terrain_following/moderate`: `go_20260502_184728_ouc-server_residual_confirm_tf_moderate`
+  on `ouc-server` GPU `2`, safety-gated because the pilot return improved but
+  success/safety must be confirmed.
+
 ## Stress Tests
 
 - `hover/rough`

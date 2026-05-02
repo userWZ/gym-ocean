@@ -24,6 +24,36 @@ completion:
   expected_methods: [pid, ppo, res_ppo, ar_ppo]
   metric_key: return_mean
   claim_boundary: "pilot results only; no quantitative paper claim before confirmation/audit/registry"
+confirmation_runs:
+  - id: pf_rough_confirmation
+    remote_run_id: go_20260502_184720_ouc-server_residual_confirm_pf_rough
+    status: running
+    task: path_following
+    difficulty: rough
+    seeds: [42, 43, 44]
+    methods: [pid, ppo, res_ppo, ar_ppo]
+    gpus: "0"
+    command: >-
+      python algorithms/residual_rl/run_paper_experiments.py
+      --task path_following
+      --difficulty rough
+      --method pid ppo res_ppo ar_ppo
+      --seeds 42 43 44
+  - id: tf_moderate_safety_confirmation
+    remote_run_id: go_20260502_184728_ouc-server_residual_confirm_tf_moderate
+    status: running
+    task: terrain_following
+    difficulty: moderate
+    seeds: [42, 43, 44]
+    methods: [pid, ppo, res_ppo, ar_ppo]
+    gpus: "2"
+    safety_gated: true
+    command: >-
+      python algorithms/residual_rl/run_paper_experiments.py
+      --task terrain_following
+      --difficulty moderate
+      --method pid ppo res_ppo ar_ppo
+      --seeds 42 43 44
 jobs:
   - id: pf_moderate_quick_seed42
     stage: pilot

@@ -30,7 +30,7 @@ This contract is exploratory until a formal `analysis/env_validation/result/<env
 | algorithms/residual_rl/evaluate.py | Evaluator and metric extraction | 931a94e7a56a4b2499ebc4231c22c0bac44f391be92902e7c6af5ece38d75d0b |
 | algorithms/residual_rl/registry.py | Task/method/config matrix | d458c6b5f0f80fbde9045076e51a470dea6b4313828500a30298397817dbf0a7 |
 | gym_ocean/envs/wrappers/residual/wrapper.py | Residual and adaptive wrapper semantics | 3cbf9aa3274cb70dfd964d2c87acba44870335bb3a12d6879f01681a33ae7808 |
-| gym_ocean/envs/wrappers/residual/baseline_adapters.py | Baseline adapter behavior | 98fa5d02ab8d7bd107c8976d66971022d6784776eb45669824095009e34c91c0 |
+| gym_ocean/envs/wrappers/residual/baseline_adapters.py | Baseline adapter behavior | 63ab46f6fe3b923206952e9517712fbf30f48b85d8dc8e57b1c2ad1df4cee40d |
 | algorithms/residual_rl/evaluate_baselines.py | Baseline quality gate | 643bfe209c48c1fb91b6f170c3ff2f6bf4459670df6258158285452ff61f7da9 |
 | gym_ocean/config/residual_rl/*.yaml | Scenario ground truth | See ENV_DEPENDENCIES.json |
 

@@ -10,7 +10,7 @@ This is a classic control approach for AUV path following.
 """
 
 import numpy as np
-from typing import Dict, Any, Optional
+from typing import Any, Dict, Optional, Tuple
 
 
 class PID:
@@ -137,7 +137,7 @@ class PIDController:
 
         return np.array([thrust, rudder, elevator], dtype=np.float32)
 
-    def _fallback_point_errors(self, env) -> tuple[float, float, float]:
+    def _fallback_point_errors(self, env) -> Tuple[float, float, float]:
         """Fallback for legacy envs that expose a single target position."""
         target = getattr(env, '_target_position', None)
         if target is None:

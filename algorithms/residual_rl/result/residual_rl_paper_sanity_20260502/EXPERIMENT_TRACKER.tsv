@@ -1,3 +1,4 @@
 id	stage	claim	variant	seed	budget	status	metric	secondary	log_path	result_path	notes
 pf_calm_local_quick	sanity	none	pid/res_ppo/ar_ppo	42	quick	completed	return_mean	PID=388.74,Res-PPO=319.22,AR-PPO=366.86	local	algorithms/residual_rl/result/paper_summaries_20260501_234451.json	exploratory only
-pf_calm_remote_quick	remote_sanity	none	pid/res_ppo/ar_ppo	42	quick	pending	NA	NA	.remote_runs/<run_id>/run.log	algorithms/residual_rl/result/paper/path_following/calm	waiting for remote submit
+pf_calm_remote_quick_attempt1	remote_sanity	none	pid/res_ppo/ar_ppo	42	quick	failed	NA	type object is not subscriptable	.remote_runs/go_20260502_093215_ouc-server_residual_pf_calm_sanity/run.log	algorithms/residual_rl/result/paper/path_following/calm	Python 3.8 annotation incompatibility
+pf_calm_remote_quick_retry	remote_sanity	none	pid/res_ppo/ar_ppo	42	quick	pending	NA	NA	.remote_runs/<retry_run_id>/run.log	algorithms/residual_rl/result/paper/path_following/calm	waiting for compatibility fix commit

@@ -19,7 +19,7 @@ and returns an action in the environment's native action format.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 
@@ -270,7 +270,7 @@ class TrajectoryTrackingBaselineController(BaselineController):
             return np.array([rudder, elevator], dtype=np.float32)
         return np.array([thrust, rudder, elevator], dtype=np.float32)
 
-    def _fallback_reference_errors(self, env) -> tuple[float, float, float]:
+    def _fallback_reference_errors(self, env) -> Tuple[float, float, float]:
         """Fallback for legacy trajectory envs without a LOS tracker."""
         vehicle = env.vehicle
         pos = vehicle.position

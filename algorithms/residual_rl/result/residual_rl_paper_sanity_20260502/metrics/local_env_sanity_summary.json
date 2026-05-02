@@ -1,0 +1,119 @@
+{
+  "run_id": "residual_rl_paper_sanity_20260502",
+  "status": "passed",
+  "scope": "local_residual_env_wrapper_sanity",
+  "claim_status": "not_a_formal_env_validation_id",
+  "command": "python3 algorithms/residual_rl/validate_envs.py",
+  "executed_at": "2026-05-02T09:54:59+08:00",
+  "tests_passed": 60,
+  "tests_total": 60,
+  "tests_failed": 0,
+  "tasks": [
+    "path_following",
+    "hover",
+    "trajectory_tracking",
+    "terrain_following"
+  ],
+  "difficulties": [
+    "calm",
+    "moderate",
+    "rough"
+  ],
+  "checks_per_config": [
+    "config_load",
+    "basic_env_reset_step",
+    "pid_baseline_rollout_200_steps",
+    "additive_residual_wrapper_rollout_200_steps",
+    "adaptive_residual_wrapper_rollout_200_steps"
+  ],
+  "configs": [
+    {
+      "task": "path_following",
+      "config": "pf_calm",
+      "pid_steps": 200,
+      "pid_avg_reward": -0.004,
+      "adaptive_mean_gate": 0.4199677793400656
+    },
+    {
+      "task": "path_following",
+      "config": "pf_moderate",
+      "pid_steps": 200,
+      "pid_avg_reward": -0.519,
+      "adaptive_mean_gate": 0.4574142417181363
+    },
+    {
+      "task": "path_following",
+      "config": "pf_rough",
+      "pid_steps": 200,
+      "pid_avg_reward": 0.225,
+      "adaptive_mean_gate": 0.38553970933071946
+    },
+    {
+      "task": "hover",
+      "config": "hover_calm",
+      "pid_steps": 200,
+      "pid_avg_reward": 1.28,
+      "adaptive_mean_gate": 0.47386320052876174
+    },
+    {
+      "task": "hover",
+      "config": "hover_moderate",
+      "pid_steps": 200,
+      "pid_avg_reward": 0.916,
+      "adaptive_mean_gate": 0.36749069530745443
+    },
+    {
+      "task": "hover",
+      "config": "hover_strong",
+      "pid_steps": 200,
+      "pid_avg_reward": 0.849,
+      "adaptive_mean_gate": 0.4122852953083344
+    },
+    {
+      "task": "trajectory_tracking",
+      "config": "tt_calm",
+      "pid_steps": 200,
+      "pid_avg_reward": -1.508,
+      "adaptive_mean_gate": 0.41731508747702556
+    },
+    {
+      "task": "trajectory_tracking",
+      "config": "tt_moderate",
+      "pid_steps": 200,
+      "pid_avg_reward": -0.76,
+      "adaptive_mean_gate": 0.3566287726824415
+    },
+    {
+      "task": "trajectory_tracking",
+      "config": "tt_rough",
+      "pid_steps": 200,
+      "pid_avg_reward": 0.0,
+      "adaptive_mean_gate": 0.33428844373801264
+    },
+    {
+      "task": "terrain_following",
+      "config": "tf_calm",
+      "pid_steps": 200,
+      "pid_avg_reward": 0.109,
+      "adaptive_mean_gate": 0.41253564421801303
+    },
+    {
+      "task": "terrain_following",
+      "config": "tf_moderate",
+      "pid_steps": 200,
+      "pid_avg_reward": 0.003,
+      "adaptive_mean_gate": 0.3853084121436282
+    },
+    {
+      "task": "terrain_following",
+      "config": "tf_rough",
+      "pid_steps": 200,
+      "pid_avg_reward": 0.427,
+      "adaptive_mean_gate": 0.3339246724502247
+    }
+  ],
+  "interpretation": {
+    "result": "All active residual task presets load and run through baseline, additive residual, and adaptive residual wrapper smoke checks.",
+    "limits": "This does not replace a formal analysis/env_validation/result env_validation_id because it does not yet include the full independent validation artifact package, random rollout evidence, or trainability gate report."
+  }
+}

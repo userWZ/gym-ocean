@@ -24,5 +24,7 @@
   "remote_smoke_result_root": "algorithms/residual_rl/result/remote_sanity/pf_calm_20260502_094334",
   "remote_smoke_summary": "metrics/remote_smoke_summary.json",
   "remote_smoke_report": "reports/REMOTE_SANITY_REPORT.md",
+  "local_env_sanity_summary": "metrics/local_env_sanity_summary.json",
+  "local_env_sanity_report": "reports/ENV_SANITY_REPORT.md",
   "next_action": "Run formal environment validation for the four-task residual matrix, then launch a queued baseline-first pilot with true smoke budgets before any long confirmation run."
 }

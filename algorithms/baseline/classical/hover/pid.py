@@ -79,6 +79,10 @@ class PIDController:
         dt: float = 0.1,
         # Position tolerance for "arrived"
         position_tolerance: float = 1.0,
+        position_velocity_gain: float = 0.18,
+        current_compensation_gain: float = 1.0,
+        max_desired_speed: float = 1.5,
+        min_station_thrust: float = 0.08,
     ):
         """
         Initialize PID controller for hover.
@@ -92,6 +96,10 @@ class PIDController:
         """
         self.dt = dt
         self.position_tolerance = position_tolerance
+        self.position_velocity_gain = position_velocity_gain
+        self.current_compensation_gain = current_compensation_gain
+        self.max_desired_speed = max_desired_speed
+        self.min_station_thrust = min_station_thrust
 
         # Horizontal distance control -> thrust
         self.position_pid = PID(Kp_position, Ki_position, Kd_position, dt)
@@ -147,11 +155,20 @@ class PIDController:
         # Depth error (positive = need to go down, negative = need to go up)
         depth_error = error_world[2]
 
-        # Compute desired heading to target
-        if horizontal_distance > 0.1:
+        current_velocity = self._get_current_velocity(env, position)
+        desired_velocity_xy = (
+            self.position_velocity_gain * error_xy
+            - self.current_compensation_gain * current_velocity[:2]
+        )
+        desired_speed_xy = float(np.linalg.norm(desired_velocity_xy))
+
+        # Compute desired heading from position correction plus current rejection.
+        if desired_speed_xy > 0.05:
+            desired_heading = np.arctan2(desired_velocity_xy[1], desired_velocity_xy[0])
+        elif horizontal_distance > 0.1:
             desired_heading = np.arctan2(error_xy[1], error_xy[0])
         else:
-            desired_heading = yaw  # Maintain current heading when close
+            desired_heading = yaw
 
         # Heading error (wrap to [-pi, pi])
         heading_error = desired_heading - yaw
@@ -163,24 +180,42 @@ class PIDController:
         # Reduce thrust when close to target or when not facing target
         heading_alignment = np.cos(heading_error)  # 1 when aligned, -1 when opposite
 
-        if horizontal_distance > self.position_tolerance:
-            # Move toward target
-            thrust_base = self.position_pid.compute(horizontal_distance, output_limit=1.0)
-            # Scale by heading alignment (don't thrust if facing wrong way)
-            thrust = np.clip(thrust_base * max(heading_alignment, 0.0), 0.0, 1.0)
+        current_thrust = np.clip(desired_speed_xy / self.max_desired_speed, 0.0, 1.0)
+        if horizontal_distance > self.position_tolerance or current_thrust > 0.03:
+            position_thrust = self.position_pid.compute(horizontal_distance, output_limit=1.0)
+            thrust_base = max(position_thrust, current_thrust, self.min_station_thrust)
+            min_alignment = 0.25 if current_thrust > 0.03 else 0.0
+            thrust = np.clip(
+                max(
+                    self.min_station_thrust,
+                    thrust_base * max(heading_alignment, min_alignment),
+                ),
+                0.0,
+                1.0,
+            )
         else:
-            # Near target, minimal thrust to maintain position
-            thrust = 0.1
+            thrust = self.min_station_thrust
 
         # Rudder: align heading with target direction
         rudder = -self.heading_pid.compute(heading_error, output_limit=1.0)
 
         # Elevator: control depth
         # NTNU convention: positive elevator → pitch down (nose down)
-        # depth_error = target_z - vehicle_z; positive → target deeper → need to pitch down → positive elevator
+        # depth_error > 0 means target is deeper, so command positive elevator.
         elevator = self.depth_pid.compute(depth_error, output_limit=1.0)
 
         return np.array([thrust, rudder, elevator], dtype=np.float32)
+
+    def _get_current_velocity(self, env, position: np.ndarray) -> np.ndarray:
+        current = getattr(env, 'current', None)
+        if current is None:
+            return np.zeros(3, dtype=np.float64)
+        try:
+            if hasattr(current, 'get_velocity'):
+                return np.asarray(current.get_velocity(position), dtype=np.float64)[:3]
+            return np.asarray(current(env.vehicle.state), dtype=np.float64)[:3]
+        except Exception:
+            return np.zeros(3, dtype=np.float64)
 
     def get_action(self, env) -> np.ndarray:
         """Alias for compute_action for consistency with RL interface."""
@@ -201,6 +236,10 @@ class PIDController:
             'Kd_depth': 0.1,
             'dt': 0.1,
             'position_tolerance': 1.0,
+            'position_velocity_gain': 0.18,
+            'current_compensation_gain': 1.0,
+            'max_desired_speed': 1.5,
+            'min_station_thrust': 0.08,
         }
 
     @classmethod

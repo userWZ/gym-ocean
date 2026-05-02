@@ -1,0 +1,36 @@
+project: gym_ocean_residual_rl
+run_id: residual_rl_paper_sanity_20260502
+stage: remote_sanity
+exploratory: true
+claim_allowed: false
+host: ouc-server
+remote_dir: /disk1/all_users_sed/yangwj/gym_ocean_residual_rl
+env:
+  type: conda
+  name: auv
+hardware:
+  gpus: [0]
+  max_parallel: 1
+retry:
+  oom_max_attempts: 0
+  crash_max_attempts: 0
+completion:
+  expected_summary: algorithms/residual_rl/result/paper_summaries_*.json
+  expected_methods: [pid, res_ppo, ar_ppo]
+  metric_key: return_mean
+jobs:
+  - id: pf_calm_quick_seed42
+    stage: remote_sanity
+    task: path_following
+    difficulty: calm
+    seed: 42
+    methods: [pid, res_ppo, ar_ppo]
+    gpus: "0"
+    command: >-
+      python algorithms/residual_rl/run_paper_experiments.py
+      --task path_following
+      --difficulty calm
+      --method pid res_ppo ar_ppo
+      --quick
+      --seed 42
+    expected_output_root: algorithms/residual_rl/result/paper/path_following/calm

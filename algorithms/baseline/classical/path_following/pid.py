@@ -63,17 +63,19 @@ class PIDController:
     def __init__(
         self,
         # Speed PID gains
-        Kp_speed: float = 0.8,
-        Ki_speed: float = 0.05,
-        Kd_speed: float = 0.02,
-        # Heading PID gains (more conservative to avoid oscillation)
-        Kp_heading: float = 0.5,
-        Ki_heading: float = 0.01,
-        Kd_heading: float = 0.1,
-        # Pitch PID gains (more conservative)
-        Kp_pitch: float = 0.5,
-        Ki_pitch: float = 0.01,
-        Kd_pitch: float = 0.1,
+        Kp_speed: float = 0.4,
+        Ki_speed: float = 0.0,
+        Kd_speed: float = 0.0,
+        # Heading PID gains (conservative to avoid attitude termination)
+        Kp_heading: float = 0.35,
+        Ki_heading: float = 0.0,
+        Kd_heading: float = 0.02,
+        # Pitch PID gains (conservative)
+        Kp_pitch: float = 0.35,
+        Ki_pitch: float = 0.0,
+        Kd_pitch: float = 0.02,
+        max_rudder: float = 0.6,
+        max_elevator: float = 0.6,
         # Time step
         dt: float = 0.1,
     ):
@@ -87,6 +89,8 @@ class PIDController:
             dt: Control time step
         """
         self.dt = dt
+        self.max_rudder = max_rudder
+        self.max_elevator = max_elevator
 
         # Create PID controllers for each channel
         self.speed_pid = PID(Kp_speed, Ki_speed, Kd_speed, dt)
@@ -112,46 +116,13 @@ class PIDController:
         Returns:
             action: [thrust, rudder, elevator] in valid ranges
         """
-        # For the new PathFollowingEnv architecture, the errors are computed internally
-        # and returned in info, but the PID controller here works directly on the state.
-        # Since we don't have pf directly, we calculate the basic errors ourselves or fetch from env state.
-        
-        pos = env.vehicle.position
-        heading = env.vehicle.heading
-        pitch = getattr(env.vehicle, 'pitch', 0.0)
-        velocity = env.vehicle.velocity
-        
-        # We need the target point or errors
-        target = getattr(env, '_target_position', None)
-        if target is None:
-            # If target is unavailable, fallback to 0
-            if hasattr(env, 'get_info'):
-                info = env.get_info()
-                speed_error = info.get('speed_error', 0.0)
-                heading_error = info.get('heading_error', 0.0)
-                pitch_error = info.get('pitch_error', 0.0)
-            else:
-                return np.zeros(3, dtype=np.float32)
+        tracker = getattr(env, 'tracker', None) or getattr(env, 'path_follower', None)
+        if tracker is not None:
+            speed_error = np.clip(getattr(tracker, 'speed_error', 0.0) / 2.0, -1.0, 1.0)
+            heading_error = float(getattr(tracker, 'heading_error', 0.0))
+            pitch_error = float(getattr(tracker, 'pitch_error', 0.0))
         else:
-            dx = target[0] - pos[0]
-            dy = target[1] - pos[1]
-            dz = target[2] - pos[2]
-            dist_xy = np.sqrt(dx**2 + dy**2) + 1e-8
-            
-            target_heading = np.arctan2(dy, dx)
-            # Shortest signed angle
-            heading_error = ((target_heading - heading + np.pi) % (2 * np.pi)) - np.pi
-            
-            target_pitch = -np.arctan2(dz, dist_xy)
-            pitch_error = target_pitch - pitch
-            pitch_error = ((pitch_error + np.pi) % (2 * np.pi)) - np.pi
-            
-            target_speed = getattr(env, '_target_speed', 1.5)
-            current_speed = np.linalg.norm(velocity)
-            speed_error = target_speed - current_speed
-            
-            # Normalize speed error
-            speed_error = np.clip(speed_error / 2.0, -1.0, 1.0)
+            speed_error, heading_error, pitch_error = self._fallback_point_errors(env)
 
         # Compute PID outputs
         # Speed -> thrust adjustment
@@ -159,12 +130,41 @@ class PIDController:
         thrust = np.clip(self.base_thrust + thrust_adj, 0.0, 1.0)
 
         # Heading -> rudder
-        rudder = self.heading_pid.compute(heading_error, output_limit=1.0)
+        rudder = self.heading_pid.compute(heading_error, output_limit=self.max_rudder)
 
         # Pitch -> elevator
-        elevator = self.pitch_pid.compute(pitch_error, output_limit=1.0)
+        elevator = self.pitch_pid.compute(pitch_error, output_limit=self.max_elevator)
 
         return np.array([thrust, rudder, elevator], dtype=np.float32)
+
+    def _fallback_point_errors(self, env) -> tuple[float, float, float]:
+        """Fallback for legacy envs that expose a single target position."""
+        target = getattr(env, '_target_position', None)
+        if target is None:
+            return 0.0, 0.0, 0.0
+
+        pos = env.vehicle.position
+        heading = env.vehicle.heading
+        pitch = getattr(env.vehicle, 'pitch', 0.0)
+        velocity = env.vehicle.velocity
+
+        dx = target[0] - pos[0]
+        dy = target[1] - pos[1]
+        dz = target[2] - pos[2]
+        dist_xy = np.sqrt(dx**2 + dy**2) + 1e-8
+
+        target_heading = np.arctan2(dy, dx)
+        heading_error = heading - target_heading
+        heading_error = ((heading_error + np.pi) % (2 * np.pi)) - np.pi
+
+        target_pitch = -np.arctan2(dz, dist_xy)
+        pitch_error = pitch - target_pitch
+        pitch_error = ((pitch_error + np.pi) % (2 * np.pi)) - np.pi
+
+        target_speed = getattr(env, '_target_speed', 1.5)
+        current_speed = np.linalg.norm(velocity)
+        speed_error = np.clip((target_speed - current_speed) / 2.0, -1.0, 1.0)
+        return float(speed_error), float(heading_error), float(pitch_error)
 
     def get_action(self, env) -> np.ndarray:
         """Alias for compute_action for consistency with RL interface."""
@@ -174,15 +174,17 @@ class PIDController:
     def get_default_config(cls) -> Dict[str, Any]:
         """Get default configuration."""
         return {
-            'Kp_speed': 0.8,
-            'Ki_speed': 0.05,
-            'Kd_speed': 0.02,
-            'Kp_heading': 0.5,
-            'Ki_heading': 0.01,
-            'Kd_heading': 0.1,
-            'Kp_pitch': 0.5,
-            'Ki_pitch': 0.01,
-            'Kd_pitch': 0.1,
+            'Kp_speed': 0.4,
+            'Ki_speed': 0.0,
+            'Kd_speed': 0.0,
+            'Kp_heading': 0.35,
+            'Ki_heading': 0.0,
+            'Kd_heading': 0.02,
+            'Kp_pitch': 0.35,
+            'Ki_pitch': 0.0,
+            'Kd_pitch': 0.02,
+            'max_rudder': 0.6,
+            'max_elevator': 0.6,
             'dt': 0.1,
         }
 

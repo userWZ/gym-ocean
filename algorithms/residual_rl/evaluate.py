@@ -73,7 +73,7 @@ class StepMetricsCollector:
         elif self.task == "hover":
             self._append(tm, "position_error")
         elif self.task == "trajectory_tracking":
-            self._append(tm, "position_error_norm")
+            self._append_first(tm, "position_error_norm", "position_error_magnitude")
             self._append(tm, "cross_track_error")
         elif self.task == "terrain_following":
             self._append(tm, "clearance_error")
@@ -83,6 +83,13 @@ class StepMetricsCollector:
         v = d.get(key)
         if v is not None:
             self._step_values[key].append(float(v))
+
+    def _append_first(self, d: Dict, canonical_key: str, *candidate_keys: str) -> None:
+        for key in (canonical_key, *candidate_keys):
+            v = d.get(key)
+            if v is not None:
+                self._step_values[canonical_key].append(float(v))
+                return
 
     def summarize(self, info: Dict[str, Any]) -> Dict[str, Any]:
         """在 episode 结束时，基于收集的逐步值和最终 info 生成汇总。"""

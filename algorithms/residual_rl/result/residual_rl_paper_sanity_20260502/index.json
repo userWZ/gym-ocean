@@ -1,0 +1,16 @@
+{
+  "run_id": "residual_rl_paper_sanity_20260502",
+  "status": "remote_sanity_pending",
+  "created": "2026-05-02",
+  "entrypoints": {
+    "run_context": "RUN_CONTEXT.json",
+    "method_context": "METHOD_CONTEXT.json",
+    "env_dependencies": "ENV_DEPENDENCIES.json",
+    "training_contract": "TRAINING_CONTRACT.md",
+    "experiment_plan": "EXPERIMENT_PLAN.md",
+    "queue_manifest": "queue_manifest.yaml",
+    "tracker": "EXPERIMENT_TRACKER.tsv",
+    "results": "results.tsv"
+  },
+  "next_action": "Submit remote sanity on ouc-server GPU 0 after committing and pushing the current baseline fixes."
+}

@@ -220,61 +220,45 @@ class HoverLQRBaselineController(BaselineController):
 class TrajectoryTrackingBaselineController(BaselineController):
     """PD-based baseline for TrajectoryTrackingEnv.
 
-    Uses the environment's ``trajectory_tracker`` component to get
-    desired position / velocity, then applies proportional-derivative
-    control to compute ``[thrust, rudder, elevator]``.
-
-    This is a simple controller that:
-      1. Queries the reference point on the trajectory for the current
-         simulation time.
-      2. Computes heading and pitch errors toward that reference.
-      3. Applies PD gains to generate control signals.
+    Uses the environment's LOS ``TrajectoryTracker`` errors.  This keeps
+    the classical prior aligned with the observation/reward semantics and
+    avoids the overly aggressive behavior of chasing the instantaneous
+    time-parametrized reference point directly.
     """
 
     def __init__(self, config: Optional[Dict[str, Any]] = None):
         config = config or {}
-        self._Kp_heading = config.get('Kp_heading', 0.6)
-        self._Kd_heading = config.get('Kd_heading', 0.1)
-        self._Kp_pitch = config.get('Kp_pitch', 0.5)
-        self._Kd_pitch = config.get('Kd_pitch', 0.1)
-        self._Kp_speed = config.get('Kp_speed', 0.4)
-        self._cruise_thrust = config.get('cruise_thrust', 0.5)
+        self._Kp_heading = config.get('Kp_heading', 0.7)
+        self._Kd_heading = config.get('Kd_heading', 0.03)
+        self._Kp_pitch = config.get('Kp_pitch', 0.35)
+        self._Kd_pitch = config.get('Kd_pitch', 0.02)
+        self._Kp_speed = config.get('Kp_speed', 0.3)
+        self._cruise_thrust = config.get('cruise_thrust', 0.85)
+        self._max_rudder = config.get('max_rudder', 1.0)
+        self._max_elevator = config.get('max_elevator', 0.6)
         self._prev_heading_err = 0.0
         self._prev_pitch_err = 0.0
 
     def compute_action(self, env) -> np.ndarray:
-        vehicle = env.vehicle
-        pos = vehicle.position
-        att = vehicle.attitude
-        yaw = att[2]
-        pitch = att[1]
-
-        # Reference point from trajectory
-        ref_pos = self._get_reference_position(env)
-
-        # Errors
-        delta = ref_pos - pos
-        dist = np.linalg.norm(delta[:2]) + 1e-8
-
-        desired_yaw = np.arctan2(delta[1], delta[0])
-        heading_err = np.arctan2(
-            np.sin(desired_yaw - yaw), np.cos(desired_yaw - yaw)
-        )
-
-        desired_pitch = -np.arctan2(delta[2], dist)
-        pitch_err = desired_pitch - pitch
-        pitch_err = np.arctan2(np.sin(pitch_err), np.cos(pitch_err))
+        tracker = getattr(env, 'tracker', None)
+        if tracker is not None:
+            heading_err = float(getattr(tracker, 'heading_error', 0.0))
+            pitch_err = float(getattr(tracker, 'pitch_error', 0.0))
+            speed_err = float(
+                np.clip(getattr(tracker, 'speed_error', 0.0) / 2.0, -1.0, 1.0)
+            )
+        else:
+            heading_err, pitch_err, speed_err = self._fallback_reference_errors(env)
 
         # PD control
         d_heading = heading_err - self._prev_heading_err
-        rudder = -(self._Kp_heading * heading_err + self._Kd_heading * d_heading)
-        rudder = float(np.clip(rudder, -1.0, 1.0))
+        rudder = self._Kp_heading * heading_err + self._Kd_heading * d_heading
+        rudder = float(np.clip(rudder, -self._max_rudder, self._max_rudder))
 
         d_pitch = pitch_err - self._prev_pitch_err
-        elevator = -(self._Kp_pitch * pitch_err + self._Kd_pitch * d_pitch)
-        elevator = float(np.clip(elevator, -1.0, 1.0))
+        elevator = self._Kp_pitch * pitch_err + self._Kd_pitch * d_pitch
+        elevator = float(np.clip(elevator, -self._max_elevator, self._max_elevator))
 
-        speed_err = max(dist - 2.0, 0.0)
         thrust = float(np.clip(
             self._cruise_thrust + self._Kp_speed * speed_err, 0.0, 1.0
         ))
@@ -286,26 +270,43 @@ class TrajectoryTrackingBaselineController(BaselineController):
             return np.array([rudder, elevator], dtype=np.float32)
         return np.array([thrust, rudder, elevator], dtype=np.float32)
 
-    def _get_reference_position(self, env) -> np.ndarray:
-        """Extract the current target position on the trajectory."""
+    def _fallback_reference_errors(self, env) -> tuple[float, float, float]:
+        """Fallback for legacy trajectory envs without a LOS tracker."""
+        vehicle = env.vehicle
+        pos = vehicle.position
+        yaw = vehicle.attitude[2]
+        pitch = vehicle.attitude[1]
         traj = getattr(env, 'trajectory', None)
+        if traj is None:
+            traj = getattr(env, '_trajectory', None)
 
         if traj is not None and hasattr(traj, 'position'):
             sim_time = getattr(env, 'current_time', 0.0)
-            return np.asarray(traj.position(sim_time), dtype=np.float64)
+            ref_pos = np.asarray(traj.position(sim_time), dtype=np.float64)
 
-        if traj is not None and callable(traj):
+        elif traj is not None and callable(traj):
             sim_time = getattr(env, 'current_time', 0.0)
             duration = getattr(traj, 'duration', 100.0)
             t = min(sim_time, duration)
-            return np.asarray(traj(t / duration), dtype=np.float64)
+            ref_pos = np.asarray(traj(t / duration), dtype=np.float64)
 
-        if hasattr(env, 'waypoints') and env.waypoints is not None:
+        elif hasattr(env, 'waypoints') and env.waypoints is not None:
             wp_idx = getattr(env, '_current_waypoint_idx', 0)
             wp_idx = min(wp_idx, len(env.waypoints) - 1)
-            return np.asarray(env.waypoints[wp_idx], dtype=np.float64)
+            ref_pos = np.asarray(env.waypoints[wp_idx], dtype=np.float64)
 
-        return env.vehicle.position.copy()
+        else:
+            return 0.0, 0.0, 0.0
+
+        delta = ref_pos - pos
+        dist_xy = np.linalg.norm(delta[:2]) + 1e-8
+        desired_yaw = np.arctan2(delta[1], delta[0])
+        heading_err = yaw - desired_yaw
+        heading_err = np.arctan2(np.sin(heading_err), np.cos(heading_err))
+        desired_pitch = -np.arctan2(delta[2], dist_xy)
+        pitch_err = pitch - desired_pitch
+        pitch_err = np.arctan2(np.sin(pitch_err), np.cos(pitch_err))
+        return float(heading_err), float(pitch_err), 0.0
 
     def reset(self) -> None:
         self._prev_heading_err = 0.0
@@ -386,7 +387,7 @@ class DockingPIDBaselineController(BaselineController):
 
         # PID depth
         # NTNU convention: positive elevator → pitch down (nose down)
-        # depth_err = target_z - vehicle_z; positive → target deeper → need to pitch down → positive elevator
+        # depth_err > 0 means target is deeper, so command positive elevator.
         self._depth_integral += depth_err * self._dt
         self._depth_integral = np.clip(self._depth_integral, -5.0, 5.0)
         d_depth = (depth_err - self._prev_depth_err) / self._dt

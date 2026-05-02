@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "created": "2026-05-02",
+  "validation_status": "exploratory_ready",
+  "formal_env_validation_id": null,
+  "formal_claim_allowed": false,
+  "local_validation_evidence": {
+    "command": "python3 algorithms/residual_rl/validate_envs.py",
+    "result": "60/60 passed",
+    "date": "2026-05-01"
+  },
+  "known_warnings": [
+    "No analysis/env_validation/result/<env_validation_id>/ artifact exists yet.",
+    "Hover rough and TrajectoryTracking rough classical baselines still need tuning; treat as stress tests.",
+    "Quick runs and remote sanity may not support paper quantitative claims."
+  ],
+  "config_hashes": {
+    "residual_rl/pf_calm": "bdc851d0e2a1353a4a75db2a0b4e9bbab9139872f8caca86bcb97da136430330",
+    "residual_rl/pf_moderate": "c6ee5ba3bea1bee43cb5dcfb6821837913fef5047c30940fac81084d907387c0",
+    "residual_rl/pf_rough": "7bc3c892845e5ecbefe4e4542b3d23e0d7053dcce1d6995dbcf67df9b8e54551",
+    "residual_rl/hover_calm": "1dd92a8e0a3b9b81490e90cbddf8fee7489ee0e6055a08bfdab57c91176a8393",
+    "residual_rl/hover_moderate": "1c7d411ef1772de818687747df636d06a31497c21baf0c8f2577789c8fa5d8db",
+    "residual_rl/hover_strong": "bc105b7964f2054745f8bbe1d1f60bfff239822d4c2263a82222275376da808f",
+    "residual_rl/tt_calm": "5b1b4d2619cd2368a63660584bc89ad5e35bdb4c1eb8fa34045f382c43dc99ca",
+    "residual_rl/tt_moderate": "fd60601a410e649fa0d51dd253f1f1ef6f54d19322c7142eb57c3efeb1207b3b",
+    "residual_rl/tt_rough": "9c0c2151a900374a2e90ecf98240b4d1e41a6db0beb189b5b85a647fe0b564ef",
+    "residual_rl/tf_calm": "e80a09995af236712436fad14bda6e9d4a2ec75b14d53b51710c783883f40015",
+    "residual_rl/tf_moderate": "b220d557c014dc20aa5c4f97c96ea7d9f80f3400075534e10c76409f899f36ef",
+    "residual_rl/tf_rough": "a0a8120399209d1e01e6feb5de28a3119fee0757bc0eb91a72736b21a87bd70b"
+  }
+}

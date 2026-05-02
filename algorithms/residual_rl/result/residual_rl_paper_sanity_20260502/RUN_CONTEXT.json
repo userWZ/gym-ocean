@@ -1,0 +1,23 @@
+{
+  "run_id": "residual_rl_paper_sanity_20260502",
+  "created": "2026-05-02",
+  "status": "sanity_first",
+  "project": "gym_ocean_residual_rl",
+  "branch": "research/residual-rl",
+  "source_commit_at_creation": "ac6768a",
+  "workspace": "/Users/wangzihao/Projects/gym_ocean_residual_rl",
+  "purpose": "Lock Residual RL experiment contract and run remote sanity before full-budget paper matrix.",
+  "claim_boundary": "exploratory_only_until_formal_env_validation_and_multiseed_confirmation",
+  "local_preflight": {
+    "validate_envs": "60/60 passed on 2026-05-01",
+    "residual_wrapper_tests": "31 passed on 2026-05-01",
+    "baseline_quality_report": "algorithms/residual_rl/result/baseline_quality/20260501_233657/baseline_quality_report.md",
+    "path_following_calm_quick_summary": "algorithms/residual_rl/result/paper_summaries_20260501_234451.json"
+  },
+  "remote_target": {
+    "host": "ouc-server",
+    "remote_dir": "/disk1/all_users_sed/yangwj/gym_ocean_residual_rl",
+    "preferred_gpus": "0",
+    "reason": "5090 SSH closed during preflight; ouc-server has available RTX 3090 GPU 0/2."
+  }
+}

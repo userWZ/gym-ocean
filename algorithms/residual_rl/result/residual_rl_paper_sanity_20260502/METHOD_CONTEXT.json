@@ -1,0 +1,44 @@
+{
+  "method_family": "Residual RL for AUV control",
+  "active_tasks": [
+    "path_following",
+    "hover",
+    "trajectory_tracking",
+    "terrain_following"
+  ],
+  "parked_tasks": [
+    "docking"
+  ],
+  "methods": {
+    "pid": "Classical baseline selected per task by registry.",
+    "ppo": "Pure PPO from native action space.",
+    "res_ppo": "Additive residual PPO: u = u_base + alpha * delta_u_rl, alpha=0.3.",
+    "ar_ppo": "Adaptive residual PPO: policy action includes gate_raw; u = g*u_rl + (1-g)*u_base."
+  },
+  "default_seeds": [
+    42,
+    43,
+    44
+  ],
+  "quick_seed": 42,
+  "default_eval_episodes": 50,
+  "quick_eval_episodes": 10,
+  "baseline_quality": {
+    "ready": [
+      "path_following/calm",
+      "path_following/moderate",
+      "path_following/rough",
+      "hover/calm",
+      "hover/moderate",
+      "trajectory_tracking/calm",
+      "trajectory_tracking/moderate",
+      "terrain_following/calm",
+      "terrain_following/moderate",
+      "terrain_following/rough"
+    ],
+    "needs_tuning_or_stress": [
+      "hover/rough",
+      "trajectory_tracking/rough"
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+timestamp	commit	parent_commit	metric	metric_name	memory_gb	secondary	status	complexity_delta	seed	budget	log_path	description
+2026-05-01T23:44:51+08:00	ac6768a	unknown	388.7436	pid_return_mean	NA	success=1.0	completed	0	42	quick	local	PathFollowing calm local quick PID
+2026-05-01T23:44:51+08:00	ac6768a	unknown	319.2211	res_ppo_return_mean	NA	success=1.0	completed	0	42	quick	local	PathFollowing calm local quick Res-PPO
+2026-05-01T23:44:51+08:00	ac6768a	unknown	366.8584	ar_ppo_return_mean	NA	success=1.0	completed	0	42	quick	local	PathFollowing calm local quick AR-PPO

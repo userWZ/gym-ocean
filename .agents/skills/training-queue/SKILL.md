@@ -29,7 +29,12 @@ planned -> pending -> running -> completed
 
 DRL 队列额外要求：
 
+- 队列状态必须写入标准 result layout 的 `queue_state/queue_state.json`，不要写到 run
+  根目录的旧式 `queue_state.json`。
+- 每个队列 run 必须已有 `RUN_CONTEXT.json`、`METHOD_CONTEXT.json`、`ENV_DEPENDENCIES.json`、
+  `TRAINING_CONTRACT.md`、`EXPERIMENT_PLAN.md`、`reports/` 和 `index.json`。
 - 每个 job 记录 `env_validation_id` 或 inherited `ENV_DEPENDENCIES.json`。
 - 每个 job 声明 expected outputs：evaluation JSON、episode TSV、result summary 或 worker TSV。
-- 远程长任务必须配合 `runtime-watchdog` 和 `training-quality-monitor`。
+- 远程长任务必须配合 `experiment-automation-manager`、`runtime-watchdog` 和
+  `training-quality-monitor`。
 - 完成后进入 `verified-result-registry`，不要直接写 claim。

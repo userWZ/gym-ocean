@@ -2,7 +2,7 @@
 title: 训练研究 Skillpack 设计总结
 version: 1.0.0
 created: 2026-04-20
-updated: 2026-04-27
+updated: 2026-05-13
 author: Wang Zihao
 status: draft
 ---
@@ -68,25 +68,44 @@ autoresearch 的价值在于把 agent 的训练搜索空间压得足够小、真
 - 评估、分析、审计和 claim 结果默认写入 `algorithms/<algo>/result/`。
 - 训练流程应优先维护 `algorithms/<algo>/train.py` 和 `algorithms/<algo>/evaluate.py`。
 - 不应把算法实现重新放回 `gym_ocean/`。
+- artifact layout 是强制 contract；任何新实验、远程队列、automation、audit 或 claim
+  必须先满足 `artifact-layout-manager` 定义的标准文件树。
 
-因此，每个正式训练研究 run 推荐建立：
+因此，每个训练研究 run 必须建立：
 
 ```text
 algorithms/<algo>/result/<run_id>/
+├── RUN_CONTEXT.json
+├── METHOD_CONTEXT.json
+├── ENV_DEPENDENCIES.json
 ├── TRAINING_CONTRACT.md
 ├── EXPERIMENT_PLAN.md
+├── queue_manifest.yaml
+├── queue_state/
+│   └── queue_state.json
+├── remote_runs/
+├── evaluations/
+├── metrics/
+│   └── results_summary.json
+├── reports/
+│   ├── TRAINING_MONITOR.md
+│   └── AUTOMATION_STATE.json
+├── audit/
+│   ├── EXPERIMENT_AUDIT.md
+│   └── EXPERIMENT_AUDIT.json
+├── claims/
+│   └── CLAIMS_FROM_RESULTS.md
+├── verified_results.jsonl
+├── index.json
 ├── results.tsv
 ├── EXPERIMENT_TRACKER.tsv
 ├── PILOT_SEARCH_NOTES.md
 ├── PILOT_CANDIDATES.md
-├── CONFIRMATION_PLAN.md
-├── queue_manifest.yaml
-├── queue_state.json
-├── TRAINING_MONITOR.md
-├── EXPERIMENT_AUDIT.md
-├── EXPERIMENT_AUDIT.json
-└── CLAIMS_FROM_RESULTS.md
+└── CONFIRMATION_PLAN.md
 ```
+
+旧 run 缺少上述文件时，先 backfill 或降级为 legacy/exploratory，不直接创建 automation
+或正式 claim。
 
 ## 新增 Skill 结构
 
@@ -118,6 +137,7 @@ contract
 | `training-confirmation` | 把 pilot winner 升级为多 seed/full budget 验证 |
 | `training-queue` | 编排多 job、多 seed、多配置实验队列 |
 | `training-monitor` | 监控 NaN、发散、OOM、日志停滞和 GPU 状态 |
+| `experiment-automation-manager` | 管理 Codex heartbeat/cron 只读监控生命周期和 `AUTOMATION_STATE.json` |
 | `training-audit` | 审计实验完整性、结果真实性和 claim 范围 |
 | `training-result-to-claim` | 把实验结果映射成支持/部分支持/不支持的 claim |
 
@@ -155,7 +175,7 @@ Gym-Ocean 当前采用 skill-first：主要功能放在 `.agents/skills/`，主 
 | 实验规划 | `training-research-loop`, `training-contract`, `drl-experiment-bridge` |
 | 环境验证 | `env-validation-loop`, `env-trainability-gate`, `artifact-layout-manager` |
 | 短预算候选搜索 | `training-pilot-search`, `stable-baselines3-specialist`, `remote-experiment-runner` |
-| 监控 | `runtime-watchdog`, `training-quality-monitor`, `training-monitor` |
+| 监控 | `experiment-automation-manager`, `runtime-watchdog`, `training-quality-monitor`, `training-monitor` |
 | 消融和确认 | `training-confirmation`, `training-audit`, `rl-eval-auditor` |
 | claim 判断 | `verified-result-registry`, `training-result-to-claim` |
 

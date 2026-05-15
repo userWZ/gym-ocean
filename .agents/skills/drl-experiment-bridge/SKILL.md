@@ -7,6 +7,10 @@ description: >-
 
 # Gym-Ocean DRL Experiment Bridge
 
+> **Canonical sources：** artifact 门槛与五档 verifier mode 见
+> `.agents/skills/_shared/artifact-layout.md` §3；WRITE_SET 三档与角色分离见
+> `.agents/skills/_shared/write-set-policy.md`。
+
 ## 目标
 
 连接 `EXPERIMENT_PLAN.md` 与真实训练命令，避免好计划变成坏 GPU run。
@@ -25,6 +29,10 @@ description: >-
    - run log。
    - episode evidence。
    - `verify_research_artifacts.py --mode pilot` 通过或明确列出缺口。
+     Verifier 支持五档 mode (`quickrun|pilot|confirmation|claim|automation`)；正式 bridge
+     默认用 `pilot`，若用户只想做 exploratory quickrun（不需要 TRAINING_CONTRACT /
+     EXPERIMENT_PLAN / queue），可改用 `--mode quickrun`，但此后该 run 禁止写
+     `verified_results.jsonl`、`claims/` 或创建 automation。
 4. 生成或检查 `queue_manifest.yaml`。
 5. 先提交 sanity run，确认能 train/eval/write result。
 6. sanity 通过后才允许批量远程提交。

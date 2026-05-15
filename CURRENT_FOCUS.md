@@ -20,6 +20,10 @@ Gym-Ocean 现在同时承担两类职责：
 - `algorithms/<method>/result/<run_id>/`：评估、指标、审计、claim、verified registry 和轻量证据。
 - `scripts/remote_gpu/`：本地编排、远程 GPU/tmux 执行与日志查看。
 
+环境验证和训练 run 的目录结构是强制 contract。任何新实验、远程队列或 automation 监控
+都必须先进入 `artifact-layout-manager` 定义的标准 layout；旧 run 缺文件时先 backfill
+或降级为 legacy/exploratory，不直接写 claim。
+
 ## 2. 任务路由
 
 | 用户任务 | 优先读取/使用 | 默认边界 |
@@ -28,7 +32,7 @@ Gym-Ocean 现在同时承担两类职责：
 | 修改海流、地形、车辆动力学 | `gym_ocean/environment/`、`gym_ocean/vehicles/`、相关单元/集成测试 | 关注物理范围、seed 确定性和下游任务影响 |
 | 修改 YAML preset 或配置加载 | `gym_ocean/config/`、`yaml_master` | 训练引用新 preset 前需要环境验证或标记 exploratory |
 | baseline / Safe-RL / Residual-RL / PINN 训练与评估 | `algorithms/<method>/`、`training-research-loop`、`stable-baselines3-specialist` | 算法实现不放回 `gym_ocean/` |
-| 远程 GPU、tmux、整夜实验、队列监控 | `scripts/remote_gpu/`、`remote-experiment-runner`、`runtime-watchdog`、`training-quality-monitor` | 长训练优先远程运行，本地只做短 sanity |
+| 远程 GPU、tmux、整夜实验、队列监控 | `scripts/remote_gpu/`、`remote-experiment-runner`、`experiment-automation-manager`、`training-monitor`、`runtime-watchdog`、`training-quality-monitor` | 长训练优先远程运行，本地只做短 sanity；automation 只负责只读唤醒 |
 | 环境是否能支撑正式训练 claim | `env-validation-loop`、`env-trainability-gate`、`analysis/env_validation/result/` | 环境验证先于训练结论 |
 | 训练结果审计、数字引用、论文/报告 claim | `training-audit`、`verified-result-registry`、`training-result-to-claim` | 未注册到 `verified_results.jsonl` 的数字不得支撑正式 claim |
 | 渲染和可视化 | `gym_ocean/visualization/`、`pyvista_renderer` | 先定位渲染后端和可复现场景 |
@@ -44,6 +48,7 @@ subagent/并行代理时作为 prompt card 使用。
 - **evaluator 和 metric 不可随意漂移**：进入训练 contract 后，评估脚本、primary metric、success condition、环境 ground truth 不应被训练搜索自动修改。
 - **远程训练先 sanity**：远程长任务前先跑小预算 sanity，并记录命令、commit/worktree、日志和结果路径。
 - **保持证据轻量可同步**：跨 worktree 默认同步 `index.json`、`RUN_CONTEXT.json`、`ENV_DEPENDENCIES.json`、`metrics/results_summary.json`、`verified_results.jsonl`、audit 和 claim；不默认同步大 checkpoint、完整 TensorBoard、视频和长轨迹。
+- **标准 layout 先于 automation**：创建 heartbeat/cron 前必须有 `RUN_CONTEXT.json`、`METHOD_CONTEXT.json`、`ENV_DEPENDENCIES.json`、`TRAINING_CONTRACT.md`、`EXPERIMENT_PLAN.md`、`queue_manifest.yaml`、`queue_state/queue_state.json`、`reports/TRAINING_MONITOR.md`、`reports/AUTOMATION_STATE.json` 和 `index.json`。
 
 ## 4. 推荐入口文档
 

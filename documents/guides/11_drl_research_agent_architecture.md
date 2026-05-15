@@ -1,13 +1,20 @@
 ---
 title: Gym-Ocean DRL 工程研究 Agent 架构
-version: 1.0.0
+version: 1.1.0
 created: 2026-04-22
-updated: 2026-04-27
+updated: 2026-05-13
 author: Wang Zihao
 status: draft
 ---
 
 # Gym-Ocean DRL 工程研究 Agent 架构
+
+> **Canonical sources：** artifact layout / 字段 contract / verifier mode 见
+> `.agents/skills/_shared/artifact-layout.md`；verdict 词表见
+> `.agents/skills/_shared/verdicts.md`；failure 分类见
+> `.agents/skills/_shared/failure-taxonomy.md`；WRITE_SET 三档与角色分离见
+> `.agents/skills/_shared/write-set-policy.md`。本文是总设计与编排，规则细节以
+> shared references 为准。
 
 本文定义 Gym-Ocean 中面向深度强化学习工程研究的 skill-first agent / automation /
 artifact 体系。它不是单纯的训练脚本约定，而是一套完整的研究证据
@@ -128,6 +135,10 @@ Pilot execution skill path 只运行已批准候选，不直接编辑代码或�
 
 ## 3. Artifact Layout
 
+Artifact layout 是强制 contract。所有新环境验证、pilot、confirmation、ablation、
+远程队列和 automation 监控都必须使用本节结构。没有标准 layout 的旧 run 只能先
+backfill，或明确降级为 legacy/exploratory；不得直接进入 automation、audit 或正式 claim。
+
 ### 3.1 环境验证目录
 
 环境验证结果使用独立目录，避免混入算法训练结果：
@@ -197,12 +208,19 @@ algorithms/<method>/result/<run_id>/
 ├── EXPERIMENT_PLAN.md
 ├── queue_manifest.yaml
 ├── queue_state/
+│   └── queue_state.json
 ├── remote_runs/
 ├── evaluations/
 ├── metrics/
+│   └── results_summary.json
 ├── reports/
+│   ├── TRAINING_MONITOR.md
+│   └── AUTOMATION_STATE.json
 ├── audit/
+│   ├── EXPERIMENT_AUDIT.md
+│   └── EXPERIMENT_AUDIT.json
 ├── claims/
+│   └── CLAIMS_FROM_RESULTS.md
 ├── verified_results.jsonl
 └── index.json
 ```
@@ -215,6 +233,18 @@ algorithms/<method>/output/
 
 `result/<run_id>/` 只保存评估、摘要、索引和证据指针。大模型、checkpoint、完整
 TensorBoard、视频和长轨迹不默认复制进 result 目录，而是通过 artifact 指针引用。
+
+最小执行门槛：
+
+- 启动训练前：`RUN_CONTEXT.json`、`METHOD_CONTEXT.json`、`ENV_DEPENDENCIES.json`、
+  `TRAINING_CONTRACT.md`、`EXPERIMENT_PLAN.md`、`queue_manifest.yaml`、`index.json`
+  必须存在。
+- 创建 automation 前：`reports/TRAINING_MONITOR.md` 和
+  `reports/AUTOMATION_STATE.json` 必须存在或在同一批准 `WRITE_SET` 内初始化。
+- 解释 confirmation 前：`metrics/results_summary.json` 和 episode/evaluation evidence
+  必须存在。
+- 写 claim 前：`audit/EXPERIMENT_AUDIT.*`、`verified_results.jsonl` 和
+  `claims/CLAIMS_FROM_RESULTS.md` 必须存在，且 artifact verifier 通过。
 
 ## 4. Required Machine Interfaces
 
@@ -310,14 +340,49 @@ TensorBoard、视频和长轨迹不默认复制进 result 目录，而是通过 
 
 ### 4.5 `verified_results.jsonl`
 
-所有可写入 claim 的数字必须先进入 verified registry。每行一个数字：
+所有可写入 claim 的数字必须先进入 verified registry。字段 contract 的
+canonical source 是 `.agents/skills/_shared/artifact-layout.md` §4。
+
+**必需字段（verifier FAIL）**：
+
+```text
+id, run_id, metric, value, source_file, source_json_path,
+commit, config_hash, env_validation_id
+```
+
+**推荐字段（verifier WARN）**：
+
+```text
+seed, algo, scenario, direction, verified_at
+```
+
+每行一个数字：
 
 ```json
 {"id":"metric_001","run_id":"baseline_path_following_hard_pilot_20260422_a13f9c","env_validation_id":"env_path_following_hard_20260422_a13f9c","method":"baseline","algo":"sac","scenario":"path_following/benchmarks/hard_current_obstacles","seed":42,"metric":"mean_reward","value":890.4833505007476,"direction":"higher_is_better","source_file":"metrics/results_summary.json","source_json_path":"$.jobs[?algo=='sac'].mean_reward","commit":"...","config_hash":"sha256:...","verified_at":"2026-04-22T00:00:00+08:00"}
 ```
 
+`source_file + source_json_path` 一起构成**字段级可追溯**，而不只是文件级；
+`env_validation_id` 把数字钉死在一个已验证环境上，跨 env 的数字不可直接比较
+（参见 `.agents/skills/_shared/verdicts.md` §7）。
+
 `claims/CLAIMS_FROM_RESULTS.md` 只能引用 `verified_results.jsonl` 中存在的数字。
 如果数字未注册，claim verdict 必须是 `not_evaluable_yet` 或 `unsupported_due_to_integrity_concern`。
+
+### 4.5.1 五档 Verifier Mode
+
+`verify_research_artifacts.py --mode <mode>` 是唯一权威的 artifact schema 检查工具，
+支持以下 mode（详见 `.agents/skills/_shared/artifact-layout.md` §3）：
+
+| Mode | 最低门槛 | 适用 |
+| --- | --- | --- |
+| `quickrun` | `RUN_CONTEXT.json` + `index.json`，且 `RUN_CONTEXT.json.mode == "exploratory_quickrun"`；禁止非空 `verified_results.jsonl` / `claims/` / `AUTOMATION_STATE.json` | 探索性快速 run、看曲线、决定要不要 promote |
+| `pilot` | 上面 + METHOD_CONTEXT / ENV_DEPENDENCIES / TRAINING_CONTRACT / EXPERIMENT_PLAN / queue / metrics / monitor | autoresearch 风格短预算搜索 |
+| `confirmation` | 上面 + 非占位 metrics + episode evidence | 多 seed / full budget 正式验证；通过后再进入 audit |
+| `claim` | 上面 + audit JSON + 非空 verified_results（每条带 source_json_path + env_validation_id）+ claims + audit verdict 非 FAIL/BLOCKED | 写入论文 / 报告 / 组会的最终 verdict 入口 |
+| `automation` | RUN_CONTEXT + reports/AUTOMATION_STATE + monitor + index，且 `consecutive_failures < 3` | Codex heartbeat / cron 只读健康检查 |
+
+`status == "FAIL"` 时退出码 1，shell pipeline 应直接卡断 promotion / audit / claim。
 
 ### 4.6 `reports/TRAINING_MONITOR.md`
 
@@ -337,6 +402,30 @@ Action:
 - Continue monitoring / stop run / inspect failure / ingest results
 ```
 
+### 4.7 `reports/AUTOMATION_STATE.json`
+
+Codex heartbeat/cron 监控必须维护 automation 自身状态，避免远程 SSH、路径或日志失效后继续
+静默报平安。
+
+```json
+{
+  "run_id": "baseline_path_following_hard_pilot_20260422_a13f9c",
+  "automation_kind": "heartbeat",
+  "server": "5090",
+  "last_check_at": "2026-05-12T00:00:00+08:00",
+  "last_successful_check_at": "2026-05-12T00:00:00+08:00",
+  "consecutive_failures": 0,
+  "last_decision": "CONTINUE",
+  "last_log_size": 123456,
+  "last_result_mtime": "2026-05-12T00:00:00+08:00",
+  "blocked_reason": null,
+  "next_action": "check_again"
+}
+```
+
+`AUTOMATION_STATE.json` 不是实验结果来源；它只记录监控是否还可信。正式指标仍来自
+`metrics/results_summary.json`、evaluation evidence 和 `verified_results.jsonl`。
+
 ## 5. Skill-First 调用模型
 
 Gym-Ocean 的默认协作机制是 **skills 为主，subagents 为显式请求时的可选 prompt cards**。
@@ -344,7 +433,8 @@ Gym-Ocean 的默认协作机制是 **skills 为主，subagents 为显式请求�
 - `.agents/skills/*/SKILL.md` 是稳定触发入口，用于承载默认工作流、硬规则和产物约定。
 - `.agents/subagents/*.md` 不自动触发，也不替代 skill；只有用户明确要求 subagent/并行代理时才作为 delegation prompt 使用。
 - 主 agent 在没有明确 subagent 请求时，直接读取相关 skills 并完成任务。
-- 长时间远程监控优先由 `training-monitor`、`runtime-watchdog`、`training-quality-monitor` 等 skills 驱动；automation 只负责定时唤醒主线程。
+- 长时间远程监控优先由 `experiment-automation-manager`、`training-monitor`、
+  `runtime-watchdog`、`training-quality-monitor` 等 skills 驱动；automation 只负责定时唤醒主线程。
 
 Skills 负责流程纪律，不负责自动拥有副作用权限。
 
@@ -378,6 +468,7 @@ Gym-Ocean 对应的本地 reference 为
 | `env-validation-loop` | 环境验证总流程。 |
 | `env-trainability-gate` | random rollout + PPO/SAC 短训 smoke。 |
 | `drl-experiment-bridge` | 将 plan 转为 argparse/config/queue/sanity/remote submit。 |
+| `experiment-automation-manager` | 创建、更新、暂停和关闭只读 heartbeat/cron 监控，维护 `AUTOMATION_STATE.json`。 |
 | `runtime-watchdog` | SSH、tmux、GPU、log 增长、result 文件增长。 |
 | `training-quality-monitor` | reward、loss、eval、NaN、plateau、发散。 |
 | `failure-diagnosis` | 将失败归类为 runtime/training/environment/claim integrity。 |
@@ -411,7 +502,8 @@ ARIS 风格设计在本仓库中落到 skills，而不是 subagents。Subagent �
 
 - 规划使用 `training-research-loop`、`training-contract`、`drl-experiment-bridge`。
 - 执行使用 `remote-experiment-runner`、`training-pilot-search`、`training-queue`。
-- 监控使用 `runtime-watchdog`、`training-quality-monitor`、`training-monitor`。
+- 监控使用 `experiment-automation-manager`、`runtime-watchdog`、`training-quality-monitor`、
+  `training-monitor`。
 - 审计使用 `training-audit`、`rl-eval-auditor`、`verified-result-registry`、
   `training-result-to-claim`。
 
@@ -421,12 +513,21 @@ skill 决定；代码、配置和测试修改必须回到主 Codex 的 Engineeri
 
 ## 7. Automation
 
-Automation 只负责定时唤醒主线程，不是独立研究智能体。
+Automation 只负责定时唤醒主线程，不是独立研究智能体。Gym-Ocean 的监控逻辑必须落在
+`experiment-automation-manager` 和 monitor skills 中：
+
+```text
+automation = 闹钟
+skills = 判断逻辑
+artifacts = 记忆
+verdict / stop condition = 刹车
+```
 
 创建 automation 的条件：
 
 - 远程训练预计超过 10-15 分钟。
 - 有明确 `run_id`、server、GPU、result dir。
+- 有明确 remote run/log path 和预期输出文件。
 - heartbeat prompt 明确禁止启动新实验。
 
 Heartbeat 必须检查：
@@ -437,12 +538,22 @@ Heartbeat 必须检查：
 - `metrics/results_summary.json` 或 worker TSV。
 - GPU util/memory。
 - OOM、NaN、Traceback、stale log、missing result。
+- `reports/AUTOMATION_STATE.json` 中的连续失败次数、最后成功检查时间和阻塞原因。
 
 Heartbeat 必须停止的条件：
 
-- 全部完成：写 summary，更新 `TRAINING_MONITOR.md`，删除 automation。
-- 明确失败：通知用户，保留证据，删除或改成 repair heartbeat。
-- 当前环境无 SSH 权限：通知用户并删除 automation，避免重复无效检查。
+- 全部完成：写 summary，更新 `reports/TRAINING_MONITOR.md` 和
+  `reports/AUTOMATION_STATE.json`，删除或关闭 automation。
+- 明确失败：通知用户，保留证据，暂停或关闭 automation。
+- 当前环境无 SSH 权限、远程路径不可读或连续 3 次检查失败：写入 `blocked_reason`，
+  通知用户并暂停/关闭 automation，避免重复无效检查。
+
+Heartbeat 永远禁止：
+
+- 启动新实验。
+- 同步代码。
+- 修改代码、配置、测试、evaluator、metric、success condition 或环境定义。
+- 写正式 claim。
 
 ## 8. Failure Taxonomy
 

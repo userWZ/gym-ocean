@@ -10,6 +10,11 @@ description: >-
 
 # Gym-Ocean DRL Research Loop
 
+> **Canonical sources:** artifact 与字段 contract 见 `.agents/skills/_shared/artifact-layout.md`；
+> verdict 词表见 `.agents/skills/_shared/verdicts.md`；failure 分类见 `.agents/skills/_shared/failure-taxonomy.md`；
+> WRITE_SET 三档与角色分离见 `.agents/skills/_shared/write-set-policy.md`。
+> 本 SKILL.md 是流程与阶段编排入口，规则细节以 shared references 为准。
+
 ## 目标
 
 Gym-Ocean 既是 Gymnasium 环境仓库，也是 DRL 算法实验仓库。任何训练结论都必须同时
@@ -29,6 +34,8 @@ training contract -> bridge/preflight -> sanity -> baseline
 
 - 实验相关请求默认是 Plan Only：除非用户明确批准执行和 `WRITE_SET`，不得创建文件、
   生成脚本、提交远程任务或启动训练。
+- 所有环境验证和训练实验必须先进入 `artifact-layout-manager` 定义的标准目录结构；
+  不允许临时自造 result 目录、散落日志或只保留远程 tmux 状态。
 - 环境验证先于训练结论。
 - `autoresearch` 风格 pilot 只负责发现候选。
 - ARIS 风格 confirmation/audit/result-to-claim 才能把候选升级为可防守证据。
@@ -60,6 +67,15 @@ Plan Only -> Dry Run -> Execute With Approved WRITE_SET
 - Plan Only：只输出目标、命令、远程机器、artifact plan、临时产物和清理策略。
 - Dry Run：只允许读取文件、检查已有 CLI、检查远程状态和运行 `--dry-run`。
 - Execute：必须有用户明确批准的 `WRITE_SET`。只能写入 `WRITE_SET` 中的路径。
+
+`artifact plan` 必须列出将创建或更新的标准文件，至少包括：
+
+- 环境验证：`ENV_CONTEXT.json`、`ENV_CONTRACT.md`、`rollout_checks/`、
+  `trainability_smoke/`、`reports/`、`audit/` 和 `index.json`。
+- 训练 run：`RUN_CONTEXT.json`、`METHOD_CONTEXT.json`、`ENV_DEPENDENCIES.json`、
+  `TRAINING_CONTRACT.md`、`EXPERIMENT_PLAN.md`、`queue_manifest.yaml`、
+  `queue_state/queue_state.json`、`metrics/results_summary.json`、`reports/`、
+  `audit/`、`claims/`、`verified_results.jsonl` 和 `index.json`。
 
 未获批准时禁止：
 
@@ -112,7 +128,8 @@ Why execution cannot continue safely:
 3. 若任务涉及 `config/` YAML 层级覆盖，同时使用 `yaml_master`；训练引用新 preset 前必须有
    环境验证记录或明确标记 exploratory。
 4. 若任务涉及远程 GPU、tmux、overnight 队列或用户明确说不要本地训练，同时使用
-   `remote-experiment-runner`、`runtime-watchdog` 和 `training-quality-monitor`。
+   `remote-experiment-runner`、`experiment-automation-manager`、`runtime-watchdog` 和
+   `training-quality-monitor`。
 5. 若任务涉及 PPO/SAC/TD3/DDPG、VecEnv、action noise、EvalCallback 或 seed，可同时使用
    `stable-baselines3-specialist`。
 6. 若任务涉及 success_rate、termination、reward/eval 不一致，使用 `rl-eval-auditor`。
@@ -154,14 +171,26 @@ Why execution cannot continue safely:
 - `EXPERIMENT_TRACKER.tsv`：正式实验状态表。
 - `PILOT_SEARCH_NOTES.md` 与 `PILOT_CANDIDATES.md`：pilot 经验和待确认候选。
 - `CONFIRMATION_PLAN.md`：多 seed / full budget 验证与消融矩阵。
-- `queue_manifest.yaml` 与 `queue_state.json`：多 job 队列配置和状态。
-- `TRAINING_MONITOR.md`：训练健康检查记录。
-- `EXPERIMENT_AUDIT.md` / `.json`：完整性审计。
-- `CLAIMS_FROM_RESULTS.md`：结果到 claim 的 verdict。
+- `queue_manifest.yaml` 与 `queue_state/queue_state.json`：多 job 队列配置和状态。
+- `reports/TRAINING_MONITOR.md`：训练健康检查记录。
+- `reports/AUTOMATION_STATE.json`：Codex heartbeat/cron 监控状态、连续失败次数、最后决策和阻塞原因。
+- `audit/EXPERIMENT_AUDIT.md` / `audit/EXPERIMENT_AUDIT.json`：完整性审计。
+- `claims/CLAIMS_FROM_RESULTS.md`：结果到 claim 的 verdict。
 - `verified_results.jsonl`：claim 可引用数字的唯一可信来源。
 - `index.json`：run 的机器可读入口。
 
-模板在本 skill 的 `templates/` 目录；确定性脚本在 `scripts/` 目录。
+以上不是建议目录，而是默认强制 layout。旧 run 缺失这些文件时，先 backfill 或显式降级为
+legacy/exploratory；不要在旧 layout 上继续创建 automation、audit 或正式 claim。
+
+模板在本 skill 的 `templates/` 目录；初始化训练 run 时优先从模板复制
+`RUN_CONTEXT.json`、`METHOD_CONTEXT.json`、`ENV_DEPENDENCIES.json`、`EXPERIMENT_PLAN.md`、
+`queue_manifest.yaml`、`queue_state.json`、`AUTOMATION_STATE.json`、`index.json`、
+`results_summary.json` 和相关 Markdown/TSV 文件；复制时必须放入标准位置，例如
+`queue_state.json` -> `queue_state/queue_state.json`、
+`AUTOMATION_STATE.json` -> `reports/AUTOMATION_STATE.json`、
+`results_summary.json` -> `metrics/results_summary.json`，再填入真实路径、commit、seed、
+server 和指标。确定性脚本在
+`scripts/` 目录。
 
 ## 跨 Skill 集成门槛
 
@@ -175,15 +204,55 @@ Why execution cannot continue safely:
 - backfill path：旧 run 缺证据时有修复或降级路径。
 - verifier：进入 claim 前有确定性校验命令。
 
-最小 verifier：
+最小 verifier 支持五档 mode：
 
 ```bash
 python .agents/skills/training-research-loop/scripts/verify_research_artifacts.py \
   --run-dir algorithms/<method>/result/<run_id> \
-  --mode claim
+  --mode quickrun|pilot|confirmation|claim|automation
 ```
 
+各 mode 的最低 artifact 门槛见 `.agents/skills/_shared/artifact-layout.md` §3。
+`status == "FAIL"` 时退出码为 1，pipeline 应直接卡断后续阶段。
+
 ## 阶段流程
+
+### Phase Q：Exploratory Quickrun（可选，新增）
+
+适用于"先跑个 PPO 看曲线"、"测试任务能否 step"、"看 reward 量级"等探索性场景，
+避免完整 contract 门槛劝退后被用户私下绕过。
+
+最低门槛：
+
+```text
+algorithms/<method>/result/<run_id>/
+├── RUN_CONTEXT.json   ("mode": "exploratory_quickrun" + run_id + 简短描述)
+└── index.json
+```
+
+允许：
+
+- 跑训练、看 reward / loss / success_rate 曲线
+- 在 result 目录写 scratch JSON / 临时 plot
+- 决定要不要 promote 成 pilot
+
+禁止：
+
+- 写非空 `verified_results.jsonl`
+- 创建 `reports/AUTOMATION_STATE.json` / 任何 automation
+- 写 `claims/`
+- 把 quickrun 数字写入论文 / 报告 / 组会 PPT
+
+verifier：
+
+```bash
+python .agents/skills/training-research-loop/scripts/verify_research_artifacts.py \
+  --run-dir algorithms/<method>/result/<run_id> \
+  --mode quickrun
+```
+
+需要升级时：去掉 `RUN_CONTEXT.json.mode` 字段或改为正式值，补齐 pilot 最低门槛文件，
+再跑 `--mode pilot` 通过后进入 Phase T1。
 
 ### Phase E0：Environment Contract
 
@@ -241,6 +310,9 @@ python .agents/skills/training-research-loop/scripts/verify_research_artifacts.p
   --run-dir algorithms/<algo>/result/<run_id> \
   --mode pilot
 ```
+
+如果 verifier 报缺标准目录或标准文件，不要继续启动训练或解释结果；先让
+`artifact-layout-manager` backfill layout，或向用户请求批准新的 `WRITE_SET`。
 
 ### Phase T1：Bridge And Baseline
 
@@ -333,7 +405,7 @@ seed policy：
 队列必须持久化：
 
 - `queue_manifest.yaml`：计划。
-- `queue_state.json`：状态机。
+- `queue_state/queue_state.json`：状态机。
 - per-job log：stdout/stderr。
 - expected output：JSON/CSV 可解析结果。
 
@@ -342,7 +414,15 @@ seed policy：
 - `runtime-watchdog`：SSH、tmux、GPU、log growth、result file growth、OOM、stale session。
 - `training-quality-monitor`：reward、loss、eval metric、success_rate、NaN/Inf、plateau、发散。
 
-每次监控必须追加到 `reports/TRAINING_MONITOR.md` 或当前 run 的 `TRAINING_MONITOR.md`。
+长任务、overnight run 或预计超过 10-15 分钟的远程训练，使用 `experiment-automation-manager`
+创建或维护 Codex heartbeat/cron。automation 只负责定时唤醒，不负责研究决策。每次唤醒必须：
+
+1. 读取 `RUN_CONTEXT.json`、`TRAINING_CONTRACT.md`、`ENV_DEPENDENCIES.json` 和
+   `reports/AUTOMATION_STATE.json`。
+2. 执行只读 runtime 和 quality 检查。
+3. 追加到 `reports/TRAINING_MONITOR.md`。
+4. 更新 `reports/AUTOMATION_STATE.json`。
+5. 在 `COMPLETED`、`STOP`、`INSPECT` 或 `BLOCKED` 时通知主 Codex，停止、暂停或降频 automation。
 
 监控返回五类判断：
 
@@ -351,6 +431,14 @@ seed policy：
 - `STOP`：NaN/Inf、反复发散、OOM loop、进程死、日志停滞等。
 - `INSPECT`：需要主 agent 或用户判断。
 - `COMPLETED`：全部 job 完成，进入 result ingest/audit。
+
+automation 硬边界：
+
+- 不启动新实验。
+- 不同步代码。
+- 不修改代码、配置、evaluator、metric、success condition、环境定义或 claim 数字来源。
+- 不写正式 claim。
+- 不隐藏 automation 自身失败；连续 3 次 SSH/权限/路径失败时写入 `blocked_reason`。
 
 ### Phase T6：Integrity Audit
 
@@ -389,7 +477,7 @@ seed policy：
 只允许写证据支持的结论。一个短预算正结果不能写成 “robust / general / comprehensive / SOTA”。
 未进入 `verified_results.jsonl` 的数字不能写入 claim。环境 verdict 为 `failed` 或
 `exploratory_only` 时，正式算法 claim 必须降级。
-写 `CLAIMS_FROM_RESULTS.md` 前必须运行 `verify_research_artifacts.py --mode claim`；
+写 `claims/CLAIMS_FROM_RESULTS.md` 前必须运行 `verify_research_artifacts.py --mode claim`；
 失败则先补 evidence 或把 verdict 降级。
 
 ## Subagent 兼容说明

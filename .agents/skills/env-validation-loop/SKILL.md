@@ -15,6 +15,8 @@ description: >-
 
 默认只规划，不落盘。除非用户明确批准 `WRITE_SET`，不得创建
 `analysis/env_validation/result/<env_validation_id>/`、不得生成 helper `.py`、不得提交远程任务。
+环境验证目录必须符合 `artifact-layout-manager` 的标准 layout；非标准目录不得被训练 run
+引用为正式 evidence。
 环境验证执行阶段不允许写额外代码；缺少验证入口、配置错误或环境 bug 时，输出
 `ENGINEERING_HANDOFF` 并停止。
 
@@ -65,10 +67,15 @@ analysis/env_validation/result/<env_validation_id>/
 ├── ENV_CONTRACT.md
 ├── config_snapshot/
 ├── rollout_checks/
+│   ├── random_policy_summary.json
+│   └── random_policy_episodes.tsv
 ├── trainability_smoke/
+│   └── results_summary.json
 ├── metrics/
 ├── reports/
+│   └── ENV_VALIDATION_REPORT.md
 ├── audit/
+│   └── ENV_AUDIT.json
 └── index.json
 ```
 
@@ -77,6 +84,7 @@ analysis/env_validation/result/<env_validation_id>/
 - 环境 verdict 为 `failed` 时，不允许启动正式训练 claim。
 - verdict 为 `exploratory_only` 时，训练只能用于调试或 pilot。
 - 训练 run 必须通过 `ENV_DEPENDENCIES.json` 引用环境验证结果。
+- `index.json` 是训练 run 解析环境验证的入口；缺少时必须 backfill 或降级为 exploratory。
 - 不要用训练 reward 反推环境正确性；环境正确性必须有独立证据。
 - 禁止默认在全局 `analysis/env_validation/scripts/` 创建 task-specific `.py`。
 - 禁止默认保留 `model.zip`、checkpoint、TensorBoard、视频、长轨迹和完整大日志副本。

@@ -30,9 +30,16 @@ description: >-
 4. 代码只在本机修改；远程设备只做验证和完整实验。实验 runner 不能在本地或远程新增/修改代码。
 5. 本地未提交改动不会进入远程实验；需要远程运行的代码必须先提交并推送到 Gitee。
 6. 远程命令前会设置 `PATH=<auv env>/bin:$PATH`、`PYTHONPATH=$PWD`、`PYTHONUNBUFFERED=1` 和 `CUDA_VISIBLE_DEVICES`。
-7. 训练产物仍写入 `algorithms/<algo>/output/`，评估结果仍写入 `algorithms/<algo>/result/`。调度日志写入远程 `.remote_runs/<run_id>/`。
-8. 新 DRL layout 下，优先写入或同步 `queue_state/`、`remote_runs/`、`metrics/results_summary.json`、`ENV_DEPENDENCIES.json` 和 `verified_results.jsonl` 的轻量证据。
-9. 完成后查看 `status`、`tail` 和算法目录下的输出，明确说明 run id、服务器、命令、产物路径、是否通过 sanity/audit。
+7. 训练产物仍写入 `algorithms/<method>/output/`，评估、摘要、审计和 claim 证据必须写入
+   `algorithms/<method>/result/<run_id>/` 的标准 artifact layout。调度日志写入
+   `remote_runs/` 和远程 `.remote_runs/<run_id>/` 路径指针。
+8. 提交远程任务前，必须确认或初始化 `RUN_CONTEXT.json`、`METHOD_CONTEXT.json`、
+   `ENV_DEPENDENCIES.json`、`TRAINING_CONTRACT.md`、`EXPERIMENT_PLAN.md`、
+   `queue_manifest.yaml`、`queue_state/queue_state.json`、`reports/TRAINING_MONITOR.md`、
+   `reports/AUTOMATION_STATE.json` 和 `index.json`。
+9. 远程长任务提交后，如预计超过 10-15 分钟，交给 `experiment-automation-manager`
+   创建只读 heartbeat/cron 监控；监控只读检查，不启动新实验。
+10. 完成后查看 `status`、`tail` 和算法目录下的输出，明确说明 run id、服务器、命令、产物路径、是否通过 sanity/audit。
 
 ## 常用命令
 
@@ -67,5 +74,7 @@ python3 scripts/remote_gpu/remote_experiment.py tail 5090 <run_id>
 - 禁止绕过 Git/Gitee 同步代码；远程目录只对齐到已提交 HEAD。
 - 不要让 `2080ti` 承担长时间稳定运行或高显存任务；即使 tmux 可用，它仍主要用于轻量验证和小预算实验。
 - 多 worktree 时，让脚本根据当前本地 worktree 名自动映射远程目录；映射失败才使用 `--remote-dir`。
-- 远程长任务提交后应创建 heartbeat 监控；heartbeat 只读检查，不启动新实验。
+- 远程长任务提交后应使用 `experiment-automation-manager` 创建 heartbeat/cron 监控；heartbeat 只读检查，不启动新实验。
 - 不要默认同步大模型、checkpoint、完整 TensorBoard、视频和长轨迹；跨 worktree 默认只拉取 result summary、audit、claim 和 verified result。
+- 不要把远程 `.remote_runs/<run_id>/` 当作唯一实验记录；它只能作为日志/运行指针，
+  本地标准 result layout 才是审计和 claim 的入口。

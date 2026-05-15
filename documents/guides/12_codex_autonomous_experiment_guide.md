@@ -2,7 +2,7 @@
 title: Codex 自动实验使用指南
 version: 1.0.0
 created: 2026-04-22
-updated: 2026-04-27
+updated: 2026-05-13
 author: Wang Zihao
 status: draft
 ---
@@ -35,6 +35,10 @@ training contract -> sanity -> baseline -> pilot -> confirmation -> audit -> cla
 - 长训练、多 seed、overnight 和 GPU 密集实验默认在远程机器运行，本地只做编排。
 - 默认不落盘、不启动实验。除非用户明确批准 `WRITE_SET`，Codex 只能规划、dry-run
   和检查已有状态。
+- 实验目录结构是强制 contract：环境验证必须写入
+  `analysis/env_validation/result/<env_validation_id>/`，训练实验必须写入
+  `algorithms/<method>/result/<run_id>/`，并包含标准 context、contract、queue、
+  metrics、reports、audit、claims、registry 和 `index.json`。
 
 ## 0. 默认安全流程
 
@@ -55,7 +59,7 @@ Plan Only -> Dry Run -> Execute With Approved WRITE_SET
 2. 使用已有入口或缺口
 3. 预计命令
 4. 预计远程机器
-5. 预计写入文件清单
+5. 标准 artifact layout 和预计写入文件清单
 6. 必须保留的 evidence
 7. 临时产物和清理策略
 8. 需要用户批准的 WRITE_SET
@@ -77,6 +81,7 @@ Plan Only -> Dry Run -> Execute With Approved WRITE_SET
 批准执行。
 WRITE_SET 仅限：
 - analysis/env_validation/result/<env_validation_id>/
+- algorithms/<method>/result/<run_id>/
 - 远程 <worktree>/.remote_runs/<run_id>/
 
 禁止新增 .py 文件。
@@ -97,6 +102,9 @@ algorithms/*/result/
 ```
 
 除非用户逐项批准。
+
+执行前 Codex 必须用 `artifact-layout-manager` 检查或初始化标准目录。缺少标准文件时，
+不得启动训练、创建 queue、创建 automation 或解释结果。
 
 ### 0.4 默认禁止产物
 
@@ -158,6 +166,59 @@ Why execution cannot continue safely:
 `tdd_guardian`、`yaml_master` 或普通代码编辑能力修复问题。训练侧 pilot 候选也遵守
 这个边界：主 Codex 可以在批准的 editable tuning surface 内实现候选，pilot execution
 skill path 只能运行已批准候选。修复或候选提交完成后，再回到实验执行流程。
+
+### 0.6 Codex Automation 监控模型
+
+Codex automation 只负责定时唤醒，不负责研究判断。Gym-Ocean 的长期实验监控固定采用：
+
+```text
+automation = 闹钟
+skills = 判断逻辑
+artifacts = 记忆
+verdict / stop condition = 刹车
+```
+
+创建 heartbeat/cron 前，必须先有：
+
+```text
+1. run_id
+2. server / GPU
+3. result dir
+4. remote run id 或 remote log path
+5. 预期输出文件
+6. 监控间隔
+7. 停止/阻塞条件
+```
+
+automation 每次唤醒后只允许：
+
+```text
+1. 读取 RUN_CONTEXT、TRAINING_CONTRACT、ENV_DEPENDENCIES、index。
+2. 调用 remote_experiment status/tail 或只读 SSH 检查。
+3. 使用 runtime-watchdog 判断进程健康。
+4. 使用 training-quality-monitor 判断学习信号。
+5. 使用 training-monitor 汇总 CONTINUE/WAIT/STOP/INSPECT/COMPLETED。
+6. 追加 reports/TRAINING_MONITOR.md。
+7. 更新 reports/AUTOMATION_STATE.json。
+```
+
+automation 禁止：
+
+```text
+1. 启动新实验。
+2. 同步代码。
+3. 修改代码、配置、测试、evaluator、metric、success condition 或环境定义。
+4. 删除远程产物。
+5. 写正式 claim。
+6. 扩大预算或新增研究方向。
+```
+
+如果 run 没有 `reports/TRAINING_MONITOR.md` 或 `reports/AUTOMATION_STATE.json`，
+先 backfill 标准 layout；不要写旧式根目录 monitor 文件。
+
+连续 3 次 SSH、权限、路径或状态读取失败时，必须写入 `blocked_reason`，通知用户并暂停或关闭
+automation。全部完成时，关闭 automation，并建议进入 `verified-result-registry` 和
+`training-audit`。
 
 ## 1. 一句话启动方式
 
@@ -380,7 +441,7 @@ observation、action scaling 或难度配置问题。
 进入 overnight autonomous loop 规划模式。
 
 今晚你可以规划最多 <N> 轮实验，每轮必须基于上一轮结果选择下一步。
-先输出 heartbeat 监控计划和 WRITE_SET，批准后才创建 automation 或提交任务。
+先输出 heartbeat/cron 监控计划和 WRITE_SET，批准后才创建 automation 或提交任务。
 
 检查内容：
 - remote_experiment status
@@ -388,14 +449,40 @@ observation、action scaling 或难度配置问题。
 - GPU memory/utilization
 - queue_state
 - metrics/results_summary.json
+- reports/AUTOMATION_STATE.json
 - OOM、NaN、Traceback、日志停滞、result 文件不增长
 
 规则：
 1. 不启动超出预算的新方向。
-2. 单个 worker 健康运行时只记录 WAIT/CONTINUE。
-3. 发现 OOM/NaN/Traceback/stale session 时 STOP 或 INSPECT。
-4. 全部完成后汇总每个算法-任务的 mean_reward、success_rate、失败项、
+2. automation 只负责唤醒；判断必须交给 training-monitor。
+3. 单个 worker 健康运行时只记录 WAIT/CONTINUE。
+4. 发现 OOM/NaN/Traceback/stale session 时 STOP 或 INSPECT。
+5. 连续 3 次无法读取远程状态时写入 blocked_reason 并暂停/关闭 automation。
+6. 全部完成后汇总每个算法-任务的 mean_reward、success_rate、失败项、
    产物路径和下一步建议。
+```
+
+### 2.9 单独监控 Automation 模板
+
+用于已经有远程 run，只想让 Codex 定时监控。
+
+```text
+使用 experiment-automation-manager、training-monitor、runtime-watchdog、
+training-quality-monitor，为 run_id=<run_id> 创建只读监控。
+
+输入：
+- server: <5090 / ouc-server / 2080ti>
+- result dir: algorithms/<method>/result/<run_id>/
+- remote run/log path: <path>
+- expected outputs: queue_state, metrics/results_summary.json, evaluation JSON/TSV
+
+规则：
+1. automation 只负责定时唤醒。
+2. 每次检查追加 reports/TRAINING_MONITOR.md。
+3. 每次检查更新 reports/AUTOMATION_STATE.json。
+4. 禁止启动新实验、同步代码、修改代码/配置/evaluator/metric/环境定义。
+5. COMPLETED 时关闭 automation，并建议进入 verified-result-registry 和 training-audit。
+6. 连续 3 次检查失败时写 blocked_reason，通知我并暂停/关闭 automation。
 ```
 
 ## 3. 权限分层
@@ -531,6 +618,7 @@ algorithms/<method>/result/<run_id>/
   evaluations/
   metrics/results_summary.json
   reports/TRAINING_MONITOR.md
+  reports/AUTOMATION_STATE.json
   audit/EXPERIMENT_AUDIT.json
   claims/
   verified_results.jsonl
@@ -582,7 +670,7 @@ Codex 应在以下情况停止或请求人工判断：
 | 正式验证 | “把 pilot winner 升级为 confirmation，多 seed + audit” | `training-confirmation`, `training-audit` |
 | 写结论 | “从 verified_results 生成 result-to-claim verdict” | `verified-result-registry`, `training-result-to-claim` |
 | 环境改进 | “根据实验诊断 task env，但修改前先给 patch plan” | `env_architect`, `yaml_master`, `tdd_guardian` |
-| 整夜监控 | “创建 heartbeat，每 30 分钟检查状态，不启动新方向” | `runtime-watchdog`, `training-quality-monitor` |
+| 整夜监控 | “创建 heartbeat，每 30 分钟检查状态，不启动新方向” | `experiment-automation-manager`, `training-monitor`, `runtime-watchdog`, `training-quality-monitor` |
 
 ## 9. Subagent 兼容说明
 

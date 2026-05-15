@@ -53,8 +53,22 @@
 - Simplicity policy:
 
 ## Gym-Ocean Paths
-- Training output: `algorithms/<algo>/output/<run_id>/`
-- Result / audit output: `algorithms/<algo>/result/<run_id>/`
+- Training output: `algorithms/<method>/output/<run_id>/`
+- Result / audit output: `algorithms/<method>/result/<run_id>/`
+- Required result layout:
+  - `RUN_CONTEXT.json`
+  - `METHOD_CONTEXT.json`
+  - `ENV_DEPENDENCIES.json`
+  - `EXPERIMENT_PLAN.md`
+  - `queue_manifest.yaml`
+  - `queue_state/queue_state.json`
+  - `metrics/results_summary.json`
+  - `reports/TRAINING_MONITOR.md`
+  - `reports/AUTOMATION_STATE.json`
+  - `audit/`
+  - `claims/`
+  - `verified_results.jsonl`
+  - `index.json`
 
 ## Claim Boundary
 Pilot results may suggest candidates only. Claims require confirmation, ablation, and audit.

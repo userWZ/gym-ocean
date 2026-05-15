@@ -106,10 +106,13 @@ python3 scripts/remote_gpu/remote_experiment.py submit 5090 --name sanity --sync
 - 环境验证先于训练结论：正式训练 claim 必须引用 `env_validation_id` 或明确说明当前证据仅限 exploratory。
 - Pilot search 只负责发现候选，不能直接支撑“方法有效”“鲁棒提升”“任务已解决”等正式 claim。
 - 进入 training contract 后，evaluator、primary metric、success condition、环境 ground truth、已冻结配置不应被训练搜索自动修改。
-- 每个正式训练 run 应维护 `RUN_CONTEXT.json`、`METHOD_CONTEXT.json`、`ENV_DEPENDENCIES.json`、`TRAINING_CONTRACT.md`、`metrics/results_summary.json`、`audit/`、`claims/` 和 `verified_results.jsonl`。
+- 实验目录结构是强制 contract，不是建议：环境验证必须写入 `analysis/env_validation/result/<env_validation_id>/`，训练实验必须写入 `algorithms/<method>/result/<run_id>/`，并遵守 `artifact-layout-manager` 定义的标准文件树。
+- 每个环境验证 run 必须维护 `ENV_CONTEXT.json`、`ENV_CONTRACT.md`、`config_snapshot/`、`rollout_checks/`、`trainability_smoke/`、`metrics/`、`reports/`、`audit/` 和 `index.json`。
+- 每个训练 run 必须维护 `RUN_CONTEXT.json`、`METHOD_CONTEXT.json`、`ENV_DEPENDENCIES.json`、`TRAINING_CONTRACT.md`、`EXPERIMENT_PLAN.md`、`queue_manifest.yaml`、`queue_state/queue_state.json`、`metrics/results_summary.json`、`reports/TRAINING_MONITOR.md`、`reports/AUTOMATION_STATE.json`、`audit/`、`claims/`、`verified_results.jsonl` 和 `index.json`。
 - 所有可写入论文、报告或结论的数字必须能追溯到 source file、seed、config hash、commit 和 `verified_results.jsonl`。
 - 审计或 claim 判断优先使用 `training-audit`、`rl-eval-auditor`、`verified-result-registry` 和 `training-result-to-claim`。
-- 关键 skill 衔接不能只靠自然语言提醒；训练 run 进入审计或 claim 前应有明确 artifact、原始 evidence path 和 verifier 结果。
+- 关键 skill 衔接不能只靠自然语言提醒；训练 run 进入执行、监控、审计或 claim 前应有明确 artifact、原始 evidence path 和 verifier 结果。
+- 非标准 layout 的旧 run 必须先 backfill 或降级为 legacy/exploratory；不得直接创建 automation 或正式 claim。
 
 ## 8. 文档规则
 

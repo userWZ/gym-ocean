@@ -22,7 +22,6 @@ env:
 
 task_config:
   spawn_center: [0, 0, -4]
-  target_position: [0, 0, -4]
   obstacles:
     preset: custom
     count: 8

@@ -5,9 +5,15 @@ task: path_following
 
 rewards:
   - tracking
+  - waypoint_bonus
+  - attitude
+  - collision
 
 reward_weights:
   tracking: 1.0
+  waypoint_bonus: 1.0
+  attitude: 1.0
+  collision: 1.0
 
 task_config:
   path:

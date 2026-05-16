@@ -13,24 +13,21 @@ task: path_following
 # 添加避障奖励
 rewards:
   - tracking
-  - obstacle_avoidance
-  - roll_stability
-  - smoothness
+  - waypoint_bonus
+  - attitude
+  - collision
 
 reward_weights:
-  tracking: 0.6
-  obstacle_avoidance: 0.4
-  roll_stability: 1.0
-  smoothness: 0.1         # 动作平滑度惩罚
+  tracking: 1.0
+  waypoint_bonus: 1.0
+  attitude: 1.0
+  collision: 1.0
 
-# 奖励参数
 reward_configs:
   tracking:
     k_cross_track: 0.0
     k_heading: 2.0
-    k_pitch: 2.0
     k_progress: 0.0
-    k_smoothness: 0.1     # 动作变化惩罚
 
 env:
 

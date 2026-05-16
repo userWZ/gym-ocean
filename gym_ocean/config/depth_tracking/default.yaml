@@ -1,14 +1,22 @@
-# DepthTrackingEnv 默认配置（锯齿形剖面）
+# DepthTracking 默认配置（锯齿形剖面）。
+#
+# 该文件只作为保守可启动默认环境。正式训练难度、benchmark 或论文实验
+# 应使用专门 preset，并通过 env_validation_id 固化证据。
 task: depth_tracking
+energy_enabled: true
 
 env:
-  current: moderate
+  current:
+    preset: moderate
   terrain:
     preset: flat
     base_depth: -60.0
   bounds:
     x: [-200, 200]
     y: [-200, 200]
+    z: [-80, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
 
 observe_current: false
 
@@ -24,9 +32,14 @@ task_config:
   max_depth_error: 8.0
   hold_duration: 100
   spawn_x_range: [-50.0, 50.0]
+  enable_fls: false
   enable_dvl: false
+  enable_usbl: false
   dvl:
     preset: navigation
+  observe_components:
+    - vehicle
+    - energy
 
 rewards:
   - depth_tracking

@@ -6,9 +6,15 @@ max_steps: 3000
 
 rewards:
   - tracking
+  - waypoint_bonus
+  - attitude
+  - collision
 
 reward_weights:
   tracking: 1.0
+  waypoint_bonus: 1.0
+  attitude: 1.0
+  collision: 1.0
 
 # Safe RL costs are task-independent and exposed through info["cost_terms"].
 constraints:

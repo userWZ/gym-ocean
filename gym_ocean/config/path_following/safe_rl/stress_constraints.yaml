@@ -6,11 +6,9 @@ observe_current: true
 
 rewards:
   - tracking
-  - energy
 
 reward_weights:
   tracking: 1.0
-  energy: 0.1
 
 env:
   current:

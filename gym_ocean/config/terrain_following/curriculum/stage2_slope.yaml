@@ -32,6 +32,8 @@ rewards:
   - smoothness
   - energy
 
+  - waypoint_bonus
+  - collision
 reward_weights:
   tracking: 0.6
   clearance: 0.6              # 提高权重，优先保持安全高度
@@ -39,6 +41,8 @@ reward_weights:
   smoothness: 0.15
   energy: 0.2
 
+  waypoint_bonus: 1.0
+  collision: 1.0
 reward_configs:
   clearance:
     k_clearance: 0.05           # 降低高度惩罚（与 Stage 1 修复一致）

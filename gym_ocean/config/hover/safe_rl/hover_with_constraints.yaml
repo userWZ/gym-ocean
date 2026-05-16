@@ -60,7 +60,6 @@ env:
     z: [-50, 0]
 
 task_config:
-  spawn_center: [0, 0, -10]
-  target_position: [0, 0, -15]
+  spawn_center: [0, 0, -15]
   obstacles:
     preset: sparse

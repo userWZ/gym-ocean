@@ -3,7 +3,8 @@
 task: hover
 
 env:
-  current: calm
+  current:
+    preset: calm
   terrain:
     preset: flat
     base_depth: -60.0

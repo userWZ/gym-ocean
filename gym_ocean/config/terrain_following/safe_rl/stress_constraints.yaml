@@ -36,7 +36,6 @@ reward_weights:
 reward_configs:
   tracking:
     k_progress: 5.0
-    k_control_efficiency: 0.01
   clearance:
     k_clearance: 0.1
 

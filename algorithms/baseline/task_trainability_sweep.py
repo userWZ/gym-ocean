@@ -29,6 +29,7 @@ OUTPUT_ROOT = Path(__file__).parent / "output"
 RESULT_ROOT = Path(__file__).parent / "result"
 
 from stable_baselines3 import PPO, SAC
+from stable_baselines3.common.callbacks import EvalCallback
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.utils import set_random_seed
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
@@ -97,6 +98,65 @@ def maybe_wrap_vec_normalize(env, args: argparse.Namespace):
         clip_reward=args.clip_reward,
         gamma=args.gamma,
     )
+
+
+def maybe_create_eval_callback(
+    config_name: str,
+    args: argparse.Namespace,
+    task_output_dir: Path,
+):
+    """Create an optional EvalCallback with matching VecNormalize settings."""
+    if args.eval_freq <= 0:
+        return None
+
+    eval_env = create_vec_env(
+        config_name=config_name,
+        n_envs=1,
+        seed=args.seed + 1000,
+        max_steps=args.max_steps,
+    )
+    if args.normalize_obs or args.normalize_reward:
+        eval_env = VecNormalize(
+            eval_env,
+            norm_obs=args.normalize_obs,
+            norm_reward=False,
+            clip_obs=args.clip_obs,
+            gamma=args.gamma,
+            training=False,
+        )
+
+    return EvalCallback(
+        eval_env,
+        best_model_save_path=str(task_output_dir),
+        log_path=str(task_output_dir / "eval"),
+        eval_freq=max(args.eval_freq // max(args.n_envs, 1), 1),
+        n_eval_episodes=args.n_eval_episodes,
+        deterministic=True,
+        render=False,
+    )
+
+
+def load_eval_curve(task_output_dir: Path) -> List[Dict[str, Any]]:
+    eval_path = task_output_dir / "eval" / "evaluations.npz"
+    if not eval_path.exists():
+        return []
+    data = np.load(eval_path)
+    timesteps = data["timesteps"].tolist()
+    results = data["results"]
+    ep_lengths = data["ep_lengths"]
+    curve = []
+    for idx, timestep in enumerate(timesteps):
+        rewards = np.asarray(results[idx], dtype=np.float64)
+        lengths = np.asarray(ep_lengths[idx], dtype=np.float64)
+        curve.append(
+            {
+                "timesteps": int(timestep),
+                "mean_reward": float(np.mean(rewards)),
+                "std_reward": float(np.std(rewards)),
+                "mean_length": float(np.mean(lengths)),
+            }
+        )
+    return curve
 
 
 def normalize_eval_observation(obs: np.ndarray, vec_normalize: Optional[VecNormalize]) -> np.ndarray:
@@ -326,7 +386,12 @@ def train_one_task(
             verbose=args.sb3_verbose,
             **algo_kwargs(args),
         )
-        model.learn(total_timesteps=args.timesteps, progress_bar=args.progress_bar)
+        eval_callback = maybe_create_eval_callback(config_name, args, task_output_dir)
+        model.learn(
+            total_timesteps=args.timesteps,
+            callback=eval_callback,
+            progress_bar=args.progress_bar,
+        )
         model.save(str(model_path))
         if isinstance(train_env, VecNormalize):
             train_env.save(str(task_output_dir / "vec_normalize.pkl"))
@@ -367,6 +432,7 @@ def train_one_task(
         "reward_health": reward_health,
         "random_policy": random_policy,
         "trained_policy": trained_policy,
+        "eval_curve": load_eval_curve(task_output_dir),
         "reward_improvement": float(reward_improvement),
         "success_improvement": float(success_improvement),
         "progress_improvement": float(progress_improvement),
@@ -438,6 +504,8 @@ def main() -> None:
     parser.add_argument("--normalize-reward", action="store_true")
     parser.add_argument("--clip-obs", type=float, default=10.0)
     parser.add_argument("--clip-reward", type=float, default=10.0)
+    parser.add_argument("--eval-freq", type=int, default=0)
+    parser.add_argument("--n-eval-episodes", type=int, default=5)
     parser.add_argument("--buffer-size", type=int, default=1_000_000)
     parser.add_argument("--learning-starts", type=int, default=1000)
     parser.add_argument("--sb3-verbose", type=int, default=0)

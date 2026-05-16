@@ -1,8 +1,15 @@
-# Target Tracking 默认配置
+# TargetTracking 默认配置。
+#
+# 该文件只作为保守可启动默认环境。正式训练难度、benchmark 或论文实验
+# 应使用专门 preset，并通过 env_validation_id 固化证据。
 task: target_tracking
+max_steps: 2500
+observe_current: true
+energy_enabled: true
 
 env:
-  current: calm
+  current:
+    preset: calm
   terrain:
     preset: slope
     base_depth: -70.0
@@ -12,6 +19,9 @@ env:
   bounds:
     x: [-250, 250]
     y: [-250, 250]
+    z: [-80, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
 
 task_config:
   obstacles:
@@ -33,6 +43,13 @@ task_config:
   azimuth_tolerance_deg: 30.0
   elevation_tolerance_deg: 20.0
   enable_fls: true
+  enable_dvl: false
+  enable_usbl: true
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
 
 rewards:
   - range_tracking

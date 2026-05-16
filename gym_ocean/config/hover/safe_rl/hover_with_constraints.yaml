@@ -14,7 +14,6 @@ costs:
   - collision
   - velocity
   - attitude
-  - depth
 
 env:
 
@@ -25,4 +24,3 @@ task_config:
   spawn_center: [0, 0, -10]
   obstacles:
     preset: sparse
-

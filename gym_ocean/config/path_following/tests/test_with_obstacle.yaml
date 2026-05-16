@@ -12,17 +12,15 @@ task: path_following
 
 rewards:
   - tracking
-  - obstacle_avoidance
-  - roll_stability
-  - rudder_usage
-  - elevator_usage
+  - waypoint_bonus
+  - attitude
+  - collision
 
 reward_weights:
-  tracking: 0.6
-  obstacle_avoidance: 0.4
-  roll_stability: 1.0
-  rudder_usage: 0.1
-  elevator_usage: 0.1
+  tracking: 1.0
+  waypoint_bonus: 1.0
+  attitude: 1.0
+  collision: 1.0
 
 env:
 
@@ -33,9 +31,8 @@ env:
     preset: flat
 
 max_steps: 3000
-initial_state_config:
-position: [0, 0, 0]
-align_with_path: true
+# PathFollowingEnv initializes near the first waypoint and aligns approximately
+# with the first path segment; legacy initial_state_config is not consumed.
 
 task_config:
   path:

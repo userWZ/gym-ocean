@@ -1,15 +1,25 @@
-# Hover 默认配置
+# Hover 默认配置。
+#
+# 该文件只作为保守可启动默认环境。正式训练难度、benchmark 或论文实验
+# 应使用专门 preset，并通过 env_validation_id 固化证据。
 task: hover
+max_steps: 2000
+observe_current: true
+energy_enabled: true
 
 # 世界配置
 env:
-  current: calm
+  current:
+    preset: calm
   terrain:
     preset: flat
     base_depth: -60.0
   bounds:
     x: [-100, 100]
     y: [-100, 100]
+    z: [-80, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
 
 # 任务参数
 task_config:
@@ -20,6 +30,14 @@ task_config:
   position_tolerance: 1.0
   hold_duration: 100
   max_position_error: 20.0
+  enable_fls: true
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
 
 # 奖励配置
 rewards:

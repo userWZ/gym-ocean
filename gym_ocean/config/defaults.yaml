@@ -86,48 +86,15 @@ usbl:
 # =============================================================================
 # Default Reward Configuration
 # =============================================================================
-# 可用奖励组件（与 PathFollowingReward.compute() 返回的组件名称对应）:
-#   - tracking:           路径跟踪奖励 (cross_track + heading + pitch + progress)
-#   - obstacle_avoidance: 基于声纳的避障惩罚
-#   - roll_stability:     姿态稳定性惩罚 (roll + pitch + yaw_rate)
-#   - smoothness:         动作平滑度惩罚
-#   - energy:             能耗惩罚/效率奖励
-#   - completion:         到达终点奖励 (默认不启用，需显式添加到 rewards 列表)
-rewards:
-  - tracking
-  - obstacle_avoidance
-  - roll_stability
-  - smoothness
-  - energy
+# rewards/reward_weights 会深度合并到所有任务，因此全局层不定义任务奖励。
+# 每个任务必须在自己的 default/preset 中显式声明当前环境真实产出的 reward 组件。
+rewards: []
 
 # 奖励权重
-reward_weights:
-  tracking: 0.6
-  obstacle_avoidance: 0.4
-  roll_stability: 1.0
-  smoothness: 0.1
-  energy: 1.0
-  completion: 1.0  # 终点奖励权重
+reward_weights: {}
 
 # 奖励组件配置
 reward_configs:
-  tracking:
-    # PathFollowingReward 中的 k_* 参数
-    k_cross_track: 1.0        # cross_track_error^2 权重
-    k_heading: 2.0            # heading_error^2 权重
-    k_pitch: 2.0              # pitch_error^2 权重
-    k_progress: 5.0           # 进度奖励权重
-    k_smoothness: 0.1         # 动作变化惩罚
-    k_control_efficiency: 0.05
-    k_attitude: 0.1           # 姿态惩罚
-    k_yaw_rate: 0.05          # 偷航率惩罚
-    completion_bonus: 100.0   # 到达终点奖励
-
-  obstacle_avoidance:
-    sonar_range: 25
-    sensor_span: [140, 140]
-    sensor_suite: [15, 15]
-
   energy:
     penalty_coefficient: 0.1      # 能量惩罚系数（EnergyMonitor 读取）
     efficiency_coefficient: 0.05  # 能量效率系数（EnergyMonitor 读取）
@@ -137,8 +104,10 @@ reward_configs:
 # World Configuration (物理世界: 地形、洋流、边界)
 # =============================================================================
 env:
-  current: calm              # Ocean current preset: 'calm', 'moderate', 'strong'
-  terrain: flat            # Terrain preset: 'flat', 'slope', 'rocky', 'gebco'
+  current:
+    preset: calm             # Ocean current preset: calm/moderate/rough/...
+  terrain:
+    preset: flat             # Terrain preset: flat/slope/rocky/complex/...
   # 边界配置 - 直接指定世界范围
   # 考虑: max_steps=2500, step_size=0.1s, cruise_speed=1.5m/s
   #        最大行驶距离 ≈ 375m，边界需要足够大

@@ -13,18 +13,20 @@ task: path_following
 # 只使用基础奖励（纯路径跟踪）
 rewards:
   - tracking
-  - roll_stability
+  - waypoint_bonus
+  - attitude
+  - collision
 
 reward_weights:
   tracking: 1.0
-  roll_stability: 0.5
+  waypoint_bonus: 1.0
+  attitude: 1.0
+  collision: 1.0
 
-# 奖励参数（接近原始 gym_auv）
 reward_configs:
   tracking:
     k_cross_track: 0.0      # 初学者不使用 cross_track
     k_heading: 2.0          # 航向误差权重
-    k_pitch: 2.0            # 俯仰误差权重
     k_progress: 0.0         # 不使用进度奖励
 
 # 简单随机路径

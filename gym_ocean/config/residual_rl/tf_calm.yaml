@@ -29,6 +29,8 @@ rewards:
   - energy
   - completion
 
+  - waypoint_bonus
+  - collision
 reward_weights:
   tracking: 0.6
   clearance: 0.4
@@ -37,6 +39,8 @@ reward_weights:
   energy: 0.5
   completion: 1.0
 
+  waypoint_bonus: 1.0
+  collision: 1.0
 reward_configs:
   clearance:
     k_clearance: 0.1

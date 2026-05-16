@@ -1,9 +1,16 @@
-# Terrain Following 默认配置
+# TerrainFollowing 默认配置。
+#
+# 该文件只作为保守可启动默认环境。正式训练难度、benchmark 或论文实验
+# 应使用专门 preset，并通过 env_validation_id 固化证据。
 task: terrain_following
+max_steps: 2500
+observe_current: true
+energy_enabled: true
 
 # 世界配置
 env:
-  current: moderate
+  current:
+    preset: moderate
   terrain:
     preset: slope
     base_depth: -80.0
@@ -12,12 +19,16 @@ env:
     x: [-250, 250]
     y: [-250, 250]
     z: [-100, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
 
 # 任务参数
 task_config:
   path:
     type: terrain_following
     n_waypoints: 10
+    complexity: medium
+    depth_range: [-30.0, -5.0]
     spread: 200.0
   obstacles:
     preset: sparse
@@ -31,9 +42,16 @@ task_config:
   clearance_range: [5.0, 12.0]
   y_amplitude: 30.0
   randomness: 0.3
+  enable_fls: true
   enable_dvl: false
+  enable_usbl: false
   dvl:
     preset: navigation
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
 
 # 奖励组件
 rewards:
@@ -44,6 +62,8 @@ rewards:
   - smoothness
   - energy
 
+  - waypoint_bonus
+  - collision
 reward_weights:
   tracking: 0.6
   clearance: 0.4
@@ -52,6 +72,8 @@ reward_weights:
   smoothness: 0.1
   energy: 0.5
 
+  waypoint_bonus: 1.0
+  collision: 1.0
 reward_configs:
   clearance:
     k_clearance: 0.1

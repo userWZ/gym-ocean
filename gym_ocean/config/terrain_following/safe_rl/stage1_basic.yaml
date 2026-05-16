@@ -29,7 +29,6 @@ reward_configs:
   tracking:
     k_progress: 8.0
     k_cross_track: 0.005
-    k_control_efficiency: 0.01
 
 min_reward: -3000
 max_steps: 4000

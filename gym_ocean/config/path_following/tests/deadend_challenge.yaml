@@ -12,17 +12,15 @@ task: path_following
 
 rewards:
   - tracking
-  - obstacle_avoidance
-  - roll_stability
-  - rudder_usage
-  - elevator_usage
+  - waypoint_bonus
+  - attitude
+  - collision
 
 reward_weights:
-  tracking: 0.5         # 降低路径跟踪权重
-  obstacle_avoidance: 1.0  # 提高避障权重
-  roll_stability: 1.0
-  rudder_usage: 0.05    # 允许更激进的机动
-  elevator_usage: 0.05
+  tracking: 1.0
+  waypoint_bonus: 1.0
+  attitude: 1.0
+  collision: 1.0
 
 env:
 
@@ -33,15 +31,9 @@ env:
     preset: flat
 
 max_steps: 5000  # 需要更多步数
-# 传感器需要更高频率更新
-sensors:
-  sonar:
-    frequency: 2.0  # 增加更新频率
-    range: 30.0     # 增加探测范围
 
-initial_state_config:
-  position: [0, 0, 0]
-  align_with_path: true
+# PathFollowingEnv initializes near the first waypoint and aligns approximately
+# with the first path segment; legacy sensors/initial_state_config are not consumed.
 
 # 注意：hemisphere placement 可能需要在 WorldGenerator 中实现
 # 或者使用 Python 脚本预生成 custom_obstacles 列表

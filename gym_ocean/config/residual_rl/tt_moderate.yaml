@@ -49,7 +49,8 @@ reward_configs:
     k_stability: 0.3
 
 task_config:
-  obstacles: none
+  obstacles:
+    preset: none
   max_position_error: 25.0
   cruise_speed: 1.5
   trajectory_duration: 150.0

@@ -5,13 +5,16 @@ task: path_following
 
 rewards:
   - tracking
-  - energy
+  - waypoint_bonus
+  - attitude
+  - collision
 
 reward_weights:
   tracking: 1.0
-  energy: 0.1
+  waypoint_bonus: 1.0
+  attitude: 1.0
+  collision: 1.0
 
-# Cost constraints for Safe RL
 costs:
   - collision
   - velocity

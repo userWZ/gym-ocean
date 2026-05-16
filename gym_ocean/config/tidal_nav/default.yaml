@@ -1,15 +1,23 @@
-# TidalNavEnv 默认配置
+# TidalNav 默认配置。
+#
+# 该文件只作为保守可启动默认环境。正式训练难度、benchmark 或论文实验
+# 应使用专门 preset，并通过 env_validation_id 固化证据。
 task: tidal_nav
+energy_enabled: true
 
 # 世界配置
 env:
-  current: rough
+  current:
+    preset: rough
   terrain:
     preset: flat
     base_depth: -80.0
   bounds:
     x: [-300, 300]
     y: [-300, 300]
+    z: [-80, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
 
 observe_current: true
 
@@ -20,9 +28,15 @@ task_config:
   goal_threshold: 12.0
   max_goal_distance: 200.0
   spawn_distance_range: [40.0, 100.0]
+  enable_fls: false
   enable_dvl: false
+  enable_usbl: false
   dvl:
     preset: velocity_only
+  observe_components:
+    - vehicle
+    - current
+    - energy
 
 # 奖励组件
 rewards:

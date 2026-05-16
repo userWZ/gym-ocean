@@ -14,28 +14,21 @@ task: path_following
 
 rewards:
   - tracking
-  - obstacle_avoidance
-  - roll_stability
-  - smoothness
-  - energy
+  - waypoint_bonus
+  - attitude
+  - collision
 
 reward_weights:
-  tracking: 0.5
-  obstacle_avoidance: 0.5
-  roll_stability: 0.5
-  smoothness: 0.15
-  energy: 0.3
+  tracking: 1.0
+  waypoint_bonus: 1.0
+  attitude: 1.0
+  collision: 1.0
 
 reward_configs:
   tracking:
     k_cross_track: 0.01
     k_heading: 2.0
-    k_pitch: 2.0
     k_progress: 0.0
-    k_smoothness: 0.15
-  obstacle_avoidance:
-    danger_radius: 12.0
-    safe_radius: 25.0
 
 env:
 
@@ -66,5 +59,5 @@ task_config:
     radius_min: 5.0
     radius_max: 12.0
     moving: false
-max_cross_track_error: 25.0
-goal_threshold: 5.0
+  max_cross_track_error: 25.0
+  goal_threshold: 5.0

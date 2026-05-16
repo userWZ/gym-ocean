@@ -4,14 +4,20 @@
 task: docking
 
 rewards:
-  - position_tracking
-  - smoothness
-  - obstacle_avoidance
+  - distance
+  - alignment
+  - speed
+  - corridor
+  - collision
+  - contact
 
 reward_weights:
-  position_tracking: 1.0
-  smoothness: 0.2
-  obstacle_avoidance: 0.8
+  distance: 1.0
+  alignment: 0.3
+  speed: 0.1
+  corridor: 0.1
+  collision: 20.0
+  contact: 200.0
 
 task_config:
   docking_position: [35, 35, -12]

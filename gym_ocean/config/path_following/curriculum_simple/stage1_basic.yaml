@@ -14,17 +14,20 @@ task: path_following
 
 rewards:
   - tracking
-  - roll_stability
+  - waypoint_bonus
+  - attitude
+  - collision
 
 reward_weights:
   tracking: 1.0
-  roll_stability: 0.3
+  waypoint_bonus: 1.0
+  attitude: 1.0
+  collision: 1.0
 
 reward_configs:
   tracking:
     k_cross_track: 0.0
     k_heading: 2.0
-    k_pitch: 2.0
     k_progress: 0.0
 
 env:
@@ -46,5 +49,5 @@ task_config:
     complexity: simple
   obstacles:
     preset: none
-max_cross_track_error: 20.0
-goal_threshold: 5.0
+  max_cross_track_error: 20.0
+  goal_threshold: 5.0

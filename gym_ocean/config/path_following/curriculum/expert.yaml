@@ -13,26 +13,21 @@ task: path_following
 
 rewards:
   - tracking
-  - obstacle_avoidance
-  - roll_stability
-  - smoothness
-  - energy
+  - waypoint_bonus
+  - attitude
+  - collision
 
 reward_weights:
-  tracking: 0.6
-  obstacle_avoidance: 0.4
-  roll_stability: 1.0
-  smoothness: 0.2         # 专家场景最高控制惩罚
-  energy: 1.0             # 完整能耗奖励
+  tracking: 1.0
+  waypoint_bonus: 1.0
+  attitude: 1.0
+  collision: 1.0
 
-# 奖励参数
 reward_configs:
   tracking:
     k_cross_track: 0.01   # 完整 cross_track 权重
     k_heading: 2.0
-    k_pitch: 2.0
     k_progress: 0.0
-    k_smoothness: 0.2     # 更高的平滑度要求
 
 env:
 

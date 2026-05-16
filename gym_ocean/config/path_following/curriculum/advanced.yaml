@@ -39,6 +39,7 @@ env:
     resolution: 100
 
 max_steps: 3000
+min_reward: -5000
 
 task_config:
   path:

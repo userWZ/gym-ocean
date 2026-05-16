@@ -39,8 +39,8 @@ class TestPathFollowingEnvExtended:
         assert env.tracker.progress >= 0
 
     @pytest.mark.unit
-    def test_task_state_uses_raw_heading_errors(self, env):
-        """测试任务状态使用原始航向/俯仰误差。"""
+    def test_task_state_uses_normalized_reward_heading_errors(self, env):
+        """测试奖励状态使用归一化航向/俯仰误差。"""
         env.reset(seed=42)
         env.tracker.heading_error = np.pi / 2
         env.tracker.pitch_error = -np.pi / 3
@@ -51,8 +51,10 @@ class TestPathFollowingEnvExtended:
             {"waypoints": {"all_reached": False, "goal_distance": 10.0}},
         )
 
-        assert state["chi_error"] == pytest.approx(np.pi / 2)
-        assert state["upsilon_error"] == pytest.approx(-np.pi / 3)
+        assert state["heading_error"] == pytest.approx(np.pi / 2)
+        assert state["pitch_error"] == pytest.approx(-np.pi / 3)
+        assert state["chi_error"] == pytest.approx(0.5)
+        assert state["upsilon_error"] == pytest.approx(-1.0 / 3.0)
 
     @pytest.mark.unit
     def test_reward_info(self, env):

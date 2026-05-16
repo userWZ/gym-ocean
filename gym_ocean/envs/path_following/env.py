@@ -199,8 +199,8 @@ class PathFollowingEnv(BaseAUVEnv):
             "cross_track_error": self.tracker.cross_track_error,
             "heading_error": self.tracker.heading_error,
             "pitch_error": self.tracker.pitch_error,
-            "chi_error": self.tracker.heading_error,
-            "upsilon_error": self.tracker.pitch_error,
+            "chi_error": float(np.clip(self.tracker.heading_error / np.pi, -1.0, 1.0)),
+            "upsilon_error": float(np.clip(self.tracker.pitch_error / np.pi, -1.0, 1.0)),
             "reached_goal": waypoint_info.get("all_reached", False),
             "goal_distance": waypoint_info.get("goal_distance", 0.0),
         }

@@ -41,6 +41,7 @@ env:
 
 # 仿真参数
 max_steps: 1500  
+min_reward: -3000
 # 起点随机偏移（gym_auv: random around start）
 # 通过 world_config 的 initial_state_config 控制
 

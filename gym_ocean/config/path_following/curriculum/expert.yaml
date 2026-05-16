@@ -51,6 +51,7 @@ env:
     noise_amplitude: 3.0    # 添加更多随机起伏
 
 max_steps: 4000
+min_reward: -5000
 
 task_config:
   path:

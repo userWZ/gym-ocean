@@ -31,7 +31,7 @@ RESULT_ROOT = Path(__file__).parent / "result"
 from stable_baselines3 import PPO, SAC
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.utils import set_random_seed
-from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 
 import gym_ocean
 
@@ -85,6 +85,27 @@ def create_eval_env(config_name: str, max_steps: Optional[int] = None):
     return gym_ocean.make(config_name, **overrides)
 
 
+def maybe_wrap_vec_normalize(env, args: argparse.Namespace):
+    """Optionally normalize raw physical observations/rewards for SB3."""
+    if not (args.normalize_obs or args.normalize_reward):
+        return env
+    return VecNormalize(
+        env,
+        norm_obs=args.normalize_obs,
+        norm_reward=args.normalize_reward,
+        clip_obs=args.clip_obs,
+        clip_reward=args.clip_reward,
+        gamma=args.gamma,
+    )
+
+
+def normalize_eval_observation(obs: np.ndarray, vec_normalize: Optional[VecNormalize]) -> np.ndarray:
+    if vec_normalize is None or not vec_normalize.norm_obs:
+        return obs
+    normalized = vec_normalize.normalize_obs(np.asarray(obs)[None, :])
+    return normalized[0]
+
+
 def summarize_reward_health(
     config_name: str,
     seed: int,
@@ -128,6 +149,7 @@ def evaluate_policy(
     config_name: str,
     *,
     model: Optional[Any],
+    vec_normalize: Optional[VecNormalize] = None,
     n_episodes: int,
     seed: int,
     max_steps: Optional[int],
@@ -151,7 +173,8 @@ def evaluate_policy(
                 if model is None:
                     action = env.action_space.sample()
                 else:
-                    action, _ = model.predict(obs, deterministic=True)
+                    model_obs = normalize_eval_observation(obs, vec_normalize)
+                    action, _ = model.predict(model_obs, deterministic=True)
                 obs, reward, terminated, truncated, info = env.step(action)
                 episode_reward += float(reward)
                 episode_length += 1
@@ -291,6 +314,8 @@ def train_one_task(
         seed=args.seed,
         max_steps=args.max_steps,
     )
+    train_env = maybe_wrap_vec_normalize(train_env, args)
+    vec_normalize = train_env if isinstance(train_env, VecNormalize) else None
     try:
         model_cls = ALGORITHMS[args.algo]
         model = model_cls(
@@ -303,12 +328,15 @@ def train_one_task(
         )
         model.learn(total_timesteps=args.timesteps, progress_bar=args.progress_bar)
         model.save(str(model_path))
+        if isinstance(train_env, VecNormalize):
+            train_env.save(str(task_output_dir / "vec_normalize.pkl"))
     finally:
         train_env.close()
 
     trained_policy = evaluate_policy(
         config_name,
         model=model,
+        vec_normalize=vec_normalize,
         n_episodes=args.episodes,
         seed=args.seed + 10_000,
         max_steps=args.max_steps,
@@ -372,6 +400,8 @@ def build_summary(
         "episodes": args.episodes,
         "max_steps": args.max_steps,
         "seed": args.seed,
+        "normalize_obs": args.normalize_obs,
+        "normalize_reward": args.normalize_reward,
         "success_threshold": args.success_threshold,
         "output_dir": str(output_dir),
         "result_path": str(result_path),
@@ -404,6 +434,10 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=128)
     parser.add_argument("--n-epochs", type=int, default=10)
     parser.add_argument("--ent-coef", type=float, default=0.01)
+    parser.add_argument("--normalize-obs", action="store_true")
+    parser.add_argument("--normalize-reward", action="store_true")
+    parser.add_argument("--clip-obs", type=float, default=10.0)
+    parser.add_argument("--clip-reward", type=float, default=10.0)
     parser.add_argument("--buffer-size", type=int, default=1_000_000)
     parser.add_argument("--learning-starts", type=int, default=1000)
     parser.add_argument("--sb3-verbose", type=int, default=0)

@@ -5,6 +5,7 @@
 # curriculum/ 或 benchmarks/ 配置，并通过 env_validation_id 固化证据。
 task: path_following
 max_steps: 2000
+min_reward: -3000
 observe_current: true
 energy_enabled: true
 

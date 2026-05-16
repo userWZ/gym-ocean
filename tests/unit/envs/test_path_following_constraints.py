@@ -25,6 +25,24 @@ def test_cross_track_error_parameter():
 
 
 @pytest.mark.unit
+def test_path_following_trainability_presets_relax_min_reward():
+    """训练验证用 PathFollowing 预设应避免过早 low_reward 截断。"""
+    expected = {
+        "path_following/default": -3000,
+        "path_following/curriculum/beginner": -3000,
+        "path_following/curriculum/intermediate": -3000,
+        "path_following/curriculum/proficient": -3000,
+        "path_following/curriculum/advanced": -5000,
+        "path_following/curriculum/expert": -5000,
+        "path_following/benchmarks/hard_current_obstacles": -5000,
+    }
+
+    for preset, min_reward in expected.items():
+        config = Config.from_yaml(preset)
+        assert config.min_reward == min_reward
+
+
+@pytest.mark.unit
 def test_environs_generator_creates_valid_world():
     """测试 EnvironsGenerator 能创建有效的世界配置。"""
     world = EnvironsConfig.create(terrain='flat', current='calm')

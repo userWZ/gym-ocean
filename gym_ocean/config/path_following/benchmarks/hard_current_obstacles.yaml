@@ -4,6 +4,7 @@
 task: path_following
 
 max_steps: 4000
+min_reward: -5000
 observe_current: true
 
 rewards:

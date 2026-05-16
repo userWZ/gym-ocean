@@ -37,6 +37,7 @@ env:
     preset: flat
 
 max_steps: 2500
+min_reward: -3000
 
 task_config:
   path:

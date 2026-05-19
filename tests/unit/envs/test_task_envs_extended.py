@@ -430,6 +430,29 @@ class TestTerrainFollowingEnv:
         assert state["upsilon_error"] == pytest.approx(np.pi / 4)
 
     @pytest.mark.unit
+    def test_negative_clearance_observation_stays_in_space(self):
+        """碰撞终止附近的负离底高度仍应符合观测空间声明。"""
+        from gym_ocean.config import Config
+        from gym_ocean.envs import TerrainFollowingEnv
+
+        config = Config.from_yaml("terrain_following/curriculum/stage5_full")
+        env = TerrainFollowingEnv(env_config=config, render_mode=None)
+        try:
+            env.reset(seed=4)
+            state = env.vehicle.state
+            x, y = state[:2]
+            seafloor_z = env.terrain.get_seafloor_z(x, y)
+            state[2] = seafloor_z - 1.0
+            env.vehicle.reset(state)
+
+            obs = env._get_observation()
+
+            assert obs[-1] == pytest.approx(-1.0)
+            assert env.observation_space.contains(obs)
+        finally:
+            env.close()
+
+    @pytest.mark.unit
     def test_clearance_tracking(self, env):
         """测试高度间隙追踪。"""
         env.reset(seed=42)

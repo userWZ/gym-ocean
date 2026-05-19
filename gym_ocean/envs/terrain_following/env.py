@@ -79,7 +79,7 @@ class TerrainFollowingEnv(BaseAUVEnv):
         _PI = float(np.pi)
         MAX_C = self.MAX_CLEARANCE_NORM
         task_bounds = ObsBounds(
-            low=np.array([-_PI, -_PI, -MAX_C, 0.0], dtype=np.float32),
+            low=np.array([-_PI, -_PI, -MAX_C, -MAX_C], dtype=np.float32),
             high=np.array([_PI, _PI, MAX_C, MAX_C], dtype=np.float32),
         )
         self.observation_space = self._build_obs_space(task_bounds)

@@ -41,6 +41,7 @@ sys.path.insert(0, str(project_root))
 RESULT_ROOT = Path(__file__).parent / 'result'
 
 from stable_baselines3 import DDPG, PPO, SAC, TD3
+from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 import gym_ocean
 from gym_ocean.visualization import (
     AUVVisualizer,
@@ -96,6 +97,7 @@ def evaluate_model(
     save_video: bool = False,
     video_fps: int = 30,
     output_dir: Optional[str] = None,
+    vec_normalize_path: Optional[str] = None,
 ):
     """
     评估模型在单个场景上的表现
@@ -120,6 +122,19 @@ def evaluate_model(
     # matplotlib 模式不设置 env_render_mode，使用 AUVVisualizer 单独渲染
     
     env = gym_ocean.make(scenario, render_mode=env_render_mode)
+
+    # 加载 VecNormalize 统计量（如果训练时启用了 obs/reward 归一化）。
+    # 训练侧契约：env 输出 raw 物理量，policy 必须吃归一化后的 obs。
+    # 这里只对 policy.predict 用的 obs 做归一化，env.step/render/info 仍用 raw。
+    vec_norm: Optional[VecNormalize] = None
+    if vec_normalize_path and Path(vec_normalize_path).exists():
+        dummy_venv = DummyVecEnv([lambda: gym_ocean.make(scenario)])
+        vec_norm = VecNormalize.load(vec_normalize_path, dummy_venv)
+        vec_norm.training = False
+        vec_norm.norm_reward = False
+        print(f"  使用 VecNormalize 统计量: {vec_normalize_path}")
+    elif vec_normalize_path:
+        print(f"  警告: 指定的 VecNormalize 路径不存在: {vec_normalize_path}")
 
     # 创建可视化器（用于记录数据和保存图像）
     viz = AUVVisualizer()
@@ -178,7 +193,8 @@ def evaluate_model(
         step = 0
         while not done:
             step += 1
-            action, _ = model.predict(obs, deterministic=True)
+            policy_obs = vec_norm.normalize_obs(obs) if vec_norm is not None else obs
+            action, _ = model.predict(policy_obs, deterministic=True)
             obs, reward, terminated, truncated, info = env.step(action)
 
             # 更新可视化器数据
@@ -376,6 +392,13 @@ def main():
         default=None,
         help='图像/视频保存目录 (默认: 模型目录下的 evaluation_plots)'
     )
+    parser.add_argument(
+        '--vec-normalize-path',
+        type=str,
+        default=None,
+        help='VecNormalize 统计量文件 (默认: 自动从 model 同目录查找 vec_normalize.pkl；'
+             '若训练未启用 normalize_obs 可显式传空串禁用)'
+    )
 
     args = parser.parse_args()
 
@@ -430,6 +453,22 @@ def main():
 
     print(f"算法: {algo}\n")
 
+    # 自动检测 VecNormalize 统计量文件。
+    # 若用户显式传了 --vec-normalize-path（即使是空串）则使用其值；否则在 model 同目录找。
+    if args.vec_normalize_path is None:
+        candidate = model_path.parent / 'vec_normalize.pkl'
+        vec_normalize_path = str(candidate) if candidate.exists() else None
+        if vec_normalize_path:
+            print(f"自动检测到 VecNormalize: {vec_normalize_path}\n")
+        else:
+            print("未检测到 vec_normalize.pkl；将使用 raw obs 评估（仅当训练未启用 normalize_obs 时正确）\n")
+    else:
+        vec_normalize_path = args.vec_normalize_path or None
+        if vec_normalize_path:
+            print(f"使用指定的 VecNormalize: {vec_normalize_path}\n")
+        else:
+            print("已显式禁用 VecNormalize（--vec-normalize-path 为空）\n")
+
     # 确定要评估的场景
     if args.scenario:
         scenarios = [args.scenario]
@@ -483,6 +522,7 @@ def main():
             save_video=args.save_video,
             video_fps=args.video_fps,
             output_dir=output_dir,
+            vec_normalize_path=vec_normalize_path,
         )
 
         # 移除详细数据用于显示
@@ -530,6 +570,7 @@ def main():
             'algorithm': algo,
             'n_episodes': args.n_episodes,
             'seed': args.seed,
+            'vec_normalize_path': vec_normalize_path,
             'results': {
                 scenario: {
                     'mean_reward': r['mean_reward'],

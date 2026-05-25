@@ -66,3 +66,8 @@ task_config:
     placement: random
     radius_min: 4.0
     radius_max: 10.0
+  enable_fls: true
+  observe_components:
+    - vehicle
+    - current
+    - fls

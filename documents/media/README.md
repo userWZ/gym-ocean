@@ -27,8 +27,9 @@ Gym-Ocean 在内容体系中的角色是“主线实验田”：它提供真实�
 | :--- | :--- |
 | [01_strategy.md](01_strategy.md) | 总体定位、受众、内容主线、平台分发策略 |
 | [02_calendar.md](02_calendar.md) | 12 周启动计划、6 个月主题节奏、季度沉淀目标 |
-| [03_topic_backlog.md](03_topic_backlog.md) | 六大栏目、可发布选题库、标题方向和素材来源 |
+| [03_topic_backlog.md](03_topic_backlog.md) | 栏目、可发布选题库、标题方向和素材来源 |
 | [04_production_workflow.md](04_production_workflow.md) | 每周生产 SOP、文章/视频模板、发布前检查清单 |
+| [05_first_month_briefs.md](05_first_month_briefs.md) | 首月 4 篇内容的标题候选、结构、素材和视频切法 |
 
 ## 使用方式
 
@@ -45,4 +46,5 @@ Gym-Ocean 在内容体系中的角色是“主线实验田”：它提供真实�
 1. 先读 [01_strategy.md](01_strategy.md)，锁定账号定位和内容边界。
 2. 用 [02_calendar.md](02_calendar.md) 安排最近 4 周发布主题。
 3. 从 [03_topic_backlog.md](03_topic_backlog.md) 给每篇内容补充标题、素材和平台形式。
-4. 按 [04_production_workflow.md](04_production_workflow.md) 生产、发布和复盘。
+4. 直接使用 [05_first_month_briefs.md](05_first_month_briefs.md) 开始首月内容生产。
+5. 按 [04_production_workflow.md](04_production_workflow.md) 生产、发布和复盘。

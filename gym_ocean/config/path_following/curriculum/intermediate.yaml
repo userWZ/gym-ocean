@@ -59,3 +59,8 @@ task_config:
     radius_min: 4.0       # gym_auv: uniform(4, 10)
     radius_max: 10.0
     # 自动重叠检测（WorldGenerator已实现）
+  enable_fls: true
+  observe_components:
+    - vehicle
+    - current
+    - fls

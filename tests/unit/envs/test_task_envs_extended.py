@@ -410,8 +410,13 @@ class TestTerrainFollowingEnv:
         assert env.terrain is not None
 
     @pytest.mark.unit
-    def test_task_state_uses_raw_heading_errors(self, env):
-        """测试任务状态使用原始航向/俯仰误差。"""
+    def test_task_state_uses_normalized_reward_heading_errors(self, env):
+        """heading/pitch_error 保持 raw rad；chi/upsilon_error 归一化到 [-1, 1]。
+
+        与 PathFollowingEnv 的契约对齐：reward 计算应当使用 chi_error/upsilon_error
+        归一化值，避免 raw rad 量级（最大 -π² · k_heading ≈ -20/step）压制
+        progress 信号；termination/info 仍使用 raw heading_error。
+        """
         env.reset(seed=42)
         env.tracker.heading_error = -np.pi / 2
         env.tracker.pitch_error = np.pi / 4
@@ -426,8 +431,10 @@ class TestTerrainFollowingEnv:
             },
         )
 
-        assert state["chi_error"] == pytest.approx(-np.pi / 2)
-        assert state["upsilon_error"] == pytest.approx(np.pi / 4)
+        assert state["heading_error"] == pytest.approx(-np.pi / 2)
+        assert state["pitch_error"] == pytest.approx(np.pi / 4)
+        assert state["chi_error"] == pytest.approx(-0.5)
+        assert state["upsilon_error"] == pytest.approx(0.25)
 
     @pytest.mark.unit
     def test_negative_clearance_observation_stays_in_space(self):

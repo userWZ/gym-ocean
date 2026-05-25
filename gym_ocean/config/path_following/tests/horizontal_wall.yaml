@@ -53,3 +53,8 @@ task_config:
       - {position: [50,  10, 0], radius: 5.0}
       - {position: [50,  20, 0], radius: 5.0}
       - {position: [50,  30, 0], radius: 5.0}
+  enable_fls: true
+  observe_components:
+    - vehicle
+    - current
+    - fls

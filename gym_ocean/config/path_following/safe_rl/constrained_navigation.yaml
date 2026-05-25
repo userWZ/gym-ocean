@@ -36,4 +36,8 @@ task_config:
     type: random_3d
   obstacles:
     preset: sparse
-
+  enable_fls: true
+  observe_components:
+    - vehicle
+    - current
+    - fls

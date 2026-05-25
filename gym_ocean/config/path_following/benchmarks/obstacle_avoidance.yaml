@@ -27,4 +27,8 @@ task_config:
   obstacles:
     preset: dense
     placement: on_path
-
+  enable_fls: true
+  observe_components:
+    - vehicle
+    - current
+    - fls

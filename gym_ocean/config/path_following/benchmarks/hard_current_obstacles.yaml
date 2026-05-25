@@ -72,6 +72,11 @@ task_config:
     min_speed: 0.2
     max_speed: 1.0
     current_coupling: 0.8
+  enable_fls: true
+  observe_components:
+    - vehicle
+    - current
+    - fls
   lookahead_distance: 4.0
   cruise_speed: 1.5
   waypoint_acceptance: 3.0

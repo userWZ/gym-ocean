@@ -1,35 +1,37 @@
 # 基础架构与规范 (CLAUDE.md)
 
-> 适用范围：本仓库内 Claude 类助手及其他会读取本文件的 AI 工具。
+> 适用范围：本仓库内 Claude 类助手及其他读取本文件的 AI 工具。
 
-本文件只保留轻量入口，避免与 `AGENTS.md` 和 `CURRENT_FOCUS.md` 重复、冲突。
+本文件只保留轻量入口，详细规范以 `AGENTS.md` 为准。
 
 ## 1. 读取顺序
 
 1. 当前用户请求。
 2. `AGENTS.md`：长期协作规范、目录边界、测试纪律、文档纪律。
-3. `CURRENT_FOCUS.md`：当前任务路由与活跃工作流，不再是单一研究分支的绝对限制。
-4. 任务相关的 `.agents/skills/*/SKILL.md`、`documents/guides/`、模块代码和测试。
-
-同一会话中，只有当用户切换分支、worktree、研究目标、远程实验或 claim 目标时，才需要重新确认入口上下文。
+3. `CURRENT_FOCUS.md`：当前任务路由。
+4. 任务相关的 `.agents/skills/*/SKILL.md`、`_shared/conventions.md`、`documents/guides/`、模块代码和测试。
 
 ## 2. 稳定边界
 
 - `gym_ocean/`：环境、Gym 接口、车辆、海流、地形、可视化和通用基础能力。
 - `algorithms/`：训练、评估、算法实现和实验入口。
-- `analysis/env_validation/result/<env_validation_id>/`：环境验证证据。
-- `algorithms/<method>/output/`：训练产物。
-- `algorithms/<method>/result/<run_id>/`：评估、指标、审计、claim 和 verified registry。
+- `algorithms/<method>/output/`：训练产物（模型、checkpoint、TensorBoard）。
+- `algorithms/<method>/result/<run_id>/`：每次 run 的轻量摘要（`RUN_NOTE.md` + `metrics.json` 必需，其他按需）。
+- `analysis/env_validation/result/<env_id>/`：环境调整后的轻量验证记录（按需）。
 - `scripts/remote_gpu/`：远程 GPU 编排。
+- `.agents/skills/`：默认 skill 工作流。
+- `.agents/_archive/`：归档的 paper-level contract 体系（写论文时再启用）。
 
-不要把算法实现重新放回 `gym_ocean/`。默认不需要为旧代码保留向后兼容，除非用户明确要求。
+不要把算法实现重新放回 `gym_ocean/`。默认不需要为旧代码保留向后兼容。
 
 ## 3. 执行纪律
 
-- 回答、说明和文档使用中文。
-- 默认使用 `auv` 环境运行本仓库命令。
-- 环境验证先于正式训练 claim；pilot 只用于发现候选，不能直接支撑正式结论。
-- 长训练、多 seed、overnight 或 GPU 密集实验优先走远程 GPU 编排。
+- 回答、说明、代码注释和文档使用中文。
+- 默认使用 `auv` conda 环境运行命令。
+- 本地只跑 < 15 分钟的 sanity / smoke；长训练、多 seed、overnight 走远程 GPU。
+- 改环境后先跑 random rollout + 短 smoke 验证可学性，再喂回长训练。
+- 单 seed 不下"算法 work / 不 work"结论；3 seeds 起。
 - 保护用户已有未提交改动，不要回滚不属于当前任务的变化。
+- 不主动启用 `.agents/_archive/` 的完整 contract 流程，除非用户明确说要写论文 / 长期引用。
 
-详细规范以 `AGENTS.md` 为准。
+详细规范以 `AGENTS.md` 为准；推荐产物模板和失败 5 类分类见 `.agents/skills/_shared/conventions.md`。

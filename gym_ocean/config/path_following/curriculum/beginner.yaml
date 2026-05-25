@@ -54,3 +54,7 @@ task_config:
     complexity: simple
   obstacles:
     preset: none          # gym_auv: 无障碍物
+  # 观测精简：beginner 无障碍无海流，去掉 fls/dvl/energy，避免量级污染。
+  enable_fls: false
+  enable_dvl: false
+  observe_components: [vehicle, current]

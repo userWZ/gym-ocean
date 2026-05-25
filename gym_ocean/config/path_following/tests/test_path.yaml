@@ -46,3 +46,7 @@ task_config:
       - [150, 0, 0]
   obstacles:
     preset: none
+  # 观测精简：固定路径无障碍无海流，去掉 fls/dvl/energy。
+  enable_fls: false
+  enable_dvl: false
+  observe_components: [vehicle, current]

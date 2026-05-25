@@ -51,3 +51,7 @@ task_config:
     preset: none
   max_cross_track_error: 15.0
   goal_threshold: 5.0
+  # 观测精简：无障碍无海流，去掉 fls/dvl/energy，避免量级污染（详见 stage1_basic.yaml）。
+  enable_fls: false
+  enable_dvl: false
+  observe_components: [vehicle, current]

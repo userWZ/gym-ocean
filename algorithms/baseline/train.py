@@ -227,10 +227,23 @@ def create_vec_env(scenario: str, n_envs: int = 1, seed: int = 0):
 
 
 def maybe_wrap_vec_normalize(train_env, eval_env, config: Optional[Dict], gamma: float):
-    """Optionally normalize raw physical observations/rewards for SB3 training."""
+    """Wrap VecNormalize 以归一化原始物理观测/奖励。
+
+    自 6ff343e (2026-04-14) 起 gym_ocean 环境只输出 raw 物理量
+    （含 energy 维度量级 [0, 10000]），训练侧必须显式归一化才能让 policy
+    学到合理映射。因此 normalize_obs 的默认值为 True；如需关闭，请在
+    config 中显式设置 normalize_obs=false。
+
+    normalize_reward 默认 False：on-policy（PPO）开启通常有益，但 off-policy
+    （SAC/TD3/DDPG）的 replay buffer 反归一化复杂，需手动评估收益。
+    """
     config = config or {}
-    normalize_obs = bool(config.get("normalize_obs", False))
+    normalize_obs = bool(config.get("normalize_obs", True))
     normalize_reward = bool(config.get("normalize_reward", False))
+    print(
+        f"[VecNormalize] normalize_obs={normalize_obs}, "
+        f"normalize_reward={normalize_reward}"
+    )
     if not (normalize_obs or normalize_reward):
         return train_env, eval_env
 

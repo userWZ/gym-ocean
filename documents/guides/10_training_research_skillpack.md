@@ -2,17 +2,17 @@
 title: 训练研究 Skillpack 设计总结
 version: 1.0.0
 created: 2026-04-20
-updated: 2026-04-20
+updated: 2026-05-13
 author: Wang Zihao
 status: draft
 ---
 
 # 训练研究 Skillpack 设计总结
 
-本文总结 Gym-Ocean 中新增的训练研究 skill/subagent 设计。它提取了两个项目的实验训练经验：
+本文总结 Gym-Ocean 中新增的训练研究 skill-first 设计。它提取了两个项目的实验训练经验：
 
 - `Auto-claude-code-research-in-sleep`：偏论文级实验治理，强调 claim-driven planning、实验桥接、队列、审计和结果到论断。
-- `karpathy/autoresearch`：偏高频模型训练搜索内循环，强调固定 evaluator、短预算训练、baseline first、commit keep/revert 和结果表。
+- `karpathy/autoresearch`：偏高频模型训练搜索内循环，强调固定 evaluator、短预算训练、baseline first、候选提交/取舍和结果表。
 
 最终落地目标不是“让 agent 盲目跑更多实验”，而是建立一套可发现、可确认、可审计、可写入论文或报告的训练研究流程。
 
@@ -21,7 +21,7 @@ status: draft
 最重要的融合判断是：
 
 ```text
-autoresearch 负责发现候选改动，ARIS 负责证明候选改动。
+autoresearch 负责发现候选，ARIS 负责证明候选。
 ```
 
 短预算 pilot search 只能说明某个训练改动“值得进一步确认”；不能直接支撑“方法有效”“鲁棒提升”“全面优于 baseline”这类结论。真正能支撑 claim 的，是后续的多 seed/full budget confirmation、消融、复杂度检查、完整性审计和 result-to-claim 判断。
@@ -45,15 +45,16 @@ ARIS 的价值在于把实验从“堆 benchmark”改造成“服务 claim 的�
 
 autoresearch 的价值在于把 agent 的训练搜索空间压得足够小、真实且可比较。它的关键经验包括：
 
-- 锁住 evaluator/data/tokenizer，只开放训练侧代码。
+- 锁住 evaluator/data/tokenizer，只开放训练侧候选空间。
 - 先跑 baseline，再做任何修改。
 - 每次只做一个 focused candidate。
-- 每轮 candidate 都先 commit，再运行固定预算训练。
+- 每轮 candidate 都先形成 hypothesis 和可复现命令；若需要代码或配置修改，由主 Codex
+  在批准的 editable tuning surface 内提交后再运行。
 - 输出只机械解析关键指标和资源指标，不把完整日志灌入上下文。
 - 结果写入 `results.tsv`，包括 crash、OOM 和 discard。
-- 指标变好则保留 commit；指标不变差但代码更简单或更省资源也可保留。
-- 指标不变好且没有简洁性收益，则 reset 回候选起点。
-- crash 可以修简单实现错误，但设计本身坏掉就记录失败并继续。
+- 指标变好则保留候选；指标不变差但实现更简单或更省资源也可保留。
+- 指标不变好且没有简洁性收益，则标记失败；如需 revert，只能由主 Codex 在隔离分支或专用 worktree 中执行。
+- crash 暴露实现问题时，pilot execution path 输出 `ENGINEERING_HANDOFF`；设计本身坏掉就记录失败并继续。
 
 这个机制适合 Gym-Ocean 中的训练侧候选发现，例如学习率、batch size、reward scale、optimizer、wrapper 配置、网络宽深、课程参数、cost penalty、残差策略等。
 
@@ -67,25 +68,44 @@ autoresearch 的价值在于把 agent 的训练搜索空间压得足够小、真
 - 评估、分析、审计和 claim 结果默认写入 `algorithms/<algo>/result/`。
 - 训练流程应优先维护 `algorithms/<algo>/train.py` 和 `algorithms/<algo>/evaluate.py`。
 - 不应把算法实现重新放回 `gym_ocean/`。
+- artifact layout 是强制 contract；任何新实验、远程队列、automation、audit 或 claim
+  必须先满足 `artifact-layout-manager` 定义的标准文件树。
 
-因此，每个正式训练研究 run 推荐建立：
+因此，每个训练研究 run 必须建立：
 
 ```text
 algorithms/<algo>/result/<run_id>/
+├── RUN_CONTEXT.json
+├── METHOD_CONTEXT.json
+├── ENV_DEPENDENCIES.json
 ├── TRAINING_CONTRACT.md
 ├── EXPERIMENT_PLAN.md
+├── queue_manifest.yaml
+├── queue_state/
+│   └── queue_state.json
+├── remote_runs/
+├── evaluations/
+├── metrics/
+│   └── results_summary.json
+├── reports/
+│   ├── TRAINING_MONITOR.md
+│   └── AUTOMATION_STATE.json
+├── audit/
+│   ├── EXPERIMENT_AUDIT.md
+│   └── EXPERIMENT_AUDIT.json
+├── claims/
+│   └── CLAIMS_FROM_RESULTS.md
+├── verified_results.jsonl
+├── index.json
 ├── results.tsv
 ├── EXPERIMENT_TRACKER.tsv
 ├── PILOT_SEARCH_NOTES.md
 ├── PILOT_CANDIDATES.md
-├── CONFIRMATION_PLAN.md
-├── queue_manifest.yaml
-├── queue_state.json
-├── TRAINING_MONITOR.md
-├── EXPERIMENT_AUDIT.md
-├── EXPERIMENT_AUDIT.json
-└── CLAIMS_FROM_RESULTS.md
+└── CONFIRMATION_PLAN.md
 ```
+
+旧 run 缺少上述文件时，先 backfill 或降级为 legacy/exploratory，不直接创建 automation
+或正式 claim。
 
 ## 新增 Skill 结构
 
@@ -112,11 +132,12 @@ contract
 
 | Skill | 用途 |
 | --- | --- |
-| `training-contract` | 锁定 evaluator、数据、指标、预算和可编辑文件 |
-| `training-pilot-search` | 执行短预算 keep/revert 搜索 |
+| `training-contract` | 锁定 evaluator、数据、指标、预算和 editable tuning surface |
+| `training-pilot-search` | 执行短预算候选搜索；executor 只运行已批准候选 |
 | `training-confirmation` | 把 pilot winner 升级为多 seed/full budget 验证 |
 | `training-queue` | 编排多 job、多 seed、多配置实验队列 |
 | `training-monitor` | 监控 NaN、发散、OOM、日志停滞和 GPU 状态 |
+| `experiment-automation-manager` | 管理 Codex heartbeat/cron 只读监控生命周期和 `AUTOMATION_STATE.json` |
 | `training-audit` | 审计实验完整性、结果真实性和 claim 范围 |
 | `training-result-to-claim` | 把实验结果映射成支持/部分支持/不支持的 claim |
 
@@ -144,26 +165,23 @@ python .agents/skills/training-research-loop/scripts/extract_metrics.py \
   --json-out path/to/metric.json
 ```
 
-## 子代理角色设计
+## Skill-First 角色设计
 
-子代理角色卡位于：
+Gym-Ocean 当前采用 skill-first：主要功能放在 `.agents/skills/`，主 Codex 按任务串联
+这些 skills。
 
-```text
-.agents/subagents/
-```
-
-它们不是替代主流程，而是把容易互相污染的职责拆开：
-
-| Subagent | 职责 |
+| 角色 | 主要 Skills |
 | --- | --- |
-| `training-experiment-planner` | 设计 claim-driven 训练实验计划 |
-| `pilot-search-runner` | 在 frozen evaluator 下执行短预算候选搜索 |
-| `eval-integrity-auditor` | 只读审计 evaluator、result、claim 的真实性 |
-| `training-monitor` | 读取日志和 GPU 状态，输出 CONTINUE/WAIT/STOP/INSPECT |
-| `ablation-designer` | 设计能改变结论的 decisive ablation |
-| `result-claim-judge` | 判断结果到底支持、部分支持还是不支持 claim |
+| 实验规划 | `training-research-loop`, `training-contract`, `drl-experiment-bridge` |
+| 环境验证 | `env-validation-loop`, `env-trainability-gate`, `artifact-layout-manager` |
+| 短预算候选搜索 | `training-pilot-search`, `stable-baselines3-specialist`, `remote-experiment-runner` |
+| 监控 | `experiment-automation-manager`, `runtime-watchdog`, `training-quality-monitor`, `training-monitor` |
+| 消融和确认 | `training-confirmation`, `training-audit`, `rl-eval-auditor` |
+| claim 判断 | `verified-result-registry`, `training-result-to-claim` |
 
-关键原则是：执行者不能自己审计自己。训练搜索 agent 可以产出候选，但完整性审计和 claim 判断应尽量由独立角色完成。
+关键原则是：执行者不能自己给自己背书。默认做法不是启动 subagent，而是主 Codex 切换到
+独立审计 skill pass，只读检查证据、registry 和 claim。`.agents/subagents/` 只作为可选兼容
+角色卡保留，用户明确要求并行代理或隔离审计时才使用。
 
 ## 标准工作流
 
@@ -198,12 +216,12 @@ python .agents/skills/training-research-loop/scripts/extract_metrics.py \
 
 1. 记录起始 commit。
 2. 写一句 hypothesis。
-3. 只改 contract 允许的训练侧文件。
-4. commit。
-5. 跑短预算训练。
+3. 确认候选只涉及 contract 允许的训练侧参数或文件。
+4. 如需代码/配置改动，主 Codex 在批准的 `WRITE_SET` 内实现并提交；pilot execution path 不直接编辑。
+5. 跑已批准候选的短预算训练。
 6. 解析 metric。
 7. 写入 `results.tsv`。
-8. keep 或 revert。
+8. keep 或 fail；如需 revert，只在隔离分支或专用 worktree 中由主 Codex 执行。
 
 注意：pilot winner 不是最终结论，只是 confirmation 候选。
 

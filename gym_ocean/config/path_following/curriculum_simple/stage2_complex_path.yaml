@@ -26,9 +26,10 @@ reward_weights:
 
 reward_configs:
   tracking:
-    k_cross_track: 0.001    # 开始关注横向误差
+    # 原配置 k_progress=0 + k_cross_track=0.001 近退化。对齐 default.yaml 非退化结构。
+    k_cross_track: 0.5      # 惩罚偏离 path（含深度偏离）
     k_heading: 2.0
-    k_progress: 0.0
+    k_progress: 5.0         # 奖励向 goal 推进
 
 env:
 
@@ -51,3 +52,7 @@ task_config:
     preset: none
   max_cross_track_error: 15.0
   goal_threshold: 5.0
+  # 观测精简：无障碍无海流，去掉 fls/dvl/energy，避免量级污染（详见 stage1_basic.yaml）。
+  enable_fls: false
+  enable_dvl: false
+  observe_components: [vehicle, current]

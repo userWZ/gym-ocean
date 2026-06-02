@@ -283,7 +283,11 @@ class DepthTrackingEnv(BaseAUVEnv):
     # ------------------------------------------------------------------
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
-        if self._profile == "constant" and self._consecutive_on_target >= self._hold_duration:
+        # 之前的实现把 success 判定限定为 profile == "constant"，但 default 配置使用
+        # sinusoidal，导致 sinusoidal / step 下永远不可能 success。_consecutive_on_target
+        # 的累加（depth_error<1m 时 +1）对所有 profile 都生效，因此用统一阈值即可：
+        # 持续 hold_duration 步保持深度跟随误差 < 1m 即视为成功。
+        if self._consecutive_on_target >= self._hold_duration:
             self.termination_tracker.set_success(
                 profile=self._profile,
                 target_depth=self._target_depth,

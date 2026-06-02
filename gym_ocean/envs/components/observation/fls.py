@@ -81,8 +81,16 @@ class FLS:
         """
         Compute unit direction vectors for all beams in body frame.
 
+        Convention:
+            - World frame: z+ is up (terrain seafloor at z < 0, vehicle at z < 0
+              with vehicle.z > seafloor.z; clearance = z_vehicle - z_seafloor).
+            - v_fov is depression angle in degrees: v < 0 points downward toward
+              the seafloor, v > 0 points upward. So beam dir_z must share v's
+              sign, i.e. dir_z = sin(v) (not -sin(v)).
+            - h_fov is azimuth fan angle; h=0 points forward along body x.
+
         Returns:
-            (n_beams, 3) array of unit vectors.
+            (n_beams, 3) array of unit vectors in body frame.
         """
         cfg = self.config
         if cfg.n_beams_h == 1:
@@ -93,7 +101,9 @@ class FLS:
             ) * np.pi / 180.0
 
         if cfg.n_beams_v == 1:
-            v_angles = np.array([(cfg.v_fov_min + cfg.v_fov_max) / 2])
+            v_angles = np.array([
+                (cfg.v_fov_min + cfg.v_fov_max) / 2 * np.pi / 180.0
+            ])
         else:
             v_angles = np.linspace(
                 cfg.v_fov_min, cfg.v_fov_max, cfg.n_beams_v
@@ -103,7 +113,7 @@ class FLS:
         for h in h_angles:
             for v in v_angles:
                 cos_v = np.cos(v)
-                dirs.append([np.cos(h) * cos_v, np.sin(h) * cos_v, -np.sin(v)])
+                dirs.append([np.cos(h) * cos_v, np.sin(h) * cos_v, np.sin(v)])
         return np.array(dirs, dtype=np.float64)
 
     def scan(

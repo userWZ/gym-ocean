@@ -2,7 +2,7 @@
 title: 远程 GPU 实验 Agent 指南
 version: 1.0.0
 created: 2026-04-20
-updated: 2026-04-20
+updated: 2026-05-12
 author: Wang Zihao
 status: draft
 ---
@@ -117,3 +117,20 @@ CUDA_VISIBLE_DEVICES=<selected gpus>
 - 代码只在本机修改；远程设备只做验证和完整实验。
 - 只用 Git/Gitee 同步已提交并推送的 HEAD；本地未提交改动不会进入远程实验。
 - 不提供本地文件直拷同步或远程目录清理入口。
+
+## Codex Automation 监控
+
+远程任务预计超过 10-15 分钟时，提交后应交给 `experiment-automation-manager`
+创建只读 heartbeat/cron 监控。automation 只负责定时唤醒，判断逻辑仍由
+`training-monitor`、`runtime-watchdog` 和 `training-quality-monitor` 完成。
+
+每次检查写入：
+
+```text
+algorithms/<method>/result/<run_id>/reports/TRAINING_MONITOR.md
+algorithms/<method>/result/<run_id>/reports/AUTOMATION_STATE.json
+```
+
+automation 禁止启动新实验、同步代码、修改代码/配置/evaluator/metric/环境定义或删除远程产物。
+全部完成时关闭 automation，并进入 result ingest、verified registry 和 audit；连续 3 次
+无法读取远程状态时写入 `blocked_reason`，通知用户并暂停/关闭 automation。

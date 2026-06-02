@@ -37,6 +37,7 @@ env:
     preset: flat
 
 max_steps: 2500
+min_reward: -3000
 
 task_config:
   path:
@@ -52,3 +53,8 @@ task_config:
     placement: on_path    # gym_auv: 放置在路径1/3到2/3段
     radius_min: 4.0
     radius_max: 10.0
+  enable_fls: true
+  observe_components:
+    - vehicle
+    - current
+    - fls

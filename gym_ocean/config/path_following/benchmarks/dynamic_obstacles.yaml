@@ -53,4 +53,9 @@ task_config:
     # 障碍物大小
     radius_min: 3.0
     radius_max: 6.0
+  enable_fls: true
+  observe_components:
+    - vehicle
+    - current
+    - fls
     

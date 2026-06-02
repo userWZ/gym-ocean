@@ -49,3 +49,8 @@ task_config:
     custom_obstacles:
       - position: [75, 10, -2.5]  # 路径中点附近
         radius: 10.0
+  enable_fls: true
+  observe_components:
+    - vehicle
+    - current
+    - fls

@@ -56,6 +56,12 @@ class PathFollowingEnv(BaseAUVEnv):
         self._acceptance_radius = self.task_config.waypoint_acceptance
         self._lookahead_distance = self.task_config.lookahead_distance
         self._cruise_speed = self.task_config.cruise_speed
+        self._spawn_position_noise = float(
+            getattr(self.task_config, "spawn_position_noise", 2.0)
+        )
+        self._spawn_heading_noise_rad = np.deg2rad(
+            float(getattr(self.task_config, "spawn_heading_noise_deg", 15.0))
+        )
 
         self.path_generator = PathGenerator()
         self.path = None
@@ -80,7 +86,12 @@ class PathFollowingEnv(BaseAUVEnv):
         self.observation_space = self._build_obs_space(task_bounds)
 
     def _initialize_vehicle_state(self) -> np.ndarray:
-        """在路径起点附近随机化位置和朝向。"""
+        """在路径起点附近随机化位置和朝向。
+
+        噪声幅度由 ``task_config.spawn_position_noise`` 与
+        ``spawn_heading_noise_deg`` 控制，必须与 ``lookahead_distance`` 协调：
+        初始 cross-track 误差 > lookahead 会导致 LOS 制导饱和，几乎不可恢复。
+        """
         state = np.zeros(12)
         waypoints = self.waypoints
 
@@ -89,21 +100,25 @@ class PathFollowingEnv(BaseAUVEnv):
             state[6] = 0.5
             return state
 
+        # 位置噪声：xy 用相同幅度，z 用一半（深度变化更敏感）
+        pos_noise = self._spawn_position_noise
         base_pos = waypoints[0].copy()
-        base_pos[0] += self.np_random.uniform(-5.0, 5.0)
-        base_pos[1] += self.np_random.uniform(-5.0, 5.0)
-        base_pos[2] += self.np_random.uniform(-2.0, 2.0)
+        base_pos[0] += self.np_random.uniform(-pos_noise, pos_noise)
+        base_pos[1] += self.np_random.uniform(-pos_noise, pos_noise)
+        base_pos[2] += self.np_random.uniform(-pos_noise * 0.4, pos_noise * 0.4)
         state[0:3] = base_pos
 
+        # 航向噪声：默认 ±15°，确保 (lookahead, CTE, heading_err) 可解
+        h_noise = self._spawn_heading_noise_rad
         if len(waypoints) > 1:
             delta = waypoints[1] - waypoints[0]
             state[5] = np.arctan2(delta[1], delta[0]) + self.np_random.uniform(
-                -np.pi / 4, np.pi / 4
+                -h_noise, h_noise
             )
         else:
-            state[5] = self.np_random.uniform(-np.pi, np.pi)
+            state[5] = self.np_random.uniform(-h_noise, h_noise)
 
-        state[6] = 0.5
+        state[6] = self._cruise_speed * 0.5  # 初始 surge 速度
         return state
 
     def _task_reset(self) -> Dict[str, Any]:
@@ -199,8 +214,8 @@ class PathFollowingEnv(BaseAUVEnv):
             "cross_track_error": self.tracker.cross_track_error,
             "heading_error": self.tracker.heading_error,
             "pitch_error": self.tracker.pitch_error,
-            "chi_error": self.tracker.heading_error,
-            "upsilon_error": self.tracker.pitch_error,
+            "chi_error": float(np.clip(self.tracker.heading_error / np.pi, -1.0, 1.0)),
+            "upsilon_error": float(np.clip(self.tracker.pitch_error / np.pi, -1.0, 1.0)),
             "reached_goal": waypoint_info.get("all_reached", False),
             "goal_distance": waypoint_info.get("goal_distance", 0.0),
         }

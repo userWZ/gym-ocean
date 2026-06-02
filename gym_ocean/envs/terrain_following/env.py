@@ -79,7 +79,7 @@ class TerrainFollowingEnv(BaseAUVEnv):
         _PI = float(np.pi)
         MAX_C = self.MAX_CLEARANCE_NORM
         task_bounds = ObsBounds(
-            low=np.array([-_PI, -_PI, -MAX_C, 0.0], dtype=np.float32),
+            low=np.array([-_PI, -_PI, -MAX_C, -MAX_C], dtype=np.float32),
             high=np.array([_PI, _PI, MAX_C, MAX_C], dtype=np.float32),
         )
         self.observation_space = self._build_obs_space(task_bounds)
@@ -213,10 +213,15 @@ class TerrainFollowingEnv(BaseAUVEnv):
             "progress": progress,
             "path_length": self.path.length,
             "cross_track_error": self.tracker.cross_track_error,
+            # heading_error / pitch_error 保持 raw rad，用于 termination 判定与
+            # info 字典（外部需要真实角度阈值，例如 heading_error > 0.75π）。
             "heading_error": self.tracker.heading_error,
             "pitch_error": self.tracker.pitch_error,
-            "chi_error": self.tracker.heading_error,
-            "upsilon_error": self.tracker.pitch_error,
+            # chi_error / upsilon_error 归一化到 [-1, 1]，与 path_following 对齐，
+            # 作为 reward 输入项；这样 -(chi_error**2) * k_heading 的量级稳定，
+            # 不会在 raw rad 下压制 progress 信号。
+            "chi_error": float(np.clip(self.tracker.heading_error / np.pi, -1.0, 1.0)),
+            "upsilon_error": float(np.clip(self.tracker.pitch_error / np.pi, -1.0, 1.0)),
             "reached_goal": waypoint_info.get("all_reached", False),
             "goal_distance": waypoint_info.get("goal_distance", 0.0),
             "clearance": clearance,

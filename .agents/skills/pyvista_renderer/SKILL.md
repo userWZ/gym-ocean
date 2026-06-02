@@ -1,4 +1,5 @@
 ---
+name: pyvista_renderer
 description: 专注于 gym_ocean/visualization/renderers/pyvista_renderer.py，解决 3D 渲染卡顿、更新和效果优化问题。
 ---
 

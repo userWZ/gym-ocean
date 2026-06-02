@@ -236,3 +236,6 @@ demo_output/
 evaluation_plots/
 algorithms/*/output/
 algorithms/*/result/
+
+# Local-only media/content planning drafts
+documents/media/

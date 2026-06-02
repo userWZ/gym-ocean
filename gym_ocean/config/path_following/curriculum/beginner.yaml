@@ -25,9 +25,11 @@ reward_weights:
 
 reward_configs:
   tracking:
-    k_cross_track: 0.0      # 初学者不使用 cross_track
+    # 原配置 k_cross_track=0 + k_progress=0 是退化 reward（仅 k_heading）。
+    # 与 stage1_basic 同因：偶发"持续下潜"会撞海底。对齐 default.yaml 的非退化结构。
+    k_cross_track: 0.5      # 惩罚偏离 path（含深度偏离）
     k_heading: 2.0          # 航向误差权重
-    k_progress: 0.0         # 不使用进度奖励
+    k_progress: 5.0         # 奖励向 goal 推进
 
 # 简单随机路径
 env:
@@ -41,6 +43,7 @@ env:
 
 # 仿真参数
 max_steps: 1500  
+min_reward: -3000
 # 起点随机偏移（gym_auv: random around start）
 # 通过 world_config 的 initial_state_config 控制
 
@@ -53,3 +56,7 @@ task_config:
     complexity: simple
   obstacles:
     preset: none          # gym_auv: 无障碍物
+  # 观测精简：beginner 无障碍无海流，去掉 fls/dvl/energy，避免量级污染。
+  enable_fls: false
+  enable_dvl: false
+  observe_components: [vehicle, current]

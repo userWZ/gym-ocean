@@ -1,4 +1,5 @@
 ---
+name: tdd_guardian
 description: 守护 tests/ 目录，确保任何对主库的修改都有对应的单元测试，遇到报错能利用 traceback 自动修复。
 ---
 

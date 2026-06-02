@@ -61,3 +61,9 @@ task_config:
     spread: 220
   obstacles:
     preset: sparse
+  # 与 main 观测系统修复保持一致：safe_rl 需要避障，必须显式启用 FLS。
+  enable_fls: true
+  observe_components:
+    - vehicle
+    - current
+    - fls

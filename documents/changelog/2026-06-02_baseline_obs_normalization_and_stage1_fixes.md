@@ -82,6 +82,36 @@ terrain_following 等所有 baseline 训练都拿到量级严重失衡的 obs
 
 两个 stage1 修复均只用 200k 步（1/5 预算）即达到 100% success，强支持根因诊断。
 
+### 退化 reward 系统性排查与扩展验证
+
+排查发现 `k_progress=0.0` 是 **path_following 整个 curriculum 的通病**
+（terrain_following 不受影响，其 `k_progress` 正常）：
+
+| config | 修复前 k_cross_track / k_progress | 退化程度 |
+|---|---|---|
+| curriculum/beginner | 0.0 / 0.0 | 完全退化 |
+| curriculum/intermediate | 0.0 / 0.0 | 完全退化 |
+| curriculum/proficient | 0.0 / 0.0 | 完全退化 |
+| curriculum/advanced | 0.001 / 0.0 | 近退化 |
+| curriculum/expert | 0.01 / 0.0 | 近退化 |
+| curriculum_simple/stage2-5 | 0.001~0.01 / 0.0 | 近退化 |
+
+先修无障碍的两个（最低风险），并做 2 seed 鲁棒验证（commit `3fb7613`）：
+
+| config | 修复前（退化，1M） | 修复后 seed42（200k） | 修复后 seed123（200k） |
+|---|---|---|---|
+| curriculum/beginner | 95% | **100%** | **100%** |
+| curriculum_simple/stage2_complex_path | 85% | **100%** | **100%** |
+
+非退化 reward 既提升 success_rate 又把收敛预算从 1M 降到 200k，且无 seed 间回归。
+含障碍的 curriculum（intermediate→expert）涉及避障 reward 动态，待单独评估后再改。
+
+### 其他环境排查（无需修复）
+
+- **USBL（docking / target_tracking）**：误报。两者均有 `_build_task_observation`
+  直接拼接 `usbl.to_observation(...)`，`observe_components` 不列 usbl 是设计如此。
+- **energy 量级**：已被 `train.py` 默认 `normalize_obs=true` 统一覆盖，无需逐 task 改。
+
 ## 关键结论
 
 1. **`train.py` 默认 `normalize_obs=true` 是总根因修复**：环境输出 raw 物理量后，
@@ -92,6 +122,9 @@ terrain_following 等所有 baseline 训练都拿到量级严重失衡的 obs
 3. **两个 stage1 课程入门环境暴露出共性教训**：课程"入门"阶段并不等于"最容易训"，
    退化 reward 和过紧 termination 会让入门阶段反而比高难度阶段更难收敛
    （stage4_complex 80% > stage1_basic 修复前 55%）。
+4. **退化 reward 是 path_following 全 curriculum 的系统性脆弱点**：仅靠 `k_heading`
+   的退化 reward 时好时坏（依赖路径几何），加上 `k_progress` / `k_cross_track`
+   后稳健达到 100% 且收敛更快。已修无障碍场景，含障碍场景待评估。
 
 ## 验证命令
 

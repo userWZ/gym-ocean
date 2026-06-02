@@ -38,3 +38,8 @@ task_config:
         radius: 3.0
       - position: [55, 12, -9]
         radius: 3.0
+  enable_fls: true
+  observe_components:
+    - vehicle
+    - current
+    - fls

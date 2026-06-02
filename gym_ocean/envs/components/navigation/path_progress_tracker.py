@@ -48,15 +48,21 @@ class PathProgressTracker:
         enable_speed_control: bool = True,
         search_ahead: float = 20.0,
         search_behind: float = 2.0,
+        adaptive_lookahead: bool = True,
+        max_correction_rad: float = 1.0,
     ):
         """
         Args:
             path: QPMI 路径对象，需支持 __call__(u), get_direction_angles(u), us, length
-            lookahead_distance: Lookahead 制导距离 (m)
+            lookahead_distance: 基础 Lookahead 距离 (m)
             cruise_speed: 巡航速度 (m/s)
             enable_speed_control: 是否启用巡航速度控制
             search_ahead: 每步最大前向搜索距离 (m)，应 > max_speed * dt * 几倍
             search_behind: 每步最大后向搜索距离 (m)，容忍噪声/小幅后退
+            adaptive_lookahead: 是否启用自适应 lookahead。开启后实际 lookahead =
+                max(lookahead_distance, 2 * |cross_track_error|)，避免制导饱和。
+            max_correction_rad: 制导修正角的最大幅度 (rad)。默认 1.0 rad ≈ 57°，
+                防止初始大误差时 desired_heading 跳变过大撕裂航向控制。
         """
         self.path = path
         self.lookahead_distance = lookahead_distance
@@ -64,6 +70,8 @@ class PathProgressTracker:
         self.enable_speed_control = enable_speed_control
         self.search_ahead = search_ahead
         self.search_behind = search_behind
+        self.adaptive_lookahead = adaptive_lookahead
+        self.max_correction_rad = float(max_correction_rad)
 
         # 核心状态
         self.progress: float = 0.0
@@ -217,12 +225,37 @@ class PathProgressTracker:
         cross_track_error: float,
         altitude_error: float,
     ) -> Tuple[float, float]:
-        """Lookahead 制导律。"""
-        chi_correction = np.arctan2(-cross_track_error, self.lookahead_distance)
+        """Lookahead 制导律（自适应 + 修正角饱和保护）。
+
+        关键改进:
+        - **自适应 lookahead**: 当 |CTE| > 0.5 * base_lookahead 时按比例扩大，
+          防止 arctan2 饱和到 ±π/2（饱和会导致 desired_heading 与车体当前
+          航向相差近 90°，任何控制器都无法稳定恢复）。
+        - **修正角饱和**: 制导修正角裁剪到 ±max_correction_rad，避免初始大
+          误差时 desired_heading 跳变过大撕裂航向控制。
+        """
+        # 自适应 lookahead：误差越大，lookahead 越远，避免饱和
+        base_la = max(self.lookahead_distance, 1e-3)
+        if self.adaptive_lookahead:
+            la_horizontal = max(base_la, 2.0 * abs(cross_track_error))
+            la_vertical = max(base_la, 2.0 * abs(altitude_error))
+        else:
+            la_horizontal = base_la
+            la_vertical = base_la
+
+        # 横向制导
+        chi_correction = np.arctan2(-cross_track_error, la_horizontal)
+        chi_correction = float(np.clip(
+            chi_correction, -self.max_correction_rad, self.max_correction_rad
+        ))
         desired_heading = path_heading + chi_correction
 
-        lateral_dist = np.sqrt(cross_track_error**2 + self.lookahead_distance**2)
+        # 高度制导
+        lateral_dist = np.sqrt(cross_track_error**2 + la_vertical**2)
         upsilon_correction = np.arctan2(altitude_error, lateral_dist)
+        upsilon_correction = float(np.clip(
+            upsilon_correction, -self.max_correction_rad, self.max_correction_rad
+        ))
         desired_pitch = path_pitch + upsilon_correction
 
         return desired_heading, desired_pitch

@@ -7,6 +7,14 @@ algorithm: PPO
 total_timesteps: 200000   # 每个 curriculum 级别的训练步数
 n_envs: 8                 # 并行环境数
 
+# Observation/reward normalization
+# 自 6ff343e (2026-04-14) 起环境只返回原始物理值（含 energy 维度 [0, 10000]），
+# 训练侧必须包 VecNormalize 才能让 PPO 拿到平衡量级的 obs。
+# 注: train.py 中 normalize_obs 默认即为 true；此处保留显式标注便于阅读。
+normalize_obs: true
+clip_obs: 10.0
+clip_reward: 10.0
+
 # PPO hyperparameters
 policy: MlpPolicy
 learning_rate: 0.0003     # 学习率

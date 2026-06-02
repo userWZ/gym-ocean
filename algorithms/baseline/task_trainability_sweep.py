@@ -29,12 +29,12 @@ OUTPUT_ROOT = Path(__file__).parent / "output"
 RESULT_ROOT = Path(__file__).parent / "result"
 
 from stable_baselines3 import PPO, SAC
+from stable_baselines3.common.callbacks import EvalCallback
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.utils import set_random_seed
-from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 
 import gym_ocean
-
 
 TASK_CONFIGS: Dict[str, str] = {
     "path_following": "path_following/default",
@@ -53,6 +53,55 @@ ALGORITHMS = {
     "ppo": PPO,
     "sac": SAC,
 }
+
+
+def save_model_vec_normalize(model: Any, path: Path) -> bool:
+    """Save the model's VecNormalize statistics when normalization is active."""
+    vec_normalize = model.get_vec_normalize_env()
+    if vec_normalize is None:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    vec_normalize.save(str(path))
+    return True
+
+
+class EvalCallbackWithVecNormalize(EvalCallback):
+    """EvalCallback variant that snapshots VecNormalize stats with best_model.zip."""
+
+    def __init__(self, *args, best_vec_normalize_path: Optional[Path] = None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.best_vec_normalize_path = best_vec_normalize_path
+
+    def _on_step(self) -> bool:
+        previous_best = self.best_mean_reward
+        continue_training = super()._on_step()
+        if self.best_vec_normalize_path is not None and self.best_mean_reward > previous_best:
+            save_model_vec_normalize(self.model, self.best_vec_normalize_path)
+        return continue_training
+
+
+def policy_delta(
+    final_policy: Dict[str, Any], best_policy: Optional[Dict[str, Any]]
+) -> Dict[str, Any]:
+    """Compare final and best policy metrics for trainability audit."""
+    if best_policy is None:
+        return {
+            "best_available": False,
+            "final_policy_regression": False,
+        }
+
+    reward_delta = best_policy["mean_reward"] - final_policy["mean_reward"]
+    success_delta = best_policy["success_rate"] - final_policy["success_rate"]
+    progress_delta = best_policy["mean_final_progress"] - final_policy["mean_final_progress"]
+    return {
+        "best_available": True,
+        "best_minus_final_reward": float(reward_delta),
+        "best_minus_final_success_rate": float(success_delta),
+        "best_minus_final_progress": float(progress_delta),
+        "final_policy_regression": bool(
+            success_delta > 0.0 or reward_delta > 0.0 or progress_delta > 0.0
+        ),
+    }
 
 
 def make_env(config_name: str, seed: int, rank: int, max_steps: Optional[int] = None):
@@ -83,6 +132,104 @@ def create_vec_env(
 def create_eval_env(config_name: str, max_steps: Optional[int] = None):
     overrides = {"max_steps": max_steps} if max_steps is not None else {}
     return gym_ocean.make(config_name, **overrides)
+
+
+def maybe_wrap_vec_normalize(env, args: argparse.Namespace):
+    """Optionally normalize raw physical observations/rewards for SB3."""
+    if not (args.normalize_obs or args.normalize_reward):
+        return env
+    return VecNormalize(
+        env,
+        norm_obs=args.normalize_obs,
+        norm_reward=args.normalize_reward,
+        clip_obs=args.clip_obs,
+        clip_reward=args.clip_reward,
+        gamma=args.gamma,
+    )
+
+
+def maybe_create_eval_callback(
+    config_name: str,
+    args: argparse.Namespace,
+    task_output_dir: Path,
+):
+    """Create an optional EvalCallback with matching VecNormalize settings."""
+    if args.eval_freq <= 0:
+        return None
+
+    eval_env = create_vec_env(
+        config_name=config_name,
+        n_envs=1,
+        seed=args.seed + 1000,
+        max_steps=args.max_steps,
+    )
+    if args.normalize_obs or args.normalize_reward:
+        eval_env = VecNormalize(
+            eval_env,
+            norm_obs=args.normalize_obs,
+            norm_reward=False,
+            clip_obs=args.clip_obs,
+            gamma=args.gamma,
+            training=False,
+        )
+
+    return EvalCallbackWithVecNormalize(
+        eval_env,
+        best_model_save_path=str(task_output_dir),
+        best_vec_normalize_path=task_output_dir / "best_vec_normalize.pkl",
+        log_path=str(task_output_dir / "eval"),
+        eval_freq=max(args.eval_freq // max(args.n_envs, 1), 1),
+        n_eval_episodes=args.n_eval_episodes,
+        deterministic=True,
+        render=False,
+    )
+
+
+def load_eval_curve(task_output_dir: Path) -> List[Dict[str, Any]]:
+    eval_path = task_output_dir / "eval" / "evaluations.npz"
+    if not eval_path.exists():
+        return []
+    data = np.load(eval_path)
+    timesteps = data["timesteps"].tolist()
+    results = data["results"]
+    ep_lengths = data["ep_lengths"]
+    curve = []
+    for idx, timestep in enumerate(timesteps):
+        rewards = np.asarray(results[idx], dtype=np.float64)
+        lengths = np.asarray(ep_lengths[idx], dtype=np.float64)
+        curve.append(
+            {
+                "timesteps": int(timestep),
+                "mean_reward": float(np.mean(rewards)),
+                "std_reward": float(np.std(rewards)),
+                "mean_length": float(np.mean(lengths)),
+            }
+        )
+    return curve
+
+
+def normalize_eval_observation(
+    obs: np.ndarray, vec_normalize: Optional[VecNormalize]
+) -> np.ndarray:
+    if vec_normalize is None or not vec_normalize.norm_obs:
+        return obs
+    normalized = vec_normalize.normalize_obs(np.asarray(obs)[None, :])
+    return normalized[0]
+
+
+def load_vec_normalize_for_eval(
+    config_name: str,
+    vec_normalize_path: Path,
+    max_steps: Optional[int],
+) -> Tuple[Optional[VecNormalize], Optional[Any]]:
+    """Load VecNormalize statistics for manual single-env evaluation."""
+    if not vec_normalize_path.exists():
+        return None, None
+    vec_env = create_vec_env(config_name=config_name, n_envs=1, seed=0, max_steps=max_steps)
+    vec_normalize = VecNormalize.load(str(vec_normalize_path), vec_env)
+    vec_normalize.training = False
+    vec_normalize.norm_reward = False
+    return vec_normalize, vec_env
 
 
 def summarize_reward_health(
@@ -128,6 +275,7 @@ def evaluate_policy(
     config_name: str,
     *,
     model: Optional[Any],
+    vec_normalize: Optional[VecNormalize] = None,
     n_episodes: int,
     seed: int,
     max_steps: Optional[int],
@@ -151,7 +299,8 @@ def evaluate_policy(
                 if model is None:
                     action = env.action_space.sample()
                 else:
-                    action, _ = model.predict(obs, deterministic=True)
+                    model_obs = normalize_eval_observation(obs, vec_normalize)
+                    action, _ = model.predict(model_obs, deterministic=True)
                 obs, reward, terminated, truncated, info = env.step(action)
                 episode_reward += float(reward)
                 episode_length += 1
@@ -163,7 +312,9 @@ def evaluate_policy(
             task_metrics = last_info.get("task_metrics", {})
 
             success = bool(termination.get("success", episode_summary.get("success", False)))
-            reason = str(termination.get("reason", episode_summary.get("termination_reason", "unknown")))
+            reason = str(
+                termination.get("reason", episode_summary.get("termination_reason", "unknown"))
+            )
 
             rewards.append(episode_reward)
             lengths.append(episode_length)
@@ -291,6 +442,17 @@ def train_one_task(
         seed=args.seed,
         max_steps=args.max_steps,
     )
+    train_env = maybe_wrap_vec_normalize(train_env, args)
+    vec_normalize = train_env if isinstance(train_env, VecNormalize) else None
+    final_policy: Optional[Dict[str, Any]] = None
+    best_policy: Optional[Dict[str, Any]] = None
+    selected_policy_name = "final"
+    selected_policy: Optional[Dict[str, Any]] = None
+    final_vec_normalize_path = task_output_dir / "final_vec_normalize.pkl"
+    legacy_vec_normalize_path = task_output_dir / "vec_normalize.pkl"
+    best_model_path = task_output_dir / "best_model.zip"
+    best_vec_normalize_path = task_output_dir / "best_vec_normalize.pkl"
+    best_vec_normalize_source: Optional[str] = None
     try:
         model_cls = ALGORITHMS[args.algo]
         model = model_cls(
@@ -301,44 +463,120 @@ def train_one_task(
             verbose=args.sb3_verbose,
             **algo_kwargs(args),
         )
-        model.learn(total_timesteps=args.timesteps, progress_bar=args.progress_bar)
+        eval_callback = maybe_create_eval_callback(config_name, args, task_output_dir)
+        model.learn(
+            total_timesteps=args.timesteps,
+            callback=eval_callback,
+            progress_bar=args.progress_bar,
+        )
         model.save(str(model_path))
+        if isinstance(train_env, VecNormalize):
+            train_env.save(str(final_vec_normalize_path))
+            train_env.save(str(legacy_vec_normalize_path))
+
+        final_policy = evaluate_policy(
+            config_name,
+            model=model,
+            vec_normalize=vec_normalize,
+            n_episodes=args.episodes,
+            seed=args.seed + 10_000,
+            max_steps=args.max_steps,
+        )
+
+        if best_model_path.exists():
+            best_model = model_cls.load(str(best_model_path), device="cpu")
+            best_vec_normalize = None
+            best_vec_env = None
+            if isinstance(train_env, VecNormalize):
+                if best_vec_normalize_path.exists():
+                    best_vec_normalize_source = "best"
+                    best_vec_normalize, best_vec_env = load_vec_normalize_for_eval(
+                        config_name, best_vec_normalize_path, args.max_steps
+                    )
+                else:
+                    best_vec_normalize_source = "final_fallback"
+                    best_vec_normalize, best_vec_env = load_vec_normalize_for_eval(
+                        config_name, final_vec_normalize_path, args.max_steps
+                    )
+            try:
+                best_policy = evaluate_policy(
+                    config_name,
+                    model=best_model,
+                    vec_normalize=best_vec_normalize,
+                    n_episodes=args.episodes,
+                    seed=args.seed + 10_000,
+                    max_steps=args.max_steps,
+                )
+            finally:
+                if best_vec_normalize is not None:
+                    best_vec_normalize.close()
+                elif best_vec_env is not None:
+                    best_vec_env.close()
+
+        if best_policy is not None:
+            selected_policy_name = "best"
+            selected_policy = best_policy
+        else:
+            selected_policy = final_policy
     finally:
         train_env.close()
 
-    trained_policy = evaluate_policy(
-        config_name,
-        model=model,
-        n_episodes=args.episodes,
-        seed=args.seed + 10_000,
-        max_steps=args.max_steps,
-    )
+    assert final_policy is not None
+    assert selected_policy is not None
     print(
-        "训练策略: "
-        f"reward={trained_policy['mean_reward']:.2f}, "
-        f"success={trained_policy['success_rate']:.2f}, "
-        f"progress={trained_policy['mean_final_progress']:.3f}",
+        "最终策略: "
+        f"reward={final_policy['mean_reward']:.2f}, "
+        f"success={final_policy['success_rate']:.2f}, "
+        f"progress={final_policy['mean_final_progress']:.3f}",
         flush=True,
     )
+    if best_policy is not None:
+        print(
+            "最佳策略: "
+            f"reward={best_policy['mean_reward']:.2f}, "
+            f"success={best_policy['success_rate']:.2f}, "
+            f"progress={best_policy['mean_final_progress']:.3f}",
+            flush=True,
+        )
+    if selected_policy_name != "final":
+        print(f"verdict 使用策略: {selected_policy_name}", flush=True)
 
-    reward_improvement = trained_policy["mean_reward"] - random_policy["mean_reward"]
-    success_improvement = trained_policy["success_rate"] - random_policy["success_rate"]
-    progress_improvement = trained_policy["mean_final_progress"] - random_policy["mean_final_progress"]
+    reward_improvement = selected_policy["mean_reward"] - random_policy["mean_reward"]
+    success_improvement = selected_policy["success_rate"] - random_policy["success_rate"]
+    progress_improvement = (
+        selected_policy["mean_final_progress"] - random_policy["mean_final_progress"]
+    )
 
-    effective_completion = trained_policy["success_rate"] >= args.success_threshold
+    effective_completion = selected_policy["success_rate"] >= args.success_threshold
     trainability_signal = (
         reward_health["reward_finite"]
         and reward_improvement > args.min_reward_improvement
-        and trained_policy["success_rate"] >= random_policy["success_rate"]
+        and selected_policy["success_rate"] >= random_policy["success_rate"]
     )
 
     task_summary = {
         "task": task_name,
         "config": config_name,
-        "model_path": str(model_path.with_suffix(".zip")),
+        "model_path": str(
+            best_model_path if selected_policy_name == "best" else model_path.with_suffix(".zip")
+        ),
+        "selected_policy": selected_policy_name,
+        "final_model_path": str(model_path.with_suffix(".zip")),
+        "best_model_path": str(best_model_path) if best_model_path.exists() else None,
+        "final_vec_normalize_path": (
+            str(final_vec_normalize_path) if final_vec_normalize_path.exists() else None
+        ),
+        "best_vec_normalize_path": (
+            str(best_vec_normalize_path) if best_vec_normalize_path.exists() else None
+        ),
+        "best_vec_normalize_source": best_vec_normalize_source,
         "reward_health": reward_health,
         "random_policy": random_policy,
-        "trained_policy": trained_policy,
+        "trained_policy": selected_policy,
+        "final_policy": final_policy,
+        "best_policy": best_policy,
+        "policy_delta": policy_delta(final_policy, best_policy),
+        "eval_curve": load_eval_curve(task_output_dir),
         "reward_improvement": float(reward_improvement),
         "success_improvement": float(success_improvement),
         "progress_improvement": float(progress_improvement),
@@ -372,6 +610,8 @@ def build_summary(
         "episodes": args.episodes,
         "max_steps": args.max_steps,
         "seed": args.seed,
+        "normalize_obs": args.normalize_obs,
+        "normalize_reward": args.normalize_reward,
         "success_threshold": args.success_threshold,
         "output_dir": str(output_dir),
         "result_path": str(result_path),
@@ -387,14 +627,18 @@ def build_summary(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Baseline trainability sweep for all task defaults.")
+    parser = argparse.ArgumentParser(
+        description="Baseline trainability sweep for all task defaults."
+    )
     parser.add_argument("--tasks", type=str, default="all", help="逗号分隔 task 列表，默认 all")
     parser.add_argument("--algo", choices=sorted(ALGORITHMS), default="ppo")
     parser.add_argument("--timesteps", type=int, default=50_000, help="每个 task 的训练步数")
     parser.add_argument("--n-envs", type=int, default=8, help="并行环境数量")
     parser.add_argument("--episodes", type=int, default=5, help="随机/训练策略评估 episode 数")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--max-steps", type=int, default=None, help="覆盖环境 max_steps，默认用配置值")
+    parser.add_argument(
+        "--max-steps", type=int, default=None, help="覆盖环境 max_steps，默认用配置值"
+    )
     parser.add_argument("--reward-health-steps", type=int, default=512)
     parser.add_argument("--success-threshold", type=float, default=0.6)
     parser.add_argument("--min-reward-improvement", type=float, default=0.0)
@@ -404,6 +648,12 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=128)
     parser.add_argument("--n-epochs", type=int, default=10)
     parser.add_argument("--ent-coef", type=float, default=0.01)
+    parser.add_argument("--normalize-obs", action="store_true")
+    parser.add_argument("--normalize-reward", action="store_true")
+    parser.add_argument("--clip-obs", type=float, default=10.0)
+    parser.add_argument("--clip-reward", type=float, default=10.0)
+    parser.add_argument("--eval-freq", type=int, default=0)
+    parser.add_argument("--n-eval-episodes", type=int, default=5)
     parser.add_argument("--buffer-size", type=int, default=1_000_000)
     parser.add_argument("--learning-starts", type=int, default=1000)
     parser.add_argument("--sb3-verbose", type=int, default=0)
@@ -460,7 +710,9 @@ def main() -> None:
     print("\n" + "=" * 80, flush=True)
     print("Sweep 完成", flush=True)
     print(f"有效完成 task: {summary['n_effective_completion']}/{summary['n_reports']}", flush=True)
-    print(f"有可训练信号 task: {summary['n_trainability_signal']}/{summary['n_reports']}", flush=True)
+    print(
+        f"有可训练信号 task: {summary['n_trainability_signal']}/{summary['n_reports']}", flush=True
+    )
     print(f"失败 task: {summary['n_failures']}", flush=True)
     print(f"结果: {result_path}", flush=True)
     print("=" * 80, flush=True)

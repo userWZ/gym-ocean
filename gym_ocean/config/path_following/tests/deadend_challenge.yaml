@@ -55,3 +55,8 @@ task_config:
     placement: random     # 随机分布
     radius_min: 2.0       # 较小的障碍物
     radius_max: 5.0
+  enable_fls: true
+  observe_components:
+    - vehicle
+    - current
+    - fls

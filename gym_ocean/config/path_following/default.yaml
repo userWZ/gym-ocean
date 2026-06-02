@@ -3,8 +3,15 @@
 # 该文件只作为“保守可启动默认环境”，用于 gym_ocean.make("path_following/default")
 # 和基础 smoke test。正式训练、benchmark、curriculum 难度应使用对应的
 # curriculum/ 或 benchmarks/ 配置，并通过 env_validation_id 固化证据。
+#
+# 观测设计原则（default）：
+# - 不启用 FLS：default 是纯路径跟踪，sparse 障碍下 FLS 24 维几乎全是常数 max_range，
+#   只会污染策略输入。需要避障的 preset 应在自身 yaml 中显式 enable_fls: true。
+# - 不把 energy 加入 observe_components：累积能量是非平稳特征，不适合作为 policy
+#   默认输入；energy_enabled 仍保留用于 EnergyMonitor / reward 计算。
 task: path_following
 max_steps: 2000
+min_reward: -3000
 observe_current: true
 energy_enabled: true
 
@@ -50,26 +57,27 @@ env:
     surface_margin: 2.0
     seafloor_margin: 3.0
 
-# 任务配置。default 不表达训练难度，只提供短路径、稀疏障碍、稳定观测。
+# 任务配置。default 提供保守可跟踪难度：浅深度变化 + 中等弯曲 + 无障碍。
+# Lookahead 与初始噪声经过手写 LOS 控制器联调验证，保证可跟踪。
 task_config:
   path:
     type: curved
     n_waypoints: 5
     complexity: simple
-    depth_range: [-25.0, -8.0]
+    depth_range: [-18.0, -10.0]   # 缩窄深度变化，避免 QPMI 局部俯仰 > 20°
     spread: 180.0
   obstacles:
-    preset: sparse
-  lookahead_distance: 3.0
+    preset: none
+  lookahead_distance: 10.0          # 关键：必须 > 初始 cross-track 误差
   cruise_speed: 1.5
   waypoint_acceptance: 5.0
   max_cross_track_error: 15.0
   goal_threshold: 5.0
-  enable_fls: true
+  spawn_position_noise: 2.0          # 收紧初始位置噪声（原 ±5m）
+  spawn_heading_noise_deg: 15.0      # 收紧初始航向噪声（原 ±45°）
+  enable_fls: false
   enable_dvl: false
   enable_usbl: false
   observe_components:
     - vehicle
     - current
-    - fls
-    - energy

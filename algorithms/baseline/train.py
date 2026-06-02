@@ -51,7 +51,7 @@ OUTPUT_ROOT = Path(__file__).parent / 'output'
 RESULT_ROOT = Path(__file__).parent / 'result'
 
 from stable_baselines3 import DDPG, PPO, SAC, TD3
-from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 from stable_baselines3.common.callbacks import (
     EvalCallback,
     CheckpointCallback,
@@ -226,6 +226,48 @@ def create_vec_env(scenario: str, n_envs: int = 1, seed: int = 0):
         ])
 
 
+def maybe_wrap_vec_normalize(train_env, eval_env, config: Optional[Dict], gamma: float):
+    """Wrap VecNormalize 以归一化原始物理观测/奖励。
+
+    自 6ff343e (2026-04-14) 起 gym_ocean 环境只输出 raw 物理量
+    （含 energy 维度量级 [0, 10000]），训练侧必须显式归一化才能让 policy
+    学到合理映射。因此 normalize_obs 的默认值为 True；如需关闭，请在
+    config 中显式设置 normalize_obs=false。
+
+    normalize_reward 默认 False：on-policy（PPO）开启通常有益，但 off-policy
+    （SAC/TD3/DDPG）的 replay buffer 反归一化复杂，需手动评估收益。
+    """
+    config = config or {}
+    normalize_obs = bool(config.get("normalize_obs", True))
+    normalize_reward = bool(config.get("normalize_reward", False))
+    print(
+        f"[VecNormalize] normalize_obs={normalize_obs}, "
+        f"normalize_reward={normalize_reward}"
+    )
+    if not (normalize_obs or normalize_reward):
+        return train_env, eval_env
+
+    clip_obs = float(config.get("clip_obs", 10.0))
+    clip_reward = float(config.get("clip_reward", 10.0))
+    train_env = VecNormalize(
+        train_env,
+        norm_obs=normalize_obs,
+        norm_reward=normalize_reward,
+        clip_obs=clip_obs,
+        clip_reward=clip_reward,
+        gamma=gamma,
+    )
+    eval_env = VecNormalize(
+        eval_env,
+        norm_obs=normalize_obs,
+        norm_reward=False,
+        clip_obs=clip_obs,
+        gamma=gamma,
+        training=False,
+    )
+    return train_env, eval_env
+
+
 # ==============================================================================
 # 配置加载
 # ==============================================================================
@@ -351,6 +393,12 @@ def train_single_scenario(
     # Create environments
     train_env = create_vec_env(scenario, n_envs=n_envs, seed=seed)
     eval_env = create_vec_env(scenario, n_envs=1, seed=seed + 1000)
+    train_env, eval_env = maybe_wrap_vec_normalize(
+        train_env,
+        eval_env,
+        config,
+        gamma=float(algo_kwargs.get("gamma", 0.99)),
+    )
     
     # Create or load model
     algo_class = ALGORITHMS[algo]
@@ -416,6 +464,8 @@ def train_single_scenario(
     # Save final model
     final_model_path = results_dir / 'final_model'
     model.save(str(final_model_path))
+    if isinstance(train_env, VecNormalize):
+        train_env.save(str(results_dir / 'vec_normalize.pkl'))
     
     # Determine best model path
     best_model_path = results_dir / 'best_model.zip'

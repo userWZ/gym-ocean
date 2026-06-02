@@ -51,6 +51,7 @@ env:
     noise_amplitude: 3.0    # 添加更多随机起伏
 
 max_steps: 4000
+min_reward: -5000
 
 task_config:
   path:
@@ -65,3 +66,8 @@ task_config:
     placement: random
     radius_min: 4.0
     radius_max: 10.0
+  enable_fls: true
+  observe_components:
+    - vehicle
+    - current
+    - fls

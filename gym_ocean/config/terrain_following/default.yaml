@@ -47,11 +47,12 @@ task_config:
   enable_usbl: false
   dvl:
     preset: navigation
+  # observe_components 默认不含 energy：累积能量是非平稳特征，不适合作为 policy
+  # 默认输入；energy_enabled 仍保留用于 EnergyMonitor / reward 计算。
   observe_components:
     - vehicle
     - current
     - fls
-    - energy
 
 # 奖励组件
 rewards:

@@ -1,0 +1,20 @@
+{
+  "run_id": "<run_id>",
+  "method": "<method>",
+  "worktree": "<worktree>",
+  "branch": "<branch>",
+  "git_commit": "<commit>",
+  "git_dirty": false,
+  "created_at": "<iso8601>",
+  "server": null,
+  "remote_run_id": null,
+  "remote_log_path": null,
+  "commands": {
+    "sanity": [],
+    "baseline": [],
+    "pilot": [],
+    "confirmation": []
+  },
+  "result_dir": "algorithms/<method>/result/<run_id>",
+  "output_dir": "algorithms/<method>/output/<run_id>"
+}

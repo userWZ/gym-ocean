@@ -152,14 +152,25 @@ class BaseTaskConfig:
 
 @dataclass
 class PathFollowingTaskConfig(BaseTaskConfig):
-    """路径跟踪任务配置。"""
+    """路径跟踪任务配置。
+
+    Lookahead 设计准则:
+        lookahead_distance 必须 > 初始 cross-track 误差，否则 LOS 制导律会
+        饱和到 ±π/2，使得任何控制器都无法稳定恢复。建议 ≥ 10m。
+
+    初始化噪声:
+        spawn_position_noise / spawn_heading_noise 应与 lookahead 协调，
+        否则即使训练好的策略在初始几步也会被截断。
+    """
 
     path: PathConfig = field(default_factory=PathConfig)
-    lookahead_distance: float = 3.0
-    waypoint_acceptance: float = 1.0
+    lookahead_distance: float = 10.0
+    waypoint_acceptance: float = 2.0
     max_cross_track_error: float = 15.0
     goal_threshold: float = 5.0
     vortex_min_distance_ratio: float = 0.3
+    spawn_position_noise: float = 2.0
+    spawn_heading_noise_deg: float = 15.0
     enable_fls: bool = True
     observe_components: List[str] = field(
         default_factory=lambda: ["vehicle", "current", "fls", "dvl", "energy"]
@@ -168,16 +179,22 @@ class PathFollowingTaskConfig(BaseTaskConfig):
 
 @dataclass
 class TerrainFollowingTaskConfig(BaseTaskConfig):
-    """地形跟踪任务配置。"""
+    """地形跟踪任务配置。
+
+    与 PathFollowing 同样需要 lookahead_distance ≥ 10m，否则贴地飞行时
+    俯仰指令震荡，无法稳定。
+    """
 
     path: PathConfig = field(default_factory=PathConfig)
-    lookahead_distance: float = 3.0
-    waypoint_acceptance: float = 1.0
+    lookahead_distance: float = 10.0
+    waypoint_acceptance: float = 2.0
     max_cross_track_error: float = 15.0
     goal_threshold: float = 5.0
     clearance_range: tuple = (5.0, 12.0)
     y_amplitude: float = 30.0
     randomness: float = 0.3
+    spawn_position_noise: float = 2.0
+    spawn_heading_noise_deg: float = 15.0
     enable_fls: bool = True
     max_roll: float = 1.31
     max_pitch: float = 1.48

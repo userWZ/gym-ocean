@@ -39,8 +39,8 @@ class TestPathFollowingEnvExtended:
         assert env.tracker.progress >= 0
 
     @pytest.mark.unit
-    def test_task_state_uses_raw_heading_errors(self, env):
-        """测试任务状态使用原始航向/俯仰误差。"""
+    def test_task_state_uses_normalized_reward_heading_errors(self, env):
+        """测试奖励状态使用归一化航向/俯仰误差。"""
         env.reset(seed=42)
         env.tracker.heading_error = np.pi / 2
         env.tracker.pitch_error = -np.pi / 3
@@ -51,8 +51,10 @@ class TestPathFollowingEnvExtended:
             {"waypoints": {"all_reached": False, "goal_distance": 10.0}},
         )
 
-        assert state["chi_error"] == pytest.approx(np.pi / 2)
-        assert state["upsilon_error"] == pytest.approx(-np.pi / 3)
+        assert state["heading_error"] == pytest.approx(np.pi / 2)
+        assert state["pitch_error"] == pytest.approx(-np.pi / 3)
+        assert state["chi_error"] == pytest.approx(0.5)
+        assert state["upsilon_error"] == pytest.approx(-1.0 / 3.0)
 
     @pytest.mark.unit
     def test_reward_info(self, env):
@@ -408,8 +410,13 @@ class TestTerrainFollowingEnv:
         assert env.terrain is not None
 
     @pytest.mark.unit
-    def test_task_state_uses_raw_heading_errors(self, env):
-        """测试任务状态使用原始航向/俯仰误差。"""
+    def test_task_state_uses_normalized_reward_heading_errors(self, env):
+        """heading/pitch_error 保持 raw rad；chi/upsilon_error 归一化到 [-1, 1]。
+
+        与 PathFollowingEnv 的契约对齐：reward 计算应当使用 chi_error/upsilon_error
+        归一化值，避免 raw rad 量级（最大 -π² · k_heading ≈ -20/step）压制
+        progress 信号；termination/info 仍使用 raw heading_error。
+        """
         env.reset(seed=42)
         env.tracker.heading_error = -np.pi / 2
         env.tracker.pitch_error = np.pi / 4
@@ -424,8 +431,33 @@ class TestTerrainFollowingEnv:
             },
         )
 
-        assert state["chi_error"] == pytest.approx(-np.pi / 2)
-        assert state["upsilon_error"] == pytest.approx(np.pi / 4)
+        assert state["heading_error"] == pytest.approx(-np.pi / 2)
+        assert state["pitch_error"] == pytest.approx(np.pi / 4)
+        assert state["chi_error"] == pytest.approx(-0.5)
+        assert state["upsilon_error"] == pytest.approx(0.25)
+
+    @pytest.mark.unit
+    def test_negative_clearance_observation_stays_in_space(self):
+        """碰撞终止附近的负离底高度仍应符合观测空间声明。"""
+        from gym_ocean.config import Config
+        from gym_ocean.envs import TerrainFollowingEnv
+
+        config = Config.from_yaml("terrain_following/curriculum/stage5_full")
+        env = TerrainFollowingEnv(env_config=config, render_mode=None)
+        try:
+            env.reset(seed=4)
+            state = env.vehicle.state
+            x, y = state[:2]
+            seafloor_z = env.terrain.get_seafloor_z(x, y)
+            state[2] = seafloor_z - 1.0
+            env.vehicle.reset(state)
+
+            obs = env._get_observation()
+
+            assert obs[-1] == pytest.approx(-1.0)
+            assert env.observation_space.contains(obs)
+        finally:
+            env.close()
 
     @pytest.mark.unit
     def test_clearance_tracking(self, env):

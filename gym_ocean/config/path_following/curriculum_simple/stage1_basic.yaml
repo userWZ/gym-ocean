@@ -26,9 +26,14 @@ reward_weights:
 
 reward_configs:
   tracking:
-    k_cross_track: 0.0
+    # 原配置 k_cross_track=0 + k_progress=0 是退化 reward：唯一奖励是 k_heading，
+    # agent 只学对齐下一个航点朝向，对偏离 path / 下潜深度毫无惩罚。
+    # 1M baseline 诊断显示失败 episode 全部 collision_seafloor，
+    # 轨迹一路下潜到 z≈-49（path 航点全在 [-15,-10]）。
+    # 对齐 path_following/default.yaml 的非退化 reward 结构。
+    k_cross_track: 0.5
     k_heading: 2.0
-    k_progress: 0.0
+    k_progress: 5.0
 
 env:
 
@@ -51,3 +56,8 @@ task_config:
     preset: none
   max_cross_track_error: 20.0
   goal_threshold: 5.0
+  # 观测精简：stage1_basic 无障碍无海流，FLS 24 维全是常数 max_range、energy 量级 0-10000，
+  # 都会污染 policy 输入。只保留 vehicle + current 作为最小可学 obs。
+  enable_fls: false
+  enable_dvl: false
+  observe_components: [vehicle, current]

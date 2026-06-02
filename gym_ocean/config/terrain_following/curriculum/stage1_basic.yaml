@@ -46,7 +46,10 @@ reward_configs:
     k_cross_track: 0.005     # 降低横向误差惩罚（原 0.01）
 
 min_reward: -3000            # 放宽最小奖励阈值（原 -1000）
-max_steps: 4000              # 增加最大步数（原 3000）
+max_steps: 6000              # 增加最大步数（原 4000）
+                             # 1M PPO baseline 中 9/20 失败 episode 全是 max_steps_exceeded
+                             # 且 failure reward (893) > success reward (856)，
+                             # 说明 agent 实际学会贴地稳定飞行，只是没在 4000 步内 reach goal。
 task_config:
   path:
     type: terrain_following

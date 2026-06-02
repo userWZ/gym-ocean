@@ -56,5 +56,10 @@ task_config:
     radius_min: 5.0
     radius_max: 10.0
     moving: false            # 不移动！
+  enable_fls: true
+  observe_components:
+    - vehicle
+    - current
+    - fls
   max_cross_track_error: 20.0   # 允许更大偏离以避障
   goal_threshold: 5.0

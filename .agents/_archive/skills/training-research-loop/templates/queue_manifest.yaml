@@ -1,0 +1,20 @@
+project: gym_ocean_training_project
+cwd: /Users/wangzihao/Projects/gym_ocean
+env:
+  type: conda
+  name: auv
+hardware:
+  gpus: [0]
+  max_parallel: 1
+  gpu_free_threshold_mib: 500
+retry:
+  oom_max_attempts: 3
+  oom_delay_seconds: 120
+completion:
+  expected_output: algorithms/<method>/result/<run_id>/metrics/results_summary.json
+  metric_key: success_rate
+jobs:
+  - id: baseline_s42
+    stage: baseline
+    seed: 42
+    command: python algorithms/baseline/train.py --seed 42

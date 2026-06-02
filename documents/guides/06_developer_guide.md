@@ -15,9 +15,9 @@ Gym-Ocean 采用模块化设计，核心组件位于 `gym_ocean/` 目录下：
 
 - **`gym_ocean/config/`**: 配置系统。实现在 `_core/` 子目录（`Config`, `EnvironsConfig`, `BaseTaskConfig` 及子类），YAML 预设按任务分目录存放。
 - **`gym_ocean/environment/`**: 物理环境生成。包含 `current/`（多尺度洋流模型）和 `terrain/`（地形生成与查询），由 `EnvironsGenerator` 统一协调。
-- **`gym_ocean/envs/`**: Gymnasium 环境封装。`BaseAUVEnv` 基类 + 10 种任务环境。`components/` 含共享组件（障碍物、传感器、路径、导航等），`wrappers/` 含 SafeRL/ResidualRL 包装器。
+- **`gym_ocean/envs/`**: Gymnasium 环境封装。`BaseAUVEnv` 基类 + 10 种任务环境。`components/` 含共享组件（障碍物、传感器、路径、导航等），`wrappers/` 含 SafeRLWrapper / OmniSafeWrapper / SafeVecEnv 等 Safe-RL 包装器。
 - **`gym_ocean/vehicles/`**: AUV 动力学模型。`NTNU`（轻量，RK4 积分），`Remus100`（高保真），`TT-AUV`，`BlueROV2 Heavy`（全驱动悬停型）。
-- **`algorithms/`**: 训练、评估和研究脚本。按 `baseline/`、`safe_rl/`、`residual_rl/`、`pinn/` 组织。
+- **`algorithms/`**: 训练、评估和研究脚本。本 worktree 仅保留 `baseline/` 与 `safe_rl/` 两个主线。
 
 ## 2. 核心类说明
 

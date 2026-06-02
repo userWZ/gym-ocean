@@ -470,9 +470,9 @@ def visualize_environment():
     )
     
     from gym_ocean.config import Config
-    
-    # 使用 expert 配置，获得复杂地形和障碍物
-    config = Config.from_yaml('path_following/curriculum/expert')
+
+    # 使用 hard_current_obstacles benchmark，获得复杂地形和障碍物
+    config = Config.from_yaml('path_following/benchmarks/hard_current_obstacles')
     env = PathFollowingEnv(env_config=config, render_mode=None)
     
     obs, info = env.reset(seed=42)

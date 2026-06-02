@@ -17,7 +17,7 @@
 Gym-Ocean 是：
 
 - **AUV Gymnasium 环境仓库**：海流、地形、车辆动力学、任务环境、观测、奖励、wrapper、可视化。
-- **DRL 实验工程仓库**：baseline、Safe-RL、Residual-RL、PINN 等算法的训练、评估、远程 GPU 调度。
+- **Safe-RL 工程研究仓库**：本 worktree (`research/safe-rl`) 专注于 Safe-RL（OmniSafe / CA-MT-SafePPO 等）以及作为对照的无约束 baseline 训练、评估和远程 GPU 调度。
 
 研究模式以**单人迭代到训练出可用模型**为主线：调环境 → 跑训练 → 看曲线 → 改 → 再跑。论文级 / claim 级的完整 contract、verified registry、audit 体系已归档到 `.agents/_archive/`，平时不强制；想正式写论文时再启用。
 
@@ -37,9 +37,7 @@ Gym-Ocean 是：
 - `gym_ocean/vehicles/`：AUV 动力学模型。
 - `gym_ocean/config/`：分层 YAML 配置。
 - `algorithms/baseline/`：PPO、SAC、TD3、DDPG 等基础 DRL baseline。
-- `algorithms/safe_rl/`：带 cost/constraint 的安全 RL。
-- `algorithms/residual_rl/`：残差策略、经典控制 + RL。
-- `algorithms/pinn/`：PINN、动力学模型、辅助训练或模型验证。
+- `algorithms/safe_rl/`：带 cost / constraint 的安全 RL（本 worktree 主线）。
 - `analysis/env_validation/result/`：环境验证记录（轻量）。
 - `scripts/remote_gpu/`：远程 GPU 同步、提交、状态和日志。
 - `.agents/skills/`：默认 skill 工作流入口（实验、监控、诊断、环境迭代等）。
@@ -112,7 +110,7 @@ python3 scripts/remote_gpu/remote_experiment.py submit 5090 --name sanity --sync
 ## 8. 文档规则
 
 - 文档统一放在 `documents/<category>/`。
-- 方法专属文档放对应目录（PINN → `documents/pinn/` 等）。
+- 方法专属文档放对应目录（Safe-RL → `documents/safe-rl/`）。
 - 长期维护文档（`architecture/`、`guides/`、`navigation/`）原位更新，不新增时间戳文件。
 - 历史记录文档（`experiments/`、`changelog/`）使用 `YYYY-MM-DD_topic.md`。
 - 每篇文档顶部包含 YAML front matter：

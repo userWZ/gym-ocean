@@ -17,8 +17,7 @@ config/
 ├── docking/                    # 对接任务
 ├── data_collection/            # 数据采集任务
 ├── terrain_following/          # 地形跟踪任务
-├── tidal_nav/                  # 潮流导航任务
-└── residual_rl/                # Residual RL 预设
+└── tidal_nav/                  # 潮流导航任务
 ```
 
 ## 快速开始
@@ -27,13 +26,13 @@ config/
 import gym_ocean
 
 # 从 YAML 配置创建环境
-env = gym_ocean.make('path_following/curriculum/beginner')
+env = gym_ocean.make('path_following/default')
 
 # 手动加载配置
 from gym_ocean.config import Config
 from gym_ocean.envs import PathFollowingEnv
 
-config = Config.from_yaml('path_following/curriculum/beginner')
+config = Config.from_yaml('path_following/default')
 env = PathFollowingEnv(env_config=config)
 ```
 

@@ -9,18 +9,14 @@ safe_rl/
 ├── __init__.py
 ├── README.md
 ├── train_omnisafe.py       # OmniSafe 训练脚本（推荐）
-├── train.py                # 自定义 Safe RL 训练脚本（已弃用）
+├── train.py                # 自研 CA-MT-SafePPO 训练脚本
 ├── evaluate.py             # Safe RL 评估脚本
-├── algorithms/             # 自定义 Safe RL 算法（已弃用）
+├── algorithms/             # 自研 Safe RL 算法
 │   ├── __init__.py
-│   ├── lagrangian_ppo.py   # 自定义 Lagrangian PPO 实现
-│   └── callbacks.py        # 训练回调
-├── curriculum/             # 课程学习
-│   ├── __init__.py
-│   └── cacrl_manager.py    # CACRL 课程管理器
+│   └── ca_mt_safe_ppo.py
 └── configs/                # 配置文件
-    ├── lagrangian_ppo.yaml # 算法超参数
-    └── cacrl_stages.yaml   # 课程阶段配置
+    ├── lagrangian_ppo.yaml         # 算法超参数
+    └── systematic_experiments.yaml # 系统实验任务 / 算法 / suite 定义
 ```
 
 ## 核心算法（OmniSafe）
@@ -85,7 +81,7 @@ pip install omnisafe imageio-ffmpeg
 # PPOLag - Lagrangian 方法
 python safe_rl/train_omnisafe.py \
     --algo PPOLag \
-    --scenario terrain_following/curriculum/stage3_rocky \
+    --scenario terrain_following/safe_rl/stage4_obstacles \
     --cost-limit 25.0 \
     --total-steps 1000000 \
     --device cpu
@@ -93,36 +89,28 @@ python safe_rl/train_omnisafe.py \
 # CPO - 约束策略优化
 python safe_rl/train_omnisafe.py \
     --algo CPO \
-    --scenario terrain_following/curriculum/stage3_rocky \
+    --scenario terrain_following/safe_rl/stage4_obstacles \
     --cost-limit 20.0 \
     --total-steps 1000000
 
 # FOCOPS - 一阶约束优化
 python safe_rl/train_omnisafe.py \
     --algo FOCOPS \
-    --scenario terrain_following/curriculum/stage3_rocky \
+    --scenario terrain_following/safe_rl/stage4_obstacles \
     --cost-limit 15.0
 
 # 查看帮助
 python safe_rl/train_omnisafe.py --help
 ```
 
-#### 使用自定义实现（已弃用）
+#### 使用自研 CA-MT-SafePPO
 
 ```bash
-# 使用 CACRL 双维度课程训练
 python safe_rl/train.py \
-    --algo lagrangian_ppo \
-    --curriculum cacrl \
-    --total-timesteps 2000000 \
-    --seed 42
-
-# 单阶段训练
-python safe_rl/train.py \
-    --algo lagrangian_ppo \
     --scenario terrain_following/safe_rl/stage4_obstacles \
-    --cost-limit 0.05 \
-    --total-timesteps 500000
+    --cost-limit 25.0 \
+    --total-timesteps 500000 \
+    --seed 42
 ```
 
 ### 评估
@@ -132,10 +120,10 @@ python safe_rl/train.py \
 python safe_rl/train_omnisafe.py \
     --eval-only \
     --model runs/PPOLag-{...}/torch_save/policy.pt \
-    --scenario terrain_following/curriculum/stage3_rocky \
+    --scenario terrain_following/safe_rl/stage4_obstacles \
     --n-eval-episodes 10
 
-# 评估自定义 Safe RL 模型（含约束指标）
+# 评估自研 Safe RL 模型（含约束指标）
 python safe_rl/evaluate.py \
     --model-path results/safe_rl/best_model.zip \
     --scenario terrain_following/safe_rl/stage4_obstacles \
@@ -179,4 +167,3 @@ cost = soft_cost if clearance < dynamic_safe_distance + velocity_margin else 0.0
 1. Tessler et al. (2019) "Reward Constrained Policy Optimization"
 2. Ray et al. (2019) "Benchmarking Safe Exploration in Deep RL"
 3. Achiam et al. (2017) "Constrained Policy Optimization"
-4. Bengio et al. (2009) "Curriculum Learning"

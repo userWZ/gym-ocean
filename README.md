@@ -12,7 +12,7 @@ A Gymnasium environment for underwater vehicle (AUV) navigation and control usin
 - **Terrain Integration**: GEBCO bathymetric data support
 - **Flexible Configuration**: YAML-based configuration system
 - **Gymnasium Compatible**: Standard Gymnasium interface
-- **Research Workflow**: Baseline RL, Safe RL, Residual RL, PINN entry points in `algorithms/`
+- **Research Workflow**: Baseline RL and Safe RL entry points in `algorithms/` (this worktree focuses on Safe-RL)
 
 ## Installation
 
@@ -32,7 +32,7 @@ import gym_ocean
 env = gym.make('Ocean-PathFollowing-v0')
 
 # Method 2: Recommended factory
-env = gym_ocean.make('path_following/curriculum/beginner')
+env = gym_ocean.make('path_following/default')
 
 # Training loop
 obs, info = env.reset()
@@ -57,9 +57,7 @@ gym_ocean/
 
 algorithms/
 ├── baseline/      # PPO/SAC baselines, validation, evaluation
-├── safe_rl/       # Safe RL training and evaluation
-├── residual_rl/   # Residual RL experiments
-└── pinn/          # PINN-related training and evaluation
+└── safe_rl/       # Safe RL training and evaluation (this worktree's main line)
 ```
 
 ## Documentation
@@ -79,9 +77,9 @@ Key references:
 ## Research Entry Points
 
 ```bash
-python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner
-python algorithms/baseline/train.py --scenario path_following/curriculum/beginner
-python algorithms/baseline/evaluate.py --model <model_path> --scenario path_following/curriculum/beginner
+python algorithms/baseline/validate_env.py --config path_following/default
+python algorithms/baseline/train.py --scenario path_following/default
+python algorithms/baseline/evaluate.py --model <model_path> --scenario path_following/default
 python algorithms/safe_rl/train_omnisafe.py --help
 ```
 

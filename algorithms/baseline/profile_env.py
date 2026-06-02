@@ -7,7 +7,7 @@
 
 Usage:
     python algorithms/baseline/profile_env.py
-    python algorithms/baseline/profile_env.py --scenario terrain_following/curriculum/stage1_basic
+    python algorithms/baseline/profile_env.py --scenario terrain_following/default
     python algorithms/baseline/profile_env.py --n-envs 8 --use-subproc
 """
 
@@ -295,7 +295,7 @@ def profile_training_loop(scenario: str, n_envs: int, n_steps: int = 2048):
 
 def main():
     parser = argparse.ArgumentParser(description='Profile gym-ocean environment')
-    parser.add_argument('--scenario', default='terrain_following/curriculum/stage1_basic')
+    parser.add_argument('--scenario', default='terrain_following/default')
     parser.add_argument('--n-steps', type=int, default=500, help='Steps per profile run')
     parser.add_argument('--n-envs', type=int, default=8, help='Number of parallel envs')
     parser.add_argument('--skip-single', action='store_true', help='Skip single env profiling')

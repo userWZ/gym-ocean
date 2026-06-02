@@ -30,7 +30,7 @@ tests/
 - 保证 Gymnasium 接口和环境注册稳定
 - 保证 `reset()` / `step()` / `info` contract 稳定
 - 保证数值稳定性、可复现性和观测空间合法性
-- 为 baseline、safe RL、residual RL 研究提供稳定基础
+- 为 baseline 与 Safe-RL 研究提供稳定基础
 
 ## 运行测试
 

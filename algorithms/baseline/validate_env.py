@@ -11,20 +11,20 @@
 
 Usage:
     # 快速验证环境
-    python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner
+    python algorithms/baseline/validate_env.py --config path_following/default
 
     # 详细分析（运行更多episode）
-    python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner \\
+    python algorithms/baseline/validate_env.py --config path_following/default \\
         --episodes 10 --verbose
 
     # 可视化渲染
-    python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner --render
+    python algorithms/baseline/validate_env.py --config path_following/default --render
 
     # 列出所有可用配置
     python algorithms/baseline/validate_env.py --list-configs
 
     # 导出分析报告
-    python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner \\
+    python algorithms/baseline/validate_env.py --config path_following/default \\
         --export-report validation_report.yaml
 """
 
@@ -568,27 +568,27 @@ def main():
         epilog="""
 示例:
   # 快速验证环境
-  python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner
+  python algorithms/baseline/validate_env.py --config path_following/default
 
   # 详细分析
-  python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner \\
+  python algorithms/baseline/validate_env.py --config path_following/default \\
       --episodes 10 --verbose
 
   # 带可视化
-  python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner --render
+  python algorithms/baseline/validate_env.py --config path_following/default --render
 
   # 导出报告
-  python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner \\
+  python algorithms/baseline/validate_env.py --config path_following/default \\
       --export-report report.yaml
 
   # 列出所有配置
   python algorithms/baseline/validate_env.py --list-configs
         """
     )
-    
+
     parser.add_argument(
         '--config', type=str,
-        help='环境配置名称 (e.g., path_following/curriculum/beginner)'
+        help='环境配置名称 (e.g., path_following/default)'
     )
     parser.add_argument(
         '--episodes', type=int, default=5,

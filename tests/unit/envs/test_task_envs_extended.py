@@ -442,7 +442,7 @@ class TestTerrainFollowingEnv:
         from gym_ocean.config import Config
         from gym_ocean.envs import TerrainFollowingEnv
 
-        config = Config.from_yaml("terrain_following/curriculum/stage5_full")
+        config = Config.from_yaml("terrain_following/safe_rl/stage4_obstacles")
         env = TerrainFollowingEnv(env_config=config, render_mode=None)
         try:
             env.reset(seed=4)

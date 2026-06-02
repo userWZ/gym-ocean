@@ -20,10 +20,7 @@ from typing import Dict, Mapping, Optional, Sequence
 
 WORKTREE_KEYS = (
     "gym_ocean",
-    "gym_ocean_pinn",
-    "gym_ocean_residual_rl",
     "gym_ocean_safe_rl",
-    "gym_ocean_terrain_following",
 )
 
 
@@ -53,10 +50,7 @@ HOSTS: Dict[str, HostSpec] = {
         ready_for_queue=True,
         worktrees={
             "gym_ocean": "/home/wzh/gym-ocean",
-            "gym_ocean_pinn": "/home/wzh/gym_ocean_pinn",
-            "gym_ocean_residual_rl": "/home/wzh/gym_ocean_residual_rl",
             "gym_ocean_safe_rl": "/home/wzh/gym_ocean_safe_rl",
-            "gym_ocean_terrain_following": "/home/wzh/gym_ocean_terrain_following",
         },
         notes="RTX 5090 D 32GB；已配置 auv、PyTorch CUDA、tmux、DeployKey。",
     ),
@@ -68,12 +62,7 @@ HOSTS: Dict[str, HostSpec] = {
         ready_for_queue=True,
         worktrees={
             "gym_ocean": "/disk1/all_users_sed/yangwj/gym-ocean",
-            "gym_ocean_pinn": "/disk1/all_users_sed/yangwj/gym_ocean_pinn",
-            "gym_ocean_residual_rl": "/disk1/all_users_sed/yangwj/gym_ocean_residual_rl",
             "gym_ocean_safe_rl": "/disk1/all_users_sed/yangwj/gym_ocean_safe_rl",
-            "gym_ocean_terrain_following": (
-                "/disk1/all_users_sed/yangwj/gym_ocean_terrain_following"
-            ),
         },
         notes="4x RTX 3090 24GB；默认使用 GPU 0/1/2，GPU 3 如忙碌则避开。",
     ),
@@ -85,10 +74,7 @@ HOSTS: Dict[str, HostSpec] = {
         ready_for_queue=True,
         worktrees={
             "gym_ocean": "/home/wzh/gym-ocean",
-            "gym_ocean_pinn": "/home/wzh/gym_ocean_pinn",
-            "gym_ocean_residual_rl": "/home/wzh/gym_ocean_residual_rl",
             "gym_ocean_safe_rl": "/home/wzh/gym_ocean_safe_rl",
-            "gym_ocean_terrain_following": "/home/wzh/gym_ocean_terrain_following",
         },
         notes="RTX 2080 Ti 11GB；已配置用户级 tmux，建议仅用于轻量 sanity/smoke 和小预算实验。",
     ),

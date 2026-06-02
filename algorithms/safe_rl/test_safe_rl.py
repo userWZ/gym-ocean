@@ -81,26 +81,10 @@ def test_ca_mt_safe_ppo() -> bool:
     return True
 
 
-def test_cacrl_manager() -> bool:
-    print("\n" + "=" * 60)
-    print("Test 3: CACRL stage names")
-    print("=" * 60)
-
-    from algorithms.safe_rl.curriculum import CACRLManager, DEFAULT_CACRL_STAGES
-    from gym_ocean.config import Config
-
-    manager = CACRLManager(stages=DEFAULT_CACRL_STAGES, verbose=0)
-    for stage in manager.stages:
-        Config.from_yaml(stage.terrain_config)
-        print(f"  OK: {stage.stage_id} -> {stage.terrain_config}")
-    return True
-
-
 def main() -> None:
     tests = [
         ('safe_wrapper', test_safe_wrapper),
         ('ca_mt_safe_ppo', test_ca_mt_safe_ppo),
-        ('cacrl_manager', test_cacrl_manager),
     ]
     failed = []
     for name, fn in tests:

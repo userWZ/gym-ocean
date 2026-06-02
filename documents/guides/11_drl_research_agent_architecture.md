@@ -44,11 +44,9 @@ Gym-Ocean 当前分支遵守以下边界：
 
 本文覆盖：
 
-- `algorithms/baseline/`：PPO、SAC、TD3、DDPG 等基础 DRL baseline。
-- `algorithms/safe_rl/`：带 cost/constraint 的安全强化学习。
-- `algorithms/residual_rl/`：残差策略、经典控制 + RL 组合。
-- `algorithms/pinn/`：与 AUV 动力学、数据驱动模型或辅助训练相关的模型验证。
-- 未来新增 DRL 方法。
+- `algorithms/baseline/`：PPO、SAC、TD3、DDPG 等基础 DRL baseline（Safe-RL 的无约束对照）。
+- `algorithms/safe_rl/`：带 cost/constraint 的安全强化学习（本 worktree 主线）。
+- 未来新增 DRL 方法（其他研究方向在独立 worktree 维护）。
 
 ## 2. 双轨 Evidence Pipeline
 
@@ -673,7 +671,7 @@ full trajectories
 2. 让 baseline run 写入新训练 result layout。
 3. 增加 `verified-result-registry`，把现有 TSV/JSON 指标注册成可信数字。
 4. 增加 `runtime-watchdog` 与 `training-quality-monitor` 的监控记录。
-5. 迁移 `safe_rl`、`residual_rl`、`pinn`。
+5. 迁移 `safe_rl`（本 worktree 主线）；其他算法的 worktree 上各自迁移。
 6. 增加跨 worktree `run_registry` 重建工具。
 
 第一版实现时可以只强制 `Episode+Curve` 证据粒度；视频、完整轨迹和可视化失败案例作为

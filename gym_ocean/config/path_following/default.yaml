@@ -1,8 +1,8 @@
 # PathFollowing 默认配置。
 #
 # 该文件只作为“保守可启动默认环境”，用于 gym_ocean.make("path_following/default")
-# 和基础 smoke test。正式训练、benchmark、curriculum 难度应使用对应的
-# curriculum/ 或 benchmarks/ 配置，并通过 env_validation_id 固化证据。
+# 和基础 smoke test。正式训练或 benchmark 评测应使用 benchmarks/ 下的对应
+# 配置，并通过 env_validation_id 固化证据。
 #
 # 观测设计原则（default）：
 # - 不启用 FLS：default 是纯路径跟踪，sparse 障碍下 FLS 24 维几乎全是常数 max_range，

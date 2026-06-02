@@ -77,7 +77,6 @@ def test_stress_and_ablation_suites_are_declared():
     )
     assert {row['algorithm'] for row in ablation_matrix} == {
         'ca_mt_safe_ppo',
-        'ca_mt_safe_ppo_no_curriculum',
         'ca_mt_safe_ppo_no_pid',
         'ca_mt_safe_ppo_scalar_cost',
     }
@@ -102,7 +101,7 @@ def test_stress_and_ablation_suites_are_declared():
     )
     assert manifest['timesteps'] == 20000
     assert manifest['seeds'] == [7, 11]
-    assert len(remote_matrix) == 8
+    assert len(remote_matrix) == 6
 
 
 @pytest.mark.unit

@@ -53,20 +53,6 @@ algorithms:
     pid_update: true
     lagrangian_update_mode: pid
     constraint_mode: vector
-  ca_mt_safe_ppo_no_curriculum:
-    family: safe_rl_ablation
-    trainer: ca_mt_safe_ppo
-    notes: Current runner trains one scenario directly; this ablation keeps curriculum disabled.
-    cost_limit: 25.0
-    lagrangian_lr: 0.01
-    lagrangian_init: 0.1
-    lagrangian_max: 5.0
-    pid_kp: 1.0
-    pid_ki: 0.1
-    pid_kd: 0.0
-    pid_update: true
-    lagrangian_update_mode: pid
-    constraint_mode: vector
   ca_mt_safe_ppo_no_pid:
     family: safe_rl_ablation
     trainer: ca_mt_safe_ppo
@@ -187,7 +173,6 @@ suites:
     notes: Short-budget ablation pilot; not claim-grade without later confirmation.
     algorithms:
       - ca_mt_safe_ppo
-      - ca_mt_safe_ppo_no_curriculum
       - ca_mt_safe_ppo_no_pid
       - ca_mt_safe_ppo_scalar_cost
     tasks:
@@ -203,11 +188,10 @@ suites:
   ablation_v1_20k_remote:
     notes: >
       Remote 20k discrimination run for CA-MT-SafePPO ablations. This is still
-      exploratory; it checks whether PID, vector costs, and curriculum flags
-      produce measurable differences before larger confirmation.
+      exploratory; it checks whether PID and vector costs produce measurable
+      differences before larger confirmation.
     algorithms:
       - ca_mt_safe_ppo
-      - ca_mt_safe_ppo_no_curriculum
       - ca_mt_safe_ppo_no_pid
       - ca_mt_safe_ppo_scalar_cost
     tasks:

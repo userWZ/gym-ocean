@@ -2,29 +2,32 @@
 from __future__ import annotations
 
 """
-评估训练好的模型在不同场景上的表现
+评估训练好的模型在指定场景上的表现
 
 Usage:
     # 评估单个模型
-    python algorithms/baseline/evaluate.py --model results/.../best_model.zip
-
-    # 评估所有test场景
-    python algorithms/baseline/evaluate.py --model-dir results/ --scenario-group tests
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip \\
+        --scenario path_following/tests/test_path
 
     # 启用 PyVista 3D 可视化
-    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --render pyvista
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip \\
+        --scenario path_following/default --render pyvista
 
     # 启用 2D 可视化
-    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --render matplotlib
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip \\
+        --scenario path_following/default --render matplotlib
 
     # 保存轨迹图
-    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --save-plots
-    
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip \\
+        --scenario path_following/default --save-plots
+
     # 保存 3D 截图
-    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --save-screenshot
-    
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip \\
+        --scenario path_following/default --save-screenshot
+
     # 录制 PyVista 3D 视频
-    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --save-video --video-fps 30
+    python algorithms/baseline/evaluate.py --model results/.../best_model.zip \\
+        --scenario path_following/default --save-video --video-fps 30
 """
 
 import argparse
@@ -53,30 +56,6 @@ from gym_ocean.visualization import (
 if HAS_PYVISTA:
     from gym_ocean.visualization import PyVistaRenderer
 
-
-SCENARIO_GROUPS = {
-    'tests': [
-        'path_following/tests/test_path',
-        'path_following/tests/test_path_current',
-        'path_following/tests/test_with_obstacle',
-        'path_following/tests/horizontal_wall',
-        'path_following/tests/vertical_wall',
-    ],
-    'curriculum': [
-        'path_following/curriculum/beginner',
-        'path_following/curriculum/intermediate',
-        'path_following/curriculum/proficient',
-        'path_following/curriculum/advanced',
-        'path_following/curriculum/expert',
-    ],
-    'terrain_following': [
-        'terrain_following/curriculum/stage1_basic',
-        'terrain_following/curriculum/stage2_slope',
-        'terrain_following/curriculum/stage3_rocky',
-        'terrain_following/curriculum/stage4_complex',
-        'terrain_following/curriculum/stage5_full',
-    ],
-}
 
 ALGORITHMS = {
     'PPO': PPO,
@@ -292,28 +271,24 @@ def main():
   # 评估单个场景
   python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
-      --scenario path_following/curriculum/beginner
-
-  # 评估curriculum所有阶段
-  python algorithms/baseline/evaluate.py \\
-      --model results/.../best_model.zip \\
-      --scenario-group curriculum
+      --scenario path_following/tests/test_path
 
   # 启用 PyVista 3D 可视化
   python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
-      --scenario path_following/curriculum/beginner \\
+      --scenario path_following/default \\
       --render pyvista
 
   # 启用 Matplotlib 2D 可视化
   python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
+      --scenario path_following/default \\
       --render matplotlib
 
   # 保存轨迹图和 3D 截图
   python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
-      --scenario-group curriculum \\
+      --scenario path_following/default \\
       --render pyvista \\
       --save-plots \\
       --save-screenshot \\
@@ -333,13 +308,8 @@ def main():
     parser.add_argument(
         '--scenario',
         type=str,
-        help='单个场景配置路径'
-    )
-    parser.add_argument(
-        '--scenario-group',
-        type=str,
-        choices=list(SCENARIO_GROUPS.keys()),
-        help='场景组 (tests | curriculum)'
+        required=True,
+        help='场景配置路径'
     )
     parser.add_argument(
         '--n-episodes',
@@ -469,23 +439,12 @@ def main():
         else:
             print("已显式禁用 VecNormalize（--vec-normalize-path 为空）\n")
 
-    # 确定要评估的场景
-    if args.scenario:
-        scenarios = [args.scenario]
-    elif args.scenario_group:
-        scenarios = SCENARIO_GROUPS[args.scenario_group]
-    else:
-        print("错误: 必须指定 --scenario 或 --scenario-group")
-        parser.print_help()
-        return
+    scenarios = [args.scenario]
 
     # 确定输出目录：如果未指定，则在模型目录下创建 evaluation_plots
     if args.output_dir is None:
-        if args.scenario:
-            scenario_path = Path(args.scenario)
-            output_dir = str(RESULT_ROOT / scenario_path.parent / model_path.parent.name)
-        else:
-            output_dir = str(RESULT_ROOT / (args.scenario_group or 'custom') / model_path.parent.name)
+        scenario_path = Path(args.scenario)
+        output_dir = str(RESULT_ROOT / scenario_path.parent / model_path.parent.name)
     else:
         output_dir = args.output_dir
 

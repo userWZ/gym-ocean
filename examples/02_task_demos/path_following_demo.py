@@ -4,9 +4,9 @@ PathFollowing 任务可视化 Demo
 展示路径跟踪任务的 PyVista 3D 渲染效果。
 
 Usage:
-    python path_following_demo.py                    # 使用默认配置
-    python path_following_demo.py -c expert          # 使用 curriculum/expert 配置
-    python path_following_demo.py -c benchmarks/performance  # 使用 benchmarks/performance 配置
+    python path_following_demo.py                                    # 使用默认配置
+    python path_following_demo.py -c benchmarks/obstacle_avoidance   # 使用障碍 benchmark
+    python path_following_demo.py -c safe_rl/constrained_navigation  # 使用 safe_rl preset
 """
 
 import argparse
@@ -58,7 +58,7 @@ def print_config(config):
 def main():
     parser = argparse.ArgumentParser(description='PathFollowing 任务可视化 Demo')
     parser.add_argument('-c', '--config', type=str, default=None,
-                        help='配置路径 (例如: curriculum/expert, benchmarks/performance)')
+                        help='配置相对路径 (例如: benchmarks/obstacle_avoidance, safe_rl/constrained_navigation)')
     args = parser.parse_args()
     
     print("=" * 60)

@@ -10,7 +10,7 @@
     {
       "id": "training-optimizer",
       "name": "RL Training Optimizer",
-      "description": "Designs training pipelines, optimizes hyperparameters, manages multi-GPU training, and implements curriculum learning",
+      "description": "Designs training pipelines, optimizes hyperparameters, manages multi-GPU training, and tunes Safe-RL setups",
       "enabled": true,
       "model": "claude-sonnet-4-5"
     },

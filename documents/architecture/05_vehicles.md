@@ -278,7 +278,6 @@ state = [x, y, z, φ, θ, ψ, u, v, w, p, q, r]
 
 - `path_following`
 - `trajectory_tracking`
-- 课程学习起步实验
 - 算法快速迭代与回归测试
 
 ### 6.2 Remus100

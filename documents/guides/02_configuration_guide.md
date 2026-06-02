@@ -15,7 +15,7 @@ Gym-Ocean 使用分层配置系统，允许灵活地管理环境参数。配置�
 配置加载顺序如下：
 1. **默认配置 (`gym_ocean/config/defaults.yaml`)**: 包含所有参数的基础值。
 2. **任务默认 (`gym_ocean/config/{task}/default.yaml`)**: 特定任务的默认覆盖。
-3. **预设配置**: 如 `curriculum/beginner.yaml`，覆盖任务默认。
+3. **预设配置**: 如 `benchmarks/obstacle_avoidance.yaml`，覆盖任务默认。
 4. **运行时覆盖**: 用户在创建环境时传入的参数。
 
 ## 2. 配置文件结构
@@ -79,7 +79,7 @@ import gym_ocean
 
 # 从 YAML 配置创建，带运行时覆盖
 env = gym_ocean.make(
-    'path_following/curriculum/beginner',
+    'path_following/default',
     max_steps=5000,
     render_mode='human'
 )
@@ -143,20 +143,15 @@ config/
 ├── defaults.yaml             # 全局默认
 ├── path_following/
 │   ├── default.yaml
-│   ├── curriculum/           # 课程学习预设
-│   │   ├── beginner.yaml
-│   │   ├── intermediate.yaml
-│   │   └── expert.yaml
-│   ├── curriculum_simple/    # 简化课程预设
-│   ├── benchmarks/           # 基准测试
-│   └── safe_rl/              # 安全强化学习
+│   ├── benchmarks/           # 基准测试场景
+│   ├── safe_rl/              # 安全强化学习场景
+│   └── tests/                # smoke / sanity 场景
 ├── hover/
 ├── docking/
 ├── trajectory_tracking/
 ├── terrain_following/
 ├── data_collection/
-├── tidal_nav/
-└── residual_rl/              # 残差 RL 预设
+└── tidal_nav/
 ```
 
 可以通过 `gym_ocean.make('任务/分类/预设名')` 直接使用这些预设。
@@ -168,14 +163,14 @@ from gym_ocean.config import compose_config, list_configs, list_tasks
 
 # 列出所有可用配置预设
 presets = list_configs()
-# ['path_following/default', 'path_following/curriculum/beginner', ...]
+# ['path_following/default', 'path_following/benchmarks/obstacle_avoidance', ...]
 
 # 列出所有支持的任务
 tasks = list_tasks()
 # ['path_following', 'hover', 'docking', ...]
 
 # 手动组合配置（返回原始 dict）
-raw = compose_config('path_following/curriculum/beginner', max_steps=8000)
+raw = compose_config('path_following/default', max_steps=8000)
 ```
 
 ## 5. 环境预设 (Presets)

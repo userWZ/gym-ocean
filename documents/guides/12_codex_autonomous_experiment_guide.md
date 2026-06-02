@@ -258,7 +258,7 @@ automation。全部完成时，关闭 automation，并建议进入 `verified-res
 <已有结果、异常、猜测或最近 run_id>
 
 实验对象：
-- 方法：baseline / safe_rl / residual_rl / pinn / environment validation
+- 方法：baseline / safe_rl / environment validation（本 worktree 范围）
 - 任务：path_following / trajectory_tracking / target_tracking / terrain_following / ...
 - 配置：<scenario/config path>
 - 环境验证：env_validation_id=<ID>，如果没有则先做 env-validation-loop

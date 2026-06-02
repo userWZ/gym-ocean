@@ -75,7 +75,7 @@ python examples/03_visualization/render_demo.py
 import gym_ocean
 
 # 从 YAML 配置创建（会自动选择正确的环境类）
-env = gym_ocean.make('path_following/curriculum/beginner')
+env = gym_ocean.make('path_following/default')
 env = gym_ocean.make('hover/default', render_mode='human')
 
 # 带配置覆盖
@@ -130,18 +130,13 @@ Gym-Ocean 目前提供以下核心任务环境：
 python algorithms/baseline/train.py --scenario path_following/tests/test_path
 ```
 
-**课程学习训练：**
-```bash
-python algorithms/baseline/train.py --scenario-group curriculum --curriculum-transfer --use-recommended-timesteps
-```
-
 **自定义训练脚本示例：**
 ```python
 from stable_baselines3 import PPO
 import gym_ocean
 
 # 使用统一工厂函数创建环境
-env = gym_ocean.make('path_following/curriculum/beginner')
+env = gym_ocean.make('path_following/default')
 model = PPO("MlpPolicy", env, verbose=1)
 model.learn(total_timesteps=10000)
 model.save("ppo_ocean_path_following")
@@ -150,12 +145,12 @@ model.save("ppo_ocean_path_following")
 ### 5.2 验证环境配置
 在训练前，可以验证环境配置是否合理：
 ```bash
-python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner
+python algorithms/baseline/validate_env.py --config path_following/default
 ```
 
 ### 5.3 评估模型
 ```bash
-python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip --scenario-group curriculum
+python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip --scenario path_following/default
 ```
 
 ## 6. `info` 使用示例

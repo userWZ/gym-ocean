@@ -54,12 +54,11 @@ author: Gym-Ocean Team
 
 ### 4. 特定方法与研究分支 (Method-Specific)
 
-**🚨 核心规则**：所有与特定研究方向（如 PINN、Safe-RL 等）相关的文档、实验数据和架构说明，**必须**统一存放在对应的专属方法目录下，**严禁**混入基础的架构和导航目录中。
+**🚨 核心规则**：所有与特定研究方向相关的文档、实验数据和架构说明，**必须**统一存放在对应的专属方法目录下，**严禁**混入基础的架构和导航目录中。
 
 | 目录 | 说明 |
 | :--- | :--- |
-| **[pinn/](pinn/)** | **PINN 相关**：物理信息神经网络模型设计、数据集与消融实验 |
-| **[safe-rl/](safe-rl/)** | **Safe-RL 相关**：带约束的强化学习算法、代价函数设计与对比实验 |
+| **[safe-rl/](safe-rl/)** | **Safe-RL 相关**：带约束的强化学习算法、代价函数设计与对比实验（本 worktree 主线）|
 
 ### 5. 历史与变更 (History)
 
@@ -74,7 +73,7 @@ author: Gym-Ocean Team
 
 *   **我是新用户**：请从 [01_overview.md](architecture/01_overview.md) 开始，然后阅读 [01_user_guide.md](guides/01_user_guide.md)。
 *   **我想修改配置**：直接查阅 [02_config.md](architecture/02_config.md) 和 [02_configuration_guide.md](guides/02_configuration_guide.md)。
-*   **我想研究特定算法 (如 PINN)**：请直接进入 `pinn/` 目录查阅相关资料。
+*   **我想研究 Safe-RL**：请直接进入 `safe-rl/` 目录查阅相关资料。
 *   **我是 AI 助手 (Claude/Cursor等)**：**必须最高优先级读取项目根目录下的 `CURRENT_FOCUS.md`**，确定当前分支的研究任务后再进行代码生成。
 
 ## 📝 文档规范
@@ -82,7 +81,7 @@ author: Gym-Ocean Team
 所有文档遵循以下规范：
 *   使用 Markdown 编写
 *   包含统一的 YAML Front Matter
-*   核心模块文档在 `architecture/`，算法原理在 `navigation/`，**特定研究在对应的专属目录 (如 `pinn/`)**
+*   核心模块文档在 `architecture/`，算法原理在 `navigation/`，**特定研究在对应的专属目录 (如 `safe-rl/`)**
 *   实验记录在 `experiments/` 或方法专属目录下，变更在 `changelog/` (必须有日期前缀)
 
 ---

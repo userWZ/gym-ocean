@@ -40,19 +40,10 @@ from gym_ocean.envs.components.observation import PhysicalRanges
 
 DEFAULT_PRESETS: tuple[str, ...] = (
     "path_following/default",
-    "path_following/curriculum/beginner",
     "terrain_following/default",
-    "terrain_following/curriculum/stage1_basic",
 )
 
 PATH_OBSTACLE_PRESETS: tuple[str, ...] = (
-    "path_following/curriculum/intermediate",
-    "path_following/curriculum/proficient",
-    "path_following/curriculum/advanced",
-    "path_following/curriculum/expert",
-    "path_following/curriculum_simple/stage3_static_obstacles",
-    "path_following/curriculum_simple/stage4_dense_obstacles",
-    "path_following/curriculum_simple/stage5_light_current",
     "path_following/benchmarks/obstacle_avoidance",
     "path_following/benchmarks/dynamic_obstacles",
     "path_following/benchmarks/hard_current_obstacles",
@@ -215,8 +206,8 @@ def test_fls_not_dead_dimension(env):
 def test_path_obstacle_presets_expose_fls_observation(scenario):
     """有障碍物的 path_following preset 必须把 FLS 暴露给 policy。
 
-    ``path_following/default`` 关闭 FLS 后，障碍物 curriculum / benchmark 不能隐式继承
-    这个设置；否则环境里有障碍，但策略观测不到障碍物。
+    ``path_following/default`` 关闭 FLS 后，障碍物 benchmark / safe_rl preset 不能隐式
+    继承这个设置；否则环境里有障碍，但策略观测不到障碍物。
     """
     env = gym_ocean.make(scenario)
     try:

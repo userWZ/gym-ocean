@@ -21,7 +21,6 @@ tests/
 │   ├── test_auv_integration.py
 │   ├── test_complete_simulation.py
 │   ├── test_remus100_env.py
-│   ├── test_residual_rl.py    # 强化学习算法包装的集成测试
 │   ├── test_rendering.py      # 可视化和渲染测试
 │   └── ...
 └── unit/                      # 单个模块的最小功能单元测试

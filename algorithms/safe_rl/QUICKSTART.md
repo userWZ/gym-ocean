@@ -34,7 +34,7 @@ python safe_rl/test_omnisafe.py
 # PPOLag - 最简单的 Lagrangian 方法
 python safe_rl/train_omnisafe.py \
     --algo PPOLag \
-    --scenario terrain_following/curriculum/stage3_rocky \
+    --scenario terrain_following/safe_rl/stage4_obstacles \
     --total-steps 100000 \
     --cost-limit 25.0
 ```
@@ -59,7 +59,7 @@ runs/
 python safe_rl/train_omnisafe.py \
     --eval-only \
     --model runs/PPOLag-{...}/torch_save/policy.pt \
-    --scenario terrain_following/curriculum/stage3_rocky \
+    --scenario terrain_following/safe_rl/stage4_obstacles \
     --n-eval-episodes 10
 ```
 
@@ -149,20 +149,20 @@ def _compute_cost(info) -> float:
 # 1. 标准 PPO（无约束）
 python algorithms/baseline/train.py \
     --algo ppo \
-    --scenario terrain_following/curriculum/stage3_rocky \
+    --scenario terrain_following/safe_rl/stage4_obstacles \
     --timesteps 1000000
 
 # 2. PPOLag（软约束）
 python safe_rl/train_omnisafe.py \
     --algo PPOLag \
-    --scenario terrain_following/curriculum/stage3_rocky \
+    --scenario terrain_following/safe_rl/stage4_obstacles \
     --total-steps 1000000 \
     --cost-limit 25.0
 
 # 3. CPO（硬约束）
 python safe_rl/train_omnisafe.py \
     --algo CPO \
-    --scenario terrain_following/curriculum/stage3_rocky \
+    --scenario terrain_following/safe_rl/stage4_obstacles \
     --total-steps 1000000 \
     --cost-limit 20.0
 ```
@@ -223,7 +223,7 @@ df[['Metrics/EpRet', 'Metrics/EpCost']].plot()
 ## 下一步
 
 1. **实验设计：** 对比 3 种算法（PPOLag, CPO, FOCOPS）
-2. **课程学习：** 从简单场景逐步增加难度
+2. **多种子确认：** 使用 `systematic_experiments.yaml` 的 `confirmation_v1` suite 跑多种子
 3. **论文写作：** 引用 OmniSafe (JMLR 2024)
 
 ## 参考文献

@@ -29,7 +29,7 @@ Invoke agents in your conversation with Claude Code:
 | Agent | Expertise |
 |-------|-----------|
 | **arxiv-researcher** | Paper search, literature review, citations |
-| **training-optimizer** | RL training, hyperparameters, curriculum learning |
+| **training-optimizer** | RL training, hyperparameters, Safe-RL tuning |
 | **config-manager** | YAML configs, benchmarks, reward shaping |
 | **visualization-expert** | Plots, trajectory visualization, analysis |
 | **navigation-specialist** | Guidance laws, controllers, path planning |

@@ -9,7 +9,6 @@ algorithms/baseline/
 ├── README.md
 ├── train.py
 ├── validate_env.py
-├── validate_curriculum.py
 ├── evaluate.py
 ├── profile_env.py
 ├── configs/
@@ -33,7 +32,7 @@ algorithms/baseline/
 import gym_ocean
 
 # 从 YAML 配置创建（会自动选择正确的环境类）
-env = gym_ocean.make('path_following/curriculum/beginner')
+env = gym_ocean.make('path_following/default')
 env = gym_ocean.make('hover/default', render_mode='human')
 
 # 带配置覆盖
@@ -48,16 +47,16 @@ env = gym_ocean.make('path_following/default', max_steps=1000)
 
 ```bash
 # 验证单个环境
-python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner
+python algorithms/baseline/validate_env.py --config path_following/default
 
 # 详细分析（运行更多 episode）
-python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner --episodes 10
+python algorithms/baseline/validate_env.py --config path_following/default --episodes 10
 
 # 可视化渲染
-python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner --render
+python algorithms/baseline/validate_env.py --config path_following/default --render
 
 # 导出验证报告
-python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner \
+python algorithms/baseline/validate_env.py --config path_following/default \
     --export-report validation_report.yaml
 
 # 列出所有可用配置
@@ -76,83 +75,37 @@ python algorithms/baseline/validate_env.py --list-configs
 # 训练单个场景
 python algorithms/baseline/train.py --scenario path_following/tests/test_path
 
-# 训练场景组
-python algorithms/baseline/train.py --scenario-group tests
-python algorithms/baseline/train.py --scenario-group curriculum
+# 使用自定义超参数
+python algorithms/baseline/train.py --scenario path_following/default \
+    --config algorithms/baseline/configs/ppo.yaml
 
-# 课程学习（带模型迁移）
-python algorithms/baseline/train.py --scenario-group curriculum \
-    --curriculum-transfer --use-recommended-timesteps
-
-# 地形跟踪课程
-python algorithms/baseline/train.py --scenario-group terrain_following \
-    --curriculum-transfer --use-recommended-timesteps
-
-# 使用自定义配置
-python algorithms/baseline/train.py --scenario-group curriculum --config algorithms/baseline/configs/ppo.yaml
-
-# 从预训练模型继续
-python algorithms/baseline/train.py --scenario path_following/curriculum/intermediate \
-    --pretrained algorithms/baseline/output/.../best_model.zip
+# 从预训练模型继续（fine-tune 学习率）
+python algorithms/baseline/train.py --scenario path_following/default \
+    --pretrained algorithms/baseline/output/.../best_model.zip \
+    --transfer-lr 1e-4
 
 # 快速测试（少量步数）
 python algorithms/baseline/train.py --scenario path_following/tests/test_path \
     --timesteps 10000 --n-envs 2
-
-# 列出所有场景组
-python algorithms/baseline/train.py --list-scenarios
 ```
+
+需要在多场景上批量训练时，请直接在外层 shell 脚本里循环 `--scenario`；`train.py` 本身只处理单一场景。
 
 ### 3. 评估模型
 
 ```bash
 # 评估单个场景
 python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
-    --scenario path_following/curriculum/beginner
-
-# 评估场景组
-python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
-    --scenario-group curriculum
+    --scenario path_following/default
 
 # 启用可视化
 python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
-    --render pyvista  # 或 matplotlib
+    --scenario path_following/default --render pyvista  # 或 matplotlib
 
 # 保存轨迹图和视频
 python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
-    --save-plots --save-video --output-dir evaluation_output
+    --scenario path_following/default --save-plots --save-video --output-dir evaluation_output
 ```
-
-## 场景组说明
-
-| 场景组 | 说明 | 场景数 |
-|--------|------|--------|
-| `tests` | 基础测试场景 | 5 |
-| `curriculum` | 标准课程学习（简单→复杂） | 5 |
-| `curriculum_simple` | 简化课程（无移动障碍物） | 4 |
-| `terrain_following` | 海底地形跟踪课程 | 5 |
-
-## 推荐训练步数
-
-### 标准课程 (curriculum)
-
-| 级别 | 难度 | 推荐步数 | 说明 |
-|------|------|----------|------|
-| beginner | ★ | 1,000,000 | 纯路径跟踪 |
-| intermediate | ★★ | 2,000,000 | 4 个障碍物 |
-| proficient | ★★★ | 3,000,000 | 8 个障碍物 |
-| advanced | ★★★★ | 5,000,000 | 12 个随机障碍物 |
-| expert | ★★★★★ | 8,000,000 | 障碍物 + 海流 |
-
-### 地形跟踪课程 (terrain_following)
-
-| 阶段 | 推荐步数 | 说明 |
-|------|----------|------|
-| stage1_basic | 150,000 | 基础平坦地形 |
-| stage2_slope | 200,000 | 斜坡地形 |
-| stage3_rocky | 250,000 | 岩石地形 |
-| stage4_complex | 300,000 | 复杂地形 + 障碍物 |
-| stage5_full | 400,000 | 完整场景 |
 
 ## 超参数配置
 

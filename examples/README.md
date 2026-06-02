@@ -144,8 +144,8 @@ env.close()
 from gym_ocean import PathFollowingEnv
 from gym_ocean.config import Config
 
-# 使用课程学习配置
-config = Config.from_yaml('path_following/curriculum/beginner')
+# 使用预设场景配置
+config = Config.from_yaml('path_following/default')
 env = PathFollowingEnv(env_config=config)
 ```
 

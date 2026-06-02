@@ -64,18 +64,18 @@ A_policy ≈ A_reward - Σ_i λ_i * priority_i * A_cost_i
 - 对 λ 做上限裁剪
 - 记录 per-constraint cost、limit、priority、λ 和 λ stability
 
-## 安全优先课程
+## 主线训练场景
 
-课程按环境难度与约束严格度双轴推进。第一轮 terrain curriculum 使用已有可用场景：
+当前 worktree 已放弃课程学习，所有 Safe-RL 训练 / 评估直接在以下场景上单轮进行：
 
-| 阶段 | 场景 | 目标 |
-| --- | --- | --- |
-| 1 | `terrain_following/curriculum/stage1_basic` | 低难度任务成形 |
-| 2 | `terrain_following/curriculum/stage2_slope` | 增加地形变化 |
-| 3 | `terrain_following/curriculum/stage3_rocky` | 增加崎岖地形 |
-| 4 | `terrain_following/safe_rl/stage4_obstacles` | 障碍物与严格安全约束 |
+| 场景 | 用途 |
+| --- | --- |
+| `terrain_following/safe_rl/stage4_obstacles` | Safe-RL 主线训练 / 评测场景（障碍物 + 严格安全约束） |
+| `terrain_following/safe_rl/stress_constraints` | Stress 评测场景（用于约束激活与对比） |
+| `path_following/safe_rl/constrained_navigation` | 路径任务 Safe-RL 主线场景 |
+| `path_following/safe_rl/stress_constraints` | 路径任务 stress 评测场景 |
 
-进阶条件固定为 success rate、CSR、collision rate、λ stability 四项。若 violation rate 突增，课程管理器应回退上一阶段或放慢约束收紧。
+判定条件保持四项：success rate、CSR、collision rate、λ stability。如需难度递进，应在外层 shell 编排里串联多次单场景训练，并显式管理 checkpoint 迁移。
 
 ## 实验协议
 
@@ -89,7 +89,7 @@ Baseline：
 - CPO
 - FOCOPS
 - CA-MT-SafePPO
-- 去课程、去 PID、标量 cost 三个 ablation
+- 去 PID、标量 cost 两个 ablation
 
 主指标：
 

@@ -18,7 +18,7 @@ YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
 # 配置
-SCENARIO="terrain_following/curriculum/stage3_rocky"
+SCENARIO="terrain_following/safe_rl/stage4_obstacles"
 TOTAL_STEPS=1000000
 DEVICE="cpu"
 SEED=42

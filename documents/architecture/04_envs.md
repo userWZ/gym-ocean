@@ -50,7 +50,7 @@ envs/
 │   ├── auto_thrust_controller.py
 │   ├── energy_monitor.py
 │   └── reward_calculator.py
-└── wrappers/               # 环境包装器（SafeRL, ResidualRL, PINN）
+└── wrappers/               # 环境包装器（SafeRLWrapper、OmniSafeWrapper、SafeVecEnv）
 ```
 
 ---
@@ -374,7 +374,7 @@ seed，避免组件内部随机数消耗互相影响。环境不应通过全局 
 
 ### TidalNavEnv（潮汐导航）
 
-在潮流场中从随机起点导航至随机目标点。支持 PINN 感知模式（机载 PINN 估计洋流）和全知模式（直接读取真实洋流）。
+在潮流场中从随机起点导航至随机目标点。支持全知模式（直接读取真实洋流）。
 
 **观测** (~18 维，DVL 开启时 +3):
 
@@ -384,7 +384,7 @@ seed，避免组件内部随机数消耗互相影响。环境不应通过全局 
 | 目标方向+距离 | 3 | NED xy 方向单位向量 + 归一化目标距离 |
 | FLS 距离 | 24 | FLS 归一化距离读数（若 `enable_fls`） |
 | DVL 速度 | 3 | body-frame water-track 速度（若 `enable_dvl`） |
-| 洋流速度 | 3 | PINN 预测或全知洋流 (若 `observe_current`) |
+| 洋流速度 | 3 | 全知洋流 (若 `observe_current`) |
 | 能量状态 | 3 | (若 `energy_enabled`) |
 
 **奖励组件** (5 个): `progress`, `energy_efficiency`, `smoothness`, `collision`, `success`
@@ -638,18 +638,15 @@ obs, reward, terminated, truncated, info = env.step(action)
 cost = info['cost']
 ```
 
-### ResidualRLWrapper
+### OmniSafeWrapper
 
 ```python
-from gym_ocean.envs.wrappers import wrap_residual_rl
-env = wrap_residual_rl(base_env, baseline_name='pid', mode='additive', residual_scale=0.3)
+from gym_ocean.envs.wrappers import wrap_for_omnisafe
+env = wrap_for_omnisafe(base_env)
 ```
 
-| 基线控制器 | 适用环境 | 类型 |
-|------------|---------|------|
-| `pid` | PathFollowing | PID |
-| `los_pid` | TerrainFollowing | LOS + PID |
-| `hover_pid` | Hover | 位置 PID |
-| `hover_lqr` | Hover | LQR |
-| `trajectory_tracking` | TrajectoryTracking | LOS 制导 |
-| `docking_pid` | Docking | 两阶段 PID |
+将 gym_ocean 任务环境转换成 OmniSafe CMDP 接口，供 PPOLag / CPO / FOCOPS 等使用。
+
+### SafeVecEnv
+
+并行向量化的 Safe-RL 环境（同时返回 reward 和 cost），用于多 worker 训练。

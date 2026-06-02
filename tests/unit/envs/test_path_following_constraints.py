@@ -29,11 +29,6 @@ def test_path_following_trainability_presets_relax_min_reward():
     """训练验证用 PathFollowing 预设应避免过早 low_reward 截断。"""
     expected = {
         "path_following/default": -3000,
-        "path_following/curriculum/beginner": -3000,
-        "path_following/curriculum/intermediate": -3000,
-        "path_following/curriculum/proficient": -3000,
-        "path_following/curriculum/advanced": -5000,
-        "path_following/curriculum/expert": -5000,
         "path_following/benchmarks/hard_current_obstacles": -5000,
     }
 

@@ -130,9 +130,7 @@ Gym-Ocean 素材：
 | 示例画面 | `examples/02_task_demos/output/`、`examples/03_visualization/output/` |
 | 环境实现 | `gym_ocean/envs/`、`gym_ocean/environment/`、`gym_ocean/vehicles/` |
 | baseline 训练 | `algorithms/baseline/` |
-| Safe-RL | `algorithms/safe_rl/`、Safe-RL 文档 |
-| Residual-RL | `algorithms/residual_rl/`、`documents/residual_rl/` |
-| PINN | `algorithms/pinn/`、`documents/pinn/` |
+| Safe-RL | `algorithms/safe_rl/`、`documents/safe-rl/` |
 | 远程实验 | `scripts/remote_gpu/`、`documents/guides/09_remote_gpu_experiment_agent.md` |
 | 研究工程化 | `documents/guides/10_training_research_skillpack.md`、`documents/guides/11_drl_research_agent_architecture.md` |
 

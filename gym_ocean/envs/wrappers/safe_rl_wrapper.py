@@ -605,7 +605,7 @@ def wrap_safe_rl(
     Convenience function to wrap an environment for Safe RL.
 
     IMPORTANT: For meaningful Safe RL experiments, use environments WITH obstacles
-    (e.g., Stage 4-5 of terrain_following curriculum).
+    (e.g., ``terrain_following/safe_rl/stage4_obstacles``).
 
     Args:
         env: Base Gymnasium environment

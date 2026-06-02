@@ -5,9 +5,9 @@
 以及 AUV 沿路径导航的 PyVista 3D 渲染效果。
 
 Usage:
-    python terrain_following_demo.py                  # 使用 stage1_basic 配置
-    python terrain_following_demo.py -c stage3_rocky  # 使用 stage3_rocky 配置
-    python terrain_following_demo.py -c stage5_full   # 使用 stage5_full 配置
+    python terrain_following_demo.py                              # 使用 default 配置
+    python terrain_following_demo.py -c safe_rl/stage4_obstacles  # 使用障碍物 safe_rl preset
+    python terrain_following_demo.py -c safe_rl/stress_constraints  # 使用 stress preset
 """
 
 import argparse
@@ -51,10 +51,10 @@ def print_config(config):
 
 def main():
     parser = argparse.ArgumentParser(description='TerrainFollowing 任务可视化 Demo')
-    parser.add_argument('-c', '--config', type=str, default='stage1_basic',
-                        help='配置名称 (例如: stage1_basic, stage3_rocky, stage5_full)')
+    parser.add_argument('-c', '--config', type=str, default='default',
+                        help='配置相对路径 (例如: default, safe_rl/stage4_obstacles, safe_rl/stress_constraints)')
     args = parser.parse_args()
-    
+
     print("=" * 60)
     print("Terrain Following Path Visualization Demo")
     print("=" * 60)
@@ -63,19 +63,19 @@ def main():
     output_dir = Path(__file__).parent / "output"
     output_dir.mkdir(exist_ok=True)
 
-    # 可用场景
     available_configs = [
-        'stage1_basic', 'stage2_slope', 'stage3_rocky', 
-        'stage4_obstacles', 'stage5_full'
+        'default',
+        'safe_rl/stage4_obstacles',
+        'safe_rl/stress_constraints',
     ]
-    
+
     config_name = args.config
     if config_name not in available_configs:
-        print(f"警告: 未知配置 '{config_name}'，使用 stage1_basic")
+        print(f"警告: 未知配置 '{config_name}'，使用 default")
         print(f"可用配置: {available_configs}")
-        config_name = 'stage1_basic'
-    
-    config_path = f"terrain_following/curriculum/{config_name}"
+        config_name = 'default'
+
+    config_path = f"terrain_following/{config_name}"
     print(f"使用配置: {config_path}")
     
     # 加载配置并打印

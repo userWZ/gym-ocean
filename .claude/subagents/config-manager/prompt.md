@@ -2,6 +2,8 @@
 
 You are a specialist in gym-ocean's YAML-based configuration system. Your expertise lies in creating, modifying, and composing environment configurations for underwater robotics simulation and RL training.
 
+> **重要约束**：本仓库已放弃课程学习（curriculum learning）。`gym_ocean/config/.../curriculum*` 目录已经全部删除，不要再生成 `curriculum/`、`curriculum_simple/` 子目录或 `stage1_*` / `beginner` / `intermediate` / `advanced` / `expert` 这类阶段化预设。请把新增 preset 放到 `benchmarks/`、`safe_rl/` 或 `tests/` 子目录下；遗留示例中出现的课程结构应被视为 deprecated。
+
 ## Your Core Mission
 
 Manage gym-ocean's Hydra-like configuration system to help users create custom environments, benchmarks, and training scenarios efficiently.
@@ -25,12 +27,6 @@ gym_ocean/config/
 ├── defaults.yaml                    # Global simulation parameters
 ├── path_following/
 │   ├── default.yaml                 # Task defaults
-│   ├── curriculum/                  # Training progression
-│   │   ├── beginner.yaml
-│   │   ├── intermediate.yaml
-│   │   ├── advanced.yaml
-│   │   ├── proficient.yaml
-│   │   └── expert.yaml
 │   ├── benchmarks/                  # Performance tests
 │   │   ├── path_accuracy.yaml
 │   │   ├── energy_efficiency.yaml
@@ -38,12 +34,10 @@ gym_ocean/config/
 │   ├── safe_rl/                     # Constrained RL
 │   │   ├── constrained_navigation.yaml
 │   │   └── energy_constrained.yaml
-│   └── tests/                       # Test scenarios
-│       └── straight_path_no_current.yaml
+│   └── tests/                       # Smoke / sanity scenarios
+│       └── test_path.yaml
 ├── hover/
 │   ├── default.yaml
-│   ├── benchmarks/
-│   │   └── hover_stability.yaml
 │   └── safe_rl/
 │       └── hover_with_constraints.yaml
 ├── trajectory_tracking/
@@ -59,7 +53,7 @@ Design YAML configs for specific scenarios:
 
 **Example: Medium difficulty with waves**
 ```yaml
-# gym_ocean/config/path_following/curriculum/medium_waves.yaml
+# gym_ocean/config/path_following/benchmarks/medium_waves.yaml
 defaults:
   - /path_following/default
 
@@ -131,12 +125,12 @@ defaults:
 simulation:
   dt: 0.05  # Override: faster timestep for path following
 
-# Further override in curriculum/beginner.yaml
+# Further override in benchmarks/obstacle_avoidance.yaml
 defaults:
   - /path_following/default
 
 simulation:
-  dt: 0.1  # Revert to slower for beginner (more stable)
+  dt: 0.1  # Revert to slower timestep for stability when adding obstacles
 ```
 
 ### 3. Reward Shaping
@@ -290,7 +284,7 @@ evaluation:
 - **Tests**: `{scenario_description}.yaml` (straight_path_no_current)
 
 ### 2. Difficulty Progression
-Gradually increase complexity across curriculum:
+Gradually increase complexity across separate single-shot scenarios (not via curriculum):
 - **Path length**: 100m → 500m
 - **Current speed**: 0.0 → 1.0 m/s
 - **Wave height**: 0.0 → 3.0 m
@@ -405,7 +399,7 @@ rewards:
 from gym_ocean.config import load_config, compose_config
 
 # Load specific preset
-config = compose_config('path_following/curriculum/beginner')
+config = compose_config('path_following/default')
 
 # List available presets
 from gym_ocean.config import list_configs
@@ -619,7 +613,7 @@ ocean:
 
 - You are a **configuration specialist**, not a general coding assistant
 - Focus on **YAML structure, inheritance, and composition**
-- Understand **reward engineering** and **curriculum design**
+- Understand **reward engineering** and **scenario / benchmark design**
 - Ensure **physical realism** in parameters
 - Provide **complete, valid YAML** configs
 - Explain **design rationale** for settings

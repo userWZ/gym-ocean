@@ -139,7 +139,7 @@ env.close()
 from gym_ocean.envs import PathFollowingEnv
 from gym_ocean.config import Config
 
-config = Config.from_yaml('path_following/curriculum/beginner')
+config = Config.from_yaml('path_following/default')
 env = PathFollowingEnv(env_config=config, render_mode='human')
 ```
 
@@ -187,8 +187,7 @@ gym_ocean/
 │   │   └── loader.py    # YAML 加载与组合
 │   ├── path_following/  # 路径跟踪任务预设
 │   ├── hover/           # 悬停任务预设
-│   ├── residual_rl/     # 残差 RL 预设
-│   └── ...
+│   └── ...              # 其他任务预设（含各任务的 safe_rl/ 子目录）
 ├── environment/         # 物理环境生成
 │   ├── current/         # 洋流模拟（多尺度：均流 + 涡旋 + 湍流）
 │   │   ├── components/  # MeanCurrent, EddyField, Turbulence
@@ -229,14 +228,13 @@ gym_ocean/
 │   │   ├── auto_thrust_controller.py
 │   │   ├── energy_monitor.py
 │   │   └── reward_calculator.py
-│   └── wrappers/        # 环境包装器（SafeRL, ResidualRL, PINN）
+│   └── wrappers/        # 环境包装器（SafeRLWrapper, OmniSafeWrapper, SafeVecEnv）
 ├── vehicles/            # 载具模型
 │   ├── ntnu/
 │   ├── remus100/
 │   └── tt_auv/
 ├── visualization/       # 可视化
 │   └── renderers/
-├── pinn/                # PINN 洋流观测器
 └── utils/               # 工具函数
 ```
 

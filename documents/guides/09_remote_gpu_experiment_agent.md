@@ -67,10 +67,7 @@ python3 scripts/remote_gpu/remote_experiment.py tail 5090 <run_id>
 | 本地 worktree | `5090` | `ouc-server` |
 | --- | --- | --- |
 | `gym_ocean` | `/home/wzh/gym-ocean` | `/disk1/all_users_sed/yangwj/gym-ocean` |
-| `gym_ocean_pinn` | `/home/wzh/gym_ocean_pinn` | `/disk1/all_users_sed/yangwj/gym_ocean_pinn` |
-| `gym_ocean_residual_rl` | `/home/wzh/gym_ocean_residual_rl` | `/disk1/all_users_sed/yangwj/gym_ocean_residual_rl` |
 | `gym_ocean_safe_rl` | `/home/wzh/gym_ocean_safe_rl` | `/disk1/all_users_sed/yangwj/gym_ocean_safe_rl` |
-| `gym_ocean_terrain_following` | `/home/wzh/gym_ocean_terrain_following` | `/disk1/all_users_sed/yangwj/gym_ocean_terrain_following` |
 
 如果某个临时 worktree 没有映射，可用 `--remote-dir` 显式指定远程目录。
 

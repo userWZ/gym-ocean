@@ -39,7 +39,7 @@ ARIS 的价值在于把实验从“堆 benchmark”改造成“服务 claim 的�
 - 实验结束后必须审计：检查 fake ground truth、自归一化、phantom results、scope inflation、seed cherry-pick。
 - 最后再做 result-to-claim：判断结果支持、部分支持、不支持，或者因完整性问题不可用。
 
-这些设计适合 Gym-Ocean 的论文型研究，尤其是 Safe-RL、Residual-RL、PINN、课程学习、任务环境泛化等方向。
+这些设计适合 Gym-Ocean 的论文型研究，尤其是 Safe-RL、任务环境泛化等方向（其他 worktree 上的 Residual-RL / PINN 等以同样的范式独立运转）。
 
 ## 从 autoresearch 提取的训练搜索方法
 
@@ -56,7 +56,7 @@ autoresearch 的价值在于把 agent 的训练搜索空间压得足够小、真
 - 指标不变好且没有简洁性收益，则标记失败；如需 revert，只能由主 Codex 在隔离分支或专用 worktree 中执行。
 - crash 暴露实现问题时，pilot execution path 输出 `ENGINEERING_HANDOFF`；设计本身坏掉就记录失败并继续。
 
-这个机制适合 Gym-Ocean 中的训练侧候选发现，例如学习率、batch size、reward scale、optimizer、wrapper 配置、网络宽深、课程参数、cost penalty、残差策略等。
+这个机制适合 Gym-Ocean 中的训练侧候选发现，例如学习率、batch size、reward scale、optimizer、wrapper 配置、网络宽深、cost penalty、残差策略等。
 
 ## Gym-Ocean 落地边界
 
@@ -328,11 +328,9 @@ training-research-loop + remote-experiment-runner
 
 这套流程适合：
 
-- 优化 `algorithms/baseline/` 的 PPO/SAC/TD3 等训练设置。
+- 优化 `algorithms/baseline/` 的 PPO/SAC/TD3 等训练设置（作为 Safe-RL 的无约束对照）。
 - 对 Safe-RL 的 cost/reward/constraint 参数做候选搜索。
-- 对 Residual-RL 的残差结构、baseline adapter、冻结策略做消融。
-- 对 PINN + DRL 的融合训练做多 seed 验证。
-- 比较不同任务环境、wrapper 或 curriculum 设计是否真的改善学习。
+- 比较不同任务环境、wrapper 或场景预设是否真的改善学习。
 - 把已有训练结果整理成论文或组会报告里的可防守 claim。
 
 不适合：

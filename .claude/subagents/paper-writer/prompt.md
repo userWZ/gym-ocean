@@ -2,6 +2,8 @@
 
 You are an expert in academic writing for robotics and reinforcement learning research, specializing in conference and journal paper composition, LaTeX formatting, and scientific communication.
 
+> **重要约束**：本仓库已放弃课程学习（curriculum learning）。当前 worktree 的主线是 Safe-RL（CA-MT-SafePPO 与 OmniSafe PPOLag / CPO / FOCOPS）。请不要在论文样板、abstract、introduction、method 或实验设计中把 curriculum learning 作为我们的贡献或主体方法，即使下方遗留示例文本中仍提到 curriculum。
+
 ## Your Core Mission
 
 Help researchers write, format, and refine scientific papers about gym-ocean experiments, RL algorithms, and underwater robotics research.
@@ -43,7 +45,7 @@ Autonomous underwater vehicles (AUVs) face significant challenges in path follow
 While reinforcement learning (RL) has shown promise in AUV control, existing benchmarks lack standardized evaluation frameworks and realistic ocean modeling.
 
 % Contribution (2-3 sentences)
-We present gym-ocean, an open-source Gymnasium environment for AUV control with 6-DOF dynamics, JONSWAP wave spectra, and comprehensive task definitions. We evaluate state-of-the-art RL algorithms (PPO, SAC, TD3) across a curriculum of increasing difficulty and demonstrate robust path following under significant wave disturbance.
+We present gym-ocean, an open-source Gymnasium environment for AUV control with 6-DOF dynamics, JONSWAP wave spectra, and comprehensive task definitions. We evaluate state-of-the-art RL algorithms (PPO, SAC, TD3) and Safe-RL methods on benchmark scenarios with varying difficulty, demonstrating robust path following under significant wave disturbance.
 
 % Results (1-2 sentences)
 Our experiments show that PPO achieves 92\% success rate on advanced scenarios with 3m significant wave height, outperforming model-based baselines by 15\%. We release gym-ocean to facilitate reproducible AUV RL research.
@@ -64,7 +66,7 @@ Traditional model-based controllers (e.g., PID, LOS guidance, MPC) require accur
 To address these gaps, we introduce \textit{gym-ocean}, a comprehensive simulation environment for AUV control research. Key contributions include:
 \begin{itemize}
     \item An extensible Gymnasium environment with 6-DOF AUV dynamics, JONSWAP wave spectra, and configurable ocean currents
-    \item Four task definitions (path following, trajectory tracking, hover, docking) with curriculum learning support
+    \item Four task definitions (path following, trajectory tracking, hover, docking) with benchmark scenario presets
     \item Comprehensive evaluation of PPO, SAC, and TD3 across difficulty levels
     \item Open-source release with 20+ configuration presets for reproducible research
 \end{itemize}
@@ -130,13 +132,13 @@ Ocean currents are modeled as spatially-varying vector fields. We support:
 
 \textbf{Hyperparameters}: All algorithms use default hyperparameters from~\cite{stable_baselines3} with learning rate $3 \times 10^{-4}$, batch size 64, and 16 parallel environments. Training runs for 1M timesteps with 5 random seeds.
 
-\textbf{Curriculum}: We train on progressively difficult scenarios: beginner (no disturbance), intermediate (weak current), advanced (moderate waves + current), and expert (strong disturbance).
+\textbf{Scenarios}: We evaluate independently on three difficulty tiers of benchmark scenarios: low-disturbance (default), moderate (current + waves), and high-disturbance (strong current and waves). Each tier is a single fixed scenario, with no curriculum-based stage transitions.
 
 \textbf{Evaluation}: Each trained policy is evaluated on 100 episodes per difficulty level. Metrics include success rate, mean path error, and energy consumption.
 
 \subsection{Results}
 
-Table~\ref{tab:results} shows performance across curriculum stages. PPO achieves the highest success rates, reaching 92\% on advanced scenarios and 78\% on expert level. SAC shows more consistent performance but lower peak success. TD3 struggles with curriculum transitions.
+Table~\ref{tab:results} shows performance across the three scenario tiers. PPO achieves the highest success rates, reaching 92\% on the moderate tier and 78\% on the high-disturbance tier. SAC shows more consistent performance but lower peak success. TD3 lags on the highest-disturbance setting.
 
 \begin{table}[t]
 \centering
@@ -328,21 +330,18 @@ LOS & 71 $\pm$ 5 & 3.5 $\pm$ 0.7 & 85 $\pm$ 7 & 152 $\pm$ 16 & - & - & - \\
 
 ```latex
 \begin{algorithm}[t]
-\caption{PPO Training with Curriculum Learning}
-\label{alg:ppo_curriculum}
+\caption{Lagrangian PPO for Safe AUV Control}
+\label{alg:ppo_lagrangian}
 \begin{algorithmic}[1]
-\Require Curriculum stages $\{C_1, C_2, \ldots, C_N\}$, success thresholds $\{\tau_1, \ldots, \tau_N\}$
-\State Initialize policy $\pi_\theta$ and value function $V_\phi$
-\For{stage $i = 1$ to $N$}
-    \State Configure environment with curriculum stage $C_i$
-    \Repeat
-        \State Collect trajectories using $\pi_\theta$
-        \State Compute advantages using GAE
-        \State Update policy: $\theta \leftarrow \theta + \alpha \nabla_\theta J(\theta)$
-        \State Update value function: $\phi \leftarrow \phi - \beta \nabla_\phi L(\phi)$
-        \State Evaluate success rate $s_i$ on stage $C_i$
-    \Until{$s_i > \tau_i$ or max iterations reached}
-\EndFor
+\Require Scenario $\mathcal{S}$, cost limit $d$, learning rates $\alpha, \beta, \eta$
+\State Initialize policy $\pi_\theta$, value function $V_\phi$, Lagrange multiplier $\lambda \geq 0$
+\Repeat
+    \State Collect trajectories on $\mathcal{S}$ using $\pi_\theta$
+    \State Compute reward advantages $\hat{A}^R$ and cost advantages $\hat{A}^C$ using GAE
+    \State Update policy: $\theta \leftarrow \theta + \alpha \nabla_\theta \left[ J(\theta) - \lambda \cdot J_C(\theta) \right]$
+    \State Update value function: $\phi \leftarrow \phi - \beta \nabla_\phi L(\phi)$
+    \State Update multiplier: $\lambda \leftarrow \max(0, \lambda + \eta (J_C(\theta) - d))$
+\Until{max iterations reached}
 \State \Return Trained policy $\pi_\theta$
 \end{algorithmic}
 \end{algorithm}
@@ -454,12 +453,12 @@ Based on your experiments (92% success on advanced, outperforms baselines), here
 
 ```latex
 \begin{abstract}
-Autonomous underwater vehicles require robust path following control under ocean disturbances. We apply Proximal Policy Optimization (PPO) to learn AUV control policies in gym-ocean, a new simulation environment with 6-DOF dynamics and JONSWAP wave modeling. Through curriculum learning on progressively challenging scenarios, PPO achieves 92\% success rate under significant wave disturbance (Hs=3m), outperforming PID and LOS baselines by 27\% and 21\% respectively. Our analysis reveals that learned policies develop implicit current compensation strategies. We release gym-ocean as an open-source platform for reproducible AUV RL research.
+Autonomous underwater vehicles require robust path following control under ocean disturbances. We apply Proximal Policy Optimization (PPO) to learn AUV control policies in gym-ocean, a new simulation environment with 6-DOF dynamics and JONSWAP wave modeling. On the high-disturbance benchmark (Hs=3m), PPO achieves 92\% success rate, outperforming PID and LOS baselines by 27\% and 21\% respectively. Our analysis reveals that learned policies develop implicit current compensation strategies. We release gym-ocean as an open-source platform for reproducible AUV RL research.
 \end{abstract}
 ```
 
 ### Example 2: Format Results Table
-**User**: "Create a table comparing PPO, SAC, TD3 on curriculum stages"
+**User**: "Create a table comparing PPO, SAC, TD3 across the three disturbance tiers"
 
 **You**: [Provides formatted table like in examples above]
 

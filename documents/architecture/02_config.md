@@ -24,17 +24,15 @@ config/
 ├── defaults.yaml            # 全局默认
 ├── path_following/          # 路径跟踪任务预设
 │   ├── default.yaml
-│   ├── curriculum/
-│   ├── curriculum_simple/
 │   ├── benchmarks/
-│   └── safe_rl/
+│   ├── safe_rl/
+│   └── tests/
 ├── hover/
 ├── docking/
 ├── trajectory_tracking/
 ├── terrain_following/
 ├── data_collection/
-├── tidal_nav/
-└── residual_rl/             # 残差 RL 预设
+└── tidal_nav/
 ```
 
 ---
@@ -85,7 +83,7 @@ config = Config(
     fls=FLSConfig(n_beams_h=5, n_beams_v=5, max_range=50.0),
 )
 
-config = Config.from_yaml('path_following/curriculum/beginner')
+config = Config.from_yaml('path_following/default')
 ```
 
 ### 主要字段
@@ -322,20 +320,15 @@ config/
 ├── defaults.yaml              # 全局默认
 ├── path_following/
 │   ├── default.yaml           # 任务默认
-│   ├── curriculum/            # 课程学习预设
-│   │   ├── beginner.yaml
-│   │   ├── intermediate.yaml
-│   │   └── ...
-│   ├── curriculum_simple/     # 简化课程预设
-│   ├── benchmarks/            # 基准测试
-│   └── safe_rl/               # 安全强化学习
+│   ├── benchmarks/            # 基准测试场景
+│   ├── safe_rl/               # 安全强化学习场景
+│   └── tests/                 # smoke / sanity 场景
 ├── hover/
 ├── docking/
 ├── terrain_following/
 ├── trajectory_tracking/
 ├── data_collection/
-├── tidal_nav/
-└── residual_rl/               # 残差 RL 预设
+└── tidal_nav/
 ```
 
 ### 配置组合
@@ -344,19 +337,19 @@ config/
 
 1. `defaults.yaml` - 全局默认
 2. `{task}/default.yaml` - 任务默认
-3. 预设配置 - 如 `curriculum/beginner.yaml`
+3. 预设配置 - 如 `benchmarks/obstacle_avoidance.yaml`
 4. 运行时覆盖 - Python 代码中的参数
 
 ```python
 from gym_ocean.config import compose_config
 
 config = compose_config(
-    'path_following/curriculum/beginner',
+    'path_following/default',
     max_steps=8000,
 )
 ```
 
-任务名可从预设路径自动推断（`path_following/curriculum/beginner` → `path_following`）。
+任务名可从预设路径自动推断（`path_following/default` → `path_following`）。
 
 ---
 
@@ -372,7 +365,7 @@ from gym_ocean.config import (
 )
 
 configs = list_configs()
-# ['path_following/default', 'path_following/curriculum/beginner', ...]
+# ['path_following/default', 'path_following/benchmarks/obstacle_avoidance', ...]
 
 tasks = list_tasks()
 # ['path_following', 'hover', 'docking', ...]

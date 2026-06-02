@@ -4,7 +4,7 @@
 algorithm: PPO
 
 # Training settings
-total_timesteps: 200000   # 每个 curriculum 级别的训练步数
+total_timesteps: 200000   # 单场景总训练步数
 n_envs: 8                 # 并行环境数
 
 # Observation/reward normalization

@@ -18,7 +18,7 @@ trigger: always_on
 ## 2. 核心架构
 
 - `gym_ocean/`：环境（含 `terrain`、`current`、`vehicles`）、Gym 接口、可视化、配置加载。
-- `algorithms/`：baseline、safe_rl、residual_rl、pinn 等训练、评估和算法实现。
+- `algorithms/`：baseline 与 safe_rl 训练、评估和算法实现（本 worktree 只保留 Safe-RL 主线及其无约束对照 baseline）。
 - `algorithms/<method>/output/`：训练产物。
 - `algorithms/<method>/result/<run_id>/`：每次 run 的轻量摘要（`RUN_NOTE.md` + `metrics.json`）。
 - `analysis/env_validation/result/`：环境调整后的轻量验证记录（按需）。

@@ -12,10 +12,10 @@ OmniSafe 是北大开发的 Safe RL 标准库，发表于 JMLR 2024。
 使用示例:
     # 训练 PPOLag
     python train_omnisafe.py --algo PPOLag --scenario terrain_following/safe_rl/stage4_obstacles
-    
+
     # 训练 CPO
-    python train_omnisafe.py --algo CPO --scenario terrain_following/curriculum/stage3_rocky
-    
+    python train_omnisafe.py --algo CPO --scenario path_following/safe_rl/constrained_navigation
+
     # 指定约束阈值
     python train_omnisafe.py --algo PPOLag --cost-limit 10.0 --total-steps 1000000
 

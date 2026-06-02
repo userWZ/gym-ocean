@@ -32,7 +32,7 @@ status: draft
 | 第 7 周 | AUV 路径跟随、轨迹跟踪、航点导航有什么区别 | 我的机器人强化学习实验室 | 概念解释文章/视频 | navigation 文档、任务 demo 图 |
 | 第 8 周 | 一个可信的 RL 实验应该留下哪些证据 | 科研工程化笔记 | 方法论文章 | RUN_CONTEXT、config、seed、audit、registry |
 | 第 9 周 | Safe RL 到底在保护什么 | 强化学习没有那么玄 | 算法科普文章 | `algorithms/safe_rl/`、cost/constraint 示例 |
-| 第 10 周 | 经典控制和强化学习一定要二选一吗 | 强化学习没有那么玄 | Residual-RL 专题 | `algorithms/residual_rl/`、PID/LOS/RL 对比 |
+| 第 10 周 | Safe-RL 算法对比：PPO-Lag / CPO / FOCOPS 实战 | 强化学习没有那么玄 | Safe-RL 专题 | `algorithms/safe_rl/`、cost / constraint 对比 |
 | 第 11 周 | 我如何用 AI 辅助科研编程和实验管理 | AI 辅助科研工作流 | 经验文章/视频 | AGENTS、skills、实验自动化流程 |
 | 第 12 周 | 三个月复盘：从项目代码到研究内容资产 | 个人成长与研究日志 | 复盘文章 | 已发布内容、数据反馈、下一季度选题 |
 
@@ -43,7 +43,7 @@ status: draft
 | 第 1 月 | 建立账号定位 | 让读者知道你是谁、在做什么 | Gym-Ocean 故事、机器人 RL 难点、Gymnasium 解释 |
 | 第 2 月 | 建立技术可信度 | 展示环境设计和任务建模能力 | reward、观测、任务区别、可视化 |
 | 第 3 月 | 建立研究方法论 | 形成“实验可信度”差异化 | 多 seed、评估、审计、远程 GPU |
-| 第 4 月 | 扩展高级研究方向 | 连接 Safe-RL、Residual-RL、PINN 和 sim-to-real | 安全约束、残差控制、物理先验 |
+| 第 4 月 | 扩展高级研究方向 | 围绕 Safe-RL 与 sim-to-real | 安全约束、cost shaping、远程多 seed 验证 |
 | 第 5 月 | 扩展 AI 工具与工作流 | 连接 AI Agent 和科研工程化热点 | AI 编程、自动化实验、文档协作 |
 | 第 6 月 | 沉淀专题合集 | 把内容整理成可持续资产 | 机器人强化学习科研工程手册 |
 
@@ -66,7 +66,7 @@ status: draft
 
 应产出：
 
-- Safe-RL、Residual-RL、PINN 各至少 1 篇内容。
+- Safe-RL 至少 3 篇内容（算法对比 / 实验复盘 / cost 设计）。
 - AI 辅助科研工作流系列至少 3 篇。
 - 1 份“机器人强化学习科研工程手册”目录草案。
 

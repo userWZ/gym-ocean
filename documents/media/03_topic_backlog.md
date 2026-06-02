@@ -40,11 +40,10 @@ status: draft
 | Reward 曲线为什么会骗人 | 长文/短视频 | reward、success condition、训练曲线 |
 | PPO、SAC、TD3 到底差在哪 | 文章 | baseline configs、算法对比 |
 | 强化学习在机器人上为什么这么难落地 | 公众号/知乎 | 机器人控制、sim-to-real、任务约束 |
-| RL、模仿学习、传统控制分别适合什么问题 | 文章 | control demos、Residual-RL |
-| 课程学习真的能让复杂任务更容易吗 | 实验复盘 | curriculum configs、trainability reports |
+| RL、模仿学习、传统控制分别适合什么问题 | 文章 | control demos |
 | Safe RL 解决的到底是什么安全问题 | 科普文章 | `algorithms/safe_rl/` |
-| Residual RL 为什么不是“给 PID 打补丁” | 研究解释 | `documents/residual_rl/` |
-| PINN 和 RL 结合有没有真实价值 | 研究判断 | `documents/pinn/` |
+| Safe-RL 算法选择：Lagrangian / CPO / FOCOPS 怎么选 | 研究解释 | `documents/safe-rl/`、OmniSafe 对比实验 |
+| cost 函数设计：如何把工程安全约束翻译成 CMDP | 研究解释 | `gym_ocean/envs/components/safety/`、preset 设计 |
 
 ## 栏目 C：科研工程化笔记
 
@@ -101,7 +100,6 @@ status: draft
 | 如何判断一篇 RL 论文的实验是否可靠 | 方法论文章 | evaluation、ablation、seed |
 | AUV 强化学习有哪些值得关注的研究方向 | 研究综述 | literature review、documents/experiments |
 | Safe RL 论文常见实验设计问题 | 文章 | Safe-RL 实验框架 |
-| PINN + RL 是真实方向还是概念叠加 | 研究判断 | PINN 文档、实验计划 |
 | 经典控制论文和深度学习论文的思维差异 | 观点文章 | navigation、controller demos |
 | 从论文到代码复现，中间最容易断在哪里 | 复盘文章 | dependency、config、evaluation |
 | 如何把一个工程项目提炼成论文问题 | 方法论文章 | Gym-Ocean 研究路线 |

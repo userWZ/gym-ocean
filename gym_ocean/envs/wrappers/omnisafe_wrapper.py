@@ -19,13 +19,13 @@ OmniSafe 要求 step() 返回:
     from gym_ocean.envs.wrappers import OmniSafeWrapper
     from gym_ocean.config import Config
 
-    config = Config.from_yaml('terrain_following/curriculum/stage3_rocky')
+    config = Config.from_yaml('terrain_following/safe_rl/stage4_obstacles')
     base_env = TerrainFollowingEnv(env_config=config)
     safe_env = OmniSafeWrapper(base_env)
 
     # 方式2: 使用 OmniSafe 注册环境
     import omnisafe
-    agent = omnisafe.Agent('PPOLag', 'GymOcean-terrain_following/curriculum/stage3_rocky')
+    agent = omnisafe.Agent('PPOLag', 'GymOcean-terrain_following/safe_rl/stage4_obstacles')
     agent.learn()
 
 Author: Wang Zihao
@@ -310,7 +310,7 @@ class GymOceanCMDP(CMDP):
     将 gym_ocean 环境注册为 OmniSafe CMDP。
     
     这允许直接在 OmniSafe 中使用：
-        agent = omnisafe.Agent('PPOLag', 'GymOcean-terrain_following/curriculum/stage3_rocky')
+        agent = omnisafe.Agent('PPOLag', 'GymOcean-terrain_following/safe_rl/stage4_obstacles')
     """
     
     need_auto_reset_wrapper: ClassVar[bool] = True
@@ -318,14 +318,8 @@ class GymOceanCMDP(CMDP):
     
     # 支持的环境列表
     _support_envs: ClassVar[List[str]] = [
-        # Terrain Following - Curriculum
+        # Terrain Following
         'GymOcean-terrain_following/default',
-        'GymOcean-terrain_following/curriculum/stage1_basic',
-        'GymOcean-terrain_following/curriculum/stage2_slope',
-        'GymOcean-terrain_following/curriculum/stage3_rocky',
-        'GymOcean-terrain_following/curriculum/stage4_complex',
-        'GymOcean-terrain_following/curriculum/stage5_full',
-        # Terrain Following - Safe RL
         'GymOcean-terrain_following/safe_rl/stage4_obstacles',
         'GymOcean-terrain_following/safe_rl/stress_constraints',
         # Path Following
@@ -333,11 +327,6 @@ class GymOceanCMDP(CMDP):
         'GymOcean-path_following/safe_rl/constrained_navigation',
         'GymOcean-path_following/safe_rl/energy_constrained',
         'GymOcean-path_following/safe_rl/stress_constraints',
-        'GymOcean-path_following/curriculum/beginner',
-        'GymOcean-path_following/curriculum/intermediate',
-        'GymOcean-path_following/curriculum/advanced',
-        'GymOcean-path_following/curriculum/proficient',
-        'GymOcean-path_following/curriculum/expert',
         # Hover
         'GymOcean-hover/default',
         'GymOcean-hover/safe_rl/hover_with_constraints',

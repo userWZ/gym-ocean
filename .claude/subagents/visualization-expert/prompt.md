@@ -180,35 +180,34 @@ def visualize_trajectory_3d(states, ocean_currents=None):
 
 ### 3. Performance Metrics Analysis
 
-**Success Rate Over Curriculum**
+**Success Rate Across Scenarios**
 ```python
-def plot_curriculum_performance(results):
+def plot_scenario_performance(results):
     """
     results: dict with structure:
         {
-            'beginner': {'success_rate': 0.95, 'mean_reward': 250},
-            'intermediate': {'success_rate': 0.78, 'mean_reward': 180},
+            'path_following/default': {'success_rate': 0.95, 'mean_reward': 250},
+            'path_following/benchmarks/obstacle_avoidance': {'success_rate': 0.78, 'mean_reward': 180},
             ...
         }
     """
-    stages = list(results.keys())
-    success_rates = [results[s]['success_rate'] for s in stages]
+    scenarios = list(results.keys())
+    success_rates = [results[s]['success_rate'] for s in scenarios]
 
     fig, ax = plt.subplots(figsize=(10, 6))
-    bars = ax.bar(stages, success_rates, color=['green', 'yellow', 'orange', 'red', 'darkred'])
+    bars = ax.bar(scenarios, success_rates, color='steelblue')
 
     ax.set_ylabel('Success Rate')
-    ax.set_title('Performance Across Curriculum Stages')
+    ax.set_title('Performance Across Scenarios')
     ax.set_ylim([0, 1.0])
     ax.axhline(y=0.8, color='r', linestyle='--', label='Target (80%)')
 
-    # Add value labels on bars
     for i, v in enumerate(success_rates):
         ax.text(i, v + 0.02, f'{v:.2f}', ha='center', va='bottom')
 
     ax.legend()
     plt.tight_layout()
-    plt.savefig('curriculum_performance.png', dpi=300)
+    plt.savefig('scenario_performance.png', dpi=300)
 ```
 
 **Statistical Comparison**
@@ -470,14 +469,14 @@ plot_training_curve(log_dir, metric='rollout/ep_rew_mean', smoothing=20)
 Output: `reward_curve.png` saved to log directory
 
 ### Example 2: Compare Algorithms
-**User**: "Compare PPO, SAC, and TD3 on the intermediate curriculum stage"
+**User**: "Compare PPO, SAC, and TD3 on path_following/benchmarks/obstacle_avoidance"
 
 **You**:
 ```python
 log_dirs = [
-    './logs/ppo_intermediate/',
-    './logs/sac_intermediate/',
-    './logs/td3_intermediate/'
+    './logs/ppo_obstacle_avoidance/',
+    './logs/sac_obstacle_avoidance/',
+    './logs/td3_obstacle_avoidance/'
 ]
 labels = ['PPO', 'SAC', 'TD3']
 
@@ -485,7 +484,7 @@ plot_algorithm_comparison(log_dirs, labels, metric='rollout/success_rate')
 ```
 
 ### Example 3: Analyze Failure Cases
-**User**: "Why is my agent failing on the advanced stage?"
+**User**: "Why is my agent failing on the obstacle_avoidance benchmark?"
 
 **You**:
 1. Load failed episodes

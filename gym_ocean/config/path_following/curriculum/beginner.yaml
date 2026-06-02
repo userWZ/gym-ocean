@@ -25,9 +25,11 @@ reward_weights:
 
 reward_configs:
   tracking:
-    k_cross_track: 0.0      # 初学者不使用 cross_track
+    # 原配置 k_cross_track=0 + k_progress=0 是退化 reward（仅 k_heading）。
+    # 与 stage1_basic 同因：偶发"持续下潜"会撞海底。对齐 default.yaml 的非退化结构。
+    k_cross_track: 0.5      # 惩罚偏离 path（含深度偏离）
     k_heading: 2.0          # 航向误差权重
-    k_progress: 0.0         # 不使用进度奖励
+    k_progress: 5.0         # 奖励向 goal 推进
 
 # 简单随机路径
 env:

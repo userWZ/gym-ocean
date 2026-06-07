@@ -11,6 +11,77 @@ import numpy as np
 import pytest
 
 
+class TestDockingRewardV4:
+    """Docking v4 奖励计算测试。"""
+
+    def _make_reward(self, cls):
+        return cls(
+            weights={
+                "distance": 0.7,
+                "alignment": -0.7,
+                "speed": -0.5,
+                "corridor": 0.2,
+                "collision": -20.0,
+                "contact": 250.0,
+            },
+            docking_distance_threshold=1.0,
+            alignment_threshold=np.deg2rad(10.0),
+            max_distance=20.0,
+            cruise_speed=0.7,
+            max_contact_velocity=0.3,
+            approach_cone_angle=30.0,
+            funnel_half_length=2.0,
+            funnel_half_width=0.5,
+        )
+
+    @pytest.mark.unit
+    def test_v4_adds_terminal_readiness_for_good_near_contact_state(self):
+        from gym_ocean.envs.docking.rewards import DockingRewardV4
+
+        reward_model = self._make_reward(DockingRewardV4)
+        reward, info = reward_model.compute(
+            {
+                "docking_distance": 0.8,
+                "docking_alignment": np.deg2rad(4.0),
+                "approach_speed": 0.2,
+                "cone_deviation": np.deg2rad(2.0),
+                "contact_speed": 0.2,
+                "lateral_distance": 0.05,
+                "along_distance": 0.8,
+                "entry_angle": 0.0,
+                "attitude": np.zeros(3),
+            },
+            np.array([0.0, 0.0, 0.0]),
+        )
+
+        assert reward > 0.0
+        assert info["r_terminal_readiness"] > 0.0
+        assert info["terminal_readiness"] > 0.0
+
+    @pytest.mark.unit
+    def test_v4_penalizes_overspeed_contact_more_than_v3(self):
+        from gym_ocean.envs.docking.rewards import DockingReward, DockingRewardV4
+
+        state = {
+            "docking_distance": 0.95,
+            "docking_alignment": np.deg2rad(4.0),
+            "approach_speed": 0.35,
+            "cone_deviation": np.deg2rad(2.0),
+            "contact_speed": 0.34,
+            "lateral_distance": 0.05,
+            "along_distance": 0.95,
+            "entry_angle": 0.0,
+            "attitude": np.zeros(3),
+        }
+        action = np.array([0.0, 0.0, 0.0])
+
+        reward_v3, _ = self._make_reward(DockingReward).compute(state, action)
+        reward_v4, info_v4 = self._make_reward(DockingRewardV4).compute(state, action)
+
+        assert "r_contact_overspeed_guard" in info_v4
+        assert reward_v4 < reward_v3
+
+
 class TestPathFollowingReward:
     """PathFollowing 奖励计算器测试。"""
 

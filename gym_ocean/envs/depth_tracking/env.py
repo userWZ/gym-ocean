@@ -167,7 +167,7 @@ class DepthTrackingEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset(seed=self._get_component_seed("dvl"))
+            self.dvl.reset()
         self.reward_model.reset()
 
         return {
@@ -181,7 +181,7 @@ class DepthTrackingEnv(BaseAUVEnv):
     # Step
     # ------------------------------------------------------------------
 
-    def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
+    def _update_task(self, base_state: Dict[str, Any]) -> Dict[str, Any]:
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
                 self.vehicle.position,
@@ -202,24 +202,14 @@ class DepthTrackingEnv(BaseAUVEnv):
         else:
             self._consecutive_on_target = 0
 
-        return depth_error, {
+        return {
+            # 本任务以 depth_error 作为 progress 标量喂给能耗统计与 info
+            "progress": depth_error,
             "depth_error": depth_error,
             "target_depth": self._target_depth,
             "current_depth": float(current_z),
             "on_target_steps": self._consecutive_on_target,
-        }
-
-    def _build_task_state(
-        self,
-        base_state: Dict[str, Any],
-        progress: float,
-        task_step_info: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        return {
-            **base_state,
-            **task_step_info,
             "pitch": float(self.vehicle.attitude[1]),
-            "progress": progress,
         }
 
     # ------------------------------------------------------------------

@@ -107,7 +107,7 @@ class HoverEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset(seed=self._get_component_seed("dvl"))
+            self.dvl.reset()
         self._sonar_ranges = None
 
         return {
@@ -134,7 +134,7 @@ class HoverEnv(BaseAUVEnv):
                 self.np_random,
             )
 
-    def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
+    def _update_task(self, base_state: Dict[str, Any]) -> Dict[str, Any]:
         position_error = 0.0
         if self._target_position is not None:
             position_error = float(np.linalg.norm(self.vehicle.position - self._target_position))
@@ -153,23 +153,12 @@ class HoverEnv(BaseAUVEnv):
                 self.np_random,
             )
 
-        return self.current_time, {
+        return {
+            # 本任务以仿真时间作为 progress 标量
+            "progress": self.current_time,
             "target_position": self._target_position,
             "position_error": position_error,
             "consecutive_stable_steps": self._consecutive_stable_steps,
-        }
-
-    def _build_task_state(
-        self,
-        base_state: Dict[str, Any],
-        progress: float,
-        task_step_info: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        return {
-            "target_position": task_step_info.get("target_position", self._target_position),
-            "position_error": task_step_info.get("position_error", 0.0),
-            "progress": progress,
-            "consecutive_stable_steps": task_step_info.get("consecutive_stable_steps", 0),
             "stability_progress": min(self._consecutive_stable_steps / self._hold_duration, 1.0),
         }
 

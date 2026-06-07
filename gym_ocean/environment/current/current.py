@@ -87,6 +87,7 @@ class Current:
         x_bounds: Tuple[float, float] = (-250.0, 250.0),
         y_bounds: Tuple[float, float] = (-250.0, 250.0),
         seed: Optional[int] = None,
+        rng: Optional[np.random.Generator] = None,
     ):
         if config is not None:
             self.config = config
@@ -99,7 +100,8 @@ class Current:
         self.x_min, self.x_max = x_bounds
         self.y_min, self.y_max = y_bounds
 
-        self._rng = np.random.default_rng(seed)
+        # rng 优先：env 直接传共享的 np_random；standalone 用 seed 自建随机流
+        self._rng = rng if rng is not None else np.random.default_rng(seed)
 
         self.mean_current = MeanCurrent(
             config=self.config.mean_current,

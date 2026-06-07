@@ -113,6 +113,14 @@ TASK_REWARD_CONFIG_KEYS = {
         "energy": {"penalty_coefficient", "efficiency_coefficient", "max_efficiency_reward"},
     },
     "docking": {
+        "docking": {
+            "version",
+            "readiness_weight",
+            "brake_weight",
+            "overspeed_guard_weight",
+            "attitude_weight",
+            "lateral_weight",
+        },
         "energy": {"penalty_coefficient", "efficiency_coefficient", "max_efficiency_reward"},
     },
     "hover": {

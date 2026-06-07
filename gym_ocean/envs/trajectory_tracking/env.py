@@ -170,13 +170,14 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset(seed=self._get_component_seed("dvl"))
+            self.dvl.reset()
         self._sonar_ranges = None
 
         return {
             "task_name": self.task_name,
             "trajectory_duration": self._trajectory.duration,
             "trajectory_length": self._trajectory.length,
+            "reference_length": self._trajectory.length,
             "max_position_error": self._max_position_error,
             "goal_threshold": self._goal_threshold,
         }
@@ -212,8 +213,8 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             trajectory=self._trajectory,
         )
 
-    def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
-        """驱动 TrajectoryTracker（LOS 制导误差计算）。"""
+    def _update_task(self, base_state: Dict[str, Any]) -> Dict[str, Any]:
+        """驱动 TrajectoryTracker（LOS 制导误差计算）并返回任务状态。"""
         self.tracker.update(
             t=self.current_time,
             vehicle_position=self.vehicle.position,
@@ -229,15 +230,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
                 self.obstacles,
                 self.np_random,
             )
-        return self.current_time, {}
 
-    def _build_task_state(
-        self,
-        base_state: Dict[str, Any],
-        progress: float,
-        task_step_info: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        """构建完整的 state_dict。"""
         position_error_magnitude = float(np.linalg.norm(self.tracker.position_error))
         velocity_error_magnitude = float(np.linalg.norm(self.tracker.velocity_error))
 
@@ -251,7 +244,8 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         )
 
         return {
-            "progress": progress,
+            # 本任务以仿真时间作为 progress 标量
+            "progress": self.current_time,
             "time_progress": time_progress,
             "cross_track_error": self.tracker.cross_track_error,
             "position_error": self.tracker.position_error,
@@ -272,9 +266,6 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             "reference_path": self._trajectory,
             "reference_points": self._trajectory_samples,
         }
-
-    def _get_task_reference_length(self) -> float:
-        return self._trajectory.length if self._trajectory is not None else 0.0
 
     def _build_task_observation(self) -> list:
         duration = self._trajectory.duration

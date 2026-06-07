@@ -3,8 +3,7 @@
 
 提供：
 - 各组件的观测值提取函数（build_*）
-- 各组件的物理范围定义（ObsBounds / PhysicalRanges）
-- 组件级 bounds 查询（component_bounds）
+- 各组件的物理范围定义（ObsBounds / ObsSegment / PhysicalRanges）
 
 环境只返回原始物理值，归一化由训练侧（VecNormalize / FixedScaleWrapper）负责。
 """
@@ -12,7 +11,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import Callable, Optional
 
 import numpy as np
 
@@ -33,6 +32,31 @@ class ObsBounds:
     @property
     def dim(self) -> int:
         return len(self.low)
+
+
+@dataclass
+class ObsSegment:
+    """一段命名观测：物理范围 + 运行时构建函数。"""
+
+    name: str
+    bounds: ObsBounds
+    build: Callable[[], np.ndarray]
+
+
+def unbounded(dim: int) -> ObsBounds:
+    """返回维度为 dim 的无界观测范围。"""
+    return ObsBounds(
+        low=np.full(dim, -np.inf, dtype=np.float32),
+        high=np.full(dim, np.inf, dtype=np.float32),
+    )
+
+
+def nonneg_unbounded(dim: int) -> ObsBounds:
+    """返回维度为 dim 的非负无界观测范围。"""
+    return ObsBounds(
+        low=np.zeros(dim, dtype=np.float32),
+        high=np.full(dim, np.inf, dtype=np.float32),
+    )
 
 
 @dataclass
@@ -131,9 +155,9 @@ def build_fls_observation(fls, sonar_ranges) -> np.ndarray:
     return np.full(fls.n_beams, fls.config.max_range, dtype=np.float32)
 
 
-def build_dvl_observation(dvl, vehicle, terrain) -> np.ndarray:
-    """DVL 底跟踪观测。"""
-    return dvl.to_observation(vehicle, terrain)
+def build_dvl_observation(dvl, vehicle, terrain, np_random=None) -> np.ndarray:
+    """DVL 底跟踪观测。np_random 为 None 时不加噪声。"""
+    return dvl.to_observation(vehicle, terrain, np_random)
 
 
 def build_heading_errors(chi_error: float, upsilon_error: float) -> np.ndarray:

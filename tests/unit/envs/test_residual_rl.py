@@ -13,6 +13,8 @@ import pytest
 import numpy as np
 import gymnasium as gym
 
+pytest.importorskip("gym_ocean.envs.wrappers.residual")
+
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -24,7 +26,7 @@ def terrain_env():
     from gym_ocean.config import Config
     from gym_ocean.envs import TerrainFollowingEnv
 
-    config = Config.from_yaml('terrain_following/curriculum/stage1_basic')
+    config = Config.from_yaml('terrain_following/default')
     env = TerrainFollowingEnv(env_config=config)
     yield env
     env.close()
@@ -33,11 +35,9 @@ def terrain_env():
 @pytest.fixture
 def path_env():
     """Create a basic PathFollowing environment."""
-    from gym_ocean.config import Config
     from gym_ocean.envs import PathFollowingEnv
 
-    config = Config.from_yaml('path_following/curriculum/beginner')
-    env = PathFollowingEnv(env_config=config)
+    env = PathFollowingEnv()
     yield env
     env.close()
 
@@ -187,7 +187,7 @@ class TestResidualRLWrapper:
         # Re-create from scratch for fair comparison
         from gym_ocean.config import Config
         from gym_ocean.envs import TerrainFollowingEnv
-        config = Config.from_yaml('terrain_following/curriculum/stage1_basic')
+        config = Config.from_yaml('terrain_following/default')
         env2 = TerrainFollowingEnv(env_config=config)
         env_pen = wrap_residual_rl(env2, residual_penalty=0.1)
         env_pen.reset(seed=42)

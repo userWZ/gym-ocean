@@ -132,13 +132,14 @@ class TerrainFollowingEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset(seed=self._get_component_seed("dvl"))
+            self.dvl.reset()
         self._sonar_ranges = None
 
         return {
             "task_name": self.task_name,
             "n_waypoints": self._n_waypoints,
             "path_length": self.path.length,
+            "reference_length": self.path.length,
             "target_clearance": self._target_clearance,
         }
 
@@ -157,8 +158,8 @@ class TerrainFollowingEnv(BaseAUVEnv):
             self.vehicle.attitude,
         )
 
-    def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
-        """执行地形跟踪任务步骤。"""
+    def _update_task(self, base_state: Dict[str, Any]) -> Dict[str, Any]:
+        """执行地形跟踪任务步骤并返回任务状态字段。"""
         tracker_result = self.tracker.update(
             self.vehicle.position,
             self.vehicle.relative_velocity,
@@ -172,7 +173,6 @@ class TerrainFollowingEnv(BaseAUVEnv):
                 self.obstacles,
                 self.np_random,
             )
-        progress = self.tracker.progress
         clearance = self._compute_clearance()
 
         waypoint_info = {
@@ -182,35 +182,8 @@ class TerrainFollowingEnv(BaseAUVEnv):
             "goal_distance": self.tracker.get_distance_to_goal(self.vehicle.position),
         }
 
-        return progress, {
-            "waypoints": waypoint_info,
-            "tracker": tracker_result,
-            "clearance": clearance,
-            "target_clearance": self._target_clearance,
-            "cross_track_error": self.tracker.cross_track_error,
-            "clearance_error": abs(clearance - self._target_clearance),
-            "path_length": self.path.length,
-        }
-
-    def _compute_clearance(self) -> float:
-        """计算当前与海底的距离。"""
-        if self.terrain is None:
-            return self._target_clearance
-        x, y, z = self.vehicle.position
-        return z - self.terrain.get_seafloor_z(x, y)
-
-    def _build_task_state(
-        self,
-        base_state: Dict[str, Any],
-        progress: float,
-        task_step_info: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        """构建任务状态字典。"""
-        waypoint_info = task_step_info["waypoints"]
-        clearance = task_step_info["clearance"]
-
         return {
-            "progress": progress,
+            "progress": self.tracker.progress,
             "path_length": self.path.length,
             "cross_track_error": self.tracker.cross_track_error,
             # heading_error / pitch_error 保持 raw rad，用于 termination 判定与
@@ -222,12 +195,21 @@ class TerrainFollowingEnv(BaseAUVEnv):
             # 不会在 raw rad 下压制 progress 信号。
             "chi_error": float(np.clip(self.tracker.heading_error / np.pi, -1.0, 1.0)),
             "upsilon_error": float(np.clip(self.tracker.pitch_error / np.pi, -1.0, 1.0)),
-            "reached_goal": waypoint_info.get("all_reached", False),
-            "goal_distance": waypoint_info.get("goal_distance", 0.0),
+            "reached_goal": waypoint_info["all_reached"],
+            "goal_distance": waypoint_info["goal_distance"],
             "clearance": clearance,
             "target_clearance": self._target_clearance,
             "clearance_error": abs(clearance - self._target_clearance),
+            "waypoints": waypoint_info,
+            "tracker": tracker_result,
         }
+
+    def _compute_clearance(self) -> float:
+        """计算当前与海底的距离。"""
+        if self.terrain is None:
+            return self._target_clearance
+        x, y, z = self.vehicle.position
+        return z - self.terrain.get_seafloor_z(x, y)
 
     def _build_task_observation(self) -> list:
         chi_error = self.tracker.heading_error
@@ -283,9 +265,6 @@ class TerrainFollowingEnv(BaseAUVEnv):
             "reference_path": self.path,
             "reference_points": self.waypoints,
         }
-
-    def _get_task_reference_length(self) -> float:
-        return self.path.length if self.path is not None else 0.0
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         """检查是否成功完成任务。"""

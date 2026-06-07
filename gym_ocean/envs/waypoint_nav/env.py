@@ -134,7 +134,7 @@ class WaypointNavEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset(seed=self._get_component_seed("dvl"))
+            self.dvl.reset()
         self.reward_model.reset()
 
         return {
@@ -148,14 +148,16 @@ class WaypointNavEnv(BaseAUVEnv):
     # Step 逻辑
     # ------------------------------------------------------------------
 
-    def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
-        """检查是否到达当前目标航点，到达则推进索引。"""
+    def _update_task(self, base_state: Dict[str, Any]) -> Dict[str, Any]:
+        """检查是否到达当前目标航点，到达则推进索引，返回任务状态。"""
         if self._all_reached or self._current_wp_idx >= len(self.waypoints):
-            return 0.0, {
+            return {
+                "progress": 0.0,
                 "wp_distance": 0.0,
                 "wp_just_reached": False,
                 "all_reached": True,
                 "current_wp_idx": self._current_wp_idx,
+                "wp_direction": np.zeros(3),
             }
 
         if self.fls is not None:
@@ -168,6 +170,7 @@ class WaypointNavEnv(BaseAUVEnv):
             )
 
         target = self.waypoints[self._current_wp_idx]
+        # wp_distance 指向到达前的当前目标
         wp_distance = float(np.linalg.norm(self.vehicle.position - target))
 
         wp_just_reached = wp_distance <= self._wp_threshold
@@ -176,34 +179,22 @@ class WaypointNavEnv(BaseAUVEnv):
             if self._current_wp_idx >= len(self.waypoints):
                 self._all_reached = True
 
-        return wp_distance, {
-            "wp_distance": wp_distance,
-            "wp_just_reached": wp_just_reached,
-            "all_reached": self._all_reached,
-            "current_wp_idx": self._current_wp_idx,
-        }
-
-    def _build_task_state(
-        self,
-        base_state: Dict[str, Any],
-        progress: float,
-        task_step_info: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        pos = self.vehicle.position
-
+        # wp_direction 指向推进后的当前目标（与到达判定后的索引一致）
         if not self._all_reached and self._current_wp_idx < len(self.waypoints):
-            target = self.waypoints[self._current_wp_idx]
-            delta = target - pos
+            delta = self.waypoints[self._current_wp_idx] - self.vehicle.position
             dist = float(np.linalg.norm(delta))
             wp_dir = delta / dist if dist > 1e-6 else np.zeros(3)
         else:
             wp_dir = np.zeros(3)
 
         return {
-            **base_state,
-            **task_step_info,
+            # 本任务以到当前航点距离作为 progress 标量
+            "progress": wp_distance,
+            "wp_distance": wp_distance,
+            "wp_just_reached": wp_just_reached,
+            "all_reached": self._all_reached,
+            "current_wp_idx": self._current_wp_idx,
             "wp_direction": wp_dir,
-            "progress": progress,
         }
 
     # ------------------------------------------------------------------

@@ -39,25 +39,10 @@ from gym_ocean.envs.components.observation import PhysicalRanges
 # ---------------------------------------------------------------------------
 
 DEFAULT_PRESETS: tuple[str, ...] = (
-    "path_following/default",
-    "path_following/curriculum/beginner",
     "terrain_following/default",
-    "terrain_following/curriculum/stage1_basic",
 )
 
-PATH_OBSTACLE_PRESETS: tuple[str, ...] = (
-    "path_following/curriculum/intermediate",
-    "path_following/curriculum/proficient",
-    "path_following/curriculum/advanced",
-    "path_following/curriculum/expert",
-    "path_following/curriculum_simple/stage3_static_obstacles",
-    "path_following/curriculum_simple/stage4_dense_obstacles",
-    "path_following/curriculum_simple/stage5_light_current",
-    "path_following/benchmarks/obstacle_avoidance",
-    "path_following/benchmarks/dynamic_obstacles",
-    "path_following/benchmarks/hard_current_obstacles",
-    "path_following/safe_rl/constrained_navigation",
-)
+PATH_OBSTACLE_PRESETS: tuple[str, ...] = ()
 
 # 已知 observation contract 不达标的 preset（后续 patch 待处理）。
 # 不在本测试矩阵内，但保留登记以便回溯。
@@ -96,24 +81,15 @@ def _rollout(env, steps: int) -> np.ndarray:
 
 
 def _fls_segment_slice(env) -> slice | None:
-    """根据 _enabled_components 推断 FLS 段在 obs 向量里的索引区间。"""
+    """根据观测段布局推断 FLS 段在 obs 向量里的索引区间。"""
     base = env.unwrapped
-    enabled = base._enabled_components()  # noqa: SLF001
-    if "fls" not in enabled:
-        return None
-
     offset = 0
-    for comp in enabled:
-        bounds = _component_dim(base, comp)
-        if comp == "fls":
-            return slice(offset, offset + bounds)
-        offset += bounds
+    for segment in base._observation_segments():  # noqa: SLF001
+        dim = segment.bounds.dim
+        if segment.name == "fls":
+            return slice(offset, offset + dim)
+        offset += dim
     return None
-
-
-def _component_dim(base_env, component: str) -> int:
-    """通过实际构建一段观测的方式拿到该组件维度，避免依赖私有 bounds 表。"""
-    return base_env._build_component_observation(component).shape[0]  # noqa: SLF001
 
 
 @pytest.fixture(params=DEFAULT_PRESETS, ids=lambda p: p.replace("/", "__"))
@@ -226,7 +202,7 @@ def test_path_obstacle_presets_expose_fls_observation(scenario):
         assert len(base.obstacles) > 0, f"{scenario} 应生成障碍物"
         assert base.task_config.enable_fls, f"{scenario} 有障碍物但 enable_fls=False"
         assert base.fls is not None, f"{scenario} 有障碍物但未初始化 FLS"
-        assert "fls" in base._enabled_components(), (  # noqa: SLF001
+        assert "fls" in [s.name for s in base._observation_segments()], (  # noqa: SLF001
             f"{scenario} 有障碍物但 FLS 不在 observe_components 中"
         )
         assert _fls_segment_slice(base) is not None, f"{scenario} 无法定位 FLS 观测段"

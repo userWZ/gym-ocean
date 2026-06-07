@@ -98,7 +98,7 @@ self.tracker = PathProgressTracker(
     cruise_speed=self._cruise_speed,
 )
 
-# _task_step()
+# _update_task()
 self.tracker.update(
     vehicle_position=self.vehicle.position,
     vehicle_velocity=self.vehicle.relative_velocity[:3],
@@ -124,4 +124,4 @@ PathFollowingEnv 和 TerrainFollowingEnv 均集成了 `FLS`（FLS），将障碍
 - **PathFollowingEnv**: 使用 `FLSConfig.obstacle_avoidance()` 预设（24 波束），检测球、胶囊、圆柱障碍物
 - **TerrainFollowingEnv**: 使用 `FLSConfig.terrain_profile()` 预设（18 波束），通过射线步进检测前方地形 + 障碍物
 
-FLS 由各子环境在 `__init__` 中创建，在 `_task_reset` 中重置，在 `_on_reset_complete` 和 `_task_step` 中扫描，输出归一化距离用于观测构建。
+FLS 由各子环境在 `__init__` 中创建，在 `_task_reset` 中重置，在 `_on_reset_complete` 和 `_update_task` 中扫描，输出归一化距离用于观测构建。

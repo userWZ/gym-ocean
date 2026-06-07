@@ -7,7 +7,7 @@
 
 Usage:
     python algorithms/baseline/profile_env.py
-    python algorithms/baseline/profile_env.py --scenario terrain_following/curriculum/stage1_basic
+    python algorithms/baseline/profile_env.py --scenario terrain_following/default
     python algorithms/baseline/profile_env.py --n-envs 8 --use-subproc
 """
 
@@ -53,11 +53,10 @@ def profile_single_env(scenario: str, n_steps: int = 500):
 
         # ---- 1. Action preparation ----
         t0 = time.perf_counter()
-        if hasattr(base, '_prepare_action'):
-            full_action, action_for_reward = base._prepare_action(action)
+        if hasattr(base, '_to_full_action'):
+            full_action = base._to_full_action(action)
         else:
             full_action = action
-            action_for_reward = action
         timings['1_action_prep'].append(time.perf_counter() - t0)
 
         # ---- 2. Ocean current ----
@@ -104,16 +103,15 @@ def profile_single_env(scenario: str, n_steps: int = 500):
 
         # ---- 8. Task step (path following, waypoints, etc.) ----
         t0 = time.perf_counter()
-        progress, task_step_info = base._task_step(base_state)
+        task_state = base._update_task(base_state)
         timings['8_task_step'].append(time.perf_counter() - t0)
 
         # ---- 9. Reward computation ----
         t0 = time.perf_counter()
         if hasattr(base, '_compute_reward'):
-            task_state = base._build_task_state(base_state, progress, task_step_info)
             base_state.update(task_state)
             state_dict = base_state
-            reward, reward_info = base._compute_reward(state_dict, action_for_reward)
+            reward, reward_info = base._compute_reward(state_dict, action)
         timings['9_reward'].append(time.perf_counter() - t0)
 
         # ---- 10. Get observation ----
@@ -295,7 +293,7 @@ def profile_training_loop(scenario: str, n_envs: int, n_steps: int = 2048):
 
 def main():
     parser = argparse.ArgumentParser(description='Profile gym-ocean environment')
-    parser.add_argument('--scenario', default='terrain_following/curriculum/stage1_basic')
+    parser.add_argument('--scenario', default='terrain_following/default')
     parser.add_argument('--n-steps', type=int, default=500, help='Steps per profile run')
     parser.add_argument('--n-envs', type=int, default=8, help='Number of parallel envs')
     parser.add_argument('--skip-single', action='store_true', help='Skip single env profiling')

@@ -206,3 +206,100 @@ class DockingReward:
 
         info['total'] = reward
         return reward, info
+
+
+class DockingRewardV4(DockingReward):
+    """Docking reward v4 with explicit terminal readiness and overspeed guard."""
+
+    def __init__(self, *args, config: Dict[str, Any] | None = None, **kwargs):
+        super().__init__(*args, **kwargs)
+        cfg = config or {}
+        self.readiness_weight = float(cfg.get("readiness_weight", 8.0))
+        self.brake_weight = float(cfg.get("brake_weight", 2.0))
+        self.overspeed_guard_weight = float(cfg.get("overspeed_guard_weight", 1.2))
+        self.attitude_weight = float(cfg.get("attitude_weight", 0.8))
+        self.lateral_weight = float(cfg.get("lateral_weight", 0.5))
+
+    def compute(
+        self, state_dict: Dict[str, Any], action: np.ndarray
+    ) -> tuple[float, Dict[str, float]]:
+        reward, info = super().compute(state_dict, action)
+
+        distance = state_dict.get("docking_distance", self.max_distance)
+        alignment = state_dict.get("docking_alignment", np.pi)
+        contact_speed = state_dict.get("contact_speed", 0.0)
+        cone_deviation = state_dict.get("cone_deviation", np.pi)
+        lateral_offset = state_dict.get("lateral_distance", 0.0)
+        attitude = state_dict.get("attitude", np.zeros(3))
+
+        dock_dist = max(self.docking_distance_threshold, 1e-6)
+        near_limit = 3.0 * dock_dist
+        near_scale = float(np.exp(-max(distance - dock_dist, 0.0) / dock_dist))
+
+        position_score = float(np.clip(1.0 - distance / near_limit, 0.0, 1.0))
+        alignment_score = float(
+            np.clip(1.0 - alignment / max(2.0 * self.alignment_threshold, 1e-6), 0.0, 1.0)
+        )
+        speed_score = float(
+            np.clip(
+                (1.5 * self.max_contact_velocity - contact_speed)
+                / max(1.5 * self.max_contact_velocity, 1e-6),
+                0.0,
+                1.0,
+            )
+        )
+        cone_score = float(
+            np.clip(1.0 - cone_deviation / max(self.approach_cone_angle_rad, 1e-6), 0.0, 1.0)
+        )
+
+        readiness = (
+            self.readiness_weight
+            * position_score
+            * alignment_score
+            * speed_score
+            * cone_score
+        )
+        reward += readiness
+        info["r_terminal_readiness"] = readiness
+        info["terminal_readiness"] = position_score * alignment_score * speed_score * cone_score
+
+        if distance < near_limit:
+            # Ask the policy to start braking before the exact contact boundary.
+            distance_ratio = float(np.clip(distance / near_limit, 0.0, 1.0))
+            target_speed = self.max_contact_velocity * (0.75 + 0.25 * distance_ratio)
+            overspeed = max(0.0, contact_speed - target_speed) / max(
+                self.max_contact_velocity, 1e-6
+            )
+            r_brake = -self.brake_weight * near_scale * (overspeed + overspeed**2)
+            reward += r_brake
+            info["r_terminal_brake"] = r_brake
+
+            roll = float(attitude[0]) if hasattr(attitude, "__len__") and len(attitude) > 0 else 0.0
+            pitch = float(attitude[1]) if hasattr(attitude, "__len__") and len(attitude) > 1 else 0.0
+            attitude_error = np.sqrt(roll**2 + pitch**2)
+            r_attitude = -self.attitude_weight * near_scale * (attitude_error / 0.5) ** 2
+            reward += r_attitude
+            info["r_terminal_attitude"] = r_attitude
+
+            lateral_ratio = min(abs(lateral_offset) / max(self.funnel_half_width, 1e-6), 2.0)
+            r_lateral = -self.lateral_weight * near_scale * lateral_ratio**2
+            reward += r_lateral
+            info["r_terminal_lateral"] = r_lateral
+
+        in_dock_zone = (
+            distance <= self.docking_distance_threshold
+            and alignment <= self.alignment_threshold
+        )
+        if in_dock_zone and contact_speed > self.max_contact_velocity:
+            overspeed_ratio = (contact_speed - self.max_contact_velocity) / max(
+                self.max_contact_velocity, 1e-6
+            )
+            contact_weight = self.weights.get("contact", 200.0)
+            r_guard = -abs(contact_weight) * self.overspeed_guard_weight * (
+                0.5 + overspeed_ratio
+            )
+            reward += r_guard
+            info["r_contact_overspeed_guard"] = r_guard
+
+        info["total"] = reward
+        return reward, info

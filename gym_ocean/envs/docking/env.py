@@ -28,7 +28,7 @@ import numpy as np
 from ..base_env import BaseAUVEnv
 from ..components import TerminationReason
 from ...utils import geomutils
-from .rewards import DockingReward
+from .rewards import DockingReward, DockingRewardV4
 from ..components.observation import (
     ObsBounds,
     USBL,
@@ -87,7 +87,12 @@ class DockingEnv(BaseAUVEnv):
         funnel_half_length = funnel_cfg.get("half_length", 2.0)
         funnel_half_width = funnel_cfg.get("half_width", 0.5)
 
-        self.reward_model = DockingReward(
+        reward_cfg = self.env_config.reward_configs.get("docking", {})
+        reward_version = reward_cfg.get("version", "v3")
+        reward_cls = DockingRewardV4 if reward_version == "v4" else DockingReward
+        reward_kwargs = {"config": reward_cfg} if reward_cls is DockingRewardV4 else {}
+
+        self.reward_model = reward_cls(
             weights=self._reward_weights,
             docking_distance_threshold=self._docking_distance_threshold,
             alignment_threshold=self._alignment_threshold,
@@ -97,7 +102,9 @@ class DockingEnv(BaseAUVEnv):
             approach_cone_angle=cone_angle,
             funnel_half_length=funnel_half_length,
             funnel_half_width=funnel_half_width,
+            **reward_kwargs,
         )
+        self._reward_version = reward_version
 
         self._docking_position = self._external_docking_position
         self._approach_phase = "approach"
@@ -142,19 +149,28 @@ class DockingEnv(BaseAUVEnv):
 
         approach_dir = self.docking_station["approach_direction"]
 
-        # Difficulty-dependent initialization
-        if self._difficulty == "easy":
+        # Difficulty-dependent initialization. "terminal" is a curriculum-only
+        # mode for isolating the final soft-contact maneuver.
+        if self._difficulty == "terminal":
+            distance = self.np_random.uniform(1.5, 4.0)
+            lateral_offset = self.np_random.uniform(-0.6, 0.6)
+            heading_offset = self.np_random.uniform(-np.pi / 18, np.pi / 18)
+            initial_surge = 0.2
+        elif self._difficulty == "easy":
             distance = self.np_random.uniform(3, 8)
             lateral_offset = self.np_random.uniform(-1.5, 1.5)
             heading_offset = self.np_random.uniform(-np.pi / 8, np.pi / 8)
+            initial_surge = 0.5
         elif self._difficulty == "hard":
             distance = self.np_random.uniform(20, 40)
             lateral_offset = self.np_random.uniform(-10, 10)
             heading_offset = self.np_random.uniform(-np.pi, np.pi)
+            initial_surge = 0.5
         else:  # medium (default)
             distance = self.np_random.uniform(10, 25)
             lateral_offset = self.np_random.uniform(-5, 5)
             heading_offset = self.np_random.uniform(-np.pi / 3, np.pi / 3)
+            initial_surge = 0.5
 
         base_pos = self._docking_position - approach_dir * distance
 
@@ -171,7 +187,7 @@ class DockingEnv(BaseAUVEnv):
         ideal_heading = np.arctan2(approach_dir[1], approach_dir[0])
         state[5] = ideal_heading + heading_offset
 
-        state[6] = 0.5  # initial surge velocity
+        state[6] = initial_surge  # initial surge velocity
         return state
 
     def _load_docking_station_config(self) -> None:
@@ -238,7 +254,7 @@ class DockingEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset(seed=self._get_component_seed("dvl"))
+            self.dvl.reset()
 
         return {
             "task_name": self.task_name,
@@ -248,6 +264,7 @@ class DockingEnv(BaseAUVEnv):
             "max_distance": self._max_distance,
             "approach_direction": self.docking_station["approach_direction"].tolist(),
             "difficulty": self._difficulty,
+            "reward_version": self._reward_version,
         }
 
     def _randomize_docking_station(self) -> None:
@@ -308,7 +325,7 @@ class DockingEnv(BaseAUVEnv):
             )
         self._corridor_info = self._compute_approach_corridor_info()
 
-    def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
+    def _update_task(self, base_state: Dict[str, Any]) -> Dict[str, Any]:
         distance = float(np.linalg.norm(self.vehicle.position - self._docking_position))
         self._dock_distance = distance
         alignment_error = self._compute_alignment_error()
@@ -340,9 +357,9 @@ class DockingEnv(BaseAUVEnv):
         entry_angle = self._compute_entry_angle()
 
         max_dist = max(distance, self._max_distance)
-        progress = max(0.0, 1 - distance / max(1.0, max_dist))
 
-        return progress, {
+        return {
+            "progress": max(0.0, 1 - distance / max(1.0, max_dist)),
             "docking_distance": distance,
             "docking_alignment": alignment_error,
             "approach_phase": self._approach_phase,
@@ -353,18 +370,7 @@ class DockingEnv(BaseAUVEnv):
             "lateral_distance": self._corridor_info.get("lateral_distance", 0.0),
             "contact_speed": contact_speed,
             "entry_angle": entry_angle,
-        }
-
-    def _build_task_state(
-        self,
-        base_state: Dict[str, Any],
-        progress: float,
-        task_step_info: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        return {
-            **task_step_info,
             "docking_position": self._docking_position,
-            "progress": progress,
         }
 
     def _build_task_observation(self) -> list:

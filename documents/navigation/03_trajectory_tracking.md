@@ -122,7 +122,7 @@ self.tracker = TrajectoryTracker(
 # _task_reset(): 生成轨迹
 self.trajectory = generate_trajectory(config, terrain)
 
-# _task_step(): 每步更新 LOS 误差
+# _update_task(): 每步更新 LOS 误差
 vel_world = R @ self.vehicle.relative_velocity[:3]
 self.tracker.update(
     t=self.current_time,

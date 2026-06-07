@@ -116,7 +116,7 @@ class BaseAUVEnv:
         # 2. 更新障碍物、洋流
         # 3. 积分动力学
         # 4. 碰撞检测（CollisionDetector）
-        # 5. _task_step()（子环境更新导航状态）
+        # 5. _update_task()（子环境更新导航状态并返回任务状态字典）
         # 6. _compute_reward()
         # 7. 判断终止/截断
 ```
@@ -137,9 +137,8 @@ seed，避免组件内部随机数消耗互相影响。环境不应通过全局 
 |------|------|
 | `_initialize_vehicle_state()` | 初始化载具状态 |
 | `_task_reset()` | 任务特定的 reset 逻辑（生成路径/轨迹、目标等任务场景） |
-| `_task_step()` | 任务特定的 step 逻辑（更新导航组件） |
-| `_build_task_state()` | 构建任务状态字典 |
-| `_get_observation()` | 构建观测向量 |
+| `_update_task()` | 任务特定的 step 逻辑：更新导航组件并返回任务状态字典（须含 `progress`） |
+| `_build_task_observation()` | 构建任务特定观测片段 |
 | `_compute_reward()` | 计算奖励 |
 | `_is_terminated()` | 判断是否完成（成功） |
 | `_is_truncated()` | 判断是否截断（失败） |

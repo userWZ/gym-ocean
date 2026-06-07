@@ -99,7 +99,7 @@ self.tracker = PathProgressTracker(
     cruise_speed=self._cruise_speed,
 )
 
-# _task_step()
+# _update_task()
 self.tracker.update(
     vehicle_position=self.vehicle.position,
     vehicle_velocity=self.vehicle.relative_velocity[:3],

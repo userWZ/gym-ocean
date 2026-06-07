@@ -34,7 +34,7 @@ def test_dvl_velocity_no_noise():
 
     cfg = DVLConfig.no_noise()
     dvl = DVL(cfg)
-    dvl.reset(seed=123)
+    dvl.reset()
 
     vessel = MockVessel(
         relative_velocity=np.array([1.2, -0.3, 0.05]),
@@ -52,7 +52,7 @@ def test_dvl_altitude_no_noise():
 
     cfg = DVLConfig.no_noise()
     dvl = DVL(cfg)
-    dvl.reset(seed=0)
+    dvl.reset()
 
     vessel = MockVessel(
         relative_velocity=np.zeros(3),
@@ -71,7 +71,7 @@ def test_dvl_no_altitude_when_disabled():
 
     cfg = DVLConfig(include_altitude=False, velocity_noise_std=0.0)
     dvl = DVL(cfg)
-    dvl.reset(seed=0)
+    dvl.reset()
 
     vessel = MockVessel(
         relative_velocity=np.array([1.0, 2.0, 3.0]),
@@ -91,7 +91,7 @@ def test_dvl_noise_is_finite_and_reasonable():
 
     cfg = DVLConfig(velocity_noise_std=0.05, include_altitude=True, altitude_noise_std=0.2)
     dvl = DVL(cfg)
-    dvl.reset(seed=42)
+    rng = np.random.default_rng(42)
 
     vessel = MockVessel(
         relative_velocity=np.array([0.5, -0.2, 0.1]),
@@ -100,8 +100,8 @@ def test_dvl_noise_is_finite_and_reasonable():
     terrain = MockTerrain(seafloor_z=-20.0)
     true_alt = 5.0
 
-    v = dvl.measure_velocity(vessel)
-    alt = dvl.measure_altitude(vessel, terrain)
+    v = dvl.measure_velocity(vessel, rng)
+    alt = dvl.measure_altitude(vessel, terrain, rng)
 
     assert np.isfinite(v).all()
     assert np.isfinite(alt)
@@ -156,7 +156,7 @@ def test_dvl_to_observation():
     from gym_ocean.envs.components.observation import DVL, DVLConfig
 
     dvl = DVL(DVLConfig.no_noise())
-    dvl.reset(seed=0)
+    dvl.reset()
 
     vessel = MockVessel(
         relative_velocity=np.array([1.5, -0.6, 0.3]),
@@ -174,7 +174,7 @@ def test_dvl_to_observation():
     assert obs[3] >= 0.0  # altitude
 
     dvl_vel = DVL(DVLConfig.velocity_only())
-    dvl_vel.reset(seed=0)
+    dvl_vel.reset()
     obs_vel = dvl_vel.to_observation(vessel)
     assert obs_vel.shape == (3,)
 
@@ -185,7 +185,7 @@ def test_dvl_altitude_none_terrain():
     from gym_ocean.envs.components.observation import DVL, DVLConfig
 
     dvl = DVL(DVLConfig.navigation())
-    dvl.reset(seed=0)
+    dvl.reset()
 
     vessel = MockVessel(
         relative_velocity=np.array([1.0, 0.0, 0.0]),

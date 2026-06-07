@@ -30,7 +30,6 @@ RESET_KEYS = {
     'episode_summary',
     'termination',
     'reward_terms',
-    'cost_terms',
     'collision',
     'task_metrics',
 }
@@ -50,12 +49,6 @@ def _assert_termination_schema(termination):
         assert key in termination, f"termination 缺少字段: {key}"
 
 
-def _assert_cost_terms_schema(cost_terms):
-    assert isinstance(cost_terms, dict)
-    for key in ['components', 'total', 'any_violation', 'violation_count', 'values', 'thresholds', 'violations']:
-        assert key in cost_terms, f"cost_terms 缺少字段: {key}"
-
-
 @pytest.mark.integration
 @pytest.mark.parametrize("env_id", ALL_ENV_IDS)
 def test_reset_info_contract(env_id):
@@ -72,12 +65,11 @@ def test_reset_info_contract(env_id):
 
         _assert_episode_schema(info['episode_summary'])
         _assert_termination_schema(info['termination'])
-        _assert_cost_terms_schema(info['cost_terms'])
 
         assert info['episode_summary']['steps'] == 0
         assert 'episode' not in info, "reset info 不应包含 'episode' 键（仅终止时由 step 设置）"
         assert info['termination']['reason'] == 'not_terminated'
-        assert info['cost_terms']['total'] == 0.0
+        assert 'cost_terms' not in info, "纯净 DRL 环境不应产出 cost_terms（cost 由外部 wrapper 注入）"
     finally:
         env.close()
 
@@ -100,7 +92,7 @@ def test_step_info_contract(env_id):
 
         _assert_episode_schema(info['episode_summary'])
         _assert_termination_schema(info['termination'])
-        _assert_cost_terms_schema(info['cost_terms'])
+        assert 'cost_terms' not in info, "纯净 DRL 环境不应产出 cost_terms（cost 由外部 wrapper 注入）"
 
         assert info['episode_summary']['steps'] >= 1
         if terminated or truncated:

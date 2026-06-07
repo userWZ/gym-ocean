@@ -38,17 +38,17 @@ def test_normalize_model_path_accepts_sb3_zip_suffix(tmp_path: Path):
     assert normalize_model_path(str(tmp_path / "final_model")) == model_zip
 
 
-def test_hard_path_following_benchmark_resets_and_steps():
+def test_terrain_following_default_resets_and_steps():
     import gym_ocean
 
-    env = gym_ocean.make("path_following/benchmarks/hard_current_obstacles")
+    env = gym_ocean.make("terrain_following/default")
     obs, info = env.reset(seed=7)
     next_obs, reward, terminated, truncated, step_info = env.step(env.action_space.sample())
     env.close()
 
     assert env.observation_space.contains(obs)
     assert env.observation_space.contains(next_obs)
-    assert info["task"]["task_name"] == "path_following"
+    assert info["task"]["task_name"] == "terrain_following"
     assert isinstance(reward, float)
     assert isinstance(terminated, bool)
     assert isinstance(truncated, bool)

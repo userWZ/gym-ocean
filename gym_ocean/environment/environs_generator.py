@@ -33,7 +33,7 @@ class EnvironsGenerator:
         self,
         environs_config: EnvironsConfig,
         terrain_rng: Optional[np.random.Generator] = None,
-        current_seed: Optional[int] = None,
+        current_rng: Optional[np.random.Generator] = None,
     ) -> GeneratedWorld:
         from .terrain import TerrainPreset
         from .current import CurrentPreset
@@ -45,7 +45,7 @@ class EnvironsGenerator:
             environs_config.current,
             bounds,
             terrain,
-            seed=current_seed,
+            rng=current_rng,
         )
 
         return GeneratedWorld(

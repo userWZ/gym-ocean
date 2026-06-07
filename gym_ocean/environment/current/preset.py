@@ -254,6 +254,7 @@ class CurrentPreset:
         terrain: Any,
         obstacles: List[Any] = None,
         seed: Optional[int] = None,
+        rng: Optional[np.random.Generator] = None,
     ) -> Current:
         """
         Create Current from global CurrentConfig.
@@ -264,6 +265,8 @@ class CurrentPreset:
             terrain: Terrain object (or None)
             obstacles: Obstacle list
             seed: Optional episode-derived seed. Overrides config.seed when provided.
+            rng: Optional shared Generator (env 直接传 np_random)。提供时优先于 seed，
+                 涡旋生成与运行期湍流共用同一条流。
 
         Returns:
             Current instance
@@ -273,9 +276,13 @@ class CurrentPreset:
 
         preset_name = config.preset
         current_config = get_preset(preset_name)
-        configured_seed = seed if seed is not None else getattr(config, "seed", None)
-        current_seed = int(configured_seed) if configured_seed is not None else None
-        current_rng = np.random.default_rng(current_seed)
+        if rng is not None:
+            current_rng = rng
+            current_seed = None
+        else:
+            configured_seed = seed if seed is not None else getattr(config, "seed", None)
+            current_seed = int(configured_seed) if configured_seed is not None else None
+            current_rng = np.random.default_rng(current_seed)
 
         if not current_config.eddy_field.enabled:
             return Current(
@@ -283,6 +290,7 @@ class CurrentPreset:
                 x_bounds=bounds.x_bounds,
                 y_bounds=bounds.y_bounds,
                 seed=current_seed,
+                rng=rng,
             )
 
         if terrain is not None:
@@ -321,4 +329,5 @@ class CurrentPreset:
             x_bounds=bounds.x_bounds,
             y_bounds=bounds.y_bounds,
             seed=current_seed,
+            rng=rng,
         )

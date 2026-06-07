@@ -6,7 +6,7 @@ AUV 环境基类 (BaseAUVEnv)。
 - 载具动力学积分与海流仿真
 - 观测空间构建（配置驱动的组件组合）
 - 碰撞检测、姿态安全与终止判定
-- 能量监控与 Safe-RL 约束成本计算
+- 能量监控
 - info 字典标准化
 
 子类（任务环境）需实现的抽象方法见 "子类扩展点" 部分。
@@ -21,10 +21,9 @@ import gymnasium as gym
 import numpy as np
 
 from ..config import Config, EnvironsConfig
-from ..vehicles import create_vehicle, get_vehicle_info
+from ..vehicles import create_vehicle
 from .components import (
     AutoThrustController,
-    ConstraintEvaluator,
     EnergyMonitor,
     TerminationTracker,
     ThrustControlMode,
@@ -33,6 +32,8 @@ from .components.safety import CollisionDetector
 from .components.obstacles import ObstacleGenerator
 from .components.observation import (
     ObsBounds,
+    ObsSegment,
+    DEFAULT_RANGES,
     FLS,
     FLSConfig,
     DVL,
@@ -42,7 +43,6 @@ from .components.observation import (
     build_fls_observation,
     build_dvl_observation,
     build_energy_state,
-    component_bounds,
 )
 from ..environment.environs_generator import EnvironsGenerator
 
@@ -81,13 +81,13 @@ class BaseAUVEnv(gym.Env, ABC):
             env_config = Config()
 
         self.env_config = env_config
-        self.thrust_mode = env_config.thrust_mode
 
         super().__init__()
         self.render_mode = render_mode
         self.renderer = None
         self._render_mode_pending = render_mode
 
+        self.thrust_mode = env_config.thrust_mode
         if not ThrustControlMode.is_valid(self.thrust_mode):
             raise ValueError(
                 f"Invalid thrust_mode: {self.thrust_mode}. "
@@ -101,8 +101,6 @@ class BaseAUVEnv(gym.Env, ABC):
             from ..config import resolve_task_config
 
             self.task_config = resolve_task_config(self.task_name, {})
-        self._config_seed = self._resolve_config_seed()
-        self._config_seed_consumed = False
 
         # 子系统初始化
         self._initialize_vehicle()
@@ -121,7 +119,6 @@ class BaseAUVEnv(gym.Env, ABC):
         self.current_time = 0.0
         self.bounds = None
         self.task_info: Dict[str, Any] = {}
-        self._episode_seed: Optional[int] = None
 
         # 传感器占位（由子环境在 _setup_spaces 前覆盖）
         self.fls = None
@@ -140,7 +137,6 @@ class BaseAUVEnv(gym.Env, ABC):
     def _initialize_episode_state(self) -> None:
         """初始化回合计数器与限制参数。"""
         self.max_steps = self.env_config.max_steps
-        self.min_reward = self.env_config.min_reward
         self.step_count = 0
         self.cumulative_reward = 0.0
         self.last_action = None
@@ -156,10 +152,9 @@ class BaseAUVEnv(gym.Env, ABC):
         self.max_pitch = getattr(self.task_config, "max_pitch", 1.22)
 
     def _initialize_runtime_monitors(self) -> None:
-        """初始化能量监控器与约束评估器。"""
+        """初始化能量监控器。"""
         cfg = self.env_config
         self.energy_monitor = EnergyMonitor(cfg) if cfg.energy_enabled else None
-        self.constraint_evaluator = ConstraintEvaluator(cfg)
 
     def _initialize_thrust_controller(self) -> None:
         """在 AUTO 模式下创建前馈 + PI 推力控制器。"""
@@ -229,24 +224,24 @@ class BaseAUVEnv(gym.Env, ABC):
 
     def reset(
         self,
+        *,
         seed: Optional[int] = None,
         options: Optional[Dict[str, Any]] = None,
     ) -> Tuple[np.ndarray, Dict[str, Any]]:
         """重置环境并返回首帧观测。
 
+        遵循 Gymnasium 规范：显式 reset(seed=) 重新播种 self.np_random，否则沿用
+        并推进当前随机流。全部随机性都来自 self.np_random，给定 seed 即可复现整回合。
+
         流程：种子 → 世界生成 → 任务初始化 → 载具出生 → 障碍物 → 传感器就绪。
         """
-        reset_seed = self._resolve_reset_seed(seed)
-        self._config_seed_consumed = True
-        super().reset(seed=reset_seed)
-        self._episode_seed = self._resolve_episode_seed(reset_seed)
+        super().reset(seed=seed)
 
-        # 世界生成
-        terrain_rng = np.random.default_rng(self._get_component_seed("terrain"))
+        # 世界生成：地形与洋流都直接共享主随机流 self.np_random
         self._environs = self._environs_generator.generate(
             self.environs_config,
-            terrain_rng=terrain_rng,
-            current_seed=self._get_component_seed("current"),
+            terrain_rng=self.np_random,
+            current_rng=self.np_random,
         )
         self.obstacles = []
         self.current = self._environs.current
@@ -291,7 +286,7 @@ class BaseAUVEnv(gym.Env, ABC):
         流程：动作处理 → 动力学积分 → 碰撞检测 → 任务逻辑 →
               奖励/成本 → 终止判定 → 返回 (obs, reward, terminated, truncated, info)。
         """
-        full_action, action_for_reward = self._prepare_action(action)
+        full_action = self._to_full_action(action)
 
         # 物理仿真
         current_velocity = self._simulate_current()
@@ -313,21 +308,18 @@ class BaseAUVEnv(gym.Env, ABC):
             self.terrain,
         )
         base_state = self._build_base_state(collision_info)
-        progress, task_step_info = self._task_step(base_state)
+        task_state = self._update_task(base_state)
+        progress = task_state.get("progress", 0.0)
+        state_dict = {**base_state, **task_state}
 
         if self.energy_monitor is not None:
             self.energy_monitor.update(
                 self.vehicle,
                 progress,
-                self._get_task_reference_length(),
+                self.task_info.get("reference_length", 0.0),
             )
 
-        # 合并状态、计算奖励与成本
-        task_state = self._build_task_state(base_state, progress, task_step_info)
-        state_dict = {**base_state, **task_state}
-
-        reward, reward_info = self._compute_reward(state_dict, action_for_reward)
-        _, cost_terms = self._compute_cost(state_dict, action_for_reward)
+        reward, reward_info = self._compute_reward(state_dict, action)
         observation = self._get_observation()
 
         # 更新计数
@@ -341,16 +333,13 @@ class BaseAUVEnv(gym.Env, ABC):
         truncated = self._is_truncated(state_dict)
 
         # 构造 info
-        task_metrics = {"progress": progress, "time_progress": self.current_time}
-        task_metrics.update(task_state)
-        task_metrics.update(task_step_info)
+        task_metrics = {"time_progress": self.current_time, **task_state}
 
         info = self._build_info(
             terminated=terminated,
             truncated=truncated,
             collision_info=collision_info,
             reward_terms=reward_info,
-            cost_terms=cost_terms,
             task_metrics=task_metrics,
         )
         return observation, reward, terminated, truncated, info
@@ -374,15 +363,17 @@ class BaseAUVEnv(gym.Env, ABC):
 
     def _is_component_enabled(self, component: str) -> bool:
         """判断指定观测组件是否启用（配置开关 + 运行时可用性）。"""
-        checks = {
-            "vehicle": lambda: True,
-            "current": lambda: self.env_config.observe_current,
-            "fls": lambda: self.task_config.enable_fls and self.fls is not None,
-            "dvl": lambda: self.task_config.enable_dvl and self.dvl is not None,
-            "energy": lambda: (self.env_config.energy_enabled and self.energy_monitor is not None),
-        }
-        check = checks.get(component)
-        return check() if check is not None else False
+        if component == "vehicle":
+            return True
+        if component == "current":
+            return self.env_config.observe_current
+        if component == "fls":
+            return self.task_config.enable_fls and self.fls is not None
+        if component == "dvl":
+            return self.task_config.enable_dvl and self.dvl is not None
+        if component == "energy":
+            return self.env_config.energy_enabled and self.energy_monitor is not None
+        return False
 
     def _build_component_observation(self, component: str) -> np.ndarray:
         """构建单个组件的观测向量，具体逻辑委托给 observation_utils。"""
@@ -393,7 +384,7 @@ class BaseAUVEnv(gym.Env, ABC):
         elif component == "fls":
             return build_fls_observation(self.fls, self._sonar_ranges)
         elif component == "dvl":
-            return build_dvl_observation(self.dvl, self.vehicle, self.terrain)
+            return build_dvl_observation(self.dvl, self.vehicle, self.terrain, self.np_random)
         elif component == "energy":
             return build_energy_state(self.energy_monitor)
         raise ValueError(f"未知观测组件: {component}")
@@ -402,20 +393,44 @@ class BaseAUVEnv(gym.Env, ABC):
         """返回当前已启用的观测组件名列表。"""
         return [c for c in self.task_config.observe_components if self._is_component_enabled(c)]
 
+    def _component_bounds(self, component: str) -> ObsBounds:
+        """返回指定通用观测组件的物理范围。"""
+        if component == "vehicle":
+            return DEFAULT_RANGES.vehicle_state_bounds
+        if component == "current":
+            return DEFAULT_RANGES.current_velocity_bounds
+        if component == "fls" and self.fls is not None:
+            return self.fls.observation_bounds
+        if component == "dvl" and self.dvl is not None:
+            return self.dvl.observation_bounds
+        if component == "energy":
+            return DEFAULT_RANGES.energy_state_bounds
+        raise ValueError(f"无法构建观测组件 bounds: {component}")
+
+    def _observation_segments(self) -> list[ObsSegment]:
+        """返回当前启用的通用观测段，统一承载布局和运行时取值。"""
+        return [
+            ObsSegment(
+                name=component,
+                bounds=self._component_bounds(component),
+                build=lambda component=component: self._build_component_observation(component),
+            )
+            for component in self._enabled_components()
+        ]
+
     def _build_common_observation(self) -> list:
         """按 observe_components 配置拼装通用观测片段。"""
-        return [self._build_component_observation(c) for c in self._enabled_components()]
+        return [segment.build() for segment in self._observation_segments()]
 
     def _common_obs_bounds(self) -> ObsBounds:
         """按 observe_components 配置拼接通用观测物理范围。"""
-        enabled = self._enabled_components()
-        if not enabled:
+        segments = self._observation_segments()
+        if not segments:
             return ObsBounds(
                 low=np.array([], dtype=np.float32), high=np.array([], dtype=np.float32)
             )
-        bounds_list = [component_bounds(c, fls=self.fls, dvl=self.dvl) for c in enabled]
-        low_parts = [b.low for b in bounds_list]
-        high_parts = [b.high for b in bounds_list]
+        low_parts = [segment.bounds.low for segment in segments]
+        high_parts = [segment.bounds.high for segment in segments]
         return ObsBounds(low=np.concatenate(low_parts), high=np.concatenate(high_parts))
 
     def _build_obs_space(self, task_bounds: ObsBounds) -> gym.spaces.Box:
@@ -477,27 +492,18 @@ class BaseAUVEnv(gym.Env, ABC):
         truncated: bool = False,
         collision_info: Optional[Dict[str, Any]] = None,
         reward_terms: Optional[Dict[str, Any]] = None,
-        cost_terms: Optional[Dict[str, Any]] = None,
         task_metrics: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """构建标准化 info 字典（供 reset / step 使用）。
 
         键结构：
             task_name, task, bounds, episode_summary,
-            termination, reward_terms, cost_terms,
+            termination, reward_terms,
             collision, task_metrics, [episode], [thrust_controller]
-        """
-        if cost_terms is None:
-            cost_terms = {
-                "components": {},
-                "total": 0.0,
-                "any_violation": False,
-                "violation_count": 0,
-                "values": {},
-                "thresholds": {},
-                "violations": {},
-            }
 
+        注：核心环境是纯净 DRL 环境，不产出 cost/约束信息；需要 Safe-RL
+        约束的研究在外部 wrapper 中计算并注入。
+        """
         termination_info = self.termination_tracker.get_termination_info().to_dict()
         termination_info["terminated"] = terminated
         termination_info["truncated"] = truncated
@@ -517,7 +523,6 @@ class BaseAUVEnv(gym.Env, ABC):
             "episode_summary": episode_info,
             "termination": termination_info,
             "reward_terms": reward_terms or {},
-            "cost_terms": cost_terms,
             "collision": collision_info or {},
             "task_metrics": task_metrics or {},
         }
@@ -528,7 +533,7 @@ class BaseAUVEnv(gym.Env, ABC):
         return info
 
     # ================================================================
-    #  安全与约束
+    #  安全（截断守卫）
     # ================================================================
 
     def _check_base_truncation(
@@ -539,7 +544,7 @@ class BaseAUVEnv(gym.Env, ABC):
         max_roll: Optional[float] = None,
         max_pitch: Optional[float] = None,
     ) -> bool:
-        """通用截断检测：碰撞、步数、累积奖励、姿态超限。
+        """通用截断检测：碰撞、步数、姿态超限。
 
         条件判断与原因记录统一由 TerminationTracker 完成，此方法仅编排调用顺序。
 
@@ -557,8 +562,6 @@ class BaseAUVEnv(gym.Env, ABC):
                 return True
         if tracker.check_step_limit(self.step_count, self.max_steps):
             return True
-        if tracker.check_reward_threshold(self.cumulative_reward, self.min_reward):
-            return True
         return tracker.check_attitude(
             abs(self.vehicle.roll),
             abs(self.vehicle.pitch),
@@ -566,66 +569,19 @@ class BaseAUVEnv(gym.Env, ABC):
             max_pitch if max_pitch is not None else self.max_pitch,
         )
 
-    def _compute_cost(
-        self,
-        state_dict: Dict[str, Any],
-        action: np.ndarray,
-    ) -> Tuple[float, Dict[str, Any]]:
-        """计算 Safe-RL 约束成本。
-
-        使用 constraint_evaluator 评估所有安全约束。
-        子类可覆盖以添加任务特定约束。
-
-        Returns:
-            (total_cost, cost_terms_dict)
-        """
-        constraint_info = self.constraint_evaluator.evaluate_all_constraints(
-            vessel=self.vehicle,
-            action=action,
-            min_obstacle_clearance=state_dict.get("min_obstacle_clearance", float("inf")),
-            energy_monitor=self.energy_monitor,
-        )
-
-        components = dict(constraint_info["costs"])
-        total_cost = constraint_info["total_cost"]
-
-        if state_dict.get("collided", False) or state_dict.get("seafloor_collision", False):
-            components["collision_event"] = 1.0
-            total_cost += 1.0
-        else:
-            components["collision_event"] = 0.0
-
-        cost_terms = {
-            "components": components,
-            "total": float(total_cost),
-            "any_violation": bool(constraint_info["any_violation"]),
-            "violation_count": int(constraint_info["violation_count"]),
-            "values": dict(constraint_info.get("values", {})),
-            "thresholds": dict(constraint_info.get("thresholds", {})),
-            "violations": dict(constraint_info.get("violations", {})),
-        }
-        return total_cost, cost_terms
-
     # ================================================================
     #  内部子流程
     # ================================================================
 
-    def _prepare_action(
-        self,
-        action: np.ndarray,
-    ) -> Tuple[np.ndarray, np.ndarray]:
-        """处理动作：AUTO 模式补全推力通道。
+    def _to_full_action(self, action: np.ndarray) -> np.ndarray:
+        """将智能体动作转为载具全动作并做边界校验。
 
-        Returns:
-            (full_action, action_for_reward)
+        AUTO 模式下补全被 PI 控制器接管的推力通道；MANUAL 模式直接透传。
+        奖励始终使用智能体的原始动作，此返回值只喂给载具积分。
         """
         if self.thrust_mode == ThrustControlMode.AUTO:
-            full_action = self.thrust_controller.augment_action(action, self.vehicle)
-            action_for_reward = action
-        else:
-            full_action = action
-            action_for_reward = action
-        return self.vehicle.validate_action(full_action), action_for_reward
+            action = self.thrust_controller.augment_action(action, self.vehicle)
+        return self.vehicle.validate_action(action)
 
     def _simulate_current(self) -> np.ndarray:
         """推进海流模型并返回载具位置的 6D 流速。"""
@@ -658,81 +614,41 @@ class BaseAUVEnv(gym.Env, ABC):
     ) -> None:
         """在任务场景与出生点确定后统一生成障碍物。"""
         self.obstacles = []
-        obs_cfg = self.task_config.obstacles
+        obstacle_config = self.task_config.obstacles
         has_any = (
-            bool(getattr(obs_cfg, "custom_obstacles", None))
-            or (obs_cfg.count is not None and obs_cfg.count > 0)
-            or obs_cfg.preset != "none"
+            bool(getattr(obstacle_config, "custom_obstacles", None))
+            or (obstacle_config.count is not None and obstacle_config.count > 0)
+            or obstacle_config.preset != "none"
         )
         if not has_any:
             return
 
-        ctx = self._get_obstacle_generation_context()
-        ref_pts = ctx.get("reference_points")
-        if ref_pts is not None:
-            ref_pts = np.asarray(ref_pts)
-            if ref_pts.size == 0:
-                ref_pts = None
+        reference = self._get_obstacle_generation_context()
+        reference_points = reference.get("reference_points")
+        if reference_points is not None:
+            reference_points = np.asarray(reference_points)
+            if reference_points.size == 0:
+                reference_points = None
 
         self.obstacles = self.obstacle_generator.generate(
-            obs_cfg,
+            obstacle_config,
             bounds=self.bounds,
             terrain=self.terrain,
             spawn_position=spawn_position,
-            reference_path=ctx.get("reference_path"),
-            reference_points=ref_pts,
+            reference_path=reference.get("reference_path"),
+            reference_points=reference_points,
             rng=self.np_random,
         )
 
-    def _resolve_config_seed(self) -> Optional[int]:
-        """解析配置中的主 seed；仅作为环境首次 reset 的默认 seed。"""
-        task_seed = getattr(self.task_config, "seed", None)
-        if task_seed is not None:
-            return int(task_seed)
-
-        env_seed = getattr(self.environs_config, "seed", None)
-        if env_seed is not None:
-            return int(env_seed)
-
-        return None
-
-    def _resolve_reset_seed(self, seed: Optional[int]) -> Optional[int]:
-        """解析 Gymnasium reset(seed) 使用的 seed。
-
-        显式 reset(seed) 优先；配置 seed 只在第一次 reset() 时初始化主 RNG，
-        后续无参 reset() 沿用并推进同一条随机流。
-        """
-        if seed is not None:
-            return int(seed)
-        if not self._config_seed_consumed:
-            return self._config_seed
-        return None
-
-    def _resolve_episode_seed(self, reset_seed: Optional[int]) -> int:
-        """为本回合派生稳定的组件 seed 根。"""
-        if reset_seed is not None:
-            return int(reset_seed) % (2**32)
-        return int(self.np_random.integers(0, 2**32, dtype=np.uint32))
-
-    def _get_component_seed(self, component_name: str) -> Optional[int]:
-        """从回合 seed 派生组件 seed，避免传感器扰动主 RNG 流。"""
-        if self._episode_seed is None:
-            return None
-
-        salt = 0
-        for ch in component_name.encode("utf-8"):
-            salt = (salt * 131 + ch) % (2**32)
-        return (int(self._episode_seed) + salt) % (2**32)
-
     def _initialize_renderer(self) -> None:
         """延迟初始化 PyVista 渲染器（需要 bounds 已就绪）。"""
-        rm = self._render_mode_pending
-        if rm in ("pyvista", "pyvista_human", "pyvista_rgb", "human", "rgb_array"):
+        mode = self._render_mode_pending
+        if mode in ("pyvista", "pyvista_human", "pyvista_rgb", "human", "rgb_array"):
             from ..visualization.renderers import PyVistaRenderer
 
             self.renderer = PyVistaRenderer(
-                render_mode=("human" if rm not in ("pyvista_rgb", "rgb_array") else "rgb_array"),
-                off_screen=(rm in ("pyvista_rgb", "rgb_array")),
+                render_mode=("human" if mode not in ("pyvista_rgb", "rgb_array") else "rgb_array"),
+                off_screen=(mode in ("pyvista_rgb", "rgb_array")),
                 bounds=self.bounds,
             )
 
@@ -749,20 +665,12 @@ class BaseAUVEnv(gym.Env, ABC):
         """返回 12D 初始状态 [pos(3), att(3), vel(3), ang_vel(3)]。"""
 
     @abstractmethod
-    def _task_step(
-        self,
-        state_dict: Dict[str, Any],
-    ) -> Tuple[float, Dict[str, Any]]:
-        """任务特定 step 逻辑，返回 (progress, task_step_info)。"""
+    def _update_task(self, base_state: Dict[str, Any]) -> Dict[str, Any]:
+        """推进任务逻辑并返回任务状态字段（并入 state_dict 供奖励/终止使用）。
 
-    @abstractmethod
-    def _build_task_state(
-        self,
-        base_state: Dict[str, Any],
-        progress: float,
-        task_step_info: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        """构建任务相关状态字段（合并入 state_dict 供奖励/终止使用）。"""
+        返回字典必须包含 "progress"（float，任务进度，用于能耗统计与 info）；
+        其余任务字段（跟踪误差、目标距离、剩余里程等）按需加入。
+        """
 
     @abstractmethod
     def _build_task_observation(self) -> list:
@@ -787,10 +695,6 @@ class BaseAUVEnv(gym.Env, ABC):
     def _get_obstacle_generation_context(self) -> Dict[str, Any]:
         """返回障碍物生成的任务上下文（子类可覆盖）。"""
         return {}
-
-    def _get_task_reference_length(self) -> float:
-        """返回任务参考路径长度，用于能耗效率统计（子类可覆盖）。"""
-        return 0.0
 
     def _on_reset_complete(self) -> None:
         """reset 完成钩子：载具/传感器就绪后、观测构建前调用（子类可覆盖）。"""

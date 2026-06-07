@@ -1,0 +1,90 @@
+# Docking SAC baseline easy preset v1.
+#
+# Purpose:
+# - Keep DockingEnv-v3 reward and success semantics unchanged.
+# - Reduce exploration difficulty enough to test whether vanilla SAC can learn
+#   the final approach and soft-contact behavior.
+task: docking
+max_steps: 1000
+observe_current: true
+energy_enabled: false
+
+env:
+  current:
+    preset: calm
+  terrain:
+    preset: flat
+    base_depth: -60.0
+  bounds:
+    x: [-80, 80]
+    y: [-80, 80]
+    z: [-80, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
+
+task_config:
+  obstacles:
+    preset: none
+  docking_distance: 1.0
+  alignment_threshold: 10
+  max_distance: 30.0
+  cruise_speed: 1.2
+  max_contact_velocity: 0.3
+  difficulty: easy
+  beacon_noise: no_noise
+
+  enable_fls: false
+  enable_dvl: false
+  enable_usbl: true
+  observe_components:
+    - vehicle
+    - current
+
+  docking_station:
+    type: funnel
+    radius: 3.0
+    height: 2.0
+    dock_opening:
+      radius: 1.5
+      depth: 2.0
+
+  funnel:
+    half_length: 2.0
+    half_width: 0.5
+
+  approach_cone:
+    length: 15.0
+    angle: 30
+    visible: true
+
+  beacons:
+    count: 4
+    radius: 0.4
+    color: yellow
+
+  randomization:
+    enabled: true
+    position:
+      x_range: [20, 40]
+      y_range: [-10, 10]
+      z_range: [-25, -15]
+    direction:
+      mode: fixed
+      fixed_direction: [1, 0, 0]
+      pitch_range: [0, 0]
+
+rewards:
+  - distance
+  - alignment
+  - speed
+  - corridor
+  - collision
+  - contact
+
+reward_weights:
+  distance: 1.0
+  alignment: 0.3
+  speed: 0.1
+  corridor: 0.1
+  collision: 20.0
+  contact: 200.0

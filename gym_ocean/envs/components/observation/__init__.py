@@ -17,7 +17,8 @@
 物理范围：
 - PhysicalRanges / DEFAULT_RANGES:  默认物理极值
 - ObsBounds:       一段观测的 (low, high) 范围
-- component_bounds:  按组件名查询 bounds 的统一入口
+- ObsSegment:      一段命名观测的单一来源（bounds + 运行时取值）
+- unbounded / nonneg_unbounded:  量级不确定的观测段（±inf / [0, +inf]）
 
 观测组件可通过 task_config.observe_components 配置动态组合。
 """
@@ -27,6 +28,9 @@ from .usbl import USBL, USBLConfig
 from .dvl import DVL, DVLConfig
 from .observation_utils import (
     ObsBounds,
+    ObsSegment,
+    unbounded,
+    nonneg_unbounded,
     PhysicalRanges,
     DEFAULT_RANGES,
     build_vehicle_state,
@@ -35,7 +39,6 @@ from .observation_utils import (
     build_dvl_observation,
     build_heading_errors,
     build_energy_state,
-    component_bounds,
 )
 
 __all__ = [
@@ -46,6 +49,9 @@ __all__ = [
     'DVL',
     'DVLConfig',
     'ObsBounds',
+    'ObsSegment',
+    'unbounded',
+    'nonneg_unbounded',
     'PhysicalRanges',
     'DEFAULT_RANGES',
     'build_vehicle_state',
@@ -54,5 +60,4 @@ __all__ = [
     'build_dvl_observation',
     'build_heading_errors',
     'build_energy_state',
-    'component_bounds',
 ]

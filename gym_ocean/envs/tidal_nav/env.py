@@ -117,7 +117,7 @@ class TidalNavEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset(seed=self._get_component_seed("dvl"))
+            self.dvl.reset()
         self.reward_model.reset()
 
         return {
@@ -195,12 +195,18 @@ class TidalNavEnv(BaseAUVEnv):
     # Step 逻辑
     # ------------------------------------------------------------------
 
-    def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
-        """计算到目标的距离，判断是否到达。"""
+    def _update_task(self, base_state: Dict[str, Any]) -> Dict[str, Any]:
+        """计算到目标的距离、方向与洋流，返回任务状态。"""
+        pos = self.vehicle.position
+
+        # 目标距离与方向（NED 单位向量）
         if self._goal_position is not None:
-            goal_distance = float(np.linalg.norm(self.vehicle.position - self._goal_position))
+            delta = self._goal_position - pos
+            goal_distance = float(np.linalg.norm(delta))
+            goal_dir = delta / goal_distance if goal_distance > 1e-6 else np.zeros(3)
         else:
             goal_distance = self._max_goal_distance
+            goal_dir = np.zeros(3)
 
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
@@ -215,43 +221,19 @@ class TidalNavEnv(BaseAUVEnv):
         if reached:
             self._reached_goal = True
 
-        return goal_distance, {
-            "goal_distance": goal_distance,
-            "reached_goal": reached,
-        }
-
-    def _build_task_state(
-        self,
-        base_state: Dict[str, Any],
-        progress: float,
-        task_step_info: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        """聚合任务状态，供奖励和终止判定使用。"""
-        pos = self.vehicle.position
-
-        # 目标方向（NED 单位向量）
-        if self._goal_position is not None:
-            delta = self._goal_position - pos
-            dist = float(np.linalg.norm(delta))
-            goal_dir = delta / dist if dist > 1e-6 else np.zeros(3)
-        else:
-            delta = np.zeros(3)
-            dist = self._max_goal_distance
-            goal_dir = np.zeros(3)
-
         # 当前 NED 洋流速度（用于 energy_efficiency 计算）
         current_vel_ned = np.zeros(3)
         if self.current is not None:
             current_vel_ned = self.current.get_velocity(pos)
 
         return {
-            **base_state,
-            "goal_distance": task_step_info.get("goal_distance", dist),
+            # 本任务以到目标距离作为 progress 标量
+            "progress": goal_distance,
+            "goal_distance": goal_distance,
             "goal_direction": goal_dir,
-            "reached_goal": task_step_info.get("reached_goal", False),
+            "reached_goal": reached,
             "current_velocity_ned": current_vel_ned,
             "vehicle_velocity_ned": self.vehicle.velocity[:3],
-            "progress": progress,
         }
 
     # ------------------------------------------------------------------

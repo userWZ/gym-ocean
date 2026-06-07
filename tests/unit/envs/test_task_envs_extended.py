@@ -42,14 +42,12 @@ class TestPathFollowingEnvExtended:
     def test_task_state_uses_normalized_reward_heading_errors(self, env):
         """测试奖励状态使用归一化航向/俯仰误差。"""
         env.reset(seed=42)
+        # 冻结 tracker.update，仅验证 _update_task 的误差归一化映射
+        env.tracker.update = lambda *args, **kwargs: None
         env.tracker.heading_error = np.pi / 2
         env.tracker.pitch_error = -np.pi / 3
 
-        state = env._build_task_state(
-            {},
-            env.tracker.progress,
-            {"waypoints": {"all_reached": False, "goal_distance": 10.0}},
-        )
+        state = env._update_task({})
 
         assert state["heading_error"] == pytest.approx(np.pi / 2)
         assert state["pitch_error"] == pytest.approx(-np.pi / 3)
@@ -149,10 +147,12 @@ class TestTrajectoryTrackingEnv:
     def test_task_state_uses_error_magnitude_names(self, env):
         """测试轨迹状态使用原始误差长度命名。"""
         env.reset(seed=42)
+        # 冻结 tracker.update，仅验证 _update_task 的误差长度命名
+        env.tracker.update = lambda *args, **kwargs: None
         env.tracker.position_error = np.array([3.0, 4.0, 0.0])
         env.tracker.velocity_error = np.array([0.0, 0.0, -2.0])
 
-        state = env._build_task_state({}, 0.0, {})
+        state = env._update_task({})
 
         assert state["position_error_magnitude"] == pytest.approx(5.0)
         assert state["velocity_error_magnitude"] == pytest.approx(2.0)
@@ -190,8 +190,8 @@ class TestTrajectoryTrackingEnv:
         assert env.get_termination_reason().value == "goal_not_reached"
 
     @pytest.mark.unit
-    def test_config_seed_initializes_rng_once(self):
-        """测试配置 seed 只初始化随机流一次，后续 reset() 会继续推进。"""
+    def test_reset_seed_is_reproducible_and_advances(self):
+        """Gymnasium 规范：相同 reset(seed) 完全可复现；后续无参 reset() 推进随机流。"""
         from gym_ocean.config import Config
         from gym_ocean.envs import TrajectoryTrackingEnv
 
@@ -199,9 +199,8 @@ class TestTrajectoryTrackingEnv:
             return Config.from_dict(
                 {
                     "task": "trajectory_tracking",
-                    "env": {"current": "calm", "terrain": "flat", "seed": 123},
+                    "env": {"current": "calm", "terrain": "flat"},
                     "task_config": {
-                        "seed": 123,
                         "trajectory_type": "straight",
                         "randomness": 1.0,
                         "enable_fls": False,
@@ -213,10 +212,10 @@ class TestTrajectoryTrackingEnv:
         env_b = TrajectoryTrackingEnv(env_config=make_config(), render_mode=None)
 
         try:
-            env_a.reset()
+            env_a.reset(seed=123)
             first_velocity_a = env_a._trajectory.velocity(0.0).copy()
 
-            env_b.reset()
+            env_b.reset(seed=123)
             first_velocity_b = env_b._trajectory.velocity(0.0).copy()
             np.testing.assert_allclose(first_velocity_a, first_velocity_b, atol=1e-10)
 
@@ -250,22 +249,16 @@ class TestTrajectoryTrackingEnv:
             env.reset(seed=123)
             seeded_velocity = env._trajectory.velocity(0.0).copy()
 
-            assert env.env_config.env.seed is None
-            assert env.env_config.env.current.seed is None
-
             env.reset()
             unseeded_velocity = env._trajectory.velocity(0.0).copy()
 
-            assert env._episode_seed is not None
-            assert env.env_config.env.seed is None
-            assert env.env_config.env.current.seed is None
             assert not np.allclose(seeded_velocity, unseeded_velocity)
         finally:
             env.close()
 
     @pytest.mark.unit
-    def test_dvl_noise_is_reseeded_by_episode_seed(self):
-        """测试启用 DVL 噪声后，同 seed 回合仍然严格可复现。"""
+    def test_dvl_noise_is_reproducible_for_same_seed(self):
+        """测试启用 DVL 噪声后，同 reset(seed) 回合仍然严格可复现。"""
         from gym_ocean.config import Config
         from gym_ocean.envs import TrajectoryTrackingEnv
 
@@ -418,18 +411,12 @@ class TestTerrainFollowingEnv:
         progress 信号；termination/info 仍使用 raw heading_error。
         """
         env.reset(seed=42)
+        # 冻结 tracker.update，仅验证 _update_task 的误差归一化映射
+        env.tracker.update = lambda *args, **kwargs: None
         env.tracker.heading_error = -np.pi / 2
         env.tracker.pitch_error = np.pi / 4
-        clearance = env._compute_clearance()
 
-        state = env._build_task_state(
-            {},
-            env.tracker.progress,
-            {
-                "waypoints": {"all_reached": False, "goal_distance": 10.0},
-                "clearance": clearance,
-            },
-        )
+        state = env._update_task({})
 
         assert state["heading_error"] == pytest.approx(-np.pi / 2)
         assert state["pitch_error"] == pytest.approx(np.pi / 4)
@@ -442,7 +429,7 @@ class TestTerrainFollowingEnv:
         from gym_ocean.config import Config
         from gym_ocean.envs import TerrainFollowingEnv
 
-        config = Config.from_yaml("terrain_following/curriculum/stage5_full")
+        config = Config.from_yaml("terrain_following/default")
         env = TerrainFollowingEnv(env_config=config, render_mode=None)
         try:
             env.reset(seed=4)
@@ -561,6 +548,30 @@ class TestDockingEnv:
 
         assert hasattr(env, "_docking_position")
         assert env._docking_position is not None
+
+    @pytest.mark.unit
+    def test_terminal_difficulty_initializes_near_dock(self):
+        """测试 terminal curriculum 只缩小初始化分布，不改变成功阈值。"""
+        from gym_ocean.config import Config
+        from gym_ocean.envs import DockingEnv
+
+        env = DockingEnv(
+            env_config=Config.from_yaml("docking/benchmarks/sac_terminal_v1"),
+            render_mode=None,
+        )
+        try:
+            env.reset(seed=123)
+            distance = np.linalg.norm(env.vehicle.position - env._docking_position)
+            alignment = env._compute_alignment_error()
+
+            assert env._difficulty == "terminal"
+            assert np.isclose(env._docking_distance_threshold, 1.0)
+            assert np.isclose(env._max_contact_velocity, 0.3)
+            assert 1.0 <= distance <= 4.1
+            assert alignment <= np.pi / 9
+            assert 0.15 <= env.vehicle.velocity[0] <= 0.25
+        finally:
+            env.close()
 
     @pytest.mark.unit
     def test_max_contact_velocity_config(self, env):

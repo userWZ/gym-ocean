@@ -1,0 +1,90 @@
+# Docking SAC terminal-curriculum preset v1.
+#
+# Purpose:
+# - Keep DockingEnv-v3 success semantics unchanged.
+# - Start near the docking funnel to test whether SAC can learn the final
+#   distance/alignment/speed conjunction before full approach training.
+task: docking
+max_steps: 600
+observe_current: true
+energy_enabled: false
+
+env:
+  current:
+    preset: calm
+  terrain:
+    preset: flat
+    base_depth: -60.0
+  bounds:
+    x: [-60, 60]
+    y: [-60, 60]
+    z: [-80, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
+
+task_config:
+  obstacles:
+    preset: none
+  docking_distance: 1.0
+  alignment_threshold: 10
+  max_distance: 20.0
+  cruise_speed: 0.8
+  max_contact_velocity: 0.3
+  difficulty: terminal
+  beacon_noise: no_noise
+
+  enable_fls: false
+  enable_dvl: false
+  enable_usbl: true
+  observe_components:
+    - vehicle
+    - current
+
+  docking_station:
+    type: funnel
+    radius: 3.0
+    height: 2.0
+    dock_opening:
+      radius: 1.5
+      depth: 2.0
+
+  funnel:
+    half_length: 2.0
+    half_width: 0.5
+
+  approach_cone:
+    length: 10.0
+    angle: 30
+    visible: true
+
+  beacons:
+    count: 4
+    radius: 0.4
+    color: yellow
+
+  randomization:
+    enabled: true
+    position:
+      x_range: [12, 24]
+      y_range: [-6, 6]
+      z_range: [-22, -16]
+    direction:
+      mode: fixed
+      fixed_direction: [1, 0, 0]
+      pitch_range: [0, 0]
+
+rewards:
+  - distance
+  - alignment
+  - speed
+  - corridor
+  - collision
+  - contact
+
+reward_weights:
+  distance: 0.8
+  alignment: 0.6
+  speed: 0.3
+  corridor: 0.2
+  collision: 20.0
+  contact: 250.0

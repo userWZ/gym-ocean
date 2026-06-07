@@ -31,7 +31,7 @@ Gym-Ocean 采用模块化设计，核心组件位于 `gym_ocean/` 目录下：
 位于 `gym_ocean/envs/` 内部。
 当前架构不再维护独立的 `gym_ocean/tasks/` 目录；任务逻辑由具体环境类与共享组件共同完成。
 - `_task_reset()`: 生成路径、轨迹、目标、障碍物等任务场景
-- `_task_step()`: 更新任务相关状态
+- `_update_task()`: 更新任务相关状态并返回任务状态字典（须含 `progress`）
 - `_compute_reward()`: 计算奖励分解
 - `_is_terminated()` / `_is_truncated()`: 判定任务结束
 
@@ -43,20 +43,21 @@ Gym-Ocean 采用模块化设计，核心组件位于 `gym_ocean/` 目录下：
 `BaseAUVEnv` 统一组织 `reset()` / `step()` 返回的 `info` 字段，研究代码应优先消费以下键：
 - `task_name`
 - `task`
-- `episode`
+- `bounds`
+- `episode_summary`（回合结束时额外暴露 `episode`）
 - `termination`
 - `reward_terms`
-- `cost_terms`
+- `collision`
 - `task_metrics`
-- `safety_metrics`
 
-自 `v0.4.0` 起，不再保留旧版顶层字段；新代码应直接使用统一 contract。
+核心环境是纯净 DRL 环境，`info` 不含 `cost_terms` / `safety_metrics`；需要 Safe-RL
+约束的研究在外部 wrapper 中计算并注入。AUTO 推力模式下额外暴露 `thrust_controller`。
 
 ## 3. 扩展指南
 
 ### 3.1 添加新任务
 1. 在 `gym_ocean/envs/` 下创建新任务目录（如 `my_task/env.py`）。
-2. 继承 `BaseAUVEnv` 类，实现 `_task_reset()`, `_task_step()`, `_get_observation()`, `_is_terminated()`, `_is_truncated()` 等扩展点。
+2. 继承 `BaseAUVEnv` 类，实现 `_task_reset()`, `_initialize_vehicle_state()`, `_update_task()`, `_build_task_observation()`, `_compute_reward()`, `_is_terminated()`, `_is_truncated()` 等扩展点。
 3. 在配置系统中添加对应任务配置，并确保 `gym_ocean.make()` 能正确解析到该任务。
 4. 在 `gym_ocean/__init__.py` 中注册新环境。
 5. 为新环境补充统一 contract 测试，至少覆盖 reset/step/termination/info schema。

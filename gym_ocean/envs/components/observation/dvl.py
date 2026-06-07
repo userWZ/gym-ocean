@@ -5,14 +5,15 @@ DVL (Doppler Velocity Log) simulation.
 1) water-track 速度（机体坐标系，相对水的 3D 速度）
 2) bottom-track altitude（离底高度，需要 terrain）
 
-接口设计与 FLS / USBL 对齐：
+接口设计：
     dvl = DVL(DVLConfig.navigation())
-    meas = dvl.measure(vessel, terrain)      # dict
-    obs  = dvl.to_observation(vessel, terrain)  # flat (3,) 或 (4,)
+    meas = dvl.measure(vessel, terrain, np_random)      # dict
+    obs  = dvl.to_observation(vessel, terrain, np_random)  # flat (3,) 或 (4,)
 
 噪声模型：
     velocity ~ N(true, velocity_noise_std)  各轴独立
     altitude ~ N(true, altitude_noise_std)  标量
+    np_random 为 None 时不加噪声（无论 config 如何）。
 
 典型配置（preset）：
     no_noise      : 无噪声（oracle / debug）
@@ -41,13 +42,11 @@ class DVL:
 
     Usage:
         dvl = DVL(DVLConfig.navigation())
-        dvl.reset(seed=42)
-        obs = dvl.to_observation(vessel, terrain)
+        obs = dvl.to_observation(vessel, terrain, np_random)
     """
 
     def __init__(self, config: Optional[DVLConfig] = None):
         self.config = config or DVLConfig()
-        self._rng = np.random.default_rng(0)
 
     @property
     def observation_size(self) -> int:
@@ -68,14 +67,14 @@ class DVL:
             )
         return ObsBounds(low=-vel_high, high=vel_high)
 
-    def reset(self, seed: int | None = None) -> None:
-        """重置随机数生成器。"""
-        if seed is None:
-            return
-        self._rng = np.random.default_rng(seed)
+    def reset(self) -> None:
+        """重置传感器状态（无内部 RNG，预留接口，与 FLS / USBL 对齐）。"""
+        pass
 
-    def measure_velocity(self, vessel) -> np.ndarray:
-        """测量 body-frame water-track 速度 (3,)。"""
+    def measure_velocity(
+        self, vessel, np_random: Optional[np.random.Generator] = None
+    ) -> np.ndarray:
+        """测量 body-frame water-track 速度 (3,)。np_random 为 None 时不加噪声。"""
         if not hasattr(vessel, "relative_velocity"):
             raise AttributeError(
                 "vessel 缺少 relative_velocity 属性，无法模拟 DVL water-track 速度。"
@@ -85,12 +84,14 @@ class DVL:
         if not np.all(np.isfinite(v)):
             return np.zeros(3, dtype=np.float32)
 
-        if self.config.velocity_noise_std > 0:
-            v = v + self._rng.normal(0.0, self.config.velocity_noise_std, size=3)
+        if self.config.velocity_noise_std > 0 and np_random is not None:
+            v = v + np_random.normal(0.0, self.config.velocity_noise_std, size=3)
 
         return v.astype(np.float32)
 
-    def measure_altitude(self, vessel, terrain: "Terrain") -> float:
+    def measure_altitude(
+        self, vessel, terrain: "Terrain", np_random: Optional[np.random.Generator] = None
+    ) -> float:
         """
         底跟踪测高：altitude = vessel_z - seafloor_z (>= 0)。
 
@@ -107,27 +108,40 @@ class DVL:
         seafloor_z = float(terrain.get_seafloor_z(x, y))
         altitude = max(0.0, z - seafloor_z)
 
-        if self.config.altitude_noise_std > 0:
-            altitude = max(0.0, altitude + self._rng.normal(0.0, self.config.altitude_noise_std))
+        if self.config.altitude_noise_std > 0 and np_random is not None:
+            altitude = max(0.0, altitude + np_random.normal(0.0, self.config.altitude_noise_std))
 
         return float(altitude)
 
-    def measure(self, vessel, terrain: "Terrain") -> Dict[str, np.ndarray | float]:
+    def measure(
+        self, vessel, terrain: "Terrain", np_random: Optional[np.random.Generator] = None
+    ) -> Dict[str, np.ndarray | float]:
         """一次性测量速度与（可选的）altitude。"""
-        velocity = self.measure_velocity(vessel)
-        altitude = self.measure_altitude(vessel, terrain) if self.config.include_altitude else 0.0
+        velocity = self.measure_velocity(vessel, np_random)
+        altitude = (
+            self.measure_altitude(vessel, terrain, np_random)
+            if self.config.include_altitude
+            else 0.0
+        )
         return {"velocity": velocity, "altitude": float(altitude)}
 
-    def to_observation(self, vessel, terrain: "Terrain" = None, **_kwargs) -> np.ndarray:
+    def to_observation(
+        self,
+        vessel,
+        terrain: "Terrain" = None,
+        np_random: Optional[np.random.Generator] = None,
+        **_kwargs,
+    ) -> np.ndarray:
         """
         返回原始物理值的扁平观测向量，维度 = observation_size。
 
         velocity → body-frame water-track 速度 (m/s)
         altitude → 离底高度 (m)
+        np_random → 噪声随机源（None 时不加噪声）。
         """
-        vel = self.measure_velocity(vessel)
+        vel = self.measure_velocity(vessel, np_random)
         if self.config.include_altitude:
-            alt = self.measure_altitude(vessel, terrain)
+            alt = self.measure_altitude(vessel, terrain, np_random)
             return np.concatenate([vel, [alt]]).astype(np.float32)
         return vel.astype(np.float32)
 

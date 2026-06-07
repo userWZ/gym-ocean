@@ -8,8 +8,8 @@ Usage:
     # 评估单个模型
     python algorithms/baseline/evaluate.py --model results/.../best_model.zip
 
-    # 评估所有test场景
-    python algorithms/baseline/evaluate.py --model-dir results/ --scenario-group tests
+    # 评估所有核心场景
+    python algorithms/baseline/evaluate.py --model-dir results/ --scenario-group core
 
     # 启用 PyVista 3D 可视化
     python algorithms/baseline/evaluate.py --model results/.../best_model.zip --render pyvista
@@ -55,26 +55,21 @@ if HAS_PYVISTA:
 
 
 SCENARIO_GROUPS = {
-    'tests': [
-        'path_following/tests/test_path',
-        'path_following/tests/test_path_current',
-        'path_following/tests/test_with_obstacle',
-        'path_following/tests/horizontal_wall',
-        'path_following/tests/vertical_wall',
+    'core': [
+        'data_collection/default',
+        'depth_tracking/default',
+        'docking/default',
+        'hover/default',
+        'target_tracking/default',
+        'terrain_following/default',
+        'tidal_nav/default',
+        'trajectory_tracking/default',
+        'waypoint_nav/default',
     ],
-    'curriculum': [
-        'path_following/curriculum/beginner',
-        'path_following/curriculum/intermediate',
-        'path_following/curriculum/proficient',
-        'path_following/curriculum/advanced',
-        'path_following/curriculum/expert',
-    ],
-    'terrain_following': [
-        'terrain_following/curriculum/stage1_basic',
-        'terrain_following/curriculum/stage2_slope',
-        'terrain_following/curriculum/stage3_rocky',
-        'terrain_following/curriculum/stage4_complex',
-        'terrain_following/curriculum/stage5_full',
+    'docking': [
+        'docking/benchmarks/sac_easy_v1',
+        'docking/benchmarks/sac_terminal_v1',
+        'docking/benchmarks/sac_terminal_v2',
     ],
 }
 
@@ -84,6 +79,23 @@ ALGORITHMS = {
     'TD3': TD3,
     'DDPG': DDPG,
 }
+
+
+def extract_episode_success(info: Dict) -> bool:
+    """Read success from Gym-Ocean info, falling back to Monitor-style info."""
+    termination = info.get('termination', {})
+    if isinstance(termination, dict) and 'success' in termination:
+        return bool(termination['success'])
+
+    episode_summary = info.get('episode_summary', {})
+    if isinstance(episode_summary, dict) and 'success' in episode_summary:
+        return bool(episode_summary['success'])
+
+    episode = info.get('episode', {})
+    if isinstance(episode, dict) and 'success' in episode:
+        return bool(episode['success'])
+
+    return False
 
 
 def evaluate_model(
@@ -231,7 +243,7 @@ def evaluate_model(
         termination_details = termination.get('details', {})
 
         # 检查是否成功
-        is_success = info.get('episode', {}).get('success', False)
+        is_success = extract_episode_success(info)
         if is_success:
             successes += 1
 
@@ -292,17 +304,17 @@ def main():
   # 评估单个场景
   python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
-      --scenario path_following/curriculum/beginner
+      --scenario terrain_following/default
 
-  # 评估curriculum所有阶段
+  # 评估 Docking smoke / terminal curriculum
   python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
-      --scenario-group curriculum
+      --scenario-group docking
 
   # 启用 PyVista 3D 可视化
   python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
-      --scenario path_following/curriculum/beginner \\
+      --scenario docking/benchmarks/sac_terminal_v2 \\
       --render pyvista
 
   # 启用 Matplotlib 2D 可视化
@@ -313,7 +325,7 @@ def main():
   # 保存轨迹图和 3D 截图
   python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
-      --scenario-group curriculum \\
+      --scenario-group docking \\
       --render pyvista \\
       --save-plots \\
       --save-screenshot \\
@@ -339,7 +351,7 @@ def main():
         '--scenario-group',
         type=str,
         choices=list(SCENARIO_GROUPS.keys()),
-        help='场景组 (tests | curriculum)'
+        help='场景组 (core | docking)'
     )
     parser.add_argument(
         '--n-episodes',

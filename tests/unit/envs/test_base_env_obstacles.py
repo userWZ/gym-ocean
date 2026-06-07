@@ -151,14 +151,6 @@ class _DummyResetEnv(BaseAUVEnv):
             "reference_points": np.asarray([self._target]),
         }
 
-    def _build_task_state(
-        self,
-        base_state: Dict[str, Any],
-        progress: float,
-        task_step_info: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        return {}
-
     def _build_task_observation(self) -> list:
         return [np.zeros(1, dtype=np.float32)]
 
@@ -169,8 +161,8 @@ class _DummyResetEnv(BaseAUVEnv):
     ) -> Tuple[float, Dict[str, float]]:
         return 0.0, {}
 
-    def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
-        return 0.0, {}
+    def _update_task(self, base_state: Dict[str, Any]) -> Dict[str, Any]:
+        return {"progress": 0.0}
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         return False

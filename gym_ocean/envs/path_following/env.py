@@ -148,12 +148,13 @@ class PathFollowingEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset(seed=self._get_component_seed("dvl"))
+            self.dvl.reset()
         self._sonar_ranges = None
 
         return {
             "task_name": self.task_name,
             "path_length": self.path.length,
+            "reference_length": self.path.length,
             "max_cross_track_error": self._max_cross_track_error,
             "goal_threshold": self._goal_threshold,
         }
@@ -173,8 +174,8 @@ class PathFollowingEnv(BaseAUVEnv):
             self.vehicle.attitude,
         )
 
-    def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
-        """驱动 PathProgressTracker + sonar scan。"""
+    def _update_task(self, base_state: Dict[str, Any]) -> Dict[str, Any]:
+        """驱动 PathProgressTracker + sonar scan，返回任务状态字段。"""
         self.tracker.update(
             self.vehicle.position,
             self.vehicle.relative_velocity,
@@ -188,7 +189,6 @@ class PathFollowingEnv(BaseAUVEnv):
                 self.obstacles,
                 self.np_random,
             )
-        progress = self.tracker.progress
 
         waypoint_info = {
             "current_waypoint_index": self.tracker.waypoint_index,
@@ -197,27 +197,17 @@ class PathFollowingEnv(BaseAUVEnv):
             "goal_distance": self.tracker.get_distance_to_goal(self.vehicle.position),
         }
 
-        return progress, {"waypoints": waypoint_info}
-
-    def _build_task_state(
-        self,
-        base_state: Dict[str, Any],
-        progress: float,
-        task_step_info: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        """构建任务状态字典。"""
-        waypoint_info = task_step_info["waypoints"]
-
         return {
-            "progress": progress,
+            "progress": self.tracker.progress,
             "path_length": self.path.length,
             "cross_track_error": self.tracker.cross_track_error,
             "heading_error": self.tracker.heading_error,
             "pitch_error": self.tracker.pitch_error,
             "chi_error": float(np.clip(self.tracker.heading_error / np.pi, -1.0, 1.0)),
             "upsilon_error": float(np.clip(self.tracker.pitch_error / np.pi, -1.0, 1.0)),
-            "reached_goal": waypoint_info.get("all_reached", False),
-            "goal_distance": waypoint_info.get("goal_distance", 0.0),
+            "reached_goal": waypoint_info["all_reached"],
+            "goal_distance": waypoint_info["goal_distance"],
+            "waypoints": waypoint_info,
         }
 
     def _build_task_observation(self) -> list:
@@ -268,9 +258,6 @@ class PathFollowingEnv(BaseAUVEnv):
             "reference_path": self.path,
             "reference_points": self.waypoints,
         }
-
-    def _get_task_reference_length(self) -> float:
-        return self.path.length if self.path is not None else 0.0
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
         """成功：到达终点。"""

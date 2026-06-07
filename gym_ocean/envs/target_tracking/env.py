@@ -176,7 +176,7 @@ class TargetTrackingEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset(seed=self._get_component_seed("dvl"))
+            self.dvl.reset()
         self.reward_model.reset()
 
         return {
@@ -198,7 +198,7 @@ class TargetTrackingEnv(BaseAUVEnv):
             )
         self._refresh_tracking_state()
 
-    def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
+    def _update_task(self, base_state: Dict[str, Any]) -> Dict[str, Any]:
         self._advance_target()
         self._refresh_tracking_state()
 
@@ -211,7 +211,17 @@ class TargetTrackingEnv(BaseAUVEnv):
                 self.np_random,
             )
 
-        return self.current_time, {
+        measurement = self._target_measurement or {
+            "range": 1.0,
+            "azimuth": 0.0,
+            "elevation": 0.0,
+            "quality": 0.0,
+            "detected": False,
+        }
+
+        return {
+            # 本任务以仿真时间作为 progress 标量
+            "progress": self.current_time,
             "target_position": self._target_position.copy(),
             "target_velocity": self._target_velocity.copy(),
             "distance_to_target": self._distance_to_target,
@@ -227,25 +237,6 @@ class TargetTrackingEnv(BaseAUVEnv):
             "closing_speed": self._closing_speed,
             "relative_speed": self._relative_speed,
             "target_collision": self._target_collision,
-        }
-
-    def _build_task_state(
-        self,
-        base_state: Dict[str, Any],
-        progress: float,
-        task_step_info: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        measurement = self._target_measurement or {
-            "range": 1.0,
-            "azimuth": 0.0,
-            "elevation": 0.0,
-            "quality": 0.0,
-            "detected": False,
-        }
-
-        return {
-            **task_step_info,
-            "progress": progress,
             "azimuth_error": float(measurement["azimuth"]),
             "elevation_error": float(measurement["elevation"]),
             "tracking_success": self._tracking_stable_steps >= self._hold_duration,

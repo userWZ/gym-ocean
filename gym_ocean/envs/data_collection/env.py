@@ -251,7 +251,7 @@ class DataCollectionEnv(BaseAUVEnv):
         if self.fls is not None:
             self.fls.reset()
         if self.dvl is not None:
-            self.dvl.reset(seed=self._get_component_seed("dvl"))
+            self.dvl.reset()
         self._sonar_ranges = None
 
         self._sensor_nodes = self._generate_sensor_nodes()
@@ -309,7 +309,7 @@ class DataCollectionEnv(BaseAUVEnv):
             scores.append(node.priority - self._target_selection_lambda * dist)
         return int(np.argmax(scores))
 
-    def _task_step(self, state_dict: Dict[str, Any]) -> Tuple[float, Dict[str, Any]]:
+    def _update_task(self, base_state: Dict[str, Any]) -> Dict[str, Any]:
         overflow_this_step = 0
         for node in self._sensor_nodes:
             node.update(self.np_random)
@@ -344,40 +344,17 @@ class DataCollectionEnv(BaseAUVEnv):
                 self.np_random,
             )
 
-        progress = self._collection_count / self._max_collections
-
-        return progress, {
+        return {
+            "progress": self._collection_count / self._max_collections,
+            # target_node 为切换后的新目标索引，target_position 为本步采集的旧节点位置
             "target_node": self._target_node_idx,
-            "target_position": target_node.position,
+            "target_position": target_node.position.copy(),
             "distance_to_target": distance_to_target,
             "collected": collected,
             "data_collected": data_collected,
             "data_rate": data_rate,
             "collection_count": self._collection_count,
             "overflow_count": self._overflow_count,
-        }
-
-    def _build_task_state(
-        self,
-        base_state: Dict[str, Any],
-        progress: float,
-        task_step_info: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        target_position = task_step_info.get("target_position", np.zeros(3))
-        if isinstance(target_position, np.ndarray):
-            target_position = target_position.copy()
-        else:
-            target_position = np.asarray(target_position)
-
-        return {
-            "target_position": target_position,
-            "target_node": task_step_info.get("target_node", 0),
-            "distance_to_target": task_step_info.get("distance_to_target", 0.0),
-            "collected": task_step_info.get("collected", False),
-            "data_collected": task_step_info.get("data_collected", 0.0),
-            "collection_count": task_step_info.get("collection_count", 0),
-            "overflow_count": task_step_info.get("overflow_count", 0),
-            "progress": progress,
         }
 
     def _build_task_observation(self) -> list:

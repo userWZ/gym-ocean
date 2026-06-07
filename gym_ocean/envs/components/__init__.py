@@ -54,6 +54,9 @@ from .observation import (
     FLS,
     FLSConfig,
     ObsBounds,
+    ObsSegment,
+    unbounded,
+    nonneg_unbounded,
     PhysicalRanges,
     DEFAULT_RANGES,
     build_vehicle_state,
@@ -62,7 +65,6 @@ from .observation import (
     build_dvl_observation,
     build_heading_errors,
     build_energy_state,
-    component_bounds,
 )
 
 # --- safety/ ---
@@ -111,7 +113,9 @@ __all__ = [
     'build_dvl_observation',
     'build_heading_errors',
     'build_energy_state',
-    'component_bounds',
+    'ObsSegment',
+    'unbounded',
+    'nonneg_unbounded',
     # Safety
     'CollisionDetector',
     'TerminationTracker',

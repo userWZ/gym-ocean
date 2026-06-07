@@ -13,24 +13,24 @@ from __future__ import annotations
 
 Usage:
     # 训练单个场景
-    python algorithms/baseline/train.py --scenario path_following/tests/test_path
+    python algorithms/baseline/train.py --scenario terrain_following/default
 
     # 训练场景组
-    python algorithms/baseline/train.py --scenario-group tests
-    python algorithms/baseline/train.py --scenario-group curriculum
+    python algorithms/baseline/train.py --scenario-group core
+    python algorithms/baseline/train.py --scenario-group docking
 
-    # 课程学习（带模型迁移）
-    python algorithms/baseline/train.py --scenario-group curriculum --curriculum-transfer
+    # Docking terminal curriculum（带模型迁移）
+    python algorithms/baseline/train.py --scenario-group docking --curriculum-transfer
 
     # 使用配置文件
-    python algorithms/baseline/train.py --scenario-group curriculum --config configs/ppo.yaml
+    python algorithms/baseline/train.py --scenario-group core --config configs/ppo.yaml
 
     # 从预训练模型继续训练
-    python algorithms/baseline/train.py --scenario path_following/curriculum/intermediate \\
+    python algorithms/baseline/train.py --scenario docking/benchmarks/sac_terminal_v2 \\
         --pretrained results/.../best_model.zip
 
     # 快速测试训练
-    python algorithms/baseline/train.py --scenario path_following/tests/test_path \\
+    python algorithms/baseline/train.py --scenario terrain_following/default \\
         --timesteps 10000 --n-envs 2
 """
 
@@ -80,36 +80,23 @@ ALGORITHMS = {
 # ==============================================================================
 
 SCENARIO_GROUPS = {
-    # 基础测试场景
-    'tests': [
-        'path_following/tests/test_path',
-        'path_following/tests/test_path_current',
-        'path_following/tests/test_with_obstacle',
-        'path_following/tests/horizontal_wall',
-        'path_following/tests/vertical_wall',
+    # 当前保留的核心任务预设
+    'core': [
+        'data_collection/default',
+        'depth_tracking/default',
+        'docking/default',
+        'hover/default',
+        'target_tracking/default',
+        'terrain_following/default',
+        'tidal_nav/default',
+        'trajectory_tracking/default',
+        'waypoint_nav/default',
     ],
-    # 标准课程学习（从简单到复杂）
-    'curriculum': [
-        'path_following/curriculum/beginner',
-        'path_following/curriculum/intermediate',
-        'path_following/curriculum/proficient',
-        'path_following/curriculum/advanced',
-        'path_following/curriculum/expert',
-    ],
-    # 简化课程（无移动障碍物、无涡流）
-    'curriculum_simple': [
-        'path_following/curriculum_simple/stage2_complex_path',
-        'path_following/curriculum_simple/stage3_static_obstacles',
-        'path_following/curriculum_simple/stage4_dense_obstacles',
-        'path_following/curriculum_simple/stage5_light_current',
-    ],
-    # 海底地形跟踪课程
-    'terrain_following': [
-        'terrain_following/curriculum/stage1_basic',
-        'terrain_following/curriculum/stage2_slope',
-        'terrain_following/curriculum/stage3_rocky',
-        'terrain_following/curriculum/stage4_complex',
-        'terrain_following/curriculum/stage5_full',
+    # Docking SAC smoke / terminal curriculum
+    'docking': [
+        'docking/benchmarks/sac_easy_v1',
+        'docking/benchmarks/sac_terminal_v1',
+        'docking/benchmarks/sac_terminal_v2',
     ],
 }
 
@@ -119,18 +106,11 @@ SCENARIO_GROUPS = {
 # ==============================================================================
 
 CURRICULUM_TIMESTEPS = {
-    # 标准课程
-    'path_following/curriculum/beginner': 1_000_000,
-    'path_following/curriculum/intermediate': 2_000_000,
-    'path_following/curriculum/proficient': 3_000_000,
-    'path_following/curriculum/advanced': 5_000_000,
-    'path_following/curriculum/expert': 8_000_000,
-    # 地形跟踪课程
-    'terrain_following/curriculum/stage1_basic': 150_000,
-    'terrain_following/curriculum/stage2_slope': 200_000,
-    'terrain_following/curriculum/stage3_rocky': 250_000,
-    'terrain_following/curriculum/stage4_complex': 300_000,
-    'terrain_following/curriculum/stage5_full': 400_000,
+    'terrain_following/default': 200_000,
+    'docking/default': 200_000,
+    'docking/benchmarks/sac_easy_v1': 200_000,
+    'docking/benchmarks/sac_terminal_v1': 150_000,
+    'docking/benchmarks/sac_terminal_v2': 150_000,
 }
 
 
@@ -351,7 +331,8 @@ def train_single_scenario(
         algo_kwargs['learning_rate'] = curriculum_lr
     
     # Create results directory with hierarchical structure
-    # e.g., path_following/tests/test_path -> results/path_following/tests/test_path_ppo_20251226_xxx
+    # e.g., docking/benchmarks/sac_terminal_v2
+    #       -> output/docking/benchmarks/sac_terminal_v2_ppo_20251226_xxx
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
     scenario_path = Path(scenario)
     scenario_base = scenario_path.name  # 最后一级作为基础名称
@@ -660,35 +641,29 @@ def main():
         epilog="""
 示例:
   # 训练单个场景
-  python algorithms/baseline/train.py --scenario path_following/tests/test_path
+  python algorithms/baseline/train.py --scenario terrain_following/default
 
   # 训练场景组
-  python algorithms/baseline/train.py --scenario-group tests
+  python algorithms/baseline/train.py --scenario-group core
 
-  # 课程学习（带模型迁移，使用推荐步数）
-  python algorithms/baseline/train.py --scenario-group curriculum \\
-      --curriculum-transfer --use-recommended-timesteps
-
-  # 地形跟踪课程学习
-  python algorithms/baseline/train.py --scenario-group terrain_following \\
+  # Docking terminal curriculum（带模型迁移，使用推荐步数）
+  python algorithms/baseline/train.py --scenario-group docking \\
       --curriculum-transfer --use-recommended-timesteps
 
   # 从预训练模型继续训练
-  python algorithms/baseline/train.py --scenario path_following/curriculum/intermediate \\
+  python algorithms/baseline/train.py --scenario docking/benchmarks/sac_terminal_v2 \\
       --pretrained results/.../best_model.zip
 
 可用场景组:
-  tests             - 基础测试场景 (5 个)
-  curriculum        - 标准课程学习 (5 级)
-  curriculum_simple - 简化课程 (无移动障碍物)
-  terrain_following - 地形跟踪课程 (5 级)
+  core    - 当前保留的核心任务 default 预设
+  docking - Docking SAC smoke / terminal curriculum 预设
         """
     )
     
     # 场景参数
     parser.add_argument(
         '--scenario', type=str,
-        help='单个场景配置路径 (e.g., path_following/tests/test_path)'
+        help='单个场景配置路径 (e.g., terrain_following/default)'
     )
     parser.add_argument(
         '--scenario-group', type=str,

@@ -51,6 +51,7 @@ class USBL:
 
     @property
     def observation_size(self) -> int:
+        """返回扁平观测维度，供 BaseAUVEnv 组装 observation_space 使用。"""
         return self.OBS_DIM
 
     def measure(
@@ -78,10 +79,13 @@ class USBL:
                 detected  : bool
         """
         cfg = self.config
+        # 先在世界系计算信标相对向量和真实距离；量程判断在加噪声前完成，
+        # 表示“声学链路是否能测到”，而不是“噪声后的读数是否合法”。
         rel_world = np.asarray(beacon_position) - np.asarray(vehicle_position)
         true_range = float(np.linalg.norm(rel_world))
 
         if true_range > cfg.max_range or true_range < cfg.min_range:
+            # 未探测到时仍返回固定形状 dict，方便任务环境直接拼接观测。
             return {
                 'range': 1.0,
                 'azimuth': 0.0,
@@ -90,13 +94,16 @@ class USBL:
                 'detected': False,
             }
 
+        # Rzyx 将艇体系向量旋到世界系；转置即可把世界系相对向量投回艇体系。
         R = Rzyx(*vehicle_attitude)
         rel_body = R.T @ rel_world
 
         horizontal = np.sqrt(rel_body[0]**2 + rel_body[1]**2) + 1e-8
+        # azimuth 是水平方向误差；elevation 使用 -z，使“目标在上方”对应正仰角。
         true_azimuth = np.arctan2(rel_body[1], rel_body[0])
         true_elevation = np.arctan2(-rel_body[2], horizontal)
 
+        # 距离越远质量越低；异常值会进一步降低 quality。
         quality = np.exp(-cfg.quality_decay * true_range)
 
         meas_range = true_range
@@ -111,6 +118,7 @@ class USBL:
             az_std = cfg.bearing_std
             el_std = cfg.bearing_std
 
+            # outlier 只扩大角度噪声，不伪造距离；这样任务仍能感知“信号变差”。
             if cfg.p_outlier > 0 and np_random.random() < cfg.p_outlier:
                 az_std = cfg.outlier_std
                 el_std = cfg.outlier_std
@@ -119,10 +127,13 @@ class USBL:
             meas_azimuth = true_azimuth + np_random.normal(0, max(az_std, 1e-8))
             meas_elevation = true_elevation + np_random.normal(0, max(el_std, 1e-8))
 
+        # 角度输出保持在稳定范围，避免观测在 +/-pi 附近出现大跳变。
         meas_azimuth = ssa(meas_azimuth)
         meas_elevation = float(np.clip(meas_elevation, -np.pi / 2, np.pi / 2))
 
         return {
+            # measure 返回归一化 range，to_observation 再转换成米制；保留这个
+            # 旧接口可让奖励/任务内部按需使用归一化距离。
             'range': float(np.clip(meas_range / cfg.max_range, 0, 1)),
             'azimuth': float(meas_azimuth),
             'elevation': float(meas_elevation),
@@ -145,6 +156,7 @@ class USBL:
             [range(m), azimuth(rad), elevation(rad), quality∈[0,1]]
         """
         m = self.measure(vehicle_position, vehicle_attitude, beacon_position, np_random)
+        # 训练观测采用米制距离，和 observation_bounds 中的 max_range 保持一致。
         raw_range = m['range'] * self.config.max_range
         return np.array([
             raw_range, m['azimuth'], m['elevation'], m['quality'],

@@ -9,7 +9,6 @@ algorithms/baseline/
 ├── README.md
 ├── train.py
 ├── validate_env.py
-├── validate_curriculum.py
 ├── evaluate.py
 ├── profile_env.py
 ├── configs/
@@ -33,7 +32,7 @@ algorithms/baseline/
 import gym_ocean
 
 # 从 YAML 配置创建（会自动选择正确的环境类）
-env = gym_ocean.make('path_following/curriculum/beginner')
+env = gym_ocean.make('terrain_following/default')
 env = gym_ocean.make('hover/default', render_mode='human')
 
 # 带配置覆盖
@@ -48,16 +47,16 @@ env = gym_ocean.make('path_following/default', max_steps=1000)
 
 ```bash
 # 验证单个环境
-python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner
+python algorithms/baseline/validate_env.py --config terrain_following/default
 
 # 详细分析（运行更多 episode）
-python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner --episodes 10
+python algorithms/baseline/validate_env.py --config terrain_following/default --episodes 10
 
 # 可视化渲染
-python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner --render
+python algorithms/baseline/validate_env.py --config terrain_following/default --render
 
 # 导出验证报告
-python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner \
+python algorithms/baseline/validate_env.py --config terrain_following/default \
     --export-report validation_report.yaml
 
 # 列出所有可用配置
@@ -74,29 +73,23 @@ python algorithms/baseline/validate_env.py --list-configs
 
 ```bash
 # 训练单个场景
-python algorithms/baseline/train.py --scenario path_following/tests/test_path
+python algorithms/baseline/train.py --scenario terrain_following/default
 
 # 训练场景组
-python algorithms/baseline/train.py --scenario-group tests
-python algorithms/baseline/train.py --scenario-group curriculum
-
-# 课程学习（带模型迁移）
-python algorithms/baseline/train.py --scenario-group curriculum \
-    --curriculum-transfer --use-recommended-timesteps
-
-# 地形跟踪课程
+python algorithms/baseline/train.py --scenario-group core
+python algorithms/baseline/train.py --scenario-group docking
 python algorithms/baseline/train.py --scenario-group terrain_following \
-    --curriculum-transfer --use-recommended-timesteps
+    --use-recommended-timesteps
 
 # 使用自定义配置
-python algorithms/baseline/train.py --scenario-group curriculum --config algorithms/baseline/configs/ppo.yaml
+python algorithms/baseline/train.py --scenario-group core --config algorithms/baseline/configs/ppo.yaml
 
 # 从预训练模型继续
-python algorithms/baseline/train.py --scenario path_following/curriculum/intermediate \
+python algorithms/baseline/train.py --scenario docking/benchmarks/sac_terminal_v2 \
     --pretrained algorithms/baseline/output/.../best_model.zip
 
 # 快速测试（少量步数）
-python algorithms/baseline/train.py --scenario path_following/tests/test_path \
+python algorithms/baseline/train.py --scenario terrain_following/default \
     --timesteps 10000 --n-envs 2
 
 # 列出所有场景组
@@ -108,11 +101,11 @@ python algorithms/baseline/train.py --list-scenarios
 ```bash
 # 评估单个场景
 python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
-    --scenario path_following/curriculum/beginner
+    --scenario terrain_following/default
 
 # 评估场景组
 python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
-    --scenario-group curriculum
+    --scenario-group terrain_following
 
 # 启用可视化
 python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
@@ -127,32 +120,20 @@ python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../be
 
 | 场景组 | 说明 | 场景数 |
 |--------|------|--------|
-| `tests` | 基础测试场景 | 5 |
-| `curriculum` | 标准课程学习（简单→复杂） | 5 |
-| `curriculum_simple` | 简化课程（无移动障碍物） | 4 |
-| `terrain_following` | 海底地形跟踪课程 | 5 |
+| `core` | 当前保留的核心任务 default 预设 | 9 |
+| `docking` | Docking SAC smoke / terminal benchmark 预设 | 3 |
+| `terrain_following` | Terrain-following v2 main benchmark 预设 | 3 |
 
 ## 推荐训练步数
 
-### 标准课程 (curriculum)
-
-| 级别 | 难度 | 推荐步数 | 说明 |
-|------|------|----------|------|
-| beginner | ★ | 1,000,000 | 纯路径跟踪 |
-| intermediate | ★★ | 2,000,000 | 4 个障碍物 |
-| proficient | ★★★ | 3,000,000 | 8 个障碍物 |
-| advanced | ★★★★ | 5,000,000 | 12 个随机障碍物 |
-| expert | ★★★★★ | 8,000,000 | 障碍物 + 海流 |
-
-### 地形跟踪课程 (terrain_following)
-
-| 阶段 | 推荐步数 | 说明 |
+| 场景 | 推荐步数 | 说明 |
 |------|----------|------|
-| stage1_basic | 150,000 | 基础平坦地形 |
-| stage2_slope | 200,000 | 斜坡地形 |
-| stage3_rocky | 250,000 | 岩石地形 |
-| stage4_complex | 300,000 | 复杂地形 + 障碍物 |
-| stage5_full | 400,000 | 完整场景 |
+| `terrain_following/default` | 500,000 | 默认地形跟踪任务 |
+| `terrain_following/benchmarks/complex_no_obstacles` | 800,000 | 复杂地形无独立障碍 benchmark |
+| `terrain_following/benchmarks/stress_rough_clearance` | 1,200,000 | 高扰动 clearance stress benchmark |
+| `docking/benchmarks/sac_easy_v1` | 200,000 | Docking SAC easy smoke |
+| `docking/benchmarks/sac_terminal_v1` | 150,000 | Docking terminal benchmark v1 |
+| `docking/benchmarks/sac_terminal_v2` | 150,000 | Docking terminal benchmark v2 |
 
 ## 超参数配置
 

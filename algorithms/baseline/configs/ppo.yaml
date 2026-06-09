@@ -4,7 +4,7 @@
 algorithm: PPO
 
 # Training settings
-total_timesteps: 200000   # 每个 curriculum 级别的训练步数
+total_timesteps: 200000   # 默认训练步数
 n_envs: 8                 # 并行环境数
 
 # Observation/reward normalization
@@ -39,9 +39,4 @@ save_freq: 20000          # 每 20k 步保存 checkpoint
 eval_freq: 5000           # 每 5k 步评估
 n_eval_episodes: 5        # 评估 episode 数
 
-# Curriculum 推荐训练步数:
-#   beginner:     100k-200k
-#   intermediate: 200k-300k
-#   proficient:   300k-500k
-#   advanced:     500k-800k
-#   expert:       500k-1M
+# 具体场景的推荐训练步数由 train.py 中的 SCENARIO_TIMESTEPS 维护。

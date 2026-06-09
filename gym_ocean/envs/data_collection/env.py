@@ -4,6 +4,12 @@
 目标：AUV 前往目标传感器节点收集数据。
 成功：成功到达目标节点并收集数据。
 失败：碰撞、越界或超时。
+
+任务机制：
+- 每个 SensorNode 以 Poisson(lambda_rate) 产生数据并累积到 buffer。
+- AUV 进入 collection_radius 后收集当前目标节点的数据，并切换到下一个优先节点。
+- 节点优先级由 lambda_rate 和 buffer_ratio 决定；高产且快满的节点更容易成为目标。
+- overflow_count 用于惩罚“没有及时采集导致缓存满”的调度失败。
 """
 
 from __future__ import annotations
@@ -50,7 +56,9 @@ class SensorNode:
         self.overflowed = False
 
     def update(self, np_random=None) -> float:
+        """推进一个仿真步的数据产生过程。"""
         rng = np_random if np_random is not None else np.random
+        # Poisson 到达过程近似离散数据包产生；lambda_rate 越大，节点越紧急。
         new_data = rng.poisson(self.lambda_rate)
         self.buffer_size += new_data
         if self.buffer_size >= self.buffer_capacity:
@@ -59,6 +67,7 @@ class SensorNode:
         return new_data
 
     def collect_data(self) -> float:
+        """清空节点缓存并返回本次采集的数据量。"""
         collected = self.buffer_size
         self.buffer_size = 0.0
         self.overflowed = False
@@ -70,6 +79,7 @@ class SensorNode:
 
     @property
     def priority(self) -> float:
+        # 选择目标时用 priority - lambda * distance，在紧急程度和路径代价之间折中。
         return self.lambda_rate * self.buffer_ratio
 
 
@@ -102,6 +112,7 @@ class DataCollectionEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
+        # task_config 中的通信/缓存参数集中缓存；reward 和节点生成都从这些值派生。
         self._safe_dist = self.task_config.safe_dist
         self._n_nodes = self.task_config.n_nodes
         self._lambda_options = self.task_config.lambda_options
@@ -117,6 +128,7 @@ class DataCollectionEnv(BaseAUVEnv):
         self.reward_model = None
 
         self._sensor_nodes: List[SensorNode] = []
+        # _target_node_idx 指当前策略需要前往的节点；采集成功后会立即重选。
         self._target_node_idx: int = 0
         self._collection_count: int = 0
         self._overflow_count: int = 0
@@ -127,6 +139,8 @@ class DataCollectionEnv(BaseAUVEnv):
 
         _PI = float(np.pi)
         _INF = 500.0  # reasonable spatial bound
+        # 任务观测包含：目标相对位置、车辆绝对位置、地形净空、采集/溢出/缓存进度、
+        # 航向误差和剩余采集次数。通用 vehicle/current/FLS/DVL 由基类追加。
         task_bounds = ObsBounds(
             low=np.array(
                 [
@@ -166,6 +180,7 @@ class DataCollectionEnv(BaseAUVEnv):
         self.observation_space = self._build_obs_space(task_bounds)
 
     def _load_reward_weights(self) -> Dict[str, float]:
+        """按 REWARD_SCHEMA 加载奖励权重，并统一惩罚项符号。"""
         config_weights = self.env_config.reward_weights or {}
         weights = {}
         for name, (default, is_penalty) in self.REWARD_SCHEMA.items():
@@ -174,6 +189,7 @@ class DataCollectionEnv(BaseAUVEnv):
         return weights
 
     def _initialize_vehicle_state(self) -> np.ndarray:
+        """在任务区域内随机出生，并与海底保持安全距离。"""
         state = np.zeros(12)
 
         if hasattr(self, "bounds") and self.bounds is not None:
@@ -186,11 +202,13 @@ class DataCollectionEnv(BaseAUVEnv):
             z_min, z_max = -50.0, 0.0
 
         safe_dist = getattr(self, "_safe_dist", 10.0)
+        # safe_dist 同时用于边界采样和 reward 中的边界惩罚护栏。
         x = self.np_random.uniform(x_min + safe_dist, x_max - safe_dist)
         y = self.np_random.uniform(y_min + safe_dist, y_max - safe_dist)
 
         if hasattr(self, "terrain") and self.terrain is not None:
             terrain_z = self.terrain.get_seafloor_z(x, y)
+            # 数据节点通常贴近海底，AUV 出生点抬高 10-25m，避免初始碰撞。
             z = terrain_z + self.np_random.uniform(10, 25)
         else:
             z = z_min + self.np_random.uniform(15, abs(z_min) * 0.5)
@@ -201,6 +219,7 @@ class DataCollectionEnv(BaseAUVEnv):
         return state
 
     def _task_reset(self) -> Dict[str, Any]:
+        """初始化边界、奖励模型、节点集合与目标节点。"""
         if self.bounds is not None:
             self._x_min, self._x_max = self.bounds.x_bounds
             self._y_min, self._y_max = self.bounds.y_bounds
@@ -223,6 +242,7 @@ class DataCollectionEnv(BaseAUVEnv):
         self._border = np.array([self._border_x, self._border_y, self._border_z])
 
         if self.reward_model is None:
+            # reward_model 需要边界和 terrain；这些只有 reset 生成世界后才稳定。
             self.reward_model = DataCollectionReward(
                 weights=self._reward_weights,
                 x_min=self._x_min,
@@ -265,6 +285,7 @@ class DataCollectionEnv(BaseAUVEnv):
         }
 
     def _on_reset_complete(self) -> None:
+        # 车辆出生点确定后再选择目标节点，距离项才有意义。
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
                 self.vehicle.position,
@@ -276,6 +297,7 @@ class DataCollectionEnv(BaseAUVEnv):
         self._target_node_idx = self._select_target_node()
 
     def _generate_sensor_nodes(self) -> List[SensorNode]:
+        """在任务边界内随机生成贴近海底的传感器节点。"""
         nodes = []
         for _ in range(self._n_nodes):
             x = self.np_random.uniform(self._x_min + self._safe_dist, self._x_max - self._safe_dist)
@@ -283,11 +305,13 @@ class DataCollectionEnv(BaseAUVEnv):
 
             if self.terrain is not None:
                 terrain_z = self.terrain.get_seafloor_z(x, y)
+                # 节点布置在海底上方 1.5m，模拟底部传感器/基站。
                 z = terrain_z + 1.5
             else:
                 z = self._z_min + 5
 
             lambda_rate = self.np_random.choice(self._lambda_options)
+            # 初始 buffer 给少量随机占用，避免所有节点优先级完全相同。
             buffer_size = self.np_random.uniform(0, self._buffer_capacity * 0.2)
             node = SensorNode(
                 position=np.array([x, y, z]),
@@ -299,10 +323,12 @@ class DataCollectionEnv(BaseAUVEnv):
         return nodes
 
     def _select_target_node(self, exclude_idx: Optional[int] = None) -> int:
+        """按“节点紧急度 - 距离代价”选择下一目标。"""
         position = self.vehicle.position
         scores = []
         for i, node in enumerate(self._sensor_nodes):
             if exclude_idx is not None and i == exclude_idx:
+                # 刚采集过的节点可临时排除，避免立刻重复选择空 buffer 节点。
                 scores.append(-np.inf)
                 continue
             dist = np.linalg.norm(node.position - position)
@@ -310,6 +336,7 @@ class DataCollectionEnv(BaseAUVEnv):
         return int(np.argmax(scores))
 
     def _update_task(self, base_state: Dict[str, Any]) -> Dict[str, Any]:
+        """推进节点数据产生、执行采集判定并返回任务状态。"""
         overflow_this_step = 0
         for node in self._sensor_nodes:
             node.update(self.np_random)
@@ -325,6 +352,8 @@ class DataCollectionEnv(BaseAUVEnv):
         data_rate = 0.0
 
         if distance_to_target < self._collection_radius:
+            # 进入半径后一次性清空目标节点 buffer；data_rate 记录的是通信链路
+            # 在当前距离下的理论速率，供 reward/info 使用。
             data_collected = target_node.collect_data()
             data_rate = self._calc_data_rate(distance_to_target)
             collected = True
@@ -332,6 +361,7 @@ class DataCollectionEnv(BaseAUVEnv):
             self._target_node_idx = self._select_target_node(exclude_idx=self._target_node_idx)
 
         if self.current is not None:
+            # 水平海流用于 DataCollectionReward 中的运动/能耗诊断。
             current_vel = self.current(self.vehicle.state)
             self._current_velocity_h = current_vel[:2]
 
@@ -358,6 +388,7 @@ class DataCollectionEnv(BaseAUVEnv):
         }
 
     def _build_task_observation(self) -> list:
+        """构造目标相对位置、节点状态和采集进度观测。"""
         position = self.vehicle.position
         target_node = self._sensor_nodes[self._target_node_idx]
         target_position = target_node.position
@@ -385,6 +416,7 @@ class DataCollectionEnv(BaseAUVEnv):
             target_position[0] - position[0],
         )
         heading_error = ssa(desired_heading - self.vehicle.attitude[2])
+        # heading_error 给策略一个直接转向目标节点的角度提示。
         task_obs.append(float(heading_error))
 
         task_obs.append(max(0.0, 1.0 - collection_progress))
@@ -399,6 +431,7 @@ class DataCollectionEnv(BaseAUVEnv):
         return self.reward_model.compute(state_dict, action)
 
     def _calc_data_rate(self, distance: float) -> float:
+        """按水声通信经验公式估算当前距离下的数据率。"""
         f = self._freq_khz
         b = self._bandwidth
         d = max(distance, 0.1)
@@ -416,6 +449,7 @@ class DataCollectionEnv(BaseAUVEnv):
         )
 
         alpha = (
+            # Thorp-like 吸收项，频率越高、距离越远，传输损耗越大。
             0.11 * (f1**2) / (1 + f1**2) + 44 * (f1**2) / (4100 + f1**2) + 2.75e-4 * (f1**2) + 0.003
         )
         tl = 15 * math.log10(d) + alpha * 0.001 * d
@@ -424,6 +458,7 @@ class DataCollectionEnv(BaseAUVEnv):
         return max(rate, 0.0)
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
+        """达到最大采集次数即成功。"""
         if self._collection_count >= self._max_collections:
             self.termination_tracker.set_success(
                 collection_count=self._collection_count,
@@ -433,6 +468,7 @@ class DataCollectionEnv(BaseAUVEnv):
         return False
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
+        """越界或通用安全条件触发时截断。"""
         position = state_dict.get("position", np.zeros(3))
         if self._is_out_of_bounds(position):
             self.termination_tracker.set_truncated(

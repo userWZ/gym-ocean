@@ -193,13 +193,20 @@ class TerrainFollowingTaskConfig(BaseTaskConfig):
     clearance_range: tuple = (5.0, 12.0)
     y_amplitude: float = 30.0
     randomness: float = 0.3
+    min_clearance_band_occupancy: float = 0.85
+    success_progress_ratio: float = 0.98
+    critical_clearance: float = 1.0
+    max_reference_pitch: float = 0.75
+    route_generation_attempts: int = 8
+    route_feasibility_samples: int = 200
+    surface_margin: float = 2.0
     spawn_position_noise: float = 2.0
     spawn_heading_noise_deg: float = 15.0
     enable_fls: bool = True
     max_roll: float = 1.31
     max_pitch: float = 1.48
     observe_components: List[str] = field(
-        default_factory=lambda: ["vehicle", "current", "fls", "dvl", "energy"]
+        default_factory=lambda: ["vehicle", "current", "fls"]
     )
 
 

@@ -23,6 +23,8 @@ from .reward_calculator import RewardCalculator
 from .navigation import (
     PathFollower,
     PathProgressTracker,
+    TerrainProgressTracker,
+    TerrainRouteProfile,
     TrajectoryTracker,
 )
 
@@ -34,6 +36,7 @@ from .generation import (
 from .generation.waypoint_generator import (
     generate_waypoints,
     generate_terrain_following_waypoints,
+    generate_terrain_following_xy_waypoints,
     generate_chain_waypoints,
 )
 
@@ -85,12 +88,15 @@ __all__ = [
     # Navigation
     'PathFollower',
     'PathProgressTracker',
+    'TerrainProgressTracker',
+    'TerrainRouteProfile',
     'TrajectoryTracker',
     # Generation
     'Trajectory',
     'PathGenerator',
     'generate_waypoints',
     'generate_terrain_following_waypoints',
+    'generate_terrain_following_xy_waypoints',
     'generate_chain_waypoints',
     # Obstacles
     'Obstacle',

@@ -1,5 +1,10 @@
 """
 EnergyMonitor - Handles energy consumption tracking and efficiency calculations
+
+注意：
+- EnergyMonitor 只做统计和 reward 辅助，不直接终止 episode。
+- 核心环境已去除 Safe-RL cost；如果需要能量约束，应在外部 wrapper 或算法侧
+  读取 info/energy state 后自行计算 cost。
 """
 
 from __future__ import annotations
@@ -65,12 +70,16 @@ class EnergyMonitor:
             return
 
         # 从vessel获取能量消耗信息
+        # vehicle 是真实能量状态的来源；EnergyMonitor 只缓存快照，便于 info
+        # 和 observation/reward 读取。
         self.energy_consumption = vessel.power_consumption
         self.total_energy_consumed = vessel.total_energy_consumed
         self.energy_history.append(self.total_energy_consumed)
 
         # 计算能量效率 (基于路径进度和能量消耗)
         if path_length > 0 and self.total_energy_consumed > 0:
+            # path_progress 是弧长/时间/误差等任务定义的 progress；只有
+            # reference_length > 0 的路径/轨迹任务才计算可解释的效率。
             progress_ratio = path_progress / max(1, path_length)
             self.energy_efficiency = progress_ratio / (self.total_energy_consumed / 1000)
         else:
@@ -89,6 +98,7 @@ class EnergyMonitor:
         thrust = action[0]
         control_effort = np.linalg.norm(action[1:])
 
+        # 这是一个 lightweight fallback/估算模型；真实车辆能耗优先读取 vessel。
         base_power = 50.0
         propulsion_power = thrust**2 * 100.0
         control_power = control_effort**2 * 20.0
@@ -109,6 +119,7 @@ class EnergyMonitor:
         power_penalty = (self.energy_consumption / 100.0) ** 2 * self.energy_penalty_coeff
 
         # 基于能量效率的奖励
+        # energy_efficiency 越高说明同等能耗下完成更多参考进度。
         efficiency_reward = self.energy_efficiency * self.efficiency_reward_coeff
 
         # 总能量奖励

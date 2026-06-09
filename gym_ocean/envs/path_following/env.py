@@ -9,6 +9,12 @@ v2 改进（以 TerrainFollowingEnv 为基准）：
 - PathFollower + WaypointManager → PathProgressTracker
 - 保留 FLS 障碍感知，统一到共享 observation 组件
 - 精简奖励组件
+
+实现阅读路线：
+1. _task_reset() 生成 QPMI 路径并创建 PathProgressTracker。
+2. _initialize_vehicle_state() 把 AUV 放在路径起点附近，并朝向第一个路径段。
+3. _update_task() 每步刷新 tracker/FLS，返回 reward、termination 和 info 共用的任务状态。
+4. _build_task_observation() 只暴露航向/俯仰误差；通用观测由 BaseAUVEnv 拼接。
 """
 
 from __future__ import annotations
@@ -51,6 +57,8 @@ class PathFollowingEnv(BaseAUVEnv):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
+        # 这些阈值既参与任务终止，也参与 reward/初始化。集中缓存为属性可避免
+        # 在 step 热路径中反复穿透 task_config。
         self._max_cross_track_error = self.task_config.max_cross_track_error
         self._goal_threshold = self.task_config.goal_threshold
         self._acceptance_radius = self.task_config.waypoint_acceptance
@@ -68,6 +76,8 @@ class PathFollowingEnv(BaseAUVEnv):
         self.waypoints = None
         self.tracker: Optional[PathProgressTracker] = None
 
+        # PathFollowingReward 只接受归一化后的任务状态字段，不直接访问 env。
+        # 这种隔离让 reward 单元测试可以只构造 state_dict。
         reward_configs = self.env_config.reward_configs
         self.reward_model = PathFollowingReward(
             tracking_cfg=reward_configs.get("tracking", {}),
@@ -79,6 +89,8 @@ class PathFollowingEnv(BaseAUVEnv):
         self._init_dvl()
 
         _PI = float(np.pi)
+        # 任务观测只有 heading/pitch 两个角误差；vehicle/current/FLS/DVL 等通用段
+        # 由 BaseAUVEnv._build_obs_space() 按 observe_components 追加。
         task_bounds = ObsBounds(
             low=np.array([-_PI, -_PI], dtype=np.float32),
             high=np.array([_PI, _PI], dtype=np.float32),
@@ -125,6 +137,7 @@ class PathFollowingEnv(BaseAUVEnv):
         """生成路径并初始化 PathProgressTracker。"""
         path_cfg = self.task_config.path
         if path_cfg.type != "none":
+            # 所有随机采样都使用 self.np_random，保证 reset(seed=) 复现整条路径。
             self.path, self.waypoints = self.path_generator.generate(
                 path_cfg,
                 self.terrain,
@@ -137,6 +150,8 @@ class PathFollowingEnv(BaseAUVEnv):
 
         self._validate_task_setup()
 
+        # Tracker 是路径任务的核心状态机：负责投影到路径、推进航点、计算 LOS
+        # heading/pitch 误差和 progress。环境本身只负责把结果转成 state_dict。
         self.tracker = PathProgressTracker(
             path=self.path,
             lookahead_distance=self._lookahead_distance,
@@ -154,12 +169,15 @@ class PathFollowingEnv(BaseAUVEnv):
         return {
             "task_name": self.task_name,
             "path_length": self.path.length,
+            # reference_length 被 EnergyMonitor 用于“单位路径进度能耗”统计。
             "reference_length": self.path.length,
             "max_cross_track_error": self._max_cross_track_error,
             "goal_threshold": self._goal_threshold,
         }
 
     def _on_reset_complete(self) -> None:
+        # reset 的首帧观测必须是传感器就绪后的状态，所以在车辆 reset 和障碍物
+        # 生成之后立即做一次 FLS scan / tracker.update。
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
                 self.vehicle.position,
@@ -176,6 +194,8 @@ class PathFollowingEnv(BaseAUVEnv):
 
     def _update_task(self, base_state: Dict[str, Any]) -> Dict[str, Any]:
         """驱动 PathProgressTracker + sonar scan，返回任务状态字段。"""
+        # tracker.update() 必须在奖励计算前执行；cross_track_error 和 progress
+        # 都是基于积分后的 vehicle.position。
         self.tracker.update(
             self.vehicle.position,
             self.vehicle.relative_velocity,
@@ -191,6 +211,8 @@ class PathFollowingEnv(BaseAUVEnv):
             )
 
         waypoint_info = {
+            # waypoint_info 保留给 info/task_metrics，便于评估脚本画阶段进度或定位
+            # “卡在哪个航点”。
             "current_waypoint_index": self.tracker.waypoint_index,
             "n_waypoints": self.tracker.n_waypoints,
             "all_reached": self.tracker.all_waypoints_reached,
@@ -198,11 +220,14 @@ class PathFollowingEnv(BaseAUVEnv):
         }
 
         return {
+            # progress 是 [0, 1] 附近的路径进度，供 reward、能耗统计和 info 使用。
             "progress": self.tracker.progress,
             "path_length": self.path.length,
             "cross_track_error": self.tracker.cross_track_error,
             "heading_error": self.tracker.heading_error,
             "pitch_error": self.tracker.pitch_error,
+            # reward 使用归一化误差，termination/info 保留 raw rad。这样既能稳定
+            # 奖励量级，也不会丢失真实角度阈值语义。
             "chi_error": float(np.clip(self.tracker.heading_error / np.pi, -1.0, 1.0)),
             "upsilon_error": float(np.clip(self.tracker.pitch_error / np.pi, -1.0, 1.0)),
             "reached_goal": waypoint_info["all_reached"],
@@ -211,6 +236,8 @@ class PathFollowingEnv(BaseAUVEnv):
         }
 
     def _build_task_observation(self) -> list:
+        # 这里返回的是 raw rad 误差；训练侧可用 VecNormalize / FixedScaleWrapper
+        # 做归一化，避免环境内部同时维护 raw 和 normalized 两套观测。
         return [build_heading_errors(self.tracker.heading_error, self.tracker.pitch_error)]
 
     def _compute_reward(

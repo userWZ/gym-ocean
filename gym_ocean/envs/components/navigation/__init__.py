@@ -16,10 +16,13 @@ Subpackages:
 
 from .path_follower import PathFollower
 from .path_progress_tracker import PathProgressTracker
+from .terrain_route import TerrainProgressTracker, TerrainRouteProfile
 from .trajectory_tracker import TrajectoryTracker
 
 __all__ = [
     'PathFollower',
     'PathProgressTracker',
+    'TerrainProgressTracker',
+    'TerrainRouteProfile',
     'TrajectoryTracker',
 ]

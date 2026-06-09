@@ -32,7 +32,7 @@ import gym_ocean
 env = gym.make('Ocean-PathFollowing-v0')
 
 # Method 2: Recommended factory
-env = gym_ocean.make('path_following/curriculum/beginner')
+env = gym_ocean.make('terrain_following/default')
 
 # Training loop
 obs, info = env.reset()
@@ -79,9 +79,9 @@ Key references:
 ## Research Entry Points
 
 ```bash
-python algorithms/baseline/validate_env.py --config path_following/curriculum/beginner
-python algorithms/baseline/train.py --scenario path_following/curriculum/beginner
-python algorithms/baseline/evaluate.py --model <model_path> --scenario path_following/curriculum/beginner
+python algorithms/baseline/validate_env.py --config terrain_following/default
+python algorithms/baseline/train.py --scenario terrain_following/default
+python algorithms/baseline/evaluate.py --model <model_path> --scenario terrain_following/default
 python algorithms/safe_rl/train_omnisafe.py --help
 ```
 

@@ -15,6 +15,10 @@ DVL (Doppler Velocity Log) simulation.
     altitude ~ N(true, altitude_noise_std)  标量
     np_random 为 None 时不加噪声（无论 config 如何）。
 
+随机性约定：
+    DVL 不持有内部 RNG。环境每次观测时传入 self.np_random，使 DVL 噪声与
+    reset(seed=) 的整回合随机流保持一致，避免传感器单独 reseed 破坏复现性。
+
 典型配置（preset）：
     no_noise      : 无噪声（oracle / debug）
     navigation    : 低噪声速度 + altitude（默认）
@@ -69,6 +73,7 @@ class DVL:
 
     def reset(self) -> None:
         """重置传感器状态（无内部 RNG，预留接口，与 FLS / USBL 对齐）。"""
+        # 当前 DVL 是无状态传感器；保留 reset() 让各任务 env 可以统一调用。
         pass
 
     def measure_velocity(
@@ -80,6 +85,7 @@ class DVL:
                 "vessel 缺少 relative_velocity 属性，无法模拟 DVL water-track 速度。"
             )
 
+        # DVL water-track 测的是相对水速度，已经由 vehicle 动力学扣除了海流影响。
         v = np.asarray(vessel.relative_velocity[:3], dtype=float)
         if not np.all(np.isfinite(v)):
             return np.zeros(3, dtype=np.float32)
@@ -106,6 +112,8 @@ class DVL:
         pos = np.asarray(vessel.position, dtype=float)
         x, y, z = float(pos[0]), float(pos[1]), float(pos[2])
         seafloor_z = float(terrain.get_seafloor_z(x, y))
+        # altitude 是车辆到海底的正距离；低于海底时夹到 0，表示 bottom-track
+        # 已经没有物理可解释的正高度。
         altitude = max(0.0, z - seafloor_z)
 
         if self.config.altitude_noise_std > 0 and np_random is not None:

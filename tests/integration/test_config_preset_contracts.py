@@ -141,6 +141,7 @@ TASK_REWARD_CONFIG_KEYS = {
         "tracking": {
             "k_cross_track",
             "k_heading",
+            "k_pitch",
             "k_progress",
             "max_cross_track",
             "waypoint_bonus",
@@ -167,6 +168,7 @@ TASK_REWARD_CONFIG_KEYS = {
         "tracking": {
             "k_cross_track",
             "k_heading",
+            "k_pitch",
             "k_progress",
             "max_cross_track",
             "waypoint_bonus",
@@ -181,6 +183,8 @@ TASK_REWARD_CONFIG_KEYS = {
             "k_critical",
             "critical_threshold",
             "max_reward",
+            "penalty_clip",
+            "clearance_range",
         },
         "obstacle_avoidance": {"collision_penalty"},
         "energy": {"penalty_coefficient", "efficiency_coefficient", "max_efficiency_reward"},

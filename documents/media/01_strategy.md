@@ -69,7 +69,7 @@ status: draft
 - 强化学习为什么在真实机器人上难落地。
 - RL、模仿学习、传统控制分别适合什么问题。
 - sim-to-real 为什么绕不开。
-- 课程学习、Safe-RL、Residual-RL 和 PINN 的真实价值。
+- Safe-RL、Residual-RL 和 PINN 的真实价值。
 - 数字孪生、仿真平台和具身智能之间的关系。
 
 ### 3. 科研工程化线

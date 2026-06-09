@@ -5,7 +5,6 @@ PathFollowing 任务可视化 Demo
 
 Usage:
     python path_following_demo.py                    # 使用默认配置
-    python path_following_demo.py -c expert          # 使用 curriculum/expert 配置
     python path_following_demo.py -c benchmarks/performance  # 使用 benchmarks/performance 配置
 """
 
@@ -58,7 +57,7 @@ def print_config(config):
 def main():
     parser = argparse.ArgumentParser(description='PathFollowing 任务可视化 Demo')
     parser.add_argument('-c', '--config', type=str, default=None,
-                        help='配置路径 (例如: curriculum/expert, benchmarks/performance)')
+                        help='配置路径 (例如: benchmarks/performance)')
     args = parser.parse_args()
     
     print("=" * 60)

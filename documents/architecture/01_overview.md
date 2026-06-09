@@ -136,11 +136,11 @@ env.close()
 **2. 直接实例化**
 
 ```python
-from gym_ocean.envs import PathFollowingEnv
+from gym_ocean.envs import TerrainFollowingEnv
 from gym_ocean.config import Config
 
-config = Config.from_yaml('path_following/curriculum/beginner')
-env = PathFollowingEnv(env_config=config, render_mode='human')
+config = Config.from_yaml('terrain_following/default')
+env = TerrainFollowingEnv(env_config=config, render_mode='human')
 ```
 
 **3. 编程式配置**

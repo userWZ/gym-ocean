@@ -7,14 +7,14 @@ gym-ocean 环境的配置系统。
 推荐用法：
     import gym_ocean
 
-    env = gym_ocean.make('path_following/curriculum/beginner')
+    env = gym_ocean.make('terrain_following/default')
 
     # 或者手动加载
     from gym_ocean.config import Config
-    from gym_ocean.envs import PathFollowingEnv
+    from gym_ocean.envs import TerrainFollowingEnv
 
-    config = Config.from_yaml('path_following/curriculum/beginner')
-    env = PathFollowingEnv(env_config=config)
+    config = Config.from_yaml('terrain_following/default')
+    env = TerrainFollowingEnv(env_config=config)
 """
 
 from ._core.config import Config

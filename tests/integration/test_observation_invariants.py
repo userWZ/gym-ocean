@@ -191,7 +191,7 @@ def test_fls_not_dead_dimension(env):
 def test_path_obstacle_presets_expose_fls_observation(scenario):
     """有障碍物的 path_following preset 必须把 FLS 暴露给 policy。
 
-    ``path_following/default`` 关闭 FLS 后，障碍物 curriculum / benchmark 不能隐式继承
+    ``path_following/default`` 关闭 FLS 后，障碍物 benchmark 不能隐式继承
     这个设置；否则环境里有障碍，但策略观测不到障碍物。
     """
     env = gym_ocean.make(scenario)

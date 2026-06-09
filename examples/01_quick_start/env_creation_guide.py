@@ -11,8 +11,8 @@ gym-ocean 环境创建指南
    - 用途：快速测试、调试、探索环境行为
    - 特点：简洁，零配置即可运行
 
-3. YAML 配置加载: Config.from_yaml('path_following/curriculum/beginner')
-   - 用途：自定义场景、课程学习、实验配置管理
+3. YAML 配置加载: Config.from_yaml('terrain_following/default')
+   - 用途：自定义场景、实验配置管理
    - 特点：配置与代码分离，易于复现和版本控制
 
 运行方式：
@@ -100,20 +100,20 @@ def demo_yaml_config():
     print("\n" + "=" * 60)
     print("方式 3: YAML 配置加载")
     print("=" * 60)
-    print("用法: Config.from_yaml('path_following/curriculum/beginner')")
-    print("推荐场景: 自定义场景、课程学习、实验配置管理")
+    print("用法: Config.from_yaml('terrain_following/default')")
+    print("推荐场景: 自定义场景、实验配置管理")
     print("-" * 60)
 
     try:
-        from gym_ocean import PathFollowingEnv
+        from gym_ocean import TerrainFollowingEnv
         from gym_ocean.config import Config
 
         # 从 YAML 预设加载配置
-        config = Config.from_yaml('path_following/curriculum/beginner')
-        env = PathFollowingEnv(env_config=config)
+        config = Config.from_yaml('terrain_following/default')
+        env = TerrainFollowingEnv(env_config=config)
 
         print(f"环境创建成功!")
-        print(f"  配置预设: path_following/curriculum/beginner")
+        print(f"  配置预设: terrain_following/default")
         print(f"  最大步数: {config.max_steps}")
         print(f"  仿真步长: {config.step_size}s")
 

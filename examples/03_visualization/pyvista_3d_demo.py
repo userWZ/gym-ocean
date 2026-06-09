@@ -414,7 +414,7 @@ def visualize_environment():
     print("="*60)
     
     # 创建环境
-    from gym_ocean.envs import PathFollowingEnv
+    from gym_ocean.envs import TerrainFollowingEnv
     from gym_ocean.config import EnvironsConfig
     
     print("\n创建环境...")
@@ -471,9 +471,9 @@ def visualize_environment():
     
     from gym_ocean.config import Config
     
-    # 使用 expert 配置，获得复杂地形和障碍物
-    config = Config.from_yaml('path_following/curriculum/expert')
-    env = PathFollowingEnv(env_config=config, render_mode=None)
+    # 使用 benchmark 配置，获得复杂地形场景
+    config = Config.from_yaml('terrain_following/benchmarks/complex_no_obstacles')
+    env = TerrainFollowingEnv(env_config=config, render_mode=None)
     
     obs, info = env.reset(seed=42)
     

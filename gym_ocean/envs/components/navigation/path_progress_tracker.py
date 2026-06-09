@@ -11,6 +11,11 @@ PathProgressTracker — 路径进度追踪器。
 - progress 单调递增（AUV 只向前推进），天然防止 S 形路径跳段
 - 搜索范围基于物理（上一步 progress ± margin），不依赖离散 wp_idx
 - 航点通过判定 = progress >= us[i]，无额外状态
+
+使用边界：
+- search_ahead/search_behind 应覆盖单步最大位移加少量噪声；太小会投影失败，
+  太大可能在自交/回环路径上跳到错误段。
+- progress 是弧长参数，不是 [0,1] 归一化比例；需要比例时使用 progress/path.length。
 """
 
 from __future__ import annotations
@@ -117,7 +122,8 @@ class PathProgressTracker:
         """
         # --- 1. 搜索最近投影点（基于上一步 progress 的局部窗口） ---
         raw_progress = self._find_closest_progress(vehicle_position)
-        # 单调约束：progress 只增不减
+        # 单调约束：progress 只增不减。这样即使 AUV 短暂倒退或路径自交，
+        # 也不会把任务进度倒回上一段。
         self.progress = max(self.progress, raw_progress)
 
         # --- 2. 路径几何查询 ---
@@ -163,6 +169,8 @@ class PathProgressTracker:
             return self.progress
 
         pos = np.asarray(position)
+        # fminbound 在局部窗口内最小化欧氏距离平方。局部搜索比全局搜索更稳定，
+        # 尤其是 S 形/回环路径，能避免跨段投影。
         result = fminbound(
             lambda u: np.sum((self.path(u) - pos) ** 2), u_min, u_max, xtol=1e-6, maxfun=500
         )
@@ -177,6 +185,7 @@ class PathProgressTracker:
         us = self.path.us
         idx = 0
         for i in range(len(us)):
+            # 1m 容差让“接近航点”即可视为通过，避免数值优化投影永远差一点。
             if self.progress >= us[i] - 1.0:
                 idx = i
             else:
@@ -214,6 +223,7 @@ class PathProgressTracker:
     ) -> Tuple[float, float]:
         """Serret-Frenet 坐标系下的横向误差和高度误差。"""
         position_error = vehicle_position - path_position
+        # R_path 把路径切向朝向转成局部坐标系；y/z 分量分别代表横向和高度误差。
         R_path = Rzyx(0, path_pitch, path_heading)
         error_sf = R_path.T @ position_error
         return float(error_sf[1]), float(error_sf[2])
@@ -283,6 +293,8 @@ class PathProgressTracker:
         desired_heading: float,
         desired_pitch: float,
     ) -> Dict[str, float]:
+        # result 同时服务 reward、info 和调试图；保留 path_* 与 desired_*，
+        # 方便区分“路径本身朝向”和“LOS 修正后的目标朝向”。
         result = {
             "progress": self.progress,
             "cross_track_error": self.cross_track_error,

@@ -7,7 +7,10 @@
 公开 API：
     - generate_waypoints                    QPMI 路径航点（straight/curved/helix/random）
     - generate_terrain_following_waypoints  贴地 S 形航点
-    - generate_chain_waypoints             链式随机航点（点到点导航）
+    - generate_chain_waypoints              链式随机航点（点到点导航）
+
+注意：本文件只生成“候选航点几何”。如果任务还需要构建 QPMI 曲线、生成障碍物
+或记录 reference_length，由具体 env 或 PathGenerator 负责。
 """
 
 from __future__ import annotations
@@ -47,10 +50,12 @@ def generate_waypoints(
     """
     n_waypoints = max(n_waypoints, 3)
 
+    # depth_range 使用 NED-like z 值；这里容忍用户把上下界写反。
     min_depth, max_depth = depth_range
     if min_depth > max_depth:
         min_depth, max_depth = max_depth, min_depth
     if max_depth > 0:
+        # 航点不应高于水面，正 z 被压回 0 以下。
         max_depth = min(max_depth, 0)
     depth_range = (min_depth, max_depth)
 
@@ -65,6 +70,7 @@ def generate_waypoints(
         'curved': _generate_curved,
         'helix': _generate_helix,
     }
+    # 未知 mode 退回 random，便于 YAML 配置试验时不直接中断。
     fn = dispatch.get(mode, _generate_random)
     if mode == 'curved':
         return fn(rng, n_waypoints, depth_range, spread, start, complexity)
@@ -78,11 +84,13 @@ def _generate_random(
     spread: float,
     start: np.ndarray,
 ) -> np.ndarray:
+    """逐段随机采样航向/俯仰，生成整体向前推进的折线路径。"""
     min_depth, max_depth = depth_range
     waypoints = [start.copy()]
     segment_length = spread / max(n_waypoints - 1, 1)
 
     for i in range(n_waypoints - 1):
+        # 限制航向/俯仰随机范围，避免路径绕回或垂直变化过猛。
         azimuth = rng.uniform(-np.pi / 4, np.pi / 4)
         elevation = rng.uniform(-np.pi / 8, np.pi / 8)
         x = waypoints[i][0] + segment_length * np.cos(azimuth) * np.cos(elevation)
@@ -102,6 +110,7 @@ def _generate_curved(
     start: np.ndarray,
     complexity: str,
 ) -> np.ndarray:
+    """生成平滑曲线路径航点。"""
     min_depth, max_depth = depth_range
     curvature_scale = {'simple': 0.5, 'medium': 1.0, 'complex': 1.5}.get(complexity, 1.0)
     waypoints = []
@@ -109,12 +118,14 @@ def _generate_curved(
 
     for i in range(n_waypoints):
         t = i / max(n_waypoints - 1, 1)
+        # x 单调前进，y 由一阶/二阶正弦叠加形成曲率变化。
         x = start[0] + i * segment_length
         y_amplitude = curvature_scale * spread * 0.3
         y = start[1] + y_amplitude * np.sin(2 * np.pi * t)
         y += curvature_scale * spread * 0.1 * np.sin(4 * np.pi * t + np.pi / 4)
         y += rng.uniform(-spread * 0.02, spread * 0.02)
 
+        # z 在中段略有起伏，模拟深度变化但保持在 depth_range 内。
         z_mid = (min_depth + max_depth) / 2
         z_amplitude = (max_depth - min_depth) / 3
         z = z_mid + z_amplitude * np.sin(np.pi * t)
@@ -133,11 +144,13 @@ def _generate_straight(
     spread: float,
     start: np.ndarray,
 ) -> np.ndarray:
+    """生成起点到终点的线性插值航点。"""
     mid_depth = (depth_range[0] + depth_range[1]) / 2
     end = np.array([start[0] + spread, start[1], mid_depth])
     waypoints = []
     for i in range(n_waypoints):
         t = i / max(n_waypoints - 1, 1)
+        # 使用线性插值而不是只返回两个点，保证 QPMI 有足够控制点。
         waypoints.append(start * (1 - t) + end * t)
     return np.array(waypoints)
 
@@ -149,6 +162,7 @@ def _generate_helix(
     spread: float,
     start: np.ndarray,
 ) -> np.ndarray:
+    """生成螺旋型控制航点。"""
     min_depth, max_depth = depth_range
     waypoints = []
     radius = spread * 0.2
@@ -157,6 +171,7 @@ def _generate_helix(
     for i in range(n_waypoints):
         t = i / max(n_waypoints - 1, 1)
         angle = 2 * np.pi * t * 2
+        # x 方向持续推进，y 方向绕圈，z 从浅到深/深到浅线性变化。
         x = start[0] + i * pitch
         y = start[1] + radius * np.sin(angle)
         z = max_depth + (min_depth - max_depth) * t
@@ -209,10 +224,88 @@ def generate_terrain_following_waypoints(
     """
     n_waypoints = max(n_waypoints, 3)
 
+    # clearance_range 是相对海底的正距离，不是绝对 z。
     min_clearance, max_clearance = clearance_range
     if min_clearance > max_clearance:
         min_clearance, max_clearance = max_clearance, min_clearance
 
+    bounds = terrain.bounds
+    x_bounds = bounds['x']
+    y_bounds = bounds['y']
+
+    if start_position is not None:
+        # TerrainFollowingEnv 通常传入车辆出生点，使参考路径从当前位置附近开始。
+        start_x, start_y = start_position[0], start_position[1]
+    else:
+        margin = 10.0
+        start_x = x_bounds[0] + margin + spread * 0.1
+        y_center = (y_bounds[0] + y_bounds[1]) / 2
+        y_range = (y_bounds[1] - y_bounds[0]) * 0.3
+        start_y = y_center + rng.uniform(-y_range / 2, y_range / 2)
+
+    segment_length = spread / max(n_waypoints - 1, 1)
+    waypoints = []
+
+    for i in range(n_waypoints):
+        t = i / max(n_waypoints - 1, 1)
+
+        # 水平几何：x 单调推进，y 为 S 形基线叠加有限随机扰动。
+        x = start_x + i * segment_length
+        base_y_offset = y_amplitude * np.sin(2 * np.pi * t)
+        random_y_offset = randomness * y_amplitude * rng.uniform(-0.5, 0.5)
+        y = start_y + base_y_offset + random_y_offset
+
+        x = np.clip(x, x_bounds[0] + 5, x_bounds[1] - 5)
+        y = np.clip(y, y_bounds[0] + 5, y_bounds[1] - 5)
+
+        if current is not None and hasattr(current, 'is_safe_from_eddies'):
+            if not current.is_safe_from_eddies(np.array([x, y, 0.0]), eddy_safety_distance):
+                # 涡旋规避只在 y 方向尝试平移，避免破坏 x 方向进度。
+                for attempt in range(1, 11):
+                    offset = eddy_safety_distance * 0.5 * attempt
+                    for sign in (1.0, -1.0):
+                        y_cand = np.clip(
+                            y + offset * sign, y_bounds[0] + 5, y_bounds[1] - 5)
+                        if current.is_safe_from_eddies(
+                                np.array([x, y_cand, 0.0]), eddy_safety_distance):
+                            y = y_cand
+                            break
+                    else:
+                        continue
+                    break
+
+        seafloor_z = _get_max_seafloor_z_in_radius(terrain, x, y, safety_radius)
+        # 在 clearance_range 内平滑变化 clearance，让任务不是恒定高度直线。
+        clearance = min_clearance + (max_clearance - min_clearance) * (
+            0.5 + 0.5 * np.sin(2 * np.pi * t + rng.uniform(-0.5, 0.5))
+        )
+        z = seafloor_z + clearance
+        # 保留至少 2m 水面余量。
+        z = min(z, -2.0)
+
+        waypoints.append(np.array([x, y, z]))
+
+    return np.array(waypoints)
+
+
+def generate_terrain_following_xy_waypoints(
+    rng: np.random.Generator,
+    terrain,
+    *,
+    n_waypoints: int = 6,
+    spread: float = 100.0,
+    y_amplitude: float = 30.0,
+    randomness: float = 0.3,
+    start_position: Optional[Tuple[float, float, float]] = None,
+    current=None,
+    eddy_safety_distance: float = 30.0,
+) -> np.ndarray:
+    """生成地形跟踪 v2 使用的水平 XY 路线航点。
+
+    垂向目标由 ``terrain(x, y) + target_clearance`` 派生，XY 路线只负责
+    水平进度和横向误差，避免 3D 插值路径在复杂地形中穿入海床。
+    """
+    n_waypoints = max(n_waypoints, 2)
     bounds = terrain.bounds
     x_bounds = bounds['x']
     y_bounds = bounds['y']
@@ -231,7 +324,6 @@ def generate_terrain_following_waypoints(
 
     for i in range(n_waypoints):
         t = i / max(n_waypoints - 1, 1)
-
         x = start_x + i * segment_length
         base_y_offset = y_amplitude * np.sin(2 * np.pi * t)
         random_y_offset = randomness * y_amplitude * rng.uniform(-0.5, 0.5)
@@ -255,14 +347,7 @@ def generate_terrain_following_waypoints(
                         continue
                     break
 
-        seafloor_z = _get_max_seafloor_z_in_radius(terrain, x, y, safety_radius)
-        clearance = min_clearance + (max_clearance - min_clearance) * (
-            0.5 + 0.5 * np.sin(2 * np.pi * t + rng.uniform(-0.5, 0.5))
-        )
-        z = seafloor_z + clearance
-        z = min(z, -2.0)
-
-        waypoints.append(np.array([x, y, z]))
+        waypoints.append(np.array([x, y]))
 
     return np.array(waypoints)
 
@@ -274,7 +359,10 @@ def _get_max_seafloor_z_in_radius(
     radius: float,
     n_samples: int = 8,
 ) -> float:
-    """获取指定半径范围内最高海床点的 z 坐标。"""
+    """获取指定半径范围内最高海床点的 z 坐标。
+
+    使用最高海床而非中心点海床，可以给 AUV 半径/传感器噪声留出侧向安全余量。
+    """
     max_z = terrain.get_seafloor_z(x, y)
     for i in range(n_samples):
         angle = 2 * np.pi * i / n_samples
@@ -327,6 +415,7 @@ def generate_chain_waypoints(
     y_min, y_max = y_bounds
     z_min, z_max = depth_range
 
+    # 起点在安全边界内采样，后续航点以链式方式从前一个航点延伸。
     start = np.array([
         rng.uniform(x_min + margin, x_max - margin),
         rng.uniform(y_min + margin, y_max - margin),
@@ -334,6 +423,7 @@ def generate_chain_waypoints(
     ])
     if terrain is not None:
         seafloor_z = terrain.get_seafloor_z(start[0], start[1])
+        # 起点深度至少高出海底 terrain_clearance。
         start[2] = max(start[2], seafloor_z + terrain_clearance)
     start[2] = np.clip(start[2], z_min, z_max)
 
@@ -357,6 +447,7 @@ def generate_chain_waypoints(
         waypoints.append(wp)
         delta_xy = wp[:2] - prev[:2]
         if np.linalg.norm(delta_xy) > 1e-3:
+            # 下一段的航向采样会围绕 incoming_azimuth，形成转角约束。
             incoming_azimuth = float(np.arctan2(delta_xy[1], delta_xy[0]))
 
     return waypoints
@@ -381,6 +472,7 @@ def _sample_chain_waypoint(
     for _ in range(50):
         dist = rng.uniform(lo, hi)
         if incoming_azimuth is not None:
+            # 有前一段方向时，限制相邻航段转角，避免 180 度来回抖动。
             delta_az = rng.uniform(-max_turn_angle, max_turn_angle)
             azimuth = incoming_azimuth + delta_az
         else:
@@ -398,14 +490,17 @@ def _sample_chain_waypoint(
         if terrain is not None:
             seafloor_z = terrain.get_seafloor_z(x, y)
             if z < seafloor_z + terrain_clearance:
+                # 深度太低时抬升到安全 clearance。
                 z = seafloor_z + terrain_clearance
             if z > z_max:
+                # 抬升后超过水面/深度上界则放弃本次候选。
                 continue
         z = np.clip(z, z_min, z_max)
 
         if x_min + margin <= x <= x_max - margin and y_min + margin <= y <= y_max - margin:
             return np.array([x, y, z])
 
+    # 如果多次采样都失败，返回裁剪后的原位置，保证函数总能返回合法数组。
     return np.array([
         np.clip(prev[0], x_min + margin, x_max - margin),
         np.clip(prev[1], y_min + margin, y_max - margin),

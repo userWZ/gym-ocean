@@ -16,6 +16,7 @@ from .path_generator import PathGenerator
 from .waypoint_generator import (
     generate_waypoints,
     generate_terrain_following_waypoints,
+    generate_terrain_following_xy_waypoints,
     generate_chain_waypoints,
 )
 from .trajectory_generator import Trajectory, generate_trajectory, TrajectoryConfig
@@ -24,6 +25,7 @@ __all__ = [
     'PathGenerator',
     'generate_waypoints',
     'generate_terrain_following_waypoints',
+    'generate_terrain_following_xy_waypoints',
     'generate_chain_waypoints',
     'Trajectory',
     'generate_trajectory',

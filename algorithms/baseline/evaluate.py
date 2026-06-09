@@ -71,6 +71,11 @@ SCENARIO_GROUPS = {
         'docking/benchmarks/sac_terminal_v1',
         'docking/benchmarks/sac_terminal_v2',
     ],
+    'terrain_following': [
+        'terrain_following/default',
+        'terrain_following/benchmarks/complex_no_obstacles',
+        'terrain_following/benchmarks/stress_rough_clearance',
+    ],
 }
 
 ALGORITHMS = {
@@ -306,7 +311,7 @@ def main():
       --model results/.../best_model.zip \\
       --scenario terrain_following/default
 
-  # 评估 Docking smoke / terminal curriculum
+  # 评估 Docking smoke / terminal benchmarks
   python algorithms/baseline/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario-group docking
@@ -351,7 +356,7 @@ def main():
         '--scenario-group',
         type=str,
         choices=list(SCENARIO_GROUPS.keys()),
-        help='场景组 (core | docking)'
+        help='场景组 (core | docking | terrain_following)'
     )
     parser.add_argument(
         '--n-episodes',

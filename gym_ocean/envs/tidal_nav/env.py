@@ -6,13 +6,19 @@
 与 HoverEnv 的核心区别：
 - 不要求悬停，到达即成功
 - 能量效率奖励鼓励借洋流节省推力
-- 起点和目标点随机生成（支持课程学习）
+- 起点和目标点随机生成（支持难度参数化）
 
 观测空间 (~18 维)：
     [0:9]   vehicle_state              速度+姿态+角速度 (m/s, rad, rad/s)
     [9:11]  goal_dir_xy               目标水平方向单位向量
     [11]    goal_distance              目标距离 (m)
     [12:15] current_velocity           洋流速度 (NED m/s)
+
+实现要点：
+- 本任务不要求悬停；一旦距离小于 goal_threshold 即成功。
+- Reward 会读取 current_velocity_ned 与 goal_direction 的投影，用来奖励“借流”
+  或少用推力的路径选择。
+- 起点/目标点采样时会避开边界和海底，避免 reset 生成不可行动的 episode。
 """
 
 from __future__ import annotations
@@ -58,6 +64,7 @@ class TidalNavEnv(BaseAUVEnv):
 
         super().__init__(env_config=env_config, *args, **kwargs)
 
+        # goal_threshold 是成功半径；max_goal_distance 同时作为采样和观测距离上界。
         self._goal_threshold = self.task_config.goal_threshold
         self._max_goal_distance = self.task_config.max_goal_distance
         self._spawn_distance_range = tuple(self.task_config.spawn_distance_range)
@@ -66,6 +73,8 @@ class TidalNavEnv(BaseAUVEnv):
         self._init_dvl()
 
         reward_configs = self.env_config.reward_configs
+        # TidalNavReward 需要 goal_direction、goal_distance、current_velocity_ned
+        # 以及 vehicle_velocity_ned，这些都由 _update_task() 汇总进 state_dict。
         self.reward_model = TidalNavReward(
             progress_cfg=reward_configs.get("progress", {}),
             energy_cfg=reward_configs.get("energy_efficiency", {}),
@@ -75,6 +84,8 @@ class TidalNavEnv(BaseAUVEnv):
         )
 
         task_bounds = ObsBounds(
+            # 任务观测只包含水平 goal direction 和 goal distance；当前速度作为
+            # 通用 current 组件暴露，不在这里重复。
             low=np.array([-1.0, -1.0, 0.0], dtype=np.float32),
             high=np.array([1.0, 1.0, self._max_goal_distance], dtype=np.float32),
         )
@@ -101,6 +112,7 @@ class TidalNavEnv(BaseAUVEnv):
         if self._goal_position is not None and self._start_position is not None:
             delta = self._goal_position - self._start_position
             if np.linalg.norm(delta[:2]) > 1e-3:
+                # 起步朝向目标能降低随机探索难度；策略仍需根据海流和深度修正路径。
                 state[5] = float(np.arctan2(delta[1], delta[0]))  # 目标方位角
         return state
 
@@ -152,6 +164,8 @@ class TidalNavEnv(BaseAUVEnv):
             """在约束内采样一个合法位置，地形穿透时自动重试。"""
             for _ in range(50):
                 if hint_x is not None and radius is not None:
+                    # 目标点围绕起点按 spawn_distance_range 采样，保证任务难度
+                    # 与配置显式绑定。
                     dist = self.np_random.uniform(radius[0], radius[1])
                     angle = self.np_random.uniform(0, 2 * np.pi)
                     x = hint_x + dist * np.cos(angle)
@@ -167,6 +181,7 @@ class TidalNavEnv(BaseAUVEnv):
                 if self.terrain is not None:
                     seafloor_z = self.terrain.get_seafloor_z(x, y)
                     if z < seafloor_z + 5.0:
+                        # 给海底至少 5m 安全间隙，避免 reset 后立即触底。
                         z = seafloor_z + 5.0
                     if z > z_max:
                         continue
@@ -177,6 +192,7 @@ class TidalNavEnv(BaseAUVEnv):
 
             return np.array(
                 [
+                    # 兜底返回一个边界内位置，避免极端地形下 reset 直接失败。
                     np.clip(hint_x if hint_x else 0, x_min + margin, x_max - margin),
                     np.clip(hint_y if hint_y else 0, y_min + margin, y_max - margin),
                     (z_min + z_max) / 2,
@@ -219,6 +235,8 @@ class TidalNavEnv(BaseAUVEnv):
 
         reached = goal_distance <= self._goal_threshold
         if reached:
+            # _reached_goal 是回合内锁存状态，避免到达瞬间之后因数值积分离开阈值
+            # 而丢失成功事件。
             self._reached_goal = True
 
         # 当前 NED 洋流速度（用于 energy_efficiency 计算）
@@ -230,6 +248,7 @@ class TidalNavEnv(BaseAUVEnv):
             # 本任务以到目标距离作为 progress 标量
             "progress": goal_distance,
             "goal_distance": goal_distance,
+            # goal_direction 是 3D 单位向量，reward 可用它与当前/车辆速度做投影。
             "goal_direction": goal_dir,
             "reached_goal": reached,
             "current_velocity_ned": current_vel_ned,
@@ -241,10 +260,12 @@ class TidalNavEnv(BaseAUVEnv):
     # ------------------------------------------------------------------
 
     def _build_task_observation(self) -> list:
+        """构造水平目标方向和目标距离观测。"""
         pos = self.vehicle.position
         if self._goal_position is not None:
             delta = self._goal_position - pos
             dist = float(np.linalg.norm(delta))
+            # 策略只看水平目标方向；深度调节通过 vehicle_state 和地形/安全约束间接学习。
             dir_xy = delta[:2] / max(dist, 1e-6) if dist > 1e-6 else np.zeros(2)
         else:
             dir_xy = np.zeros(2)
@@ -276,6 +297,7 @@ class TidalNavEnv(BaseAUVEnv):
 
         for name, value in reward_components.items():
             if name in ("collision", "success"):
+                # 终局事件不受 rewards 开关过滤，避免配置漏写导致安全/成功信号消失。
                 weight = reward_weights.get(name, 1.0)
             elif name not in enabled_rewards:
                 weight = 0.0

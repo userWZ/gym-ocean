@@ -41,7 +41,6 @@ status: draft
 | PPO、SAC、TD3 到底差在哪 | 文章 | baseline configs、算法对比 |
 | 强化学习在机器人上为什么这么难落地 | 公众号/知乎 | 机器人控制、sim-to-real、任务约束 |
 | RL、模仿学习、传统控制分别适合什么问题 | 文章 | control demos、Residual-RL |
-| 课程学习真的能让复杂任务更容易吗 | 实验复盘 | curriculum configs、trainability reports |
 | Safe RL 解决的到底是什么安全问题 | 科普文章 | `algorithms/safe_rl/` |
 | Residual RL 为什么不是“给 PID 打补丁” | 研究解释 | `documents/residual_rl/` |
 | PINN 和 RL 结合有没有真实价值 | 研究判断 | `documents/pinn/` |

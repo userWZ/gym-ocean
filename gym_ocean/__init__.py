@@ -11,7 +11,7 @@ Gym-Ocean: 基于 Gymnasium 的水下航行器强化学习环境。
 - TargetTrackingEnv
 
 环境创建方式（推荐）：
-1. 统一工厂函数: gym_ocean.make('path_following/curriculum/beginner')
+1. 统一工厂函数: gym_ocean.make('terrain_following/default')
 2. Gymnasium 标准: gym.make('Ocean-PathFollowing-v0')
 3. 直接实例化: PathFollowingEnv(env_config=config)
 
@@ -19,7 +19,7 @@ Gym-Ocean: 基于 Gymnasium 的水下航行器强化学习环境。
     import gym_ocean
     
     # 从 YAML 配置创建环境（推荐）
-    env = gym_ocean.make('path_following/curriculum/beginner')
+    env = gym_ocean.make('terrain_following/default')
     env = gym_ocean.make('hover/default', render_mode='human')
     
     # 带配置覆盖
@@ -233,7 +233,7 @@ def make(config_or_name, render_mode=None, **overrides):
     这是创建 gym-ocean 环境的推荐方式，会根据配置自动选择正确的环境类。
     
     Args:
-        config_or_name: 配置名称字符串（如 'path_following/curriculum/beginner'）
+        config_or_name: 配置名称字符串（如 'terrain_following/default'）
                         或 Config 对象
         render_mode: 渲染模式 ('human', 'rgb_array', None)
         **overrides: 配置覆盖参数
@@ -245,7 +245,7 @@ def make(config_or_name, render_mode=None, **overrides):
         >>> import gym_ocean
         
         # 从 YAML 配置创建（推荐）
-        >>> env = gym_ocean.make('path_following/curriculum/beginner')
+        >>> env = gym_ocean.make('terrain_following/default')
         >>> env = gym_ocean.make('hover/default', render_mode='human')
         
         # 带配置覆盖
@@ -279,7 +279,7 @@ def make(config_or_name, render_mode=None, **overrides):
     # 确定任务类型
     task = config.task
     if task is None and config_name:
-        # 从配置路径推断：'path_following/curriculum/beginner' -> 'path_following'
+        # 从配置路径推断：'terrain_following/default' -> 'terrain_following'
         task = config_name.split('/')[0]
     
     if task is None:

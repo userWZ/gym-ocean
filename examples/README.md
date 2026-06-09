@@ -141,12 +141,12 @@ env.close()
 ### 3. 使用 YAML 配置
 
 ```python
-from gym_ocean import PathFollowingEnv
+from gym_ocean import TerrainFollowingEnv
 from gym_ocean.config import Config
 
-# 使用课程学习配置
-config = Config.from_yaml('path_following/curriculum/beginner')
-env = PathFollowingEnv(env_config=config)
+# 使用 YAML 预设配置
+config = Config.from_yaml('terrain_following/default')
+env = TerrainFollowingEnv(env_config=config)
 ```
 
 ### 4. 使用 Gymnasium API

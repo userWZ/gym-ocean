@@ -13,6 +13,12 @@ following FLS installations).
 Typical configurations:
     terrain_following: 3h × 6v beams, 60° h_fov, depression -5°~-50°, range 60m
     obstacle_avoidance: 8h × 3v beams, 120° h_fov, depression -30°~+30°, range 30m
+
+实现注意：
+- FLS 返回原始距离（m），不做 [0,1] 归一化；训练侧统一处理归一化。
+- terrain 交点通过离散 ray marching 近似，obstacle 交点通过几何对象的
+  ray_intersect() 精确/解析接口计算。
+- 如果 terrain 和 obstacle 都命中同一 beam，取最近距离。
 """
 
 from __future__ import annotations
@@ -56,7 +62,9 @@ class FLS:
 
     def __init__(self, config: Optional[FLSConfig] = None):
         self.config = config or FLSConfig()
+        # beam_dirs_body 固定不变，scan 时只需按车辆姿态旋到世界系。
         self._beam_dirs_body = self._compute_beam_directions()
+        # ray marching 的采样距离。n_ray_samples 越大，地形交点越准但越慢。
         self._sample_t = np.linspace(
             self.config.min_range, self.config.max_range, self.config.n_ray_samples
         )
@@ -113,6 +121,8 @@ class FLS:
         for h in h_angles:
             for v in v_angles:
                 cos_v = np.cos(v)
+                # body x 前向，body y 横向，body z 垂向；v 的符号直接决定 beam
+                # 是向上还是向下，不能取反。
                 dirs.append([np.cos(h) * cos_v, np.sin(h) * cos_v, np.sin(v)])
         return np.array(dirs, dtype=np.float64)
 
@@ -140,11 +150,13 @@ class FLS:
         """
         origin = np.asarray(vehicle_position, dtype=np.float64)
         R = _Rzyx(*vehicle_attitude)
+        # 将所有 beam 一次性旋到世界系，后续 terrain/obstacle 检测共用。
         beam_dirs_world = (R @ self._beam_dirs_body.T).T
 
         ranges = np.full(self.n_beams, self.config.max_range, dtype=np.float64)
 
         if terrain is not None:
+            # terrain 与 obstacle 都是 reflector；取每个 beam 的最小命中距离。
             terrain_ranges = self._cast_terrain(origin, beam_dirs_world, terrain)
             np.minimum(ranges, terrain_ranges, out=ranges)
 
@@ -153,6 +165,7 @@ class FLS:
             np.minimum(ranges, obstacle_ranges, out=ranges)
 
         if self.config.noise_std > 0 and np_random is not None:
+            # 噪声只在 env 传入 np_random 时启用，确保 reset(seed=) 可复现。
             noise = np_random.normal(0, self.config.noise_std, size=ranges.shape)
             ranges = np.clip(ranges + noise, self.config.min_range, self.config.max_range)
 
@@ -175,6 +188,7 @@ class FLS:
 
         points = origin[None, None, :] + sample_t[None, :, None] * beam_dirs[:, None, :]
 
+        # 一次性展开所有 beam×sample 查询 terrain，高度图接口若支持向量化会更快。
         xs = points[:, :, 0].ravel()
         ys = points[:, :, 1].ravel()
         terrain_z = terrain.get_seafloor_z(xs, ys)
@@ -185,6 +199,7 @@ class FLS:
         ranges = np.full(n_beams, self.config.max_range)
         hit_beams = np.any(below, axis=1)
         if np.any(hit_beams):
+            # argmax 在 bool 数组上返回第一个 True 的索引，即首次穿过海底的位置。
             first_hit_idx = np.argmax(below[hit_beams], axis=1)
             ranges[hit_beams] = sample_t[first_hit_idx]
 
@@ -204,6 +219,7 @@ class FLS:
             if not hasattr(obs, 'ray_intersect'):
                 continue
             for i in range(n_beams):
+                # 每个障碍物模型负责自己的几何交点；FLS 只做最近距离汇总。
                 t = obs.ray_intersect(origin, beam_dirs[i])
                 if t is not None and t < ranges[i]:
                     ranges[i] = t

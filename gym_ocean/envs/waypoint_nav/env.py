@@ -15,6 +15,11 @@
     [13:14] waypoint_progress          (当前索引/总数, 剩余/总数)
     [...]   current_velocity           洋流速度 (m/s, 如启用)
     [...]   energy_state               能量状态 (W, J, ratio, 如启用)
+
+实现约定：
+- waypoints[0] 是出生点/链条起点，第一步真正追踪的是 waypoints[1]。
+- wp_distance 表示“到达判定前”的当前目标距离，wp_direction 表示“索引推进后”
+  下一目标方向；这样刚越过一个航点时，奖励能看到刚到达，策略观测能立即指向下一点。
 """
 
 from __future__ import annotations
@@ -52,6 +57,8 @@ class WaypointNavEnv(BaseAUVEnv):
 
         super().__init__(env_config=env_config, *args, **kwargs)
 
+        # 航点任务不维护连续路径，只维护离散目标链。因此 max_leg_distance
+        # 既是采样约束，也是 observation_space 里 wp_distance 的物理上界。
         self._n_waypoints = self.task_config.n_waypoints
         self._wp_threshold = self.task_config.waypoint_threshold
         self._max_leg_distance = self.task_config.max_leg_distance
@@ -62,6 +69,8 @@ class WaypointNavEnv(BaseAUVEnv):
         self._init_dvl()
 
         reward_configs = self.env_config.reward_configs
+        # progress/proximity/waypoint_bonus 分开，便于诊断策略是“不靠近”
+        # 还是“靠近但不会稳定穿过阈值”。
         self.reward_model = WaypointNavReward(
             progress_cfg=reward_configs.get("progress", {}),
             waypoint_cfg=reward_configs.get("waypoint_bonus", {}),
@@ -72,6 +81,7 @@ class WaypointNavEnv(BaseAUVEnv):
         )
 
         task_bounds = ObsBounds(
+            # 任务观测顺序：wp_direction(3) + wp_distance(1) + progress(2)。
             low=np.array([-1.0, -1.0, -1.0, 0.0, 0.0, 0.0], dtype=np.float32),
             high=np.array([1.0, 1.0, 1.0, self._max_leg_distance, 1.0, 1.0], dtype=np.float32),
         )
@@ -82,6 +92,7 @@ class WaypointNavEnv(BaseAUVEnv):
         self._all_reached: bool = False
 
     def _on_reset_complete(self) -> None:
+        # 首帧 FLS 依赖车辆出生点和障碍物，需在 BaseAUVEnv reset 后半段补扫。
         if self.fls is not None:
             self._sonar_ranges = self.fls.scan(
                 self.vehicle.position,
@@ -99,6 +110,8 @@ class WaypointNavEnv(BaseAUVEnv):
         """从第一个航点附近出发，朝向第二个航点。"""
         state = np.zeros(12)
         if self.waypoints:
+            # waypoints[0] 作为出生点，避免第一步目标距离为 0 导致 reward
+            # 在 reset 后立即触发到达。
             state[0:3] = self.waypoints[0].copy()
             if len(self.waypoints) > 1:
                 delta = self.waypoints[1] - self.waypoints[0]
@@ -113,6 +126,7 @@ class WaypointNavEnv(BaseAUVEnv):
     # ------------------------------------------------------------------
 
     def _task_reset(self) -> Dict[str, Any]:
+        """生成本回合离散航点链，并重置索引状态。"""
         x_bounds = (-200.0, 200.0)
         y_bounds = (-200.0, 200.0)
         if self.bounds is not None:
@@ -129,6 +143,8 @@ class WaypointNavEnv(BaseAUVEnv):
             terrain=self.terrain,
         )
         self._current_wp_idx = 1
+        # _all_reached 只在最后一个航点通过后置 True；它是 terminated 的唯一
+        # 成功来源。
         self._all_reached = False
         self._sonar_ranges = None
         if self.fls is not None:
@@ -151,6 +167,7 @@ class WaypointNavEnv(BaseAUVEnv):
     def _update_task(self, base_state: Dict[str, Any]) -> Dict[str, Any]:
         """检查是否到达当前目标航点，到达则推进索引，返回任务状态。"""
         if self._all_reached or self._current_wp_idx >= len(self.waypoints):
+            # 已完成时保持零方向/零距离，避免观测出现上一目标残留。
             return {
                 "progress": 0.0,
                 "wp_distance": 0.0,
@@ -175,6 +192,8 @@ class WaypointNavEnv(BaseAUVEnv):
 
         wp_just_reached = wp_distance <= self._wp_threshold
         if wp_just_reached:
+            # 推进索引发生在返回 state 前；reward 可通过 wp_just_reached 发奖金，
+            # observation 则会指向推进后的新目标。
             self._current_wp_idx += 1
             if self._current_wp_idx >= len(self.waypoints):
                 self._all_reached = True
@@ -202,11 +221,13 @@ class WaypointNavEnv(BaseAUVEnv):
     # ------------------------------------------------------------------
 
     def _get_obstacle_generation_context(self) -> Dict[str, Any]:
+        # 障碍物生成器可用完整航点链避开关键航段或沿航段布障。
         return {
             "reference_points": np.asarray(self.waypoints) if self.waypoints else None,
         }
 
     def _build_task_observation(self) -> list:
+        """构造当前航点方向、距离和离散进度观测。"""
         pos = self.vehicle.position
         if not self._all_reached and self._current_wp_idx < len(self.waypoints):
             target = self.waypoints[self._current_wp_idx]
@@ -219,6 +240,8 @@ class WaypointNavEnv(BaseAUVEnv):
 
         n = len(self.waypoints)
         completed = min(self._current_wp_idx, n) / max(n, 1)
+        # completed/remaining 同时给出，是为了让简单策略也能直接感知
+        # “已经走到第几个阶段”和“还剩多少阶段”。
         return [
             np.array([dir_3d[0], dir_3d[1], dir_3d[2], dist], dtype=np.float32),
             np.array([completed, 1.0 - completed], dtype=np.float32),
@@ -247,6 +270,7 @@ class WaypointNavEnv(BaseAUVEnv):
 
         for name, value in reward_components.items():
             if name in ("collision", "success"):
+                # collision/success 是安全和终局事件，即使不在 rewards 列表里也保留。
                 weight = reward_weights.get(name, 1.0)
             elif name not in enabled_rewards:
                 weight = 0.0

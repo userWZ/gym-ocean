@@ -12,6 +12,10 @@
 - lawnmower: 锯齿形覆盖
 - sinusoidal: 正弦蛇形路径
 - straight: 等速直线（baseline）
+
+与路径跟踪不同，轨迹跟踪的参考点由“时间 t”决定，而不是由 AUV 在路径上的
+最近投影决定。因此 Trajectory 必须同时提供 position/velocity/acceleration，
+方便 reward、观测和期望姿态从同一时间参数获得一致参考。
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ class Trajectory:
         acc_fn: Callable[[float], np.ndarray],
         duration: float,
     ):
+        # 三个函数均应接受标量 t 并返回 3D numpy 向量；这里不关心具体轨迹类型。
         self._pos_fn = pos_fn
         self._vel_fn = vel_fn
         self._acc_fn = acc_fn
@@ -56,16 +61,19 @@ class Trajectory:
 
     def position(self, t: float) -> np.ndarray:
         """期望位置 p_d(t) → [x, y, z]。"""
+        # 所有查询都 clip 到有效时间区间，避免 episode 末尾越界采样。
         t = np.clip(t, 0, self._duration)
         return np.asarray(self._pos_fn(t), dtype=np.float64)
 
     def velocity(self, t: float) -> np.ndarray:
         """期望速度 v_d(t) → [vx, vy, vz]（世界系）。"""
+        # velocity 用于构造期望 heading/pitch，也是 tracking reward 的参考速度。
         t = np.clip(t, 0, self._duration)
         return np.asarray(self._vel_fn(t), dtype=np.float64)
 
     def acceleration(self, t: float) -> np.ndarray:
         """期望加速度 a_d(t) → [ax, ay, az]。"""
+        # 目前多数 env 不直接使用 acceleration，但保留接口便于控制器/PINN 扩展。
         t = np.clip(t, 0, self._duration)
         return np.asarray(self._acc_fn(t), dtype=np.float64)
 
@@ -77,6 +85,7 @@ class Trajectory:
         v = self.velocity(t)
         speed = np.linalg.norm(v)
         if speed < 1e-6:
+            # 速度退化时无法定义航向，返回零姿态作为稳定 fallback。
             return np.array([0.0, 0.0, 0.0])
         yaw = np.arctan2(v[1], v[0])
         pitch = np.arctan2(-v[2], np.sqrt(v[0] ** 2 + v[1] ** 2))
@@ -90,12 +99,14 @@ class Trajectory:
         return azimuth, elevation
 
     def is_complete(self, t: float) -> bool:
+        """判断时间参数是否到达轨迹终点。"""
         return t >= self._duration
 
     @property
     def length(self) -> float:
         """弧长（数值积分近似，带缓存）。"""
         if self._length is None:
+            # 采样频率随 duration 增长，保证长轨迹的弧长估计不会过粗。
             n = max(int(self._duration * 10), 100)
             ts = np.linspace(0, self._duration, n)
             pts = np.array([self.position(t) for t in ts])
@@ -125,11 +136,13 @@ class TrajectoryConfig:
 
     @classmethod
     def from_dict(cls, data) -> "TrajectoryConfig":
+        """从 dict/TrajectoryConfig/None 容错构造配置对象。"""
         if data is None:
             return cls()
         if isinstance(data, cls):
             return data
         if isinstance(data, dict):
+            # YAML 里可能包含额外字段；这里只保留 dataclass 已声明字段。
             known = {f.name for f in __import__("dataclasses").fields(cls)}
             return cls(**{k: v for k, v in data.items() if k in known})
         return cls()
@@ -165,6 +178,7 @@ def generate_trajectory(
         )
 
     if rng is None:
+        # 优先使用调用方传入的 env.np_random；缺省时才使用 config.seed。
         rng = np.random.default_rng(config.seed)
     return build_fn(config, rng, terrain)
 
@@ -190,12 +204,14 @@ def _build_helix(
     R = cfg.spread / 4
     z0, z1 = cfg.depth_range
     T = cfg.duration
+    # omega 由圈数和总时长决定，dz 是 z 方向常速度。
     omega = 2.0 * np.pi * cfg.n_laps / T
     dz = (z1 - z0) / T
 
     x0, y0, z_start = cfg.start_position or (0.0, 0.0, z0)
 
     def pos(t):
+        # z_start 使用 start_position 中的 z，而不是强制 depth_range[0]。
         return np.array(
             [
                 x0 + R * np.cos(omega * t),
@@ -246,6 +262,7 @@ def _build_figure8(
     a = cfg.spread / 3
     b = cfg.amplitude / 2 if cfg.amplitude > 0 else cfg.spread / 4
     T = cfg.duration
+    # x/y 频率比 1:2 形成水平 8 字，z 只做小幅同步摆动。
     omega = 2.0 * np.pi * cfg.n_laps / T
 
     x0, y0, z0 = cfg.start_position or (0.0, 0.0, np.mean(cfg.depth_range))
@@ -302,6 +319,7 @@ def _build_sinusoidal(
     T = cfg.duration
     x0, y0, z0 = cfg.start_position or (0.0, 0.0, np.mean(cfg.depth_range))
 
+    # spread/duration 决定 x 方向巡航速度；amplitude 决定横向摆幅。
     vx = cfg.spread / T
     A = cfg.amplitude
     omega = 2.0 * np.pi * cfg.n_laps / T
@@ -355,6 +373,7 @@ def _build_straight(
     """
     T = cfg.duration
     x0, y0, z0 = cfg.start_position or (0.0, 0.0, np.mean(cfg.depth_range))
+    # straight 可在 randomness>0 时随机朝向，便于 sanity 时测试不同 heading。
     heading = rng.uniform(0, 2 * np.pi) if cfg.randomness > 0 else 0.0
 
     vx = cfg.cruise_speed * np.cos(heading)
@@ -399,6 +418,7 @@ def _build_lawnmower(
     t_acc = 0.0
 
     for i in range(n_legs):
+        # 偶数腿向前、奇数腿向后，形成覆盖式往返扫描。
         y_off = y0 + i * leg_spacing
         if i % 2 == 0:
             sx, ex = x0, x0 + leg_length
@@ -411,18 +431,21 @@ def _build_lawnmower(
         t_acc += leg_dt
 
         if i < n_legs - 1:
+            # 转弯段简化为横向直线过渡，acceleration 返回 0，适合作为 RL 参考轨迹。
             turn_dt = leg_spacing / speed
             y_next = y0 + (i + 1) * leg_spacing
             segments.append(["turn", t_acc, t_acc + turn_dt, ex, ex, y_off, y_next, z_mean])
             t_acc += turn_dt
 
     T = cfg.duration
+    # 原始段时长由 cruise_speed 决定，再整体缩放到指定 duration。
     time_scale = T / t_acc if t_acc > 1e-9 else 1.0
     for seg in segments:
         seg[1] *= time_scale
         seg[2] *= time_scale
 
     def _find_segment(t):
+        # 查找当前 t 所在分段；闭区间容忍浮点误差。
         for seg in segments:
             if seg[0] == "leg":
                 _, ts, te, sx, ex, y, z = seg
@@ -441,6 +464,7 @@ def _build_lawnmower(
             frac = (t - ts) / max(te - ts, 1e-9)
             return np.array([sx + (ex - sx) * frac, y, z])
         else:
+            # turn 分段保持 x 不变，只改变 y。
             _, ts, te, x, _, y_from, y_to, z = seg
             frac = (t - ts) / max(te - ts, 1e-9)
             return np.array([x, y_from + (y_to - y_from) * frac, z])
@@ -452,6 +476,7 @@ def _build_lawnmower(
             dt = max(te - ts, 1e-9)
             return np.array([(ex - sx) / dt, 0.0, 0.0])
         else:
+            # 分段常速度模型，所以 acceleration 统一为零。
             _, ts, te, x, _, y_from, y_to, z = seg
             dt = max(te - ts, 1e-9)
             return np.array([0.0, (y_to - y_from) / dt, 0.0])

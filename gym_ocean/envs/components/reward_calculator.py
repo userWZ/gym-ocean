@@ -1,5 +1,12 @@
 """
-RewardCalculator - Handles reward computation for PathColav3d
+旧版通用 RewardCalculator。
+
+这个类保留给早期 PathColav3d/路径跟踪实验使用。新任务环境通常各自实现
+`<Task>Reward`，并由 BaseAUVEnv._compute_reward() 统一加权汇总。
+
+保留本文件的原因：
+- 兼容旧脚本和历史配置；
+- 提供一份“路径误差 + 进度 + 控制品质 + 稳定性”的基础奖励参考。
 """
 
 import numpy as np
@@ -34,6 +41,7 @@ class RewardCalculator:
                 - completion_bonus: 任务完成奖励
                 - accept_rad: 目标接受半径
         """
+        # 权重默认值偏向路径跟踪和航向对准，控制/姿态项只是弱正则。
         self.k_cross_track = config.get('k_cross_track', 1.0)
         self.k_heading = config.get('k_heading', 2.0)
         self.k_pitch = config.get('k_pitch', 2.0)
@@ -45,7 +53,7 @@ class RewardCalculator:
         self.completion_bonus = config.get('completion_bonus', 100.0)
         self.accept_rad = config.get('accept_rad', 5.0)
 
-        # 用于计算进度奖励
+        # 用于计算差分进度奖励；reset 时清零，避免跨 episode 泄漏。
         self.prev_prog = 0.0
 
     def reset(self):
@@ -74,23 +82,23 @@ class RewardCalculator:
         """
         reward_components = {}
 
-        # 1. 路径跟踪奖励
+        # 1. 路径跟踪奖励：主学习信号，包含误差惩罚和差分进度。
         reward_components['path_tracking'] = self.compute_path_tracking_reward(
             e, chi_error, upsilon_error, prog
         )
 
-        # 2. 任务完成奖励
+        # 2. 任务完成奖励：到达路径终点附近时给一次性 bonus。
         reward_components['completion'] = self.compute_completion_reward(vessel, path)
 
-        # 3. 控制品质奖励
+        # 3. 控制品质奖励：惩罚动作跳变和过大控制输入。
         reward_components['control_quality'] = self.compute_control_quality_reward(
             action, past_actions, energy_monitor
         )
 
-        # 4. 运动稳定性奖励
+        # 4. 运动稳定性奖励：限制 roll/pitch/yaw_rate 的异常震荡。
         reward_components['motion_stability'] = self.compute_motion_stability_reward(vessel)
 
-        # 计算总奖励
+        # 旧版接口直接在本类里求和；新版任务 reward 多返回组件，由 BaseAUVEnv 加权。
         step_reward = sum(reward_components.values())
 
         return step_reward, reward_components
@@ -108,16 +116,15 @@ class RewardCalculator:
         Returns:
             float: 路径跟踪奖励
         """
-        # 横向误差奖励
+        # 横向误差使用平方惩罚，误差越大负值增长越快。
         cross_track_reward = -(e**2) * self.k_cross_track
 
-        # 航向误差奖励
+        # 航向/俯仰误差单位为 rad，调用方负责 wrap 到稳定范围。
         heading_reward = -(chi_error**2) * self.k_heading
 
-        # 俯仰角误差奖励
         pitch_reward = -(upsilon_error**2) * self.k_pitch
 
-        # 路径进度奖励
+        # 只奖励正向进度，倒退不额外惩罚，避免局部调整时梯度过硬。
         if hasattr(self, 'prev_prog'):
             progress = max(0, prog - self.prev_prog)
             progress_reward = progress * self.k_progress
@@ -139,6 +146,7 @@ class RewardCalculator:
             float: 完成奖励
         """
         if path:
+            # path.get_endpoint() 是 QPMI 的终点；accept_rad 对应任务成功半径。
             distance_to_target = np.linalg.norm(path.get_endpoint() - vessel.position)
             if distance_to_target < self.accept_rad:
                 return self.completion_bonus
@@ -156,17 +164,17 @@ class RewardCalculator:
         Returns:
             float: 控制品质奖励
         """
-        # 控制平滑性奖励
+        # 控制平滑性：相邻动作的 L2 差，适合连续推进器动作空间。
         smoothness_reward = 0.0
         if len(past_actions) > 0:
             action_change = np.linalg.norm(action - past_actions[-1])
             smoothness_reward = -action_change * self.k_smoothness
 
-        # 控制效率奖励
+        # 控制效率：直接惩罚动作平方和，近似抑制推进器饱和。
         control_magnitude = np.sum(action**2)
         efficiency_reward = -control_magnitude * self.k_control_efficiency
 
-        # 能量效率奖励（可选）
+        # 如果启用 EnergyMonitor，则叠加物理功耗估计给出的能量项。
         energy_reward = 0.0
         if energy_monitor is not None:
             energy_reward = energy_monitor.calculate_energy_reward()
@@ -183,7 +191,7 @@ class RewardCalculator:
         Returns:
             float: 运动稳定性奖励
         """
-        # 姿态稳定性
+        # roll/pitch 过大通常意味着路径跟踪不稳；yaw_rate 抑制蛇形震荡。
         roll = vessel.roll
         pitch = vessel.pitch
         yaw_rate = vessel.angular_velocity[2]
@@ -212,7 +220,8 @@ class RewardCalculator:
         epsilon = 0.05
         epsilon_closeness = 0.05
 
-        # 计算传感器扫描角度
+        # sensor_readings 预期为归一化距离，越接近 1 表示越近/越危险。
+        # 中间光束权重更高，侧向/上下方权重较低。
         horizontal_angles = np.linspace(
             -sensor_span[0] / 2, sensor_span[0] / 2, sensor_suite[0]
         )
@@ -220,7 +229,7 @@ class RewardCalculator:
             -sensor_span[1] / 2, sensor_span[1] / 2, sensor_suite[1]
         )
 
-        # 对每个传感器方向计算惩罚
+        # 对每个传感器方向计算惩罚，并用 sensor_suite_correction 归一化光束权重。
         for i, horizontal_angle in enumerate(horizontal_angles):
             horizontal_factor = (1 - (abs(horizontal_angle) / horizontal_angles[-1]))
             for j, vertical_angle in enumerate(vertical_angles):

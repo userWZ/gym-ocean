@@ -1,3 +1,12 @@
+"""
+障碍物生成器。
+
+这个模块只负责“从配置生成一组可放置的障碍物”，不负责碰撞判断、
+FLS 回波计算或 episode 终止；这些分别由 obstacle model、传感器和
+TerminationTracker 处理。这样拆分后，任务环境在 reset 时只需要提供：
+边界、地形、出生点和任务参考几何，即可得到一组满足基本安全约束的障碍物。
+"""
+
 from typing import Any, Dict, List, Optional
 import numpy as np
 
@@ -8,11 +17,13 @@ __all__ = ["ObstacleGenerator"]
 
 
 class ObstacleGenerator:
-    """
-    生成环境障碍物。
+    """生成环境障碍物。
 
-    处理静态和移动障碍物的创建，确保它们
-    遵循地形边界且不与路径目标重叠。
+    主要职责：
+    1. 将 preset/count/custom_obstacles 解析成具体障碍物对象；
+    2. 按任务参考几何选择放置策略（随机、路径附近、目标附近）；
+    3. 根据地形和边界修正 z 坐标，避免球体穿透海底或浮出水面；
+    4. 过滤与起点、目标、已有障碍物过近的位置。
     """
 
     def generate(
@@ -49,21 +60,24 @@ class ObstacleGenerator:
         Returns:
             障碍物列表（MovingObstacle 或 Obstacle）
         """
+        # 优先使用 Gymnasium env 传入的 self.np_random，保证 reset(seed=...)
+        # 能控制障碍物布局；仅在单独调用生成器时才创建临时随机源。
         if rng is None:
             rng = np.random.default_rng()
 
-        # 如果提供了自定义障碍物，使用它们（优先）
+        # 自定义障碍物是最高优先级：用于复现实验场景或手工构造困难 case。
+        # 此路径仍会做地形修正，避免配置文件中给出的深度不合法。
         if config.custom_obstacles:
             obstacles = []
             for i, obs_def in enumerate(config.custom_obstacles):
                 pos = np.array(obs_def["position"])
                 radius = obs_def.get("radius", 5.0)
 
-                # 检查并调整自定义障碍物位置（如果需要）
+                # 自定义位置可能来自旧配置或手写 YAML，因此仍统一走地形约束。
                 if terrain is not None:
                     pos = self._adjust_obstacle_to_terrain(pos, radius, terrain, bounds)
 
-                # 支持自定义障碍物的运动模式
+                # moving 字段允许单个障碍物覆盖全局 config.moving。
                 if obs_def.get("moving", config.moving):
                     obstacle = self._create_moving_obstacle(
                         pos, radius, i, obs_def, config, bounds, rng
@@ -73,7 +87,7 @@ class ObstacleGenerator:
                 obstacles.append(obstacle)
             return obstacles
 
-        # 确定障碍物数量
+        # count 显式给出时覆盖 preset；preset 保持简单、可读，方便实验配置快速切换。
         if config.count is not None:
             n_obstacles = config.count
         else:
@@ -88,10 +102,11 @@ class ObstacleGenerator:
         if n_obstacles == 0:
             return []
 
-        # 计算移动障碍物数量
+        # moving_ratio 只决定前 n_moving 个成功采样的障碍物类型，不改变总数量。
         n_moving = int(n_obstacles * config.moving_ratio) if config.moving else 0
 
-        # 生成随机障碍物
+        # 采样可能因地形太浅或与关键点重叠而失败，因此给足尝试次数。
+        # 若失败次数耗尽，函数返回少量障碍物而不是强行放置非法障碍物。
         obstacles = []
         max_attempts = n_obstacles * 20
         obstacle_id = 0
@@ -100,7 +115,7 @@ class ObstacleGenerator:
             if len(obstacles) >= n_obstacles:
                 break
 
-            # 根据放置策略生成位置
+            # placement 决定先验采样区域；后续 overlap/terrain 检查仍会统一执行。
             if config.placement == "on_path" and reference_path is not None:
                 pos = self._generate_obstacle_on_path(reference_path, config, rng)
             elif config.placement == "around_goal" and reference_points is not None:
@@ -111,13 +126,13 @@ class ObstacleGenerator:
             # 生成半径
             radius = rng.uniform(config.radius_min, config.radius_max)
 
-            # 调整位置以满足地形约束
+            # 地形约束可能返回 None，表示该水平位置水深不足以容纳该半径。
             if terrain is not None:
                 pos = self._adjust_obstacle_to_terrain(pos, radius, terrain, bounds)
                 if pos is None:
                     continue
 
-            # 决定是否为移动障碍物
+            # 先生成移动障碍物，使 dense/sparse preset 中移动比例更稳定。
             is_moving = len(obstacles) < n_moving
 
             if is_moving:
@@ -127,7 +142,7 @@ class ObstacleGenerator:
             else:
                 obstacle = Obstacle(pos, radius, obstacle_id=obstacle_id)
 
-            # 检查重叠
+            # 这里做最终过滤，确保任务目标、出生点和已有障碍物都保留安全间隔。
             if not self._check_obstacle_overlap_extended(
                 obstacle,
                 obstacles,
@@ -147,12 +162,15 @@ class ObstacleGenerator:
         config: ObstacleConfig,
         rng: np.random.Generator,
     ):
-        """在路径附近生成障碍物位置。"""
-        # 沿路径的随机位置（中间部分）
+        """在路径中段附近生成障碍物位置。
+
+        只在 30%-70% 进度之间采样，避免一 reset 就把障碍物放在出生点附近，
+        也避免直接堵在终点导致任务不可达。
+        """
         u = rng.uniform(0.3, 0.7) * path.length
         path_pos = path(u)
 
-        # 路径偏移
+        # 横向偏移保持足够随机，垂直偏移较小，避免球体离参考路径太远。
         offset = rng.uniform(-15, 15, 3)
         offset[2] = rng.uniform(-5, 5)  # 较小的垂直偏移
 
@@ -164,7 +182,11 @@ class ObstacleGenerator:
         config: ObstacleConfig,
         rng: np.random.Generator,
     ) -> np.ndarray:
-        """在目标区域周围生成障碍物。"""
+        """在目标区域周围生成障碍物。
+
+        用于 docking/waypoint 等任务制造终端避障压力；最终仍由 overlap 检查
+        保证不会直接覆盖目标点。
+        """
         goal = waypoints[-1]
         distance = rng.uniform(10, 30)
         angle = rng.uniform(0, 2 * np.pi)
@@ -181,8 +203,8 @@ class ObstacleGenerator:
         bounds: BoundsConfig,
         rng: np.random.Generator,
     ) -> np.ndarray:
-        """使用边界生成随机障碍物位置。"""
-        # 使用计算出的边界
+        """使用任务边界生成随机障碍物位置。"""
+        # z 使用 operational_z_range，而不是裸 z_bounds，避免采到贴近水面/海底的区域。
         x_min, x_max = bounds.x_bounds
         y_min, y_max = bounds.y_bounds
         z_min, z_max = bounds.operational_z_range
@@ -200,11 +222,14 @@ class ObstacleGenerator:
         reference_points: Optional[np.ndarray],
     ) -> bool:
         """检查障碍物是否与现有障碍物或任务关键点重叠。"""
+        # 默认只保护最后一个 reference point（通常是目标/终点）。
+        # 起点保护在 _check_obstacle_overlap_extended 中处理。
         if reference_points is not None and len(reference_points) > 0:
             goal = reference_points[-1]
             if np.linalg.norm(goal - new_obstacle.position) < new_obstacle.radius + 10:
                 return True
 
+        # 球体之间保留 3m 额外间距，降低 FLS 回波和碰撞判定的边界抖动。
         for obs in existing:
             dist = np.linalg.norm(obs.position - new_obstacle.position)
             if dist < obs.radius + new_obstacle.radius + 3:
@@ -233,7 +258,7 @@ class ObstacleGenerator:
         - OSCILLATING: 浮标
         """
 
-        # 从自定义定义或随机选择运动模式
+        # 自定义配置可指定 pattern；未知字符串回退到随机游走，避免 reset 崩溃。
         pattern_str = obs_def.get("pattern", None)
 
         if pattern_str:
@@ -242,7 +267,7 @@ class ObstacleGenerator:
             except ValueError:
                 pattern = MovementPattern.RANDOM_WALK
         else:
-            # 随机选择运动模式（权重分配）
+            # 默认权重偏向 RANDOM_WALK / CURRENT_DRIFT，更贴近海洋动态障碍。
             patterns = [
                 (MovementPattern.RANDOM_WALK, 0.35),  # 鱼群
                 (MovementPattern.CURRENT_DRIFT, 0.30),  # 漂浮物
@@ -252,10 +277,10 @@ class ObstacleGenerator:
             weights = [p[1] for p in patterns]
             pattern = rng.choice([p[0] for p in patterns], p=weights)
 
-        # 速度范围
+        # speed 可为标量或向量；具体解释由各 movement pattern 决定。
         speed = obs_def.get("speed", rng.uniform(0.3, config.max_speed))
 
-        # 构建运动参数
+        # movement_params 直接透传给 MovingObstacle，用 setdefault 补齐缺省值。
         movement_params = obs_def.get("movement_params", {})
 
         if pattern == MovementPattern.RANDOM_WALK:
@@ -263,11 +288,11 @@ class ObstacleGenerator:
 
         elif pattern == MovementPattern.CURRENT_DRIFT:
             movement_params.setdefault("current_coupling", rng.uniform(0.6, 1.0))
-            # 小的基础漂移
+            # 即使没有洋流输入，也保留一点低速基础漂移。
             movement_params.setdefault("base_drift", rng.uniform(-0.1, 0.1, 3))
 
         elif pattern == MovementPattern.LINEAR:
-            # 随机方向
+            # 标量 speed 会被转换成随机方向的速度向量；z 分量缩小，避免频繁撞底/出水。
             if "velocity" not in obs_def:
                 direction = rng.standard_normal(3)
                 direction[2] *= 0.3  # 减少垂直运动
@@ -278,14 +303,14 @@ class ObstacleGenerator:
 
         elif pattern == MovementPattern.OSCILLATING:
             movement_params.setdefault("frequency", rng.uniform(0.1, 0.3))
-            # 振幅作为速度
+            # 对振荡模式，velocity 字段实际作为位移振幅使用。
             if not isinstance(speed, np.ndarray):
                 amplitude = rng.uniform(2, 8)
                 speed = np.array([amplitude, 0, amplitude * 0.3])
 
         elif pattern == MovementPattern.WAYPOINT_PATH:
             if "waypoints" not in movement_params:
-                # 生成简单的来回路径
+                # 没有显式路径时，围绕当前位置生成一条短的往返路径。
                 offset = rng.uniform(30, 60)
                 direction = rng.standard_normal(2)
                 direction = direction / np.linalg.norm(direction)
@@ -314,28 +339,26 @@ class ObstacleGenerator:
         bounds: BoundsConfig,
         seafloor_margin: float = 2.0,
     ) -> Optional[np.ndarray]:
-        """
-        调整障碍物位置以确保不穿透地形。
-        """
+        """调整障碍物位置以确保球体不穿透地形，也不高出水面。"""
         x, y, z = pos
 
-        # 获取该位置的海底深度
+        # NED-like 坐标中 z 通常为负，seafloor_z 更深；这里按项目约定使用
+        # terrain.get_seafloor_z 返回的可通航下边界。
         seafloor_z = terrain.get_seafloor_z(x, y)
 
-        # 障碍物底部不能低于海底 + margin
+        # 球体底部距离海床至少 seafloor_margin；因此中心 z 下界要加 radius。
         min_z = seafloor_z + radius + seafloor_margin
 
-        # 障碍物顶部不能高于水面
+        # bounds.z_max 通常接近水面，中心还要留出 radius + surface_margin。
         max_z = bounds.z_max - radius - bounds.surface_margin
 
-        # 如果无法放置（水太浅），返回 None
+        # 水体空间容不下该球体时，不降半径，直接让上层重新采样。
         if min_z > max_z:
             return None
 
-        # 如果当前位置太深，抬升
+        # 只修正 z，不改 x/y；水平位置合法性由 bounds 和采样策略保证。
         if z < min_z:
             z = min_z
-        # 如果当前位置太浅，降低
         elif z > max_z:
             z = max_z
 
@@ -350,12 +373,12 @@ class ObstacleGenerator:
         spawn_position: Optional[np.ndarray],
         terrain: Any,
     ) -> bool:
-        """
-        扩展的障碍物重叠检查，包括出生点检查。
-        """
+        """扩展的障碍物重叠检查，包括出生点检查。"""
         if self._check_obstacle_overlap(new_obstacle, existing, reference_path, reference_points):
             return True
 
+        # spawn_position 优先于 reference_points[0]，因为部分任务会在 reset 后
+        # 对车辆初始位置做额外扰动，二者不一定完全一致。
         if spawn_position is not None:
             dist_to_spawn = np.linalg.norm(np.asarray(spawn_position) - new_obstacle.position)
             if dist_to_spawn < new_obstacle.radius + 5:

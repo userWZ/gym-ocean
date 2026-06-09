@@ -27,21 +27,21 @@ class TrajectoryTrackingReward:
         tc = tracking_cfg or {}
         ac = attitude_cfg or {}
 
-        # tracking
+        # tracking：位置误差、速度误差和航向误差共同构成主反馈。
         self.k_position = tc.get("k_position", 2.0)
         self.k_velocity = tc.get("k_velocity", 0.5)
         self.k_heading = tc.get("k_heading", 1.0)
         self.position_scale = tc.get("position_scale", 10.0)
         self.velocity_scale = tc.get("velocity_scale", 2.0)
 
-        # time_progress
+        # time_progress：轨迹是时间参数化的，因此鼓励时间进度单调前进。
         self.k_time_progress = tc.get("k_time_progress", 5.0)
 
-        # attitude
+        # attitude：弱惩罚 roll/pitch，避免 agent 用不稳定姿态换取短期位置误差。
         self.k_roll = ac.get("k_roll", 0.5)
         self.k_stability = ac.get("k_stability", 0.3)
 
-        # completion / collision
+        # completion / collision：终止类事件的稀疏奖励。
         self.completion_bonus = tc.get("completion_bonus", 50.0)
         self.collision_penalty = tc.get("collision_penalty", -20.0)
 
@@ -49,6 +49,7 @@ class TrajectoryTrackingReward:
         self._prev_time_progress: float = 0.0
 
     def reset(self) -> None:
+        """重置上一时刻 time_progress，避免跨 episode 的差分奖励泄漏。"""
         self._prev_time_progress = 0.0
 
     def compute(
@@ -75,6 +76,7 @@ class TrajectoryTrackingReward:
         components["attitude"] = self._compute_attitude(state_dict)
 
         # 4. completion / collision
+        # 只有“时间到终点”和“终点姿态/位置满足要求”同时满足才给 completion。
         if state_dict.get("trajectory_complete", False) and state_dict.get(
             "terminal_goal_reached", False
         ):
@@ -90,23 +92,29 @@ class TrajectoryTrackingReward:
         return components
 
     def _compute_tracking(self, s: Dict[str, Any]) -> float:
+        """计算轨迹误差项。"""
         pos_err = s.get("position_error_magnitude", 0.0)
         vel_err = s.get("velocity_error_magnitude", 0.0)
         heading_err = abs(s.get("heading_error", 0.0))
 
+        # tanh 将大误差压到有限范围，避免初期偏离太远时 reward 爆炸。
         r_pos = -self.k_position * np.tanh(pos_err / self.position_scale)
         r_vel = -self.k_velocity * np.tanh(vel_err / self.velocity_scale)
+        # cos(e)-1 在 e=0 时为 0，偏离越大越负，天然有角度周期性。
         r_head = self.k_heading * (np.cos(heading_err) - 1.0)
 
         return float(r_pos + r_vel + r_head)
 
     def _compute_time_progress(self, s: Dict[str, Any]) -> float:
+        """计算时间进度差分奖励。"""
         tp = s.get("time_progress", 0.0)
         delta = tp - self._prev_time_progress
         self._prev_time_progress = tp
+        # 防止异常回退时间带来负奖励；轨迹时间由 env 控制，理论上单调。
         return float(self.k_time_progress * max(delta, 0.0))
 
     def _compute_attitude(self, s: Dict[str, Any]) -> float:
+        """姿态稳定正则。"""
         roll = abs(s.get("roll", 0.0))
         pitch = abs(s.get("pitch", 0.0))
         return float(-self.k_roll * (roll**2) - self.k_stability * (pitch**2))

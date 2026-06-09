@@ -10,6 +10,10 @@
 2. LOS 制导律计算 desired_heading, desired_pitch
 3. heading_error / pitch_error 是相对 LOS 修正方向（不是轨迹切线）
    —— 给 DRL agent 提供"应该往哪转才能回到轨迹上"的直接信号
+
+与 PathProgressTracker 不同的是，这里没有“投影搜索”和“单调 progress”：
+reference state 完全由当前时间 t 决定，因此 position_error/velocity_error 保留
+世界系 3D 向量，供 reward 判断是否按时到达。
 """
 
 from __future__ import annotations
@@ -86,6 +90,7 @@ class TrajectoryTracker:
         desired_vel = trajectory.velocity(t)
         chi_traj, upsilon_traj = trajectory.get_direction_angles(t)
 
+        # 时间轨迹要求同时匹配位置和速度；只贴近轨迹点但速度反向也应被惩罚。
         self.position_error = vehicle_position - desired_pos
         self.velocity_error = vehicle_velocity_world - desired_vel
 
@@ -109,6 +114,7 @@ class TrajectoryTracker:
         self.pitch_error = ssa(vehicle_attitude[1] - desired_pitch)
 
         if self.enable_speed_control:
+            # 速度控制只看水平速度模长，避免 heave 速度干扰 cruise speed 误差。
             forward_speed = np.linalg.norm(vehicle_velocity_world[:2])
             self.speed_error = self.cruise_speed - forward_speed
 
@@ -134,6 +140,7 @@ class TrajectoryTracker:
     ) -> Tuple[float, float]:
         """在 Serret-Frenet 路径坐标系下分解位置误差。"""
         error_world = vehicle_position - traj_position
+        # 轨迹切线方向定义局部坐标系，y/z 分量分别是横向和垂向偏差。
         R_path = Rzyx(0, traj_pitch, traj_heading)
         error_path_frame = R_path.T @ error_world
 
@@ -149,6 +156,8 @@ class TrajectoryTracker:
         altitude_error: float,
     ) -> Tuple[float, float]:
         """LOS 制导律（与 PathFollower._compute_guidance 完全相同）。"""
+        # cross_track 为正时，期望航向向负方向修正；altitude_error 直接进入
+        # pitch 修正，使 AUV 朝参考轨迹的垂向误差方向回归。
         chi_correction = np.arctan2(-cross_track_error, self.lookahead_distance)
         desired_heading = traj_heading + chi_correction
 

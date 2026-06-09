@@ -6,6 +6,11 @@ Auto thrust controller component.
 并将 agent 输出的低维动作扩展为完整动作向量。
 
 支持任意 action_dim 的 vehicle（鱼雷型 3D、全驱动 6D 等）。
+
+使用场景：
+- MANUAL: 策略直接输出车辆完整动作。
+- AUTO: 低层 PI 控制器接管 auto_channels（通常是 surge thrust），策略只学习
+  舵/升降舵等剩余通道。BaseAUVEnv 会把策略动作交给 augment_action() 补全。
 """
 
 from typing import Any, Dict, List, Optional
@@ -46,6 +51,7 @@ class AutoThrustController:
 
         self._auto_channels: List[int] = auto_channels if auto_channels is not None else [0]
         self._full_dim = full_dim
+        # agent_channels 是策略实际输出的通道；动作空间维度由它决定。
         self._agent_channels: List[int] = [
             i for i in range(full_dim) if i not in self._auto_channels
         ]
@@ -64,10 +70,12 @@ class AutoThrustController:
     def compute_thrust(self, vehicle: Any) -> float:
         """通过 PI 控制器计算推力指令以维持巡航速度。"""
         if hasattr(vehicle, 'relative_velocity'):
+            # 使用 relative_velocity[0]，让巡航速度控制针对相对水速度而非地速。
             current_speed = vehicle.relative_velocity[0]
         else:
             current_speed = 0.0
 
+        # 误差按经验尺度 2 m/s 归一化，避免 PI 输入过大导致 thrust 长期饱和。
         u_error = np.clip((self.cruise_speed - current_speed) / 2.0, -1.0, 1.0)
         self._last_u_error = u_error
 
@@ -105,6 +113,7 @@ class AutoThrustController:
 
         full_action = np.zeros(self._full_dim, dtype=np.float32)
         for ch in self._auto_channels:
+            # 多个 auto channel 共享同一 thrust 值；若未来需要差异控制，可在这里扩展。
             full_action[ch] = thrust
         for dst, src in zip(self._agent_channels, range(expected_agent_dim)):
             full_action[dst] = action[src]

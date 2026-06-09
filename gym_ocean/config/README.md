@@ -27,14 +27,14 @@ config/
 import gym_ocean
 
 # 从 YAML 配置创建环境
-env = gym_ocean.make('path_following/curriculum/beginner')
+env = gym_ocean.make('terrain_following/default')
 
 # 手动加载配置
 from gym_ocean.config import Config
-from gym_ocean.envs import PathFollowingEnv
+from gym_ocean.envs import TerrainFollowingEnv
 
-config = Config.from_yaml('path_following/curriculum/beginner')
-env = PathFollowingEnv(env_config=config)
+config = Config.from_yaml('terrain_following/default')
+env = TerrainFollowingEnv(env_config=config)
 ```
 
 ## 配置组合规则

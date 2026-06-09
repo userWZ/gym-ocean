@@ -209,11 +209,19 @@ class DockingReward:
 
 
 class DockingRewardV4(DockingReward):
-    """Docking reward v4 with explicit terminal readiness and overspeed guard."""
+    """Docking reward v4。
+
+    在基础 DockingReward 的距离/对齐/速度/走廊/接触奖励上，额外加入：
+    - terminal_readiness: 进入终端区域前的综合准备度；
+    - terminal_brake: 接近漏斗时提前减速；
+    - terminal_attitude/lateral: 近距姿态和横向偏移约束；
+    - contact_overspeed_guard: 在可对接区域内速度过快时强惩罚。
+    """
 
     def __init__(self, *args, config: Dict[str, Any] | None = None, **kwargs):
         super().__init__(*args, **kwargs)
         cfg = config or {}
+        # 这些权重只影响 v4 额外 terminal shaping，不改变父类已有 reward 分量。
         self.readiness_weight = float(cfg.get("readiness_weight", 8.0))
         self.brake_weight = float(cfg.get("brake_weight", 2.0))
         self.overspeed_guard_weight = float(cfg.get("overspeed_guard_weight", 1.2))
@@ -223,6 +231,7 @@ class DockingRewardV4(DockingReward):
     def compute(
         self, state_dict: Dict[str, Any], action: np.ndarray
     ) -> tuple[float, Dict[str, float]]:
+        # 先计算父类基础奖励，再叠加终端 shaping。
         reward, info = super().compute(state_dict, action)
 
         distance = state_dict.get("docking_distance", self.max_distance)
@@ -234,8 +243,10 @@ class DockingRewardV4(DockingReward):
 
         dock_dist = max(self.docking_distance_threshold, 1e-6)
         near_limit = 3.0 * dock_dist
+        # near_scale 在接近 docking zone 时趋近 1，远离时快速衰减。
         near_scale = float(np.exp(-max(distance - dock_dist, 0.0) / dock_dist))
 
+        # readiness 是四个 [0,1] 子分数的乘积：任一关键条件不满足，总准备度就低。
         position_score = float(np.clip(1.0 - distance / near_limit, 0.0, 1.0))
         alignment_score = float(
             np.clip(1.0 - alignment / max(2.0 * self.alignment_threshold, 1e-6), 0.0, 1.0)
@@ -264,7 +275,7 @@ class DockingRewardV4(DockingReward):
         info["terminal_readiness"] = position_score * alignment_score * speed_score * cone_score
 
         if distance < near_limit:
-            # Ask the policy to start braking before the exact contact boundary.
+            # 在精确接触边界之前就要求策略开始刹车，避免高速冲进成功区域。
             distance_ratio = float(np.clip(distance / near_limit, 0.0, 1.0))
             target_speed = self.max_contact_velocity * (0.75 + 0.25 * distance_ratio)
             overspeed = max(0.0, contact_speed - target_speed) / max(
@@ -277,11 +288,13 @@ class DockingRewardV4(DockingReward):
             roll = float(attitude[0]) if hasattr(attitude, "__len__") and len(attitude) > 0 else 0.0
             pitch = float(attitude[1]) if hasattr(attitude, "__len__") and len(attitude) > 1 else 0.0
             attitude_error = np.sqrt(roll**2 + pitch**2)
+            # 近距时 roll/pitch 越大越难进入漏斗，惩罚随 near_scale 增强。
             r_attitude = -self.attitude_weight * near_scale * (attitude_error / 0.5) ** 2
             reward += r_attitude
             info["r_terminal_attitude"] = r_attitude
 
             lateral_ratio = min(abs(lateral_offset) / max(self.funnel_half_width, 1e-6), 2.0)
+            # lateral_offset 超过入口半宽会快速变成强负反馈。
             r_lateral = -self.lateral_weight * near_scale * lateral_ratio**2
             reward += r_lateral
             info["r_terminal_lateral"] = r_lateral
@@ -291,6 +304,7 @@ class DockingRewardV4(DockingReward):
             and alignment <= self.alignment_threshold
         )
         if in_dock_zone and contact_speed > self.max_contact_velocity:
+            # 成功区域内速度过快不允许“带病成功”，使用 guard 覆盖潜在接触奖励。
             overspeed_ratio = (contact_speed - self.max_contact_velocity) / max(
                 self.max_contact_velocity, 1e-6
             )

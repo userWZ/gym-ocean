@@ -551,7 +551,7 @@ class TestDockingEnv:
 
     @pytest.mark.unit
     def test_terminal_difficulty_initializes_near_dock(self):
-        """测试 terminal curriculum 只缩小初始化分布，不改变成功阈值。"""
+        """测试 terminal benchmark 只缩小初始化分布，不改变成功阈值。"""
         from gym_ocean.config import Config
         from gym_ocean.envs import DockingEnv
 

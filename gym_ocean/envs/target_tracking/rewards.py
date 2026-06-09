@@ -33,13 +33,16 @@ class TargetTrackingReward:
         bearing_cfg = bearing_cfg or {}
         visibility_cfg = visibility_cfg or {}
 
+        # 距离带追踪：distance_error 是“当前距离 - 期望跟踪距离”的误差。
         self.distance_sigma = range_cfg.get('distance_sigma', 4.0)
         self.relative_speed_sigma = range_cfg.get('relative_speed_sigma', 1.0)
         self.max_distance = max_distance
 
+        # bearing 对齐分别约束水平/垂直测角，来自 USBL/目标状态估计。
         self.azimuth_sigma = bearing_cfg.get('azimuth_sigma', np.deg2rad(18.0))
         self.elevation_sigma = bearing_cfg.get('elevation_sigma', np.deg2rad(12.0))
 
+        # 可见性项奖励持续探测目标；质量越高奖励越高，丢失目标直接惩罚。
         self.visible_bonus = visibility_cfg.get('visible_bonus', 0.5)
         self.quality_weight = visibility_cfg.get('quality_weight', 0.5)
         self.lost_penalty = visibility_cfg.get('lost_penalty', -1.0)
@@ -51,6 +54,7 @@ class TargetTrackingReward:
         self._last_action: Optional[np.ndarray] = None
 
     def reset(self) -> None:
+        """重置动作平滑度缓存。"""
         self._last_action = None
 
     def compute(
@@ -62,6 +66,7 @@ class TargetTrackingReward:
         reward_components: Dict[str, float] = {}
         info: Dict[str, float] = {}
 
+        # state_dict 由 TargetTrackingEnv._update_task 写入，缺省值保守取大误差。
         distance_error = float(state_dict.get('distance_error', self.max_distance))
         distance_to_target = float(state_dict.get('distance_to_target', self.max_distance))
         relative_speed = float(state_dict.get('relative_speed', self.relative_speed_sigma))
@@ -70,21 +75,25 @@ class TargetTrackingReward:
         target_quality = float(state_dict.get('target_quality', 0.0))
         target_detected = bool(state_dict.get('target_detected', False))
 
+        # 距离误差使用高斯核，减 0.5 后形成大致 [-0.5, 0.5] 的中心化信号。
         range_score = np.exp(-(distance_error ** 2) / (2 * self.distance_sigma ** 2))
         reward_components['range_tracking'] = float(range_score - 0.5)
         info['distance_error'] = distance_error
         info['distance_to_target'] = distance_to_target
 
+        # 方位/俯仰都对齐时 bearing_alignment 接近 +0.5。
         az_score = np.exp(-(azimuth_error ** 2) / (2 * self.azimuth_sigma ** 2))
         el_score = np.exp(-(elevation_error ** 2) / (2 * self.elevation_sigma ** 2))
         reward_components['bearing_alignment'] = float(0.5 * (az_score + el_score) - 0.5)
         info['azimuth_error'] = azimuth_error
         info['elevation_error'] = elevation_error
 
+        # relative_speed 越接近 0，说明 AUV 与目标相对速度匹配越好。
         speed_score = np.exp(-(relative_speed ** 2) / (2 * self.relative_speed_sigma ** 2))
         reward_components['speed_matching'] = float(speed_score - 0.5)
         info['relative_speed'] = relative_speed
 
+        # USBL/目标可见性失败时，即使距离误差暂时小，也不应继续奖励。
         if target_detected:
             reward_components['visibility'] = float(
                 self.visible_bonus + self.quality_weight * target_quality
@@ -93,6 +102,7 @@ class TargetTrackingReward:
             reward_components['visibility'] = float(self.lost_penalty)
         info['target_quality'] = target_quality
 
+        # 平滑度直接使用动作差分；外层权重可调节它在总 reward 中的影响。
         if self._last_action is not None:
             action_change = float(np.linalg.norm(action - self._last_action))
             reward_components['smoothness'] = -action_change
@@ -102,12 +112,14 @@ class TargetTrackingReward:
         info['action_change'] = action_change
 
         if energy_monitor is not None:
+            # 功率越大惩罚越大，权重较小，避免压制追踪主目标。
             reward_components['energy'] = -self.energy_weight * float(
                 energy_monitor.get_current_power()
             )
         else:
             reward_components['energy'] = 0.0
 
+        # target_collision 表示靠得过近撞到追踪目标，也按安全事件处理。
         if (
             state_dict.get('collided', False)
             or state_dict.get('seafloor_collision', False)
@@ -118,6 +130,7 @@ class TargetTrackingReward:
             reward_components['collision'] = 0.0
 
         reward_components['success'] = (
+            # tracking_success 由 env 的连续稳定计数判定，而不是单步误差。
             self.success_bonus if state_dict.get('tracking_success', False) else 0.0
         )
 

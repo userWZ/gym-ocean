@@ -2,6 +2,12 @@
 终止原因追踪器
 
 提供统一的 AUV 任务失败/成功原因追踪机制。
+
+设计原则：
+- 第一个终止/截断原因胜出。一旦 reason 不再是 NOT_TERMINATED，后续检查不会覆盖，
+  避免同一步同时碰撞/越界时原因被低优先级检查改写。
+- terminated 表示任务成功自然结束；truncated 表示失败、超时或安全守卫触发。
+- details 存放可序列化诊断字段，最终进入 env.step() 的 info["termination"]。
 """
 
 from enum import Enum
@@ -92,6 +98,7 @@ class TerminationInfo:
     # 详细信息
     step_count: int = 0
     details: Dict[str, Any] = field(default_factory=dict)
+    # details 不限制 schema，由各任务/检查函数写入最有诊断价值的字段。
 
     @property
     def done(self) -> bool:
@@ -188,6 +195,7 @@ class TerminationTracker:
         Returns: 是否发生碰撞
         """
         if self._reason != TerminationReason.NOT_TERMINATED:
+            # 已经有原因时保持锁定，防止后续通用检查覆盖更具体的任务原因。
             return self._truncated
 
         # 海底碰撞（更具体的原因，优先匹配）

@@ -5,9 +5,9 @@ from __future__ import annotations
 统一的 DRL 训练脚本
 
 功能：
-- 支持单场景、场景组、课程学习训练
+- 支持单场景和场景组训练
 - 支持 PPO/SAC/TD3/DDPG 算法
-- 支持模型迁移学习
+- 支持从预训练模型继续训练
 - 支持从 YAML 配置文件加载超参数
 - 支持多 GPU 训练配置
 
@@ -18,9 +18,6 @@ Usage:
     # 训练场景组
     python algorithms/baseline/train.py --scenario-group core
     python algorithms/baseline/train.py --scenario-group docking
-
-    # Docking terminal curriculum（带模型迁移）
-    python algorithms/baseline/train.py --scenario-group docking --curriculum-transfer
 
     # 使用配置文件
     python algorithms/baseline/train.py --scenario-group core --config configs/ppo.yaml
@@ -92,21 +89,28 @@ SCENARIO_GROUPS = {
         'trajectory_tracking/default',
         'waypoint_nav/default',
     ],
-    # Docking SAC smoke / terminal curriculum
+    # Docking SAC smoke / terminal benchmark
     'docking': [
         'docking/benchmarks/sac_easy_v1',
         'docking/benchmarks/sac_terminal_v1',
         'docking/benchmarks/sac_terminal_v2',
     ],
+    'terrain_following': [
+        'terrain_following/default',
+        'terrain_following/benchmarks/complex_no_obstacles',
+        'terrain_following/benchmarks/stress_rough_clearance',
+    ],
 }
 
 
 # ==============================================================================
-# 课程学习步数建议
+# 场景训练步数建议
 # ==============================================================================
 
-CURRICULUM_TIMESTEPS = {
-    'terrain_following/default': 200_000,
+SCENARIO_TIMESTEPS = {
+    'terrain_following/default': 500_000,
+    'terrain_following/benchmarks/complex_no_obstacles': 800_000,
+    'terrain_following/benchmarks/stress_rough_clearance': 1_200_000,
     'docking/default': 200_000,
     'docking/benchmarks/sac_easy_v1': 200_000,
     'docking/benchmarks/sac_terminal_v1': 150_000,
@@ -301,7 +305,7 @@ def train_single_scenario(
     seed: int = 42,
     pretrained_model: Optional[str] = None,
     config: Optional[Dict] = None,
-    curriculum_lr: float = 1e-4,
+    pretrained_lr: Optional[float] = None,
     verbose: bool = True,
     progress_bar: bool = False,
 ) -> tuple[str, str]:
@@ -316,7 +320,7 @@ def train_single_scenario(
         seed: Random seed
         pretrained_model: Path to pretrained model for transfer learning
         config: Custom hyperparameter config
-        curriculum_lr: Learning rate for curriculum transfer (smaller to protect learned knowledge)
+        pretrained_lr: Optional learning rate used when loading a pretrained model
         verbose: Print training info
         progress_bar: Enable stable-baselines3 progress bar
     
@@ -326,9 +330,9 @@ def train_single_scenario(
     # Get algorithm kwargs
     algo_kwargs = get_algo_kwargs(algo, config)
     
-    # Adjust learning rate for curriculum transfer
-    if pretrained_model:
-        algo_kwargs['learning_rate'] = curriculum_lr
+    # Optionally adjust learning rate when continuing from a pretrained model.
+    if pretrained_model and pretrained_lr is not None:
+        algo_kwargs['learning_rate'] = pretrained_lr
     
     # Create results directory with hierarchical structure
     # e.g., docking/benchmarks/sac_terminal_v2
@@ -503,8 +507,6 @@ def train_scenario_group(
     n_envs: int = 8,
     seed: int = 42,
     config: Optional[Dict] = None,
-    curriculum_transfer: bool = False,
-    curriculum_lr: float = 1e-4,
     use_recommended_timesteps: bool = False,
     continue_on_error: bool = False,
     progress_bar: bool = False,
@@ -519,8 +521,6 @@ def train_scenario_group(
         n_envs: Number of parallel environments
         seed: Random seed
         config: Custom hyperparameter config
-        curriculum_transfer: Enable model transfer between stages
-        curriculum_lr: Learning rate for curriculum transfer
         use_recommended_timesteps: Use recommended timesteps for each scenario
         continue_on_error: Continue to next scenario if one fails
         progress_bar: Enable stable-baselines3 progress bar
@@ -538,40 +538,31 @@ def train_scenario_group(
     print(f"\n{'='*70}")
     print(f"批量训练场景组: {scenario_group}")
     print(f"包含 {len(scenarios)} 个场景")
-    if curriculum_transfer:
-        print(f"🎓 课程学习模式: 启用模型迁移")
-        print(f"   迁移学习率: {curriculum_lr}")
     if use_recommended_timesteps:
         print(f"📊 使用推荐训练步数")
     print(f"{'='*70}\n")
     
     results = {}
-    previous_model_path = None
     
     for i, scenario in enumerate(scenarios, 1):
         print(f"\n\n{'#'*70}")
         print(f"# 场景 {i}/{len(scenarios)}: {scenario}")
-        if curriculum_transfer and previous_model_path:
-            print(f"# 🔄 继承自: {Path(previous_model_path).parent.name}")
         print(f"{'#'*70}\n")
         
         # Determine timesteps
-        if use_recommended_timesteps and scenario in CURRICULUM_TIMESTEPS:
-            scenario_timesteps = CURRICULUM_TIMESTEPS[scenario]
+        if use_recommended_timesteps and scenario in SCENARIO_TIMESTEPS:
+            scenario_timesteps = SCENARIO_TIMESTEPS[scenario]
         else:
             scenario_timesteps = total_timesteps
         
         try:
-            pretrained = previous_model_path if curriculum_transfer else None
             result_dir, best_model = train_single_scenario(
                 scenario=scenario,
                 algo=algo,
                 total_timesteps=scenario_timesteps,
                 n_envs=n_envs,
                 seed=seed,
-                pretrained_model=pretrained,
                 config=config,
-                curriculum_lr=curriculum_lr,
                 progress_bar=progress_bar,
             )
             results[scenario] = {
@@ -580,10 +571,6 @@ def train_scenario_group(
                 'model': best_model,
                 'timesteps': scenario_timesteps,
             }
-            
-            # Update model path for next stage
-            if curriculum_transfer:
-                previous_model_path = best_model
                 
         except Exception as e:
             print(f"\n❌ 场景 {scenario} 训练失败: {e}")
@@ -603,10 +590,6 @@ def train_scenario_group(
         if result['status'] == 'success':
             print(f"   📁 模型: {result.get('model', 'N/A')}")
             print(f"   📊 步数: {result.get('timesteps', 'N/A'):,}")
-    
-    if curriculum_transfer and previous_model_path:
-        print(f"\n🎓 课程学习完成!")
-        print(f"   最终模型: {previous_model_path}")
     
     # 输出评估命令
     print(f"\n📋 评估命令（可直接复制执行）:")
@@ -646,17 +629,14 @@ def main():
   # 训练场景组
   python algorithms/baseline/train.py --scenario-group core
 
-  # Docking terminal curriculum（带模型迁移，使用推荐步数）
-  python algorithms/baseline/train.py --scenario-group docking \\
-      --curriculum-transfer --use-recommended-timesteps
-
   # 从预训练模型继续训练
   python algorithms/baseline/train.py --scenario docking/benchmarks/sac_terminal_v2 \\
       --pretrained results/.../best_model.zip
 
 可用场景组:
-  core    - 当前保留的核心任务 default 预设
-  docking - Docking SAC smoke / terminal curriculum 预设
+  core              - 当前保留的核心任务 default 预设
+  docking           - Docking SAC smoke / terminal benchmark 预设
+  terrain_following - Terrain-following v2 main benchmark 预设
         """
     )
     
@@ -696,15 +676,7 @@ def main():
         help='随机种子 (默认: 42)'
     )
     
-    # 课程学习参数
-    parser.add_argument(
-        '--curriculum-transfer', action='store_true',
-        help='启用课程学习模型迁移'
-    )
-    parser.add_argument(
-        '--curriculum-lr', type=float, default=1e-4,
-        help='课程学习迁移时的学习率 (默认: 1e-4)'
-    )
+    # 场景步数参数
     parser.add_argument(
         '--use-recommended-timesteps', action='store_true',
         help='使用每个场景的推荐训练步数'
@@ -714,6 +686,10 @@ def main():
     parser.add_argument(
         '--pretrained', type=str,
         help='预训练模型路径'
+    )
+    parser.add_argument(
+        '--pretrained-lr', type=float, default=None,
+        help='从预训练模型继续训练时使用的学习率'
     )
     
     # 其他参数
@@ -739,7 +715,7 @@ def main():
         for group, scenarios in SCENARIO_GROUPS.items():
             print(f"\n{group}:")
             for s in scenarios:
-                timesteps = CURRICULUM_TIMESTEPS.get(s, args.timesteps)
+                timesteps = SCENARIO_TIMESTEPS.get(s, args.timesteps)
                 print(f"    - {s} ({timesteps:,} 步)")
         print()
         return
@@ -764,8 +740,6 @@ def main():
             n_envs=args.n_envs,
             seed=args.seed,
             config=config,
-            curriculum_transfer=args.curriculum_transfer,
-            curriculum_lr=args.curriculum_lr,
             use_recommended_timesteps=args.use_recommended_timesteps,
             continue_on_error=args.continue_on_error,
             progress_bar=args.progress_bar,
@@ -779,7 +753,7 @@ def main():
             seed=args.seed,
             pretrained_model=args.pretrained,
             config=config,
-            curriculum_lr=args.curriculum_lr,
+            pretrained_lr=args.pretrained_lr,
             progress_bar=args.progress_bar,
         )
 

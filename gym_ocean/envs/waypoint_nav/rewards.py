@@ -36,6 +36,7 @@ class WaypointNavReward:
         waypoint_cfg = waypoint_cfg or {}
         proximity_cfg = proximity_cfg or {}
 
+        # progress 相关参数：差分距离 + 时间惩罚，构成最稳定的密集信号。
         self.time_penalty = progress_cfg.get("time_penalty", -0.01)
         self.per_waypoint_bonus = waypoint_cfg.get("per_waypoint", 50.0)
         self.all_reached_bonus = waypoint_cfg.get("all_reached", 200.0)
@@ -49,10 +50,12 @@ class WaypointNavReward:
         self.waypoint_threshold = waypoint_threshold
         self.max_leg_distance = max_leg_distance
 
+        # _last_distance 在每个航点切换后清空，下一步重新建立差分基准。
         self._last_distance: Optional[float] = None
         self._last_action: Optional[np.ndarray] = None
 
     def reset(self) -> None:
+        """重置跨步缓存。"""
         self._last_distance = None
         self._last_action = None
 
@@ -65,6 +68,7 @@ class WaypointNavReward:
         reward_components: Dict[str, float] = {}
         info: Dict[str, float] = {}
 
+        # wp_distance 是到“当前航点”的距离，不是到最终目标的距离。
         wp_distance = float(state_dict.get("wp_distance", self.max_leg_distance))
         wp_just_reached = state_dict.get("wp_just_reached", False)
         all_reached = state_dict.get("all_reached", False)
@@ -73,6 +77,7 @@ class WaypointNavReward:
         if self._last_distance is None:
             self._last_distance = wp_distance
 
+        # 距离减少为正进度；clip 防止单步异常跳变主导总奖励。
         progress = self._last_distance - wp_distance
         r_progress = progress + self.time_penalty
 
@@ -86,6 +91,7 @@ class WaypointNavReward:
         r_wp = 0.0
         if wp_just_reached:
             r_wp = self.per_waypoint_bonus
+            # 切换到下一个航点后，下一步应以新航点距离作为差分起点。
             self._last_distance = None
         reward_components["waypoint_bonus"] = r_wp
 
@@ -116,14 +122,17 @@ class WaypointNavReward:
             wp_xy_distance = np.linalg.norm(wp_dir[:2])
 
             if wp_distance > 1e-6:
+                # approach_speed 为速度在航点方向上的投影；负值表示远离航点。
                 approach_speed = float(np.dot(vel, wp_dir / wp_distance))
 
             if wp_xy_distance > 1e-6:
+                # 只用水平航向评估 yaw 对齐，深度控制交给速度/姿态项。
                 yaw = float(attitude[2]) if hasattr(attitude, "__len__") else 0.0
                 heading = np.array([np.cos(yaw), np.sin(yaw)])
                 wp_dir_xy = wp_dir[:2] / wp_xy_distance
                 alignment = float(np.dot(heading, wp_dir_xy))
 
+        # 对齐奖励用 speed_ratio 门控，避免静止但朝向正确也拿高分。
         speed_ratio = np.clip(approach_speed / max(self.speed_target, 0.1), 0.0, 1.0)
         r_heading = alignment * speed_ratio * self.heading_align_scale
         reward_components["heading_align"] = r_heading

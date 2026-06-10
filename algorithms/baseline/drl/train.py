@@ -698,27 +698,28 @@ def main():
     
     # 算法参数
     parser.add_argument(
-        '--algo', type=str, default='ppo',
+        '--algo', type=str, default=None,
         choices=list(ALGORITHMS.keys()),
-        help='强化学习算法 (默认: ppo)'
+        help='强化学习算法 (默认: ppo；config 中 algorithm 字段也可指定)'
     )
     parser.add_argument(
         '--config', type=str,
-        help='超参数配置文件路径 (YAML)'
+        help='配置文件路径 (YAML)。可自包含 scenario/algorithm/total_timesteps/'
+             'n_envs/seed 及超参；CLI 显式参数优先级更高'
     )
     
-    # 训练参数
+    # 训练参数（默认 None，便于区分“用户未传”与“用 config / 内置默认”）
     parser.add_argument(
-        '--timesteps', type=int, default=200_000,
-        help='每个场景的总训练步数 (默认: 200000)'
+        '--timesteps', type=int, default=None,
+        help='每个场景的总训练步数 (默认: config.total_timesteps 或 200000)'
     )
     parser.add_argument(
-        '--n-envs', type=int, default=32,
-        help='并行环境数量 (默认: 32, 建议设为 CPU 核数)'
+        '--n-envs', type=int, default=None,
+        help='并行环境数量 (默认: config.n_envs 或 32)'
     )
     parser.add_argument(
-        '--seed', type=int, default=42,
-        help='随机种子 (默认: 42)'
+        '--seed', type=int, default=None,
+        help='随机种子 (默认: config.seed 或 42)'
     )
     
     # 场景步数参数
@@ -760,30 +761,47 @@ def main():
         for group, scenarios in SCENARIO_GROUPS.items():
             print(f"\n{group}:")
             for s in scenarios:
-                timesteps = SCENARIO_TIMESTEPS.get(s, args.timesteps)
+                timesteps = SCENARIO_TIMESTEPS.get(s, args.timesteps or 200_000)
                 print(f"    - {s} ({timesteps:,} 步)")
         print()
         return
-    
-    # Validate arguments
-    if not args.scenario and not args.scenario_group:
-        parser.print_help()
-        print("\n错误: 必须指定 --scenario 或 --scenario-group")
-        sys.exit(1)
     
     # Load config if provided
     config = None
     if args.config:
         config = load_config(args.config)
-    
+
+    # 解析有效参数：CLI 显式值 > config 字段 > 内置默认。
+    cfg = config or {}
+    scenario = args.scenario or cfg.get('scenario')
+    algo = (args.algo or cfg.get('algorithm') or 'ppo').lower()
+    total_timesteps = (
+        args.timesteps if args.timesteps is not None
+        else int(cfg.get('total_timesteps', 200_000))
+    )
+    n_envs = (
+        args.n_envs if args.n_envs is not None
+        else int(cfg.get('n_envs', 32))
+    )
+    seed = args.seed if args.seed is not None else int(cfg.get('seed', 42))
+
+    # Validate arguments
+    if not scenario and not args.scenario_group:
+        parser.print_help()
+        print("\n错误: 必须指定 --scenario / --scenario-group，或在 --config 中提供 scenario")
+        sys.exit(1)
+    if algo not in ALGORITHMS:
+        print(f"\n错误: 未知算法 '{algo}'，可选: {list(ALGORITHMS.keys())}")
+        sys.exit(1)
+
     # Train
     if args.scenario_group:
         train_scenario_group(
             scenario_group=args.scenario_group,
-            algo=args.algo,
-            total_timesteps=args.timesteps,
-            n_envs=args.n_envs,
-            seed=args.seed,
+            algo=algo,
+            total_timesteps=total_timesteps,
+            n_envs=n_envs,
+            seed=seed,
             config=config,
             use_recommended_timesteps=args.use_recommended_timesteps,
             continue_on_error=args.continue_on_error,
@@ -791,11 +809,11 @@ def main():
         )
     else:
         train_single_scenario(
-            scenario=args.scenario,
-            algo=args.algo,
-            total_timesteps=args.timesteps,
-            n_envs=args.n_envs,
-            seed=args.seed,
+            scenario=scenario,
+            algo=algo,
+            total_timesteps=total_timesteps,
+            n_envs=n_envs,
+            seed=seed,
             pretrained_model=args.pretrained,
             config=config,
             pretrained_lr=args.pretrained_lr,

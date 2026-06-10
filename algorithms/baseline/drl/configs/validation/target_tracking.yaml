@@ -1,0 +1,36 @@
+# target_tracking 深度验证配置（自包含）
+# 用途：观测重构 + drl/ 重组后，对该环境做一轮端到端深度训练验证。
+# train.py 直接读取 scenario/algorithm/total_timesteps/n_envs/seed，CLI 同名参数可覆盖。
+scenario: target_tracking/default
+algorithm: PPO
+total_timesteps: 500000
+n_envs: 8
+seed: 42
+
+# 观测/奖励归一化（环境只输出原始物理量，训练侧必须归一化）
+normalize_obs: true
+normalize_reward: false
+clip_obs: 10.0
+clip_reward: 10.0
+
+# PPO 超参
+policy: MlpPolicy
+learning_rate: 0.0003
+n_steps: 2048
+batch_size: 256
+n_epochs: 10
+gamma: 0.99
+gae_lambda: 0.95
+clip_range: 0.2
+ent_coef: 0.01
+vf_coef: 0.5
+max_grad_norm: 0.5
+policy_kwargs:
+  net_arch:
+    pi: [256, 256]
+    vf: [256, 256]
+
+# 评估 / 保存频率
+save_freq: 50000
+eval_freq: 10000
+n_eval_episodes: 10

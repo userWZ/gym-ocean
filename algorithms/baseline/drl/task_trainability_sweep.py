@@ -22,11 +22,12 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 import numpy as np
 import yaml
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-OUTPUT_ROOT = Path(__file__).parent / "output"
-RESULT_ROOT = Path(__file__).parent / "result"
+# 产物仍落在 algorithms/baseline/ 下（parents[1]），与 AGENTS.md 约定一致。
+OUTPUT_ROOT = Path(__file__).resolve().parents[1] / "output"
+RESULT_ROOT = Path(__file__).resolve().parents[1] / "result"
 
 from stable_baselines3 import PPO, SAC
 from stable_baselines3.common.callbacks import EvalCallback

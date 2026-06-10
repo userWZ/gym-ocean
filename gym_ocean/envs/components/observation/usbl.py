@@ -43,10 +43,15 @@ class USBL:
 
     @property
     def observation_bounds(self) -> ObsBounds:
-        """USBL 观测 4D 的物理范围：[range(m), azimuth(rad), elevation(rad), quality]。"""
+        """USBL 观测 4D 的范围：[range(m), azimuth(rad), elevation(rad), quality]。
+
+        range 严格非负但无可靠硬上界（raw 物理量）→ [0, +inf)；
+        azimuth/elevation 是角度 → 保留 [-pi, pi] / [-pi/2, pi/2]；
+        quality ∈ [0, 1] 由构造保证 → 保留。
+        """
         return ObsBounds(
             low=np.array([0.0, -np.pi, -np.pi / 2, 0.0], dtype=np.float32),
-            high=np.array([self.config.max_range, np.pi, np.pi / 2, 1.0], dtype=np.float32),
+            high=np.array([np.inf, np.pi, np.pi / 2, 1.0], dtype=np.float32),
         )
 
     @property

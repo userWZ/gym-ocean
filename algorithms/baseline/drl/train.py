@@ -13,21 +13,21 @@ from __future__ import annotations
 
 Usage:
     # 训练单个场景
-    python algorithms/baseline/train.py --scenario terrain_following/default
+    python algorithms/baseline/drl/train.py --scenario terrain_following/default
 
     # 训练场景组
-    python algorithms/baseline/train.py --scenario-group core
-    python algorithms/baseline/train.py --scenario-group docking
+    python algorithms/baseline/drl/train.py --scenario-group core
+    python algorithms/baseline/drl/train.py --scenario-group docking
 
     # 使用配置文件
-    python algorithms/baseline/train.py --scenario-group core --config configs/ppo.yaml
+    python algorithms/baseline/drl/train.py --scenario-group core --config algorithms/baseline/drl/configs/ppo.yaml
 
     # 从预训练模型继续训练
-    python algorithms/baseline/train.py --scenario docking/benchmarks/sac_terminal_v2 \\
+    python algorithms/baseline/drl/train.py --scenario docking/benchmarks/sac_terminal_v2 \\
         --pretrained results/.../best_model.zip
 
     # 快速测试训练
-    python algorithms/baseline/train.py --scenario terrain_following/default \\
+    python algorithms/baseline/drl/train.py --scenario terrain_following/default \\
         --timesteps 10000 --n-envs 2
 """
 
@@ -40,16 +40,18 @@ from typing import Dict, Optional, Any
 import yaml
 import numpy as np
 
-# Add project root to path
-project_root = Path(__file__).parent.parent.parent
+# Add project root to path（drl/ 在 algorithms/baseline/ 下，repo root 为 parents[3]）
+project_root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(project_root))
 
-OUTPUT_ROOT = Path(__file__).parent / 'output'
-RESULT_ROOT = Path(__file__).parent / 'result'
+# 产物仍落在 algorithms/baseline/ 下（parents[1]），与 AGENTS.md 的 <method>/output 约定一致。
+OUTPUT_ROOT = Path(__file__).resolve().parents[1] / 'output'
+RESULT_ROOT = Path(__file__).resolve().parents[1] / 'result'
 
 from stable_baselines3 import DDPG, PPO, SAC, TD3
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 from stable_baselines3.common.callbacks import (
+    BaseCallback,
     EvalCallback,
     CheckpointCallback,
     CallbackList,
@@ -252,6 +254,28 @@ def maybe_wrap_vec_normalize(train_env, eval_env, config: Optional[Dict], gamma:
     return train_env, eval_env
 
 
+class SaveVecNormalizeCallback(BaseCallback):
+    """在 EvalCallback 找到新 best_model 时，同步保存当时的 VecNormalize 统计。
+
+    作为 ``EvalCallback(callback_on_new_best=...)`` 使用：每次刷新 best_model 时，
+    把 *当前训练步* 的 ``obs_rms`` / ``ret_rms`` 落盘，确保 ``vec_normalize.pkl``
+    与 ``best_model.zip`` 的归一化统计时点严格一致（否则 best_model 配的是训练
+    结束时的统计，离线评估会有偏差）。
+    """
+
+    def __init__(self, save_path: str, verbose: int = 0):
+        super().__init__(verbose)
+        self.save_path = save_path
+
+    def _on_step(self) -> bool:
+        vec_env = self.model.get_vec_normalize_env()
+        if vec_env is not None:
+            vec_env.save(self.save_path)
+            if self.verbose:
+                print(f"  [VecNormalize] 已随 best_model 保存统计: {self.save_path}")
+        return True
+
+
 # ==============================================================================
 # 配置加载
 # ==============================================================================
@@ -418,6 +442,15 @@ def train_single_scenario(
     save_freq = config.get('save_freq', 50000) if config else 50000
     n_eval_episodes = config.get('n_eval_episodes', 5) if config else 5
     
+    # 在刷新 best_model 时同步保存当时的 VecNormalize 统计到 vec_normalize.pkl，
+    # 使其与 best_model.zip（evaluate.py 默认评估对象）时点一致。
+    save_vecnorm_callback = None
+    if isinstance(train_env, VecNormalize):
+        save_vecnorm_callback = SaveVecNormalizeCallback(
+            str(results_dir / 'vec_normalize.pkl'),
+            verbose=1 if verbose else 0,
+        )
+
     eval_callback = EvalCallback(
         eval_env,
         best_model_save_path=str(results_dir),
@@ -426,6 +459,7 @@ def train_single_scenario(
         n_eval_episodes=n_eval_episodes,
         deterministic=True,
         render=False,
+        callback_on_new_best=save_vecnorm_callback,
     )
     
     checkpoint_callback = CheckpointCallback(
@@ -449,13 +483,24 @@ def train_single_scenario(
     # Save final model
     final_model_path = results_dir / 'final_model'
     model.save(str(final_model_path))
+
+    # 归一化统计落盘契约：
+    #   - vec_normalize.pkl       ↔ best_model.zip（由 SaveVecNormalizeCallback 在
+    #                               找到新 best 时写入，时点与 best_model 一致）
+    #   - vec_normalize_final.pkl ↔ final_model.zip（训练结束时的最终统计）
+    # 若整个训练没有产出 best_model（eval 从未触发/未刷新），best_model_path 会
+    # 回退到 final_model，此时把最终统计也写到 vec_normalize.pkl，保证 evaluate.py
+    # 默认加载到的统计与被评估的模型一致。
+    vec_normalize_path = results_dir / 'vec_normalize.pkl'
     if isinstance(train_env, VecNormalize):
-        train_env.save(str(results_dir / 'vec_normalize.pkl'))
-    
+        train_env.save(str(results_dir / 'vec_normalize_final.pkl'))
+
     # Determine best model path
     best_model_path = results_dir / 'best_model.zip'
     if not best_model_path.exists():
         best_model_path = final_model_path
+        if isinstance(train_env, VecNormalize):
+            train_env.save(str(vec_normalize_path))
     
     # Cleanup
     train_env.close()
@@ -480,7 +525,7 @@ def train_single_scenario(
         # 评估命令
         eval_output_dir = RESULT_ROOT / scenario_parent / results_dir.name
         print(f"\n# 评估模型（5个episode，保存图片）")
-        print(f"python algorithms/baseline/evaluate.py \\")
+        print(f"python algorithms/baseline/drl/evaluate.py \\")
         print(f"    --model {results_dir}/best_model.zip \\")
         print(f"    --scenario {scenario} \\")
         print(f"    --n-episodes 5 \\")
@@ -489,7 +534,7 @@ def train_single_scenario(
         
         # 实时渲染评估命令
         print(f"\n# 评估模型（实时渲染）")
-        print(f"python algorithms/baseline/evaluate.py \\")
+        print(f"python algorithms/baseline/drl/evaluate.py \\")
         print(f"    --model {results_dir}/best_model.zip \\")
         print(f"    --scenario {scenario} \\")
         print(f"    --n-episodes 3 \\")
@@ -601,7 +646,7 @@ def train_scenario_group(
             scenario_path = Path(scenario)
             eval_output = f"evaluation_plots/{scenario_path.parent}_{scenario_path.name}"
             print(f"\n# 评估 {scenario}")
-            print(f"python algorithms/baseline/evaluate.py \\")
+            print(f"python algorithms/baseline/drl/evaluate.py \\")
             print(f"    --model {model_path} \\")
             print(f"    --scenario {scenario} \\")
             print(f"    --n-episodes 5 --save-plots \\")
@@ -624,13 +669,13 @@ def main():
         epilog="""
 示例:
   # 训练单个场景
-  python algorithms/baseline/train.py --scenario terrain_following/default
+  python algorithms/baseline/drl/train.py --scenario terrain_following/default
 
   # 训练场景组
-  python algorithms/baseline/train.py --scenario-group core
+  python algorithms/baseline/drl/train.py --scenario-group core
 
   # 从预训练模型继续训练
-  python algorithms/baseline/train.py --scenario docking/benchmarks/sac_terminal_v2 \\
+  python algorithms/baseline/drl/train.py --scenario docking/benchmarks/sac_terminal_v2 \\
       --pretrained results/.../best_model.zip
 
 可用场景组:

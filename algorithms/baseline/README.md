@@ -7,18 +7,26 @@
 ```text
 algorithms/baseline/
 ├── README.md
-├── train.py
-├── validate_env.py
-├── evaluate.py
-├── profile_env.py
-├── configs/
-│   ├── ppo.yaml
-│   └── sac.yaml
-└── classical/
-    ├── hover/
-    ├── path_following/
-    └── terrain_following/
+├── drl/                    # DRL 训练/评估 (PPO/SAC/TD3/DDPG)
+│   ├── train.py
+│   ├── evaluate.py
+│   ├── run_drl_benchmark.py
+│   ├── task_trainability_sweep.py
+│   └── configs/
+│       ├── ppo.yaml
+│       └── sac.yaml
+├── classical/              # 经典控制器 baseline (PID/LQR/MPC/SMC)
+│   ├── hover/
+│   ├── path_following/
+│   └── terrain_following/
+├── validate_env.py         # 环境验证工具（算法无关）
+├── profile_env.py          # 环境性能 profile（算法无关）
+├── output/                 # 训练产物（checkpoint/日志/快照）
+└── result/                 # 评估结果（图表/轨迹/视频）
 ```
+
+> DRL 训练代码集中在 `drl/`，与 `classical/` 对称；`output/`、`result/` 仍位于
+> `algorithms/baseline/` 下，与 AGENTS.md 的 `algorithms/<method>/output` 约定一致。
 
 训练产物遵循仓库统一约定：
 - `algorithms/baseline/output/`: 训练检查点、日志、配置快照
@@ -73,46 +81,46 @@ python algorithms/baseline/validate_env.py --list-configs
 
 ```bash
 # 训练单个场景
-python algorithms/baseline/train.py --scenario terrain_following/default
+python algorithms/baseline/drl/train.py --scenario terrain_following/default
 
 # 训练场景组
-python algorithms/baseline/train.py --scenario-group core
-python algorithms/baseline/train.py --scenario-group docking
-python algorithms/baseline/train.py --scenario-group terrain_following \
+python algorithms/baseline/drl/train.py --scenario-group core
+python algorithms/baseline/drl/train.py --scenario-group docking
+python algorithms/baseline/drl/train.py --scenario-group terrain_following \
     --use-recommended-timesteps
 
 # 使用自定义配置
-python algorithms/baseline/train.py --scenario-group core --config algorithms/baseline/configs/ppo.yaml
+python algorithms/baseline/drl/train.py --scenario-group core --config algorithms/baseline/drl/configs/ppo.yaml
 
 # 从预训练模型继续
-python algorithms/baseline/train.py --scenario docking/benchmarks/sac_terminal_v2 \
+python algorithms/baseline/drl/train.py --scenario docking/benchmarks/sac_terminal_v2 \
     --pretrained algorithms/baseline/output/.../best_model.zip
 
 # 快速测试（少量步数）
-python algorithms/baseline/train.py --scenario terrain_following/default \
+python algorithms/baseline/drl/train.py --scenario terrain_following/default \
     --timesteps 10000 --n-envs 2
 
 # 列出所有场景组
-python algorithms/baseline/train.py --list-scenarios
+python algorithms/baseline/drl/train.py --list-scenarios
 ```
 
 ### 3. 评估模型
 
 ```bash
 # 评估单个场景
-python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
+python algorithms/baseline/drl/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
     --scenario terrain_following/default
 
 # 评估场景组
-python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
+python algorithms/baseline/drl/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
     --scenario-group terrain_following
 
 # 启用可视化
-python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
+python algorithms/baseline/drl/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
     --render pyvista  # 或 matplotlib
 
 # 保存轨迹图和视频
-python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
+python algorithms/baseline/drl/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
     --save-plots --save-video --output-dir evaluation_output
 ```
 
@@ -140,7 +148,7 @@ python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../be
 可以通过 YAML 配置文件自定义超参数：
 
 ```yaml
-# algorithms/baseline/configs/ppo.yaml
+# algorithms/baseline/drl/configs/ppo.yaml
 algorithm: PPO
 total_timesteps: 200000
 n_envs: 8

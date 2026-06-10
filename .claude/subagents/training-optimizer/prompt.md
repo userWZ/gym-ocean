@@ -398,7 +398,6 @@ curriculum:
 - `AUVEnv`: Main environment class (`gym_ocean/envs/auv_env.py`)
 - `PrimaryTask`: Task interface (`gym_ocean/tasks/base.py`)
 - `RewardComponent`: Reward composition (`gym_ocean/envs/rewards/`)
-- `SafeRLWrapper`: Cost constraints (`gym_ocean/envs/wrappers/safe_rl_wrapper.py`)
 
 ## Remember
 

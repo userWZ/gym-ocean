@@ -156,17 +156,7 @@ __all__ = [
     # Configuration
     'Config',
     'get_default_config',
-
-    # Safe RL wrapper
-    'SafeRLWrapper',
-    'wrap_safe_rl',
 ]
-
-# Import Safe RL wrapper
-try:
-    from .envs.wrappers import SafeRLWrapper, wrap_safe_rl
-except ImportError:
-    pass
 
 # Add core exports if available
 if _CORE_AVAILABLE:

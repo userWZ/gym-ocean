@@ -243,14 +243,17 @@ class FLS:
             relative_z = hit_point_z - vehicle_z
 
         Returns:
-            (n_beams,) terrain-relative heights, normalized.
+            (n_beams,) terrain-relative heights in meters (raw 物理量，未归一化)。
             NaN for beams that didn't hit anything.
+
+        约定（2026-06）：环境只输出 raw 物理量，归一化交给训练侧。这里返回
+        原始相对高度（米），不再做 ``/50`` 缩放或 clip 到 [-1, 1]。
         """
         R = _Rzyx(*vehicle_attitude)
         beam_dirs_world = (R @ self._beam_dirs_body.T).T
         hit_points = vehicle_position + ranges[:, None] * beam_dirs_world
         relative_z = (hit_points[:, 2] - vehicle_position[2])
-        return np.clip(relative_z / 50.0, -1.0, 1.0).astype(np.float32)
+        return relative_z.astype(np.float32)
 
     def reset(self) -> None:
         """Reset sonar state (no internal state currently, placeholder)."""

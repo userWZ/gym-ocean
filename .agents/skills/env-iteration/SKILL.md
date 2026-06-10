@@ -85,11 +85,11 @@ random 看着 OK 后跑 **本地 30k timesteps PPO** 或 **50k SAC**（5-10 分�
 
 ```bash
 # 本地 PPO smoke
-conda run -n auv python algorithms/baseline/train.py \
+conda run -n auv python algorithms/baseline/drl/train.py \
   --scenario <preset> --algo ppo --timesteps 30000 --n-envs 4
 
 # 本地 SAC smoke
-conda run -n auv python algorithms/baseline/train.py \
+conda run -n auv python algorithms/baseline/drl/train.py \
   --scenario <preset> --algo sac --timesteps 50000 --n-envs 1
 ```
 

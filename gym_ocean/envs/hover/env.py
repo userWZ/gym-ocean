@@ -68,11 +68,11 @@ class HoverEnv(BaseAUVEnv):
         self._init_fls()
         self._init_dvl()
 
-        _mpe = self._max_position_error
-        # 任务观测只有目标相对位置，bounds 使用最大允许位置误差。
+        # 任务观测只有目标相对位置（raw m），无可靠硬界 → ±inf。
+        _inf = float(np.inf)
         task_bounds = ObsBounds(
-            low=np.array([-_mpe, -_mpe, -_mpe], dtype=np.float32),
-            high=np.array([_mpe, _mpe, _mpe], dtype=np.float32),
+            low=np.array([-_inf, -_inf, -_inf], dtype=np.float32),
+            high=np.array([_inf, _inf, _inf], dtype=np.float32),
         )
         self.observation_space = self._build_obs_space(task_bounds)
 

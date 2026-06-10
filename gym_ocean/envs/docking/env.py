@@ -129,8 +129,7 @@ class DockingEnv(BaseAUVEnv):
         self._init_fls()
         self._init_dvl()
 
-        _cs = max(self._cruise_speed, 0.1)
-        _md = max(self._max_distance, 1.0)
+        _inf = float(np.inf)
         task_lows = []
         task_highs = []
         if self.usbl is not None:
@@ -138,9 +137,9 @@ class DockingEnv(BaseAUVEnv):
             task_lows.append(ub.low)
             task_highs.append(ub.high)
         # 任务观测固定为：approach_speed、lateral_speed、cone_deviation、distance。
-        # 速度上界用 cruise_speed 近似，距离上界用 max_distance。
-        task_lows.append(np.array([-_cs, -_cs, 0.0, 0.0], dtype=np.float32))
-        task_highs.append(np.array([_cs, _cs, float(np.pi), _md], dtype=np.float32))
+        # 速度（raw m/s）→ ±inf；cone_deviation 是角度 → [0, π]；distance（m）→ [0, +inf)。
+        task_lows.append(np.array([-_inf, -_inf, 0.0, 0.0], dtype=np.float32))
+        task_highs.append(np.array([_inf, _inf, float(np.pi), _inf], dtype=np.float32))
         task_bounds = ObsBounds(
             low=np.concatenate(task_lows),
             high=np.concatenate(task_highs),

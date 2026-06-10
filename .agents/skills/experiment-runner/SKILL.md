@@ -135,7 +135,7 @@ algorithms/<method>/result/<run_id>/
   "seeds": [42, 43, 44],
   "commit": "abc1234",
   "location": "remote-5090",
-  "command": "python algorithms/baseline/train.py ...",
+  "command": "python algorithms/baseline/drl/train.py ...",
   "metrics": {
     "mean_reward_best": null,
     "mean_reward_last": null,

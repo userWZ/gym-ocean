@@ -25,7 +25,6 @@ import numpy as np
 from ..base_env import BaseAUVEnv
 from ..components import TerminationReason
 from ..components.observation import (
-    DEFAULT_RANGES,
     ObsBounds,
     USBL,
     USBLConfig,
@@ -93,9 +92,7 @@ class TargetTrackingEnv(BaseAUVEnv):
             max_distance=self._max_distance,
         )
 
-        _auv_max = DEFAULT_RANGES.surge_velocity_max
-        _rel_v_max = self._max_target_speed + _auv_max
-        _md = self._max_distance
+        _inf = float(np.inf)
         task_lows = []
         task_highs = []
         if self.usbl is not None:
@@ -104,17 +101,12 @@ class TargetTrackingEnv(BaseAUVEnv):
             task_highs.append(ub.high)
         # 任务观测：USBL(optional) + body-frame relative velocity(3)
         # + distance_error + closing_speed + stable_steps。
+        # 速度/误差/closing_speed 为 raw 物理量 → ±inf；stable_steps 是计数 → [0, +inf)。
         task_lows.append(
-            np.array(
-                [-_rel_v_max, -_rel_v_max, -_rel_v_max, -_md, -_rel_v_max, 0.0],
-                dtype=np.float32,
-            )
+            np.array([-_inf, -_inf, -_inf, -_inf, -_inf, 0.0], dtype=np.float32)
         )
         task_highs.append(
-            np.array(
-                [_rel_v_max, _rel_v_max, _rel_v_max, _md, _rel_v_max, float(self._hold_duration)],
-                dtype=np.float32,
-            )
+            np.array([_inf, _inf, _inf, _inf, _inf, _inf], dtype=np.float32)
         )
         task_bounds = ObsBounds(
             low=np.concatenate(task_lows),

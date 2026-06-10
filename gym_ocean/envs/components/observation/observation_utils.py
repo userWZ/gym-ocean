@@ -75,65 +75,62 @@ def nonneg_unbounded(dim: int) -> ObsBounds:
     )
 
 
+_INF = float(np.inf)
+
+
 @dataclass
 class PhysicalRanges:
-    """各观测量的默认物理范围常量。
+    """各观测量的默认观测范围常量。
 
-    兼顾 NTNU (U_max=2.0 m/s) 和 Remus100 (U_max=2.5 m/s)。
-    这些范围用于 observation_space，不用于 clip 真实观测；如果真实动力学
-    暂时超出范围，应优先审查模型/配置，再决定是否放宽这里的上界。
+    设计原则（2026-06）：
+        环境只输出 raw 物理量，不做任何归一化；observation_space 的边界
+        只表达"已知的硬物理界限"，其余一律 ±inf，把缩放/归一化完全交给
+        训练侧（VecNormalize）。
+
+        - 角度（欧拉角、误差角）有明确的 [-pi, pi] / [-pi/2, pi/2] 物理界，保留；
+        - 严格非负的物理量（功率、能量、能效）下界为 0、上界 +inf；
+        - 速度、角速度、海流等没有可靠硬上界的量，统一 ±inf，避免再出现
+          "虚构有限界 + raw 实测越界" 的 bug（如历史上的 energy=10000、
+          负 clearance 越界）。
     """
-
-    surge_velocity_max: float = 2.5
-    sway_velocity_max: float = 0.5
-    heave_velocity_max: float = 0.5
 
     roll_angle_max: float = _PI
     pitch_angle_max: float = _HALF_PI
     yaw_angle_max: float = _PI
 
-    roll_rate_max: float = 2.0
-    pitch_rate_max: float = 2.0
-    yaw_rate_max: float = 2.0
-
-    current_velocity_max: float = 1.0
-
-    power_max: float = 100.0
-    energy_max: float = 10000.0
-    efficiency_max: float = 100.0
-
     @property
     def vehicle_state_bounds(self) -> ObsBounds:
-        """载具状态 9D 范围：体坐标速度、欧拉角、角速度。"""
+        """载具状态 9D 范围：体坐标速度(3)、欧拉角(3)、角速度(3)。
+
+        速度/角速度无可靠硬界 → ±inf；欧拉角有物理界 → 保留。
+        """
         high = np.array([
-            self.surge_velocity_max, self.sway_velocity_max,
-            self.heave_velocity_max,
+            _INF, _INF, _INF,                       # surge/sway/heave velocity
             self.roll_angle_max, self.pitch_angle_max, self.yaw_angle_max,
-            self.roll_rate_max, self.pitch_rate_max, self.yaw_rate_max,
+            _INF, _INF, _INF,                       # roll/pitch/yaw rate
         ], dtype=np.float32)
-        return ObsBounds(low=-high, high=high)
+        low = np.array([
+            -_INF, -_INF, -_INF,
+            -self.roll_angle_max, -self.pitch_angle_max, -self.yaw_angle_max,
+            -_INF, -_INF, -_INF,
+        ], dtype=np.float32)
+        return ObsBounds(low=low, high=high)
 
     @property
     def current_velocity_bounds(self) -> ObsBounds:
-        """海流速度 3D 范围，世界/NED 坐标系。"""
-        high = np.full(3, self.current_velocity_max, dtype=np.float32)
-        return ObsBounds(low=-high, high=high)
+        """海流速度 3D 范围，世界/NED 坐标系：无硬界 → ±inf。"""
+        return unbounded(3)
 
     @property
     def heading_errors_bounds(self) -> ObsBounds:
-        """航向/俯仰误差 2D 范围 (rad)，经 ssa 后应落在 [-pi, pi]。"""
+        """航向/俯仰误差 2D 范围 (rad)，经 ssa 后落在 [-pi, pi]，保留物理界。"""
         high = np.array([_PI, _PI], dtype=np.float32)
         return ObsBounds(low=-high, high=high)
 
     @property
     def energy_state_bounds(self) -> ObsBounds:
-        """能量状态 3D 范围：瞬时功率、累计能量、能效。"""
-        return ObsBounds(
-            low=np.zeros(3, dtype=np.float32),
-            high=np.array([
-                self.power_max, self.energy_max, self.efficiency_max,
-            ], dtype=np.float32),
-        )
+        """能量状态 3D 范围：瞬时功率、累计能量、能效。均严格非负 → [0, +inf)。"""
+        return nonneg_unbounded(3)
 
 
 DEFAULT_RANGES = PhysicalRanges()

@@ -16,7 +16,7 @@ from ..base_env import BaseAUVEnv
 from ..components import TerminationReason
 from ..components.generation import generate_terrain_following_xy_waypoints
 from ..components.navigation import TerrainProgressTracker, TerrainRouteProfile
-from ..components.observation import ObsBounds
+from ..components.observation import ObsBounds, unbounded
 from .rewards import TerrainFollowingReward
 
 
@@ -65,20 +65,19 @@ class TerrainFollowingEnv(BaseAUVEnv):
         self._init_dvl()
 
         pi = float(np.pi)
-        max_clearance = self.MAX_CLEARANCE_NORM
+        inf = float(np.inf)
+        # 观测顺序：chi_error, upsilon_error (raw rad, 角度有界) +
+        # clearance_error, clearance (raw m, 可正可负 → 无界)。
         task_bounds = ObsBounds(
-            low=np.array([-pi, -pi, -max_clearance, -max_clearance], dtype=np.float32),
-            high=np.array([pi, pi, max_clearance, max_clearance], dtype=np.float32),
+            low=np.array([-pi, -pi, -inf, -inf], dtype=np.float32),
+            high=np.array([pi, pi, inf, inf], dtype=np.float32),
         )
         self.observation_space = self._build_obs_space(task_bounds)
 
     def _component_bounds(self, component: str) -> ObsBounds:
-        """terrain_profile FLS 输出归一化相对高度，而不是原始 range。"""
+        """terrain_profile FLS 输出 raw 相对高度 (m)，可正可负 → 无界。"""
         if component == "fls" and self.fls is not None:
-            return ObsBounds(
-                low=np.full(self.fls.n_beams, -1.0, dtype=np.float32),
-                high=np.full(self.fls.n_beams, 1.0, dtype=np.float32),
-            )
+            return unbounded(self.fls.n_beams)
         return super()._component_bounds(component)
 
     def _build_component_observation(self, component: str) -> np.ndarray:
@@ -97,7 +96,8 @@ class TerrainFollowingEnv(BaseAUVEnv):
             self.vehicle.position,
             self.vehicle.attitude,
         )
-        return np.nan_to_num(profile, nan=0.0, posinf=1.0, neginf=-1.0).astype(np.float32)
+        # 未命中波束 relative_z 为 NaN → 填 0（中性相对高度）。raw 物理量不应出现 inf。
+        return np.nan_to_num(profile, nan=0.0).astype(np.float32)
 
     def _task_reset(self) -> Dict[str, Any]:
         """生成水平路线，并构建地形派生目标包络。"""

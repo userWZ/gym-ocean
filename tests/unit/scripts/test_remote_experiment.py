@@ -51,7 +51,7 @@ def test_build_remote_script_sets_runtime_environment():
         host,
         remote_dir="/home/wzh/gym-ocean",
         run_dir="/home/wzh/gym-ocean/.remote_runs/test",
-        command="python algorithms/baseline/train.py --timesteps 10",
+        command="python algorithms/baseline/drl/train.py --timesteps 10",
         gpus="0",
     )
 

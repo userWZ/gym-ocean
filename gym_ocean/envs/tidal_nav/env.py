@@ -83,11 +83,12 @@ class TidalNavEnv(BaseAUVEnv):
             max_distance=self._max_goal_distance,
         )
 
+        inf = float(np.inf)
         task_bounds = ObsBounds(
-            # 任务观测只包含水平 goal direction 和 goal distance；当前速度作为
-            # 通用 current 组件暴露，不在这里重复。
-            low=np.array([-1.0, -1.0, 0.0], dtype=np.float32),
-            high=np.array([1.0, 1.0, self._max_goal_distance], dtype=np.float32),
+            # 任务观测：水平 goal 相对位置(2, m) + goal distance(1, m, ≥0)。
+            # 均为 raw 物理量；当前速度作为通用 current 组件暴露，不在这里重复。
+            low=np.array([-inf, -inf, 0.0], dtype=np.float32),
+            high=np.array([inf, inf, inf], dtype=np.float32),
         )
         self.observation_space = self._build_obs_space(task_bounds)
 
@@ -260,18 +261,22 @@ class TidalNavEnv(BaseAUVEnv):
     # ------------------------------------------------------------------
 
     def _build_task_observation(self) -> list:
-        """构造水平目标方向和目标距离观测。"""
+        """构造水平目标相对位置和目标距离观测。
+
+        约定（2026-06）：环境只输出 raw 物理量。用水平相对位置 ``delta_xy``
+        （米）替代原单位方向向量；策略只看水平分量，深度调节通过 vehicle_state
+        和地形/安全约束间接学习。
+        """
         pos = self.vehicle.position
         if self._goal_position is not None:
             delta = self._goal_position - pos
             dist = float(np.linalg.norm(delta))
-            # 策略只看水平目标方向；深度调节通过 vehicle_state 和地形/安全约束间接学习。
-            dir_xy = delta[:2] / max(dist, 1e-6) if dist > 1e-6 else np.zeros(2)
+            delta_xy = delta[:2].astype(np.float32)
         else:
-            dir_xy = np.zeros(2)
+            delta_xy = np.zeros(2, dtype=np.float32)
             dist = float(self._max_goal_distance)
 
-        return [np.array([dir_xy[0], dir_xy[1], dist], dtype=np.float32)]
+        return [np.array([delta_xy[0], delta_xy[1], dist], dtype=np.float32)]
 
     # ------------------------------------------------------------------
     # 奖励

@@ -1,4 +1,4 @@
-from algorithms.baseline.evaluate import extract_episode_success
+from algorithms.baseline.drl.evaluate import extract_episode_success
 
 
 def test_extract_episode_success_prefers_termination_info():

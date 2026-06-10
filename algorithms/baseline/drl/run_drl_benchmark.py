@@ -20,12 +20,12 @@ from typing import Any, Dict, Iterable, List, Optional
 
 import yaml
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from algorithms.baseline.evaluate import evaluate_model  # noqa: E402
-from algorithms.baseline.train import ALGORITHMS, train_single_scenario  # noqa: E402
+from algorithms.baseline.drl.evaluate import evaluate_model  # noqa: E402
+from algorithms.baseline.drl.train import ALGORITHMS, train_single_scenario  # noqa: E402
 
 
 DEFAULT_ALGOS = ["ppo", "sac", "td3", "ddpg"]
@@ -36,7 +36,7 @@ DEFAULT_SCENARIOS = [
     "terrain_following/default",
 ]
 
-RESULT_ROOT = Path(__file__).parent / "result"
+RESULT_ROOT = Path(__file__).resolve().parents[1] / "result"
 
 RESULT_FIELDS = [
     "job_id",
@@ -150,9 +150,9 @@ def prepare_run_artifacts(
     run_dir.mkdir(parents=True, exist_ok=True)
 
     immutable_files = [
-        "algorithms/baseline/train.py",
-        "algorithms/baseline/evaluate.py",
-        "algorithms/baseline/run_drl_benchmark.py",
+        "algorithms/baseline/drl/train.py",
+        "algorithms/baseline/drl/evaluate.py",
+        "algorithms/baseline/drl/run_drl_benchmark.py",
         "gym_ocean/__init__.py",
     ]
     immutable_files.extend(

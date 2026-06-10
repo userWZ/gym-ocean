@@ -50,7 +50,7 @@ python3 scripts/remote_gpu/remote_experiment.py sync 5090
 
 # 提交远程实验
 python3 scripts/remote_gpu/remote_experiment.py submit 5090 --name baseline_sanity --sync -- \
-  python algorithms/baseline/train.py \
+  python algorithms/baseline/drl/train.py \
     --scenario path_following/tests/test_path \
     --timesteps 10000 \
     --n-envs 2

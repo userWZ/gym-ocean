@@ -80,8 +80,8 @@ Key references:
 
 ```bash
 python algorithms/baseline/validate_env.py --config terrain_following/default
-python algorithms/baseline/train.py --scenario terrain_following/default
-python algorithms/baseline/evaluate.py --model <model_path> --scenario terrain_following/default
+python algorithms/baseline/drl/train.py --scenario terrain_following/default
+python algorithms/baseline/drl/evaluate.py --model <model_path> --scenario terrain_following/default
 python algorithms/safe_rl/train_omnisafe.py --help
 ```
 

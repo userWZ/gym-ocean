@@ -127,12 +127,12 @@ Gym-Ocean 目前提供以下核心任务环境：
 
 **训练单个场景：**
 ```bash
-python algorithms/baseline/train.py --scenario terrain_following/default
+python algorithms/baseline/drl/train.py --scenario terrain_following/default
 ```
 
 **训练场景组：**
 ```bash
-python algorithms/baseline/train.py --scenario-group terrain_following --use-recommended-timesteps
+python algorithms/baseline/drl/train.py --scenario-group terrain_following --use-recommended-timesteps
 ```
 
 **自定义训练脚本示例：**
@@ -155,7 +155,7 @@ python algorithms/baseline/validate_env.py --config terrain_following/default
 
 ### 5.3 评估模型
 ```bash
-python algorithms/baseline/evaluate.py --model algorithms/baseline/output/.../best_model.zip --scenario-group terrain_following
+python algorithms/baseline/drl/evaluate.py --model algorithms/baseline/output/.../best_model.zip --scenario-group terrain_following
 ```
 
 ## 6. `info` 使用示例

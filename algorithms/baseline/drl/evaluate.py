@@ -6,25 +6,25 @@ from __future__ import annotations
 
 Usage:
     # 评估单个模型
-    python algorithms/baseline/evaluate.py --model results/.../best_model.zip
+    python algorithms/baseline/drl/evaluate.py --model results/.../best_model.zip
 
     # 评估所有核心场景
-    python algorithms/baseline/evaluate.py --model-dir results/ --scenario-group core
+    python algorithms/baseline/drl/evaluate.py --model-dir results/ --scenario-group core
 
     # 启用 PyVista 3D 可视化
-    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --render pyvista
+    python algorithms/baseline/drl/evaluate.py --model results/.../best_model.zip --render pyvista
 
     # 启用 2D 可视化
-    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --render matplotlib
+    python algorithms/baseline/drl/evaluate.py --model results/.../best_model.zip --render matplotlib
 
     # 保存轨迹图
-    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --save-plots
+    python algorithms/baseline/drl/evaluate.py --model results/.../best_model.zip --save-plots
     
     # 保存 3D 截图
-    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --save-screenshot
+    python algorithms/baseline/drl/evaluate.py --model results/.../best_model.zip --save-screenshot
     
     # 录制 PyVista 3D 视频
-    python algorithms/baseline/evaluate.py --model results/.../best_model.zip --save-video --video-fps 30
+    python algorithms/baseline/drl/evaluate.py --model results/.../best_model.zip --save-video --video-fps 30
 """
 
 import argparse
@@ -35,10 +35,11 @@ import numpy as np
 import yaml
 import time
 
-project_root = Path(__file__).parent.parent.parent
+project_root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(project_root))
 
-RESULT_ROOT = Path(__file__).parent / 'result'
+# 产物仍落在 algorithms/baseline/ 下（parents[1]），与 AGENTS.md 约定一致。
+RESULT_ROOT = Path(__file__).resolve().parents[1] / 'result'
 
 from stable_baselines3 import DDPG, PPO, SAC, TD3
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
@@ -307,28 +308,28 @@ def main():
         epilog="""
 示例:
   # 评估单个场景
-  python algorithms/baseline/evaluate.py \\
+  python algorithms/baseline/drl/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario terrain_following/default
 
   # 评估 Docking smoke / terminal benchmarks
-  python algorithms/baseline/evaluate.py \\
+  python algorithms/baseline/drl/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario-group docking
 
   # 启用 PyVista 3D 可视化
-  python algorithms/baseline/evaluate.py \\
+  python algorithms/baseline/drl/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario docking/benchmarks/sac_terminal_v2 \\
       --render pyvista
 
   # 启用 Matplotlib 2D 可视化
-  python algorithms/baseline/evaluate.py \\
+  python algorithms/baseline/drl/evaluate.py \\
       --model results/.../best_model.zip \\
       --render matplotlib
 
   # 保存轨迹图和 3D 截图
-  python algorithms/baseline/evaluate.py \\
+  python algorithms/baseline/drl/evaluate.py \\
       --model results/.../best_model.zip \\
       --scenario-group docking \\
       --render pyvista \\
@@ -472,13 +473,23 @@ def main():
 
     # 自动检测 VecNormalize 统计量文件。
     # 若用户显式传了 --vec-normalize-path（即使是空串）则使用其值；否则在 model 同目录找。
+    # 统计量与模型时点匹配（train.py 落盘契约）：
+    #   - final_model.zip → vec_normalize_final.pkl（训练结束时的最终统计）
+    #   - best_model.zip / 其它 → vec_normalize.pkl（与 best_model 时点一致）
+    # 都按 "首选匹配文件 → 回退 vec_normalize.pkl" 的顺序探测。
     if args.vec_normalize_path is None:
-        candidate = model_path.parent / 'vec_normalize.pkl'
-        vec_normalize_path = str(candidate) if candidate.exists() else None
+        parent = model_path.parent
+        if 'final' in model_path.stem:
+            preferred = [parent / 'vec_normalize_final.pkl', parent / 'vec_normalize.pkl']
+        else:
+            preferred = [parent / 'vec_normalize.pkl']
+        vec_normalize_path = next(
+            (str(p) for p in preferred if p.exists()), None
+        )
         if vec_normalize_path:
             print(f"自动检测到 VecNormalize: {vec_normalize_path}\n")
         else:
-            print("未检测到 vec_normalize.pkl；将使用 raw obs 评估（仅当训练未启用 normalize_obs 时正确）\n")
+            print("未检测到 vec_normalize 统计；将使用 raw obs 评估（仅当训练未启用 normalize_obs 时正确）\n")
     else:
         vec_normalize_path = args.vec_normalize_path or None
         if vec_normalize_path:

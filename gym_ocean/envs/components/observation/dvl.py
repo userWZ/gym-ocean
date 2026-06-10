@@ -32,12 +32,10 @@ from typing import Dict, TYPE_CHECKING, Optional
 import numpy as np
 
 from ....config._core.sensor import DVLConfig
-from .observation_utils import ObsBounds, DEFAULT_RANGES
+from .observation_utils import ObsBounds, nonneg_unbounded, unbounded
 
 if TYPE_CHECKING:
     from ....environment.terrain import Terrain
-
-MAX_ALTITUDE = 60.0
 
 
 class DVL:
@@ -59,17 +57,15 @@ class DVL:
 
     @property
     def observation_bounds(self) -> ObsBounds:
-        """DVL 观测的物理范围。"""
-        r = DEFAULT_RANGES
-        vel_high = np.array([
-            r.surge_velocity_max, r.sway_velocity_max, r.heave_velocity_max,
-        ], dtype=np.float32)
+        """DVL 观测的范围：速度无硬界 → ±inf；altitude 严格非负 → [0, +inf)。"""
+        vel = unbounded(3)
         if self.config.include_altitude:
+            alt = nonneg_unbounded(1)
             return ObsBounds(
-                low=np.concatenate([-vel_high, [0.0]]).astype(np.float32),
-                high=np.concatenate([vel_high, [MAX_ALTITUDE]]).astype(np.float32),
+                low=np.concatenate([vel.low, alt.low]).astype(np.float32),
+                high=np.concatenate([vel.high, alt.high]).astype(np.float32),
             )
-        return ObsBounds(low=-vel_high, high=vel_high)
+        return vel
 
     def reset(self) -> None:
         """重置传感器状态（无内部 RNG，预留接口，与 FLS / USBL 对齐）。"""

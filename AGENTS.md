@@ -68,14 +68,14 @@ pytest tests/integration/
 pytest -m "not slow"
 
 # 算法训练 / 评估入口（示例）
-python algorithms/baseline/train.py
-python algorithms/baseline/evaluate.py
+python algorithms/baseline/drl/train.py
+python algorithms/baseline/drl/evaluate.py
 
 # 远程 GPU 编排
 python3 scripts/remote_gpu/remote_experiment.py inventory
 python3 scripts/remote_gpu/remote_experiment.py check 5090
 python3 scripts/remote_gpu/remote_experiment.py submit 5090 --name sanity --sync -- \
-  python algorithms/baseline/train.py --scenario path_following/tests/test_path --timesteps 10000
+  python algorithms/baseline/drl/train.py --scenario path_following/tests/test_path --timesteps 10000
 ```
 
 本地短 sanity（< 15 分钟）可以直接跑；长训练、多 seed、overnight 走远程 GPU。

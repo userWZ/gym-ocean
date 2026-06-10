@@ -138,41 +138,34 @@ class DataCollectionEnv(BaseAUVEnv):
         self._init_dvl()
 
         _PI = float(np.pi)
-        _INF = 500.0  # reasonable spatial bound
-        # 任务观测包含：目标相对位置、车辆绝对位置、地形净空、采集/溢出/缓存进度、
-        # 航向误差和剩余采集次数。通用 vehicle/current/FLS/DVL 由基类追加。
+        _INF = float(np.inf)
+        # 任务观测（raw 物理量）：目标相对位置(3,m) + 车辆绝对位置(3,m) +
+        # 地形净空(1,m,可负) + 采集计数 + 溢出计数 + 缓存占用率[0,1] +
+        # 航向误差(rad) + 剩余采集计数。通用 vehicle/current/FLS/DVL 由基类追加。
         task_bounds = ObsBounds(
             low=np.array(
                 [
-                    -_INF,
-                    -_INF,
-                    -_INF,  # rel_to_target (m)
-                    -_INF,
-                    -_INF,
-                    -_INF,  # position (m)
-                    0.0,  # terrain_clearance (m)
-                    0.0,
-                    0.0,  # collection_progress, overflow_ratio [0,1]
-                    0.0,  # buffer_ratio [0,1]
-                    -_PI,  # heading_error (rad)
-                    0.0,  # remaining [0,1]
+                    -_INF, -_INF, -_INF,   # rel_to_target (m)
+                    -_INF, -_INF, -_INF,   # position (m)
+                    -_INF,                 # terrain_clearance (m, 可负)
+                    0.0,                   # collection_count (≥0)
+                    0.0,                   # overflow_count (≥0)
+                    0.0,                   # buffer_ratio [0,1]
+                    -_PI,                  # heading_error (rad)
+                    0.0,                   # remaining count (≥0)
                 ],
                 dtype=np.float32,
             ),
             high=np.array(
                 [
+                    _INF, _INF, _INF,
+                    _INF, _INF, _INF,
                     _INF,
                     _INF,
                     _INF,
-                    _INF,
-                    _INF,
-                    _INF,
-                    200.0,
-                    1.0,
-                    1.0,
                     1.0,
                     _PI,
-                    1.0,
+                    _INF,
                 ],
                 dtype=np.float32,
             ),
@@ -406,9 +399,9 @@ class DataCollectionEnv(BaseAUVEnv):
 
         task_obs.append(float(terrain_clearance))
 
-        collection_progress = self._collection_count / self._max_collections
-        overflow_ratio = self._overflow_count / self._n_nodes
-        task_obs.extend([collection_progress, overflow_ratio])
+        # 约定（2026-06）：环境只输出 raw 物理量。进度用原始计数替代 count/max 比例；
+        # buffer_ratio 是节点缓存占用率（天然 [0,1] 的真实物理量，类比 USBL quality），保留。
+        task_obs.extend([float(self._collection_count), float(self._overflow_count)])
         task_obs.append(target_node.buffer_ratio)
 
         desired_heading = np.arctan2(
@@ -419,7 +412,8 @@ class DataCollectionEnv(BaseAUVEnv):
         # heading_error 给策略一个直接转向目标节点的角度提示。
         task_obs.append(float(heading_error))
 
-        task_obs.append(max(0.0, 1.0 - collection_progress))
+        remaining = float(max(self._max_collections - self._collection_count, 0))
+        task_obs.append(remaining)
 
         return [np.array(task_obs, dtype=np.float32)]
 

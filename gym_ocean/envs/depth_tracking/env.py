@@ -77,12 +77,12 @@ class DepthTrackingEnv(BaseAUVEnv):
             max_depth_error=self._max_depth_error,
         )
 
-        depth_error_bound = self._depth_error_obs_bound()
-        target_rate_bound = self._target_rate_obs_bound()
-        # bounds 要覆盖终止前的 terminal obs；因此比训练期常见误差更保守。
+        # depth_error / target_rate 均为 raw 物理量，无可靠硬界 → ±inf，
+        # 归一化交给训练侧。
+        _inf = float(np.inf)
         task_bounds = ObsBounds(
-            low=np.array([-depth_error_bound, -target_rate_bound], dtype=np.float32),
-            high=np.array([depth_error_bound, target_rate_bound], dtype=np.float32),
+            low=np.array([-_inf, -_inf], dtype=np.float32),
+            high=np.array([_inf, _inf], dtype=np.float32),
         )
         self.observation_space = self._build_obs_space(task_bounds)
 
@@ -92,31 +92,6 @@ class DepthTrackingEnv(BaseAUVEnv):
         self._consecutive_on_target: int = 0
         self._depth_center: float = self._target_depth_const
         self._step_depths: list = []
-
-    def _depth_error_obs_bound(self) -> float:
-        """返回覆盖终止前合法观测的深度误差上界。"""
-        target_extent = max(abs(float(depth)) for depth in self._depth_range)
-        terrain_cfg = getattr(getattr(self.env_config, "env", None), "terrain", None)
-        base_depth = getattr(terrain_cfg, "base_depth", None)
-
-        if base_depth is None:
-            return float(max(self._max_depth_error, target_extent * 2.0))
-
-        # 终止在 step 末尾判定，观测需要覆盖表层与海底附近的过渡状态。
-        return float(max(self._max_depth_error, target_extent + abs(float(base_depth))))
-
-    def _target_rate_obs_bound(self) -> float:
-        """返回目标深度变化率的保守上界。"""
-        dt = float(self.env_config.step_size)
-        z_lo, z_hi = self._depth_range
-
-        sinusoidal_rate = 0.0
-        if self._period_steps > 0:
-            sinusoidal_rate = abs(self._amplitude) * (2.0 * np.pi / self._period_steps) / dt
-
-        # step profile 可能在一个控制步内切换目标深度，因此按最坏阶跃估计上界。
-        step_rate = abs(z_hi - z_lo) / dt
-        return float(max(1e-6, sinusoidal_rate, step_rate))
 
     # ------------------------------------------------------------------
     # 深度剖面生成

@@ -5,15 +5,15 @@
 
 1. random rollout 期间 ``observation_space.contains(obs)`` 始终为 True，
    且 ``obs`` 是有限值；
-2. ``observation_space.high/low`` 与实际观测的覆盖率不能过分悬殊
-   （bounds 比 episode 实测峰值大 ≥ 200× 视为 bounds 不可信）；
-3. FLS 启用时，FLS 段的至少一半 beam 在 episode 内出现非 max_range 的命中
+2. FLS 启用时，FLS 段的至少一半 beam 在 episode 内出现非 max_range 的命中
    （防止 FLS 因 fov 设置或坐标 bug 退化为常数死维）；
-4. observation 中不存在跨 episode 单调累积的死特征（保护：energy
+3. observation 中不存在跨 episode 单调累积的死特征（保护：energy
    总能量等非平稳维度不应进入默认 observe_components）。
 
-这些 invariant 直接保护 commit ``6ff343e`` "观测归一化完全解耦"
-契约不被悄悄破坏。
+设计约定（2026-06）：环境只输出 raw 物理量，observation_space 的边界
+只表达"已知硬物理界"（角度 / 非负量 / 天然 [0,1] 比例），其余一律 ±inf，
+缩放完全交给训练侧。因此不再断言 "bounds 与实测峰值同量级"——bounds 故意
+设为 ±inf 以避免 raw 实测越界。
 """
 
 from __future__ import annotations
@@ -118,49 +118,6 @@ def test_observation_finite_and_in_box(env):
 
 
 @pytest.mark.integration
-def test_observation_bounds_not_grossly_oversized(env):
-    """observation_space.high 不应比实际峰值大 ≥ 200×（粗略的 bounds 合理性闸口）。
-
-    允许 sparse 障碍下 FLS 段贴近 max_range 的情况——FLS bounds = max_range
-    在物理上是必要的；这里只检查非 FLS 维度。
-    """
-    obs_box = env.observation_space
-    obs_seq = _rollout(env, ROLLOUT_STEPS)
-
-    abs_peak = np.max(np.abs(obs_seq), axis=0)
-    high_abs = np.maximum(np.abs(obs_box.low), np.abs(obs_box.high))
-
-    fls_slice = _fls_segment_slice(env.unwrapped)
-    mask = np.ones_like(high_abs, dtype=bool)
-    if fls_slice is not None:
-        mask[fls_slice] = False
-
-    # bounds = 0 的占位维度跳过（避免除零）
-    mask &= high_abs > 1e-6
-    # 仅检查实测峰值非平凡（>1e-3）的维度——某些 current/sway 段在 calm preset 下
-    # 长期保持 0 属于正常情况
-    mask &= abs_peak > 1e-3
-
-    if not mask.any():
-        pytest.skip("当前 preset 在非 FLS 维度上没有可比较的非平凡观测")
-
-    ratio = high_abs[mask] / np.maximum(abs_peak[mask], 1e-6)
-    worst = float(ratio.max())
-    worst_idx = int(np.argmax(ratio))
-    abs_idx = int(np.where(mask)[0][worst_idx])
-    # 500× 是一个 "粗略合理性" 闸口：
-    #   - attitude (±π vs 平飞 ~0.01 rad) 比例 ~300× 是物理上正常的；
-    #   - energy.total_energy (10000 vs episode 实测 ~60) 比例 ~150× 是 bounds 错位
-    #     但 default 已经把 energy 移出 observe_components，所以本测试主要拦截
-    #     未来再把 energy 加回去 / 引入更糟糕 bounds 的情况。
-    assert worst < 500.0, (
-        f"bounds 比实际峰值大 {worst:.1f}× (obs dim {abs_idx}, "
-        f"bound={high_abs[abs_idx]:.3g}, peak={abs_peak[abs_idx]:.3g}); "
-        f"bounds 与物理实际不符将污染下游 fixed-scale 归一化"
-    )
-
-
-@pytest.mark.integration
 def test_fls_not_dead_dimension(env):
     """启用 FLS 时，FLS 段至少一半 beam 在 rollout 内出现真实命中。
 
@@ -243,28 +200,34 @@ def test_observation_no_monotonic_accumulator_dim(env):
 
 
 # ---------------------------------------------------------------------------
-# 额外：PhysicalRanges 自洽性（与实际 energy_monitor / 实际可达值对齐）。
-# 这是一个 cheap unit 级别 check，但放在 integration 文件里跟其它 obs 合同一起。
+# 额外：PhysicalRanges 角度界自洽性。
+# 约定（2026-06）：只有角度是"已知硬物理界"且为有限值；速度/角速度/海流/能量
+# 等不再保留虚构上界，统一交给训练侧归一化，因此 PhysicalRanges 只剩角度字段。
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.integration
-def test_physical_ranges_are_finite_and_positive():
+def test_physical_ranges_angle_bounds_are_finite_and_positive():
     r = PhysicalRanges()
-    for attr in (
-        "surge_velocity_max",
-        "sway_velocity_max",
-        "heave_velocity_max",
-        "roll_angle_max",
-        "pitch_angle_max",
-        "yaw_angle_max",
-        "roll_rate_max",
-        "pitch_rate_max",
-        "yaw_rate_max",
-        "current_velocity_max",
-        "power_max",
-        "energy_max",
-        "efficiency_max",
-    ):
+    for attr in ("roll_angle_max", "pitch_angle_max", "yaw_angle_max"):
         val = getattr(r, attr)
         assert np.isfinite(val) and val > 0, f"{attr}={val} 必须有限且正"
+
+
+@pytest.mark.integration
+def test_non_angle_bounds_are_unbounded():
+    """非角度通用观测段（速度/角速度/海流/能量）的 bounds 应为 ±inf / [0, +inf)。"""
+    r = PhysicalRanges()
+    vehicle = r.vehicle_state_bounds
+    # 速度(0,1,2) 与角速度(6,7,8) 维度应为 ±inf
+    for k in (0, 1, 2, 6, 7, 8):
+        assert not np.isfinite(vehicle.high[k]) and not np.isfinite(vehicle.low[k])
+    # 欧拉角(3,4,5) 仍为有限角度界
+    for k in (3, 4, 5):
+        assert np.isfinite(vehicle.high[k]) and np.isfinite(vehicle.low[k])
+
+    current = r.current_velocity_bounds
+    assert np.all(~np.isfinite(current.low)) and np.all(~np.isfinite(current.high))
+
+    energy = r.energy_state_bounds
+    assert np.all(energy.low == 0.0) and np.all(~np.isfinite(energy.high))

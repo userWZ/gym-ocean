@@ -80,10 +80,12 @@ class WaypointNavEnv(BaseAUVEnv):
             max_leg_distance=self._max_leg_distance,
         )
 
+        inf = float(np.inf)
         task_bounds = ObsBounds(
-            # 任务观测顺序：wp_direction(3) + wp_distance(1) + progress(2)。
-            low=np.array([-1.0, -1.0, -1.0, 0.0, 0.0, 0.0], dtype=np.float32),
-            high=np.array([1.0, 1.0, 1.0, self._max_leg_distance, 1.0, 1.0], dtype=np.float32),
+            # 任务观测顺序：wp_relative_position(3, m) + wp_distance(1, m, ≥0)
+            # + progress 计数 reached/remaining(2, ≥0)。均为 raw 物理量。
+            low=np.array([-inf, -inf, -inf, 0.0, 0.0, 0.0], dtype=np.float32),
+            high=np.array([inf, inf, inf, inf, inf, inf], dtype=np.float32),
         )
         self.observation_space = self._build_obs_space(task_bounds)
 
@@ -227,24 +229,27 @@ class WaypointNavEnv(BaseAUVEnv):
         }
 
     def _build_task_observation(self) -> list:
-        """构造当前航点方向、距离和离散进度观测。"""
+        """构造当前航点相对位置、距离和离散进度观测。
+
+        约定（2026-06）：环境只输出 raw 物理量，归一化交给训练侧。
+        - 相对位置 ``delta``（米）替代原单位方向向量；
+        - 进度用原始计数 ``reached`` / ``remaining`` 替代 ``idx/n`` 比例。
+        """
         pos = self.vehicle.position
         if not self._all_reached and self._current_wp_idx < len(self.waypoints):
             target = self.waypoints[self._current_wp_idx]
-            delta = target - pos
+            delta = (target - pos).astype(np.float32)
             dist = float(np.linalg.norm(delta))
-            dir_3d = delta / dist if dist > 1e-6 else np.zeros(3)
         else:
-            dir_3d = np.zeros(3)
+            delta = np.zeros(3, dtype=np.float32)
             dist = 0.0
 
         n = len(self.waypoints)
-        completed = min(self._current_wp_idx, n) / max(n, 1)
-        # completed/remaining 同时给出，是为了让简单策略也能直接感知
-        # “已经走到第几个阶段”和“还剩多少阶段”。
+        reached = float(min(self._current_wp_idx, n))
+        remaining = float(max(n - self._current_wp_idx, 0))
         return [
-            np.array([dir_3d[0], dir_3d[1], dir_3d[2], dist], dtype=np.float32),
-            np.array([completed, 1.0 - completed], dtype=np.float32),
+            np.array([delta[0], delta[1], delta[2], dist], dtype=np.float32),
+            np.array([reached, remaining], dtype=np.float32),
         ]
 
     # ------------------------------------------------------------------

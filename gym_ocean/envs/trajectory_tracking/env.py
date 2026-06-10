@@ -91,42 +91,30 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
         self._init_dvl()
 
         _PI = float(np.pi)
-        _PE = self.MAX_POS_ERROR_NORM  # 20.0
-        _VE = self.MAX_VEL_ERROR_NORM  # 5.0
+        _INF = float(np.inf)
         # 任务观测顺序必须与 _build_task_observation() 一致。
-        # bounds 选择“合理物理范围”而非训练归一化范围，归一化交给训练侧。
+        # 约定（2026-06）：环境只输出 raw 物理量，归一化交给训练侧。
+        # 误差/距离无硬界 → ±inf；角度 → 保留 [-pi, pi]；elapsed_time ≥0。
         task_bounds = ObsBounds(
             low=np.array(
                 [
-                    -_PE,
-                    -_PE,
-                    -_PE,  # position_error 3D (m)
-                    -_VE,
-                    -_VE,
-                    -_VE,  # velocity_error 3D (m/s)
-                    -_PI,
-                    -_PI,  # heading/pitch error (rad)
-                    0.0,  # time_progress [0,1]
-                    -_PI,
-                    -_PI,  # curvature (rad)
-                    0.0,  # goal_distance (m)
+                    -_INF, -_INF, -_INF,   # position_error 3D (m)
+                    -_INF, -_INF, -_INF,   # velocity_error 3D (m/s)
+                    -_PI, -_PI,            # heading/pitch error (rad)
+                    0.0,                   # elapsed_time (s, ≥0)
+                    -_PI, -_PI,            # curvature (rad)
+                    0.0,                   # goal_distance (m, ≥0)
                 ],
                 dtype=np.float32,
             ),
             high=np.array(
                 [
-                    _PE,
-                    _PE,
-                    _PE,
-                    _VE,
-                    _VE,
-                    _VE,
-                    _PI,
-                    _PI,
-                    1.0,
-                    _PI,
-                    _PI,
-                    500.0,  # reasonable upper bound for goal dist
+                    _INF, _INF, _INF,
+                    _INF, _INF, _INF,
+                    _PI, _PI,
+                    _INF,
+                    _PI, _PI,
+                    _INF,
                 ],
                 dtype=np.float32,
             ),
@@ -295,8 +283,8 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
 
     def _build_task_observation(self) -> list:
         # 观测顺序必须和 __init__ 中 task_bounds 完全一致。
-        duration = self._trajectory.duration
-        time_prog = min(self.current_time / duration, 1.0) if duration > 0 else 0.0
+        # 约定（2026-06）：用 raw 已用时间（秒）替代归一化 time_progress。
+        elapsed_time = float(self.current_time)
         goal_dist = float(
             np.linalg.norm(
                 self.vehicle.position - self._trajectory.position(self._trajectory.end_time)
@@ -306,7 +294,7 @@ class TrajectoryTrackingEnv(BaseAUVEnv):
             np.asarray(self.tracker.position_error, dtype=np.float32),
             np.asarray(self.tracker.velocity_error, dtype=np.float32),
             build_heading_errors(self.tracker.heading_error, self.tracker.pitch_error),
-            np.array([time_prog], dtype=np.float32),
+            np.array([elapsed_time], dtype=np.float32),
             self._get_trajectory_curvature(),
             np.array([goal_dist], dtype=np.float32),
         ]

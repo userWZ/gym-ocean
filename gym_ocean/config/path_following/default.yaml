@@ -11,7 +11,6 @@
 #   默认输入；energy_enabled 仍保留用于 EnergyMonitor / reward 计算。
 task: path_following
 max_steps: 2000
-min_reward: -3000
 observe_current: true
 energy_enabled: true
 

@@ -152,7 +152,6 @@ seed，避免组件内部随机数消耗互相影响。环境不应通过全局 
 | 数值不稳定 | `any(not isfinite(state_i))` | - |
 | 碰撞 | `collided` 或 `seafloor_collision` | `vehicle.config.safety_radius` |
 | 步数超限 | `k >= K_max` | `_max_steps` |
-| 累积奖励过低 | `R_cum < R_min` | `_min_reward` |
 | 姿态超限 | `\|roll\| > max_roll` 或 `\|pitch\| > max_pitch` | `task_config.extra` |
 
 ### 障碍物处理流程

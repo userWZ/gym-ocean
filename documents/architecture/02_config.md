@@ -97,7 +97,6 @@ config = Config.from_yaml('terrain_following/default')
 | `vehicle_type` | str | `'ntnu'` | 载具类型 |
 | `step_size` | float | `0.1` | 仿真步长 (s) |
 | `max_steps` | int | `4000` | 最大步数 |
-| `min_reward` | float | `-1000.0` | 最小累积奖励 |
 | `observe_current` | bool | `True` | 观测洋流 |
 | `energy_enabled` | bool | `True` | 能量监控 |
 | `rewards` | list | 见下文 | 奖励组件 |

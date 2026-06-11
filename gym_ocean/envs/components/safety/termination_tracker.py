@@ -38,7 +38,6 @@ class TerminationReason(str, Enum):
     # 资源类失败
     MAX_STEPS_EXCEEDED = "max_steps_exceeded"  # 步数超限
     ENERGY_DEPLETED = "energy_depleted"  # 能量耗尽
-    LOW_REWARD = "low_reward"  # 累积奖励过低
 
     # 稳定性失败
     NUMERICAL_INSTABILITY = "numerical_instability"  # 数值不稳定
@@ -83,7 +82,6 @@ class TerminationReason(str, Enum):
         return self in (
             TerminationReason.MAX_STEPS_EXCEEDED,
             TerminationReason.ENERGY_DEPLETED,
-            TerminationReason.LOW_REWARD,
         )
 
 
@@ -281,25 +279,6 @@ class TerminationTracker:
         if current_step >= max_steps:
             self._set_truncated(
                 TerminationReason.MAX_STEPS_EXCEEDED, current_step=current_step, max_steps=max_steps
-            )
-            return True
-
-        return False
-
-    def check_reward_threshold(self, cumulative_reward: float, min_reward: float) -> bool:
-        """
-        检查累积奖励阈值
-
-        Returns: 是否奖励过低
-        """
-        if self._reason != TerminationReason.NOT_TERMINATED:
-            return self._truncated
-
-        if cumulative_reward < min_reward:
-            self._set_truncated(
-                TerminationReason.LOW_REWARD,
-                cumulative_reward=cumulative_reward,
-                min_reward=min_reward,
             )
             return True
 

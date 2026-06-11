@@ -102,7 +102,6 @@ class _DummyResetEnv(BaseAUVEnv):
 
     def _initialize_episode_state(self) -> None:
         self.max_steps = 10
-        self.min_reward = -100.0
         self.step_count = 0
         self.cumulative_reward = 0.0
         self.last_action = None

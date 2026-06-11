@@ -26,7 +26,6 @@ thrust_mode: manual         # 'auto' (2D action space with PI controller) or 'ma
 # =============================================================================
 step_size: 0.1              # Simulation timestep (seconds)
 max_steps: 2500             # Maximum episode steps (balanced with path length)
-min_reward: -1000           # Minimum reward threshold (for early termination)
 
 # =============================================================================
 # Observation Space Configuration (flattened)

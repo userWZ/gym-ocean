@@ -24,7 +24,6 @@ def basic_config():
     return {
         'step_size': 0.1,
         'max_t_steps': 1000,
-        'min_reward': -50.0,
         'sensor_suite': [15, 15],
         'sensor_span': [120, 40],
         'sonar_range': 15.0,

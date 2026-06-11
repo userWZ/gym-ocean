@@ -399,22 +399,7 @@ class TerrainFollowingEnv(BaseAUVEnv):
             )
             return True
 
-        return self._check_base_truncation_without_low_reward(state_dict)
-
-    def _check_base_truncation_without_low_reward(self, state_dict: Dict[str, Any]) -> bool:
-        tracker = self.termination_tracker
-        if tracker.is_truncated:
-            return True
-        if tracker.check_collision(state_dict):
-            return True
-        if tracker.check_step_limit(self.step_count, self.max_steps):
-            return True
-        return tracker.check_attitude(
-            abs(self.vehicle.roll),
-            abs(self.vehicle.pitch),
-            self.max_roll,
-            self.max_pitch,
-        )
+        return self._check_base_truncation(state_dict)
 
     def _clearance_band_occupancy(self) -> float:
         if self._clearance_samples <= 0:

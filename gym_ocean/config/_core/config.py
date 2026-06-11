@@ -27,7 +27,6 @@ class Config:
     vehicle_type: str = 'ntnu'
     step_size: float = 0.1
     max_steps: int = 4000
-    min_reward: float = -1000.0
     observe_current: bool = True
     energy_enabled: bool = True
 

@@ -13,7 +13,6 @@ env:
     y: [-240, 240]
     z: [-95, 0]
 
-min_reward: -10000
 max_steps: 6000
 observe_current: true
 energy_enabled: true

@@ -1,6 +1,6 @@
 # 当前工作上下文 (CURRENT OPERATING CONTEXT)
 
-> AI 助手进入 Gym-Ocean 时的轻量任务路由。先用它判断任务属于哪条工作流，再按需读取对应 skill / 模块 / 文档。
+> AI 助手进入 Gym-Ocean 时的轻量当前上下文。先用它确认研究重心，再直接阅读相关模块、测试和文档。
 
 ## 1. 当前重心
 
@@ -13,8 +13,8 @@
        → 改对应一处 → 再跑 → 直到训练出可用模型
 ```
 
-agent 在此循环中的工作不是堆 contract / audit / claim，而是配合用户快速迭代。
-完整 paper-level 体系已归档到 `.agents/_archive/`，平时不强制。
+AI 助手在此循环中的工作不是堆重审计文件或论文 claim，而是配合用户快速迭代。
+内部 agent / skill / subagent 工作流已停用，平时不读取也不触发；停用内容只作为历史备份，不作为兼容目标。
 
 ## 2. 长期目录边界
 
@@ -25,18 +25,18 @@ agent 在此循环中的工作不是堆 contract / audit / claim，而是配合�
 - `analysis/env_validation/result/<env_id>/`：环境调整后的轻量验证记录（按需）。
 - `scripts/remote_gpu/`：远程 GPU 调度和日志。
 
-## 3. 任务路由
+## 3. 常用入口
 
-| 用户任务 | 优先使用的 skill / 入口 |
+| 用户任务 | 直接入口 |
 | --- | --- |
-| 启动训练、评估、远程提交、多 seed | `experiment-runner` |
-| 看正在跑的训练状态、判断是否继续 / 停 / 介入 | `training-monitor` |
-| 训练崩 / 不学 / 异常行为，定位下一步 | `failure-doctor` |
-| 改 reward / termination / success / observation / wrapper / preset | `env-iteration`（配套 `yaml_master` / `tdd_guardian`） |
-| YAML 配置层级和加载问题 | `yaml_master` |
-| 单元测试或主库代码修改伴随的测试覆盖 | `tdd_guardian` |
-| 渲染和可视化问题 | `pyvista_renderer` |
-| 其他 | 直接处理，不强制走 skill |
+| 启动训练、评估、远程提交、多 seed | `algorithms/<method>/`、`scripts/remote_gpu/`、相关 `documents/guides/` |
+| 看正在跑的训练状态、判断是否继续 / 停 / 介入 | 训练日志、TensorBoard、`algorithms/<method>/result/<run_id>/` |
+| 训练崩 / 不学 / 异常行为，定位下一步 | 报错日志、训练配置、环境定义、评估脚本 |
+| 改 reward / termination / success / observation / wrapper / preset | `gym_ocean/envs/`、`gym_ocean/config/`、对应 `tests/` |
+| YAML 配置层级和加载问题 | `gym_ocean/config/`、配置加载代码、对应测试 |
+| 单元测试或主库代码修改伴随的测试覆盖 | `tests/unit/`、`tests/integration/` |
+| 渲染和可视化问题 | `gym_ocean/visualization/`、`examples/03_visualization/` |
+| 其他 | 直接处理 |
 
 ## 4. 实验执行约定（精简）
 
@@ -44,15 +44,18 @@ agent 在此循环中的工作不是堆 contract / audit / claim，而是配合�
 - **改环境就验证**：改完 reward / termination / success 后先 random rollout 20 episodes + 短 smoke，再喂长训练。
 - **单 seed 不下结论**：3 seeds 起。
 - **每次 run 留痕**：`algorithms/<method>/result/<run_id>/` 下 `RUN_NOTE.md` + `metrics.json` 必需。
-- **何时升级到完整 contract**：用户明确说"要写论文 / 长期引用这个数字"时，去 `.agents/_archive/skills/` 启用归档体系。
+- **完整日常流程**：实验预设、远程同步、监控、结果回收、可视化和分析模板见 `documents/guides/10_experiment_execution_standard.md`。
+- **拒绝向后兼容**：清理过时入口、旧模板和旧引用；不为停用流程或旧产物结构保留兼容层。
 
 ## 5. 推荐入口文档
 
 - `AGENTS.md`：长期协作规范。
-- `.agents/skills/_shared/conventions.md`：推荐产物模板、失败 5 类、权限模型。
+- `documents/guides/10_experiment_execution_standard.md`：日常实验执行纪律、固定目录和记录模板。
+- `documents/guides/11_training_skills_standard.md`：Gym-Ocean 训练能力模块、触发条件、输出和禁区。
+- `documents/experiments/templates/`：可直接复制到 `result/<run_id>/` 的实验记录模板。
 - `documents/guides/09_remote_gpu_experiment_agent.md`：远程 GPU 节点和 `remote_experiment.py` 用法。
 
 ---
 
 维护提示：当主线（当前在调哪个环境 / 哪个算法 / 哪个 scenario）变化时，更新本文件第 1 节。
-长期规则放 `AGENTS.md`，详细 skill 流程放 `.agents/skills/`。归档的 paper-level 文档不在日常路由中。
+长期规则放 `AGENTS.md`。内部 agent / skill / subagent 相关材料保持停用，默认不进入日常路由，也不作为向后兼容目标。

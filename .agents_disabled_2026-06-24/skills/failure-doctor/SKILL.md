@@ -29,6 +29,13 @@ description: >-
 
 ## 5 类失败诊断要点
 
+### Arbor Lite 协作
+
+如果失败 run 属于 Arbor Lite campaign，诊断时读取对应
+`algorithms/<method>/result/<campaign_id>/idea_tree.json` node。输出里附上
+`campaign_id`、`idea_node_id`、当前失败分类和建议的下一类 candidate；诊断结论交回
+`arbor-lite` 作为 node insight，而不是只留在聊天记录里。
+
 ### 1. `runtime`
 
 证据：SSH/tmux 没响应、OOM、`Traceback`、进程 PID 没了、log 长期不增长、磁盘满、import error。

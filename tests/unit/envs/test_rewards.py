@@ -193,6 +193,8 @@ class TestPathFollowingReward:
         # 有进度时应有正向奖励
         assert comp1["tracking"] > 0
         assert comp2["tracking"] > 0
+        assert comp1["tracking"] == pytest.approx(50.0)
+        assert comp2["tracking"] == pytest.approx(25.0)
 
 
 class TestTrajectoryTrackingReward:
@@ -282,6 +284,26 @@ class TestTerrainFollowingReward:
 
         assert "tracking" in components
         assert "clearance" in components
+
+    @pytest.mark.unit
+    def test_progress_reward_uses_arc_length_meters(self, reward_model):
+        """地形进度奖励使用米制弧长，由配置权重控制量级。"""
+        action = np.array([0.5, 0.0, 0.0])
+        reward_model.reset()
+
+        components = reward_model.compute(
+            {
+                "cross_track_error": 0.0,
+                "chi_error": 0.0,
+                "upsilon_error": 0.0,
+                "progress": 20.0,
+                "clearance": 8.0,
+            },
+            action,
+        )
+
+        # tracking 只包含米制进度项：20m * k_progress(5.0)
+        assert components["tracking"] == pytest.approx(100.0)
 
 
 class TestDataCollectionReward:

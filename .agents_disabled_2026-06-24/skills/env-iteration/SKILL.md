@@ -37,6 +37,14 @@ description: >-
 
 ## 工作流
 
+### 0. Arbor Lite 协作
+
+如果当前环境修改来自 Arbor Lite candidate，先读取
+`algorithms/<method>/result/<campaign_id>/idea_tree.json` 中对应 node。改动前确认
+`hypothesis`、`change_surface` 和 `expected_signal`，改动后把 random rollout、
+短 smoke 结果、失败/成功 insight 交回 `arbor-lite` 写入 node。不要绕过 Idea Tree
+直接把单次 smoke 结果当成 promote。
+
 ### 1. 改之前先回答 3 个问题
 
 - 为什么要改？（来自哪份失败证据）

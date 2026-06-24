@@ -1,8 +1,8 @@
 ---
 title: Gym-Ocean Agent 共享约定（轻量版）
-version: 2.0.0
+version: 2.1.0
 created: 2026-05-25
-updated: 2026-05-25
+updated: 2026-06-24
 author: Wang Zihao
 status: active
 ---
@@ -29,6 +29,13 @@ agent 在这个循环里做四件事，对应 4 个核心 skill：
 
 工程辅助保留 3 个：`yaml_master`（配置）、`pyvista_renderer`（可视化）、`tdd_guardian`（测试）。
 
+当同一个 baseline / env 问题需要连续 2 轮以上候选优化时，使用 `arbor-lite` 作为候选搜索记忆层：
+
+- `arbor-lite` 维护轻量 Idea Tree，记录 hypothesis、run_ids、dev/test 结果、insight 和 promote/prune 决策。
+- 它不是 `arbor-agent` runtime，不安装新依赖，不接管训练或远程调度。
+- 它不是 paper-level contract，不默认写 `verified_results.jsonl` / `audit/` / `claims/`。
+- 执行仍交给 `experiment-runner`、`env-iteration`、`failure-doctor`。
+
 ## 2. 推荐 run 产物（**不是强制 contract**）
 
 每个训练 run 默认建议产物：
@@ -42,6 +49,10 @@ algorithms/<method>/result/<run_id>/
 ```
 
 `run_id` 命名建议：`<method>_<scenario_short>_<yyyymmdd>_<6位hash>`。
+
+如果某次 run 属于 Arbor Lite campaign，可在 `RUN_NOTE.md` 和 `metrics.json`
+中可选记录 `campaign_id`、`idea_node_id`、`parent_node_id`、`hypothesis`。
+这些字段用于回填 `idea_tree.json`，旧 run 不需要补写。
 
 模型、checkpoint、完整 TensorBoard 仍然写入 `algorithms/<method>/output/`，
 `result/<run_id>/` 只保留摘要、曲线和指针。

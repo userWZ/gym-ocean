@@ -103,7 +103,6 @@ class PyVistaRenderer:
         self.auv_actor = None
         self.trajectory_actor = None
         self.current_actors = []
-        self.current_actors = []
         self.vortex_actors = []
         self.fls_actors = []
 
@@ -111,6 +110,14 @@ class PyVistaRenderer:
         self._terrain_mesh = None
         self._wave_mesh = None
         self._bounds = None
+        self._auv_base_mesh = None
+        self._auv_mesh = None
+        self._trajectory_mesh = None
+        self._current_mesh = None
+        self._vortex_meshes = []
+        self._fls_miss_mesh = None
+        self._fls_hit_mesh = None
+        self._fls_hit_points_mesh = None
 
     def _init_plotter(self, env) -> None:
         """Initialize the plotter with static elements."""
@@ -260,9 +267,8 @@ class PyVistaRenderer:
             return pv.Sphere(radius=r*0.8, center=pos)
     
 
-    def _create_auv_mesh(self, position: np.ndarray, attitude: np.ndarray, length: float = 4.0) -> pv.PolyData:
-        """Create AUV model mesh."""
-        # Simplified torpedo shape
+    def _create_auv_body_mesh(self, length: float = 4.0) -> pv.PolyData:
+        """创建局部坐标系下的 AUV 模型网格。"""
         body = pv.Cylinder(
             center=(0, 0, 0),
             direction=(1, 0, 0),
@@ -282,15 +288,57 @@ class PyVistaRenderer:
             radius=length * 0.12
         )
         
-        auv = body.merge([nose, tail])
-        
-        # Apply rotation
-        auv.rotate_z(np.degrees(attitude[2]), inplace=True)
-        auv.rotate_y(np.degrees(attitude[1]), inplace=True)
-        auv.rotate_x(np.degrees(attitude[0]), inplace=True)
-        auv.translate(position, inplace=True)
+        return body.merge([nose, tail])
+
+    def _transform_points(
+        self,
+        points: np.ndarray,
+        position: np.ndarray,
+        attitude: np.ndarray,
+    ) -> np.ndarray:
+        """将局部网格顶点变换到世界坐标系。"""
+        from ..utils import create_rotation_matrix
+
+        R = create_rotation_matrix(attitude[0], attitude[1], attitude[2])
+        return (R @ points.T).T + position
+
+    def _create_auv_mesh(self, position: np.ndarray, attitude: np.ndarray, length: float = 4.0) -> pv.PolyData:
+        """创建世界坐标系下的 AUV 模型网格。"""
+        auv = self._create_auv_body_mesh(length).copy(deep=True)
+        auv.points = self._transform_points(auv.points, position, attitude)
         
         return auv
+
+    def _make_polyline_mesh(self, points: np.ndarray) -> pv.PolyData:
+        """根据有序点创建单条折线网格。"""
+        mesh = pv.PolyData(points)
+        if len(points) > 1:
+            mesh.lines = np.concatenate(([len(points)], np.arange(len(points)))).astype(np.int_)
+        return mesh
+
+    def _make_segment_mesh(self, starts: np.ndarray, ends: np.ndarray) -> pv.PolyData:
+        """创建固定拓扑的线段网格。"""
+        starts = np.asarray(starts, dtype=float)
+        ends = np.asarray(ends, dtype=float)
+        n_segments = len(starts)
+        points = np.empty((n_segments * 2, 3), dtype=float)
+        points[0::2] = starts
+        points[1::2] = ends
+        lines = np.column_stack([
+            np.full(n_segments, 2, dtype=np.int_),
+            np.arange(0, n_segments * 2, 2, dtype=np.int_),
+            np.arange(1, n_segments * 2, 2, dtype=np.int_),
+        ]).ravel()
+        mesh = pv.PolyData(points)
+        mesh.lines = lines
+        return mesh
+
+    def _replace_polydata(self, target: pv.PolyData, source: pv.PolyData) -> None:
+        """在保留 actor 的前提下更新网格数据。"""
+        target.points = source.points
+        if hasattr(source, 'lines'):
+            target.lines = source.lines
+        target.Modified()
     
     def _create_current_arrows(self, ocean_env, bounds: Dict, z_level: float = -20) -> List[pv.PolyData]:
         """Create current arrow meshes."""
@@ -393,6 +441,14 @@ class PyVistaRenderer:
         self._terrain_mesh = None
         self._wave_mesh = None
         self._bounds = None
+        self._auv_base_mesh = None
+        self._auv_mesh = None
+        self._trajectory_mesh = None
+        self._current_mesh = None
+        self._vortex_meshes = []
+        self._fls_miss_mesh = None
+        self._fls_hit_mesh = None
+        self._fls_hit_points_mesh = None
         self._shown = False
     
     def update(self, env, action: Optional[np.ndarray] = None) -> None:
@@ -414,58 +470,81 @@ class PyVistaRenderer:
         vehicle = env.vehicle
         current = env.current if hasattr(env, 'current') else None
         
-        # Remove old dynamic actors
-        if self.auv_actor is not None:
-            self.plotter.remove_actor(self.auv_actor)
-        if self.trajectory_actor is not None:
-            self.plotter.remove_actor(self.trajectory_actor)
-        for actor in self.current_actors:
-            self.plotter.remove_actor(actor)
-        for actor in self.vortex_actors:
-            self.plotter.remove_actor(actor)
-        self.current_actors = []
-        self.vortex_actors = []
-        
-        for actor in self.fls_actors:
-            self.plotter.remove_actor(actor)
-        self.fls_actors = []
-        
-        # Update AUV
+        # 原地更新 AUV 网格，避免每帧重建 actor。
         attitude = vehicle.attitude if hasattr(vehicle, 'attitude') else np.zeros(3)
-        auv_mesh = self._create_auv_mesh(vehicle.position, attitude)
-        self.auv_actor = self.plotter.add_mesh(auv_mesh, color='#FFD700', smooth_shading=True)
+        if self._auv_base_mesh is None:
+            self._auv_base_mesh = self._create_auv_body_mesh()
+        auv_points = self._transform_points(self._auv_base_mesh.points, vehicle.position, attitude)
+        if self._auv_mesh is None:
+            self._auv_mesh = self._auv_base_mesh.copy(deep=True)
+            self._auv_mesh.points = auv_points
+            self.auv_actor = self.plotter.add_mesh(
+                self._auv_mesh,
+                color='#FFD700',
+                smooth_shading=True,
+            )
+        else:
+            self._auv_mesh.points = auv_points
+            self._auv_mesh.Modified()
         
-        # Update trajectory
+        # 原地更新轨迹折线，避免每帧重建 actor。
         if self.show_trajectory and len(self.trajectory) > 2:
             traj_points = np.array(self.trajectory)
-            traj_line = pv.Spline(traj_points, n_points=min(len(traj_points) * 2, 500))
-            self.trajectory_actor = self.plotter.add_mesh(traj_line, color='#FF4500', line_width=2)
+            traj_line = self._make_polyline_mesh(traj_points)
+            if self._trajectory_mesh is None:
+                self._trajectory_mesh = traj_line
+                self.trajectory_actor = self.plotter.add_mesh(
+                    self._trajectory_mesh,
+                    color='#FF4500',
+                    line_width=2,
+                )
+            else:
+                self._replace_polydata(self._trajectory_mesh, traj_line)
         
-        # Update current arrows (every 10 frames)
-        if self.show_current and current and self.frame_count % 10 == 0:
+        # 每 10 帧刷新海流线段，但保留已有 actor。
+        if self.show_current and current and (self.frame_count % 10 == 0 or self._current_mesh is None):
             if hasattr(current, 'simulate_step'):
                 current.simulate_step(0.1)
             
             arrows = self._create_current_arrows(current, self._bounds)
             if arrows:
                 merged = arrows[0].merge(arrows[1:]) if len(arrows) > 1 else arrows[0]
-                actor = self.plotter.add_mesh(merged, color='#5B9BD5', opacity=0.5, line_width=2)
-                self.current_actors.append(actor)
+                if self._current_mesh is None:
+                    self._current_mesh = merged
+                    actor = self.plotter.add_mesh(
+                        self._current_mesh,
+                        color='#5B9BD5',
+                        opacity=0.5,
+                        line_width=2,
+                    )
+                    self.current_actors = [actor]
+                else:
+                    self._replace_polydata(self._current_mesh, merged)
         
-        # Update vortex spirals (every 5 frames)
+        # 原地更新涡旋螺旋线，避免闪烁。
         if self.show_vortex and current and hasattr(current, 'eddy_field'):
             if hasattr(current.eddy_field, '_eddies') and current.eddy_field._eddies:
                 phase = self.frame_count * 0.15
-                for eddy in current.eddy_field._eddies:
+                eddies = current.eddy_field._eddies
+                for idx, eddy in enumerate(eddies):
                     tube = self._create_vortex_spiral(
                         eddy.center, eddy.radius, eddy.rotation,
                         phase=phase * eddy.rotation
                     )
                     color = '#FF6B6B' if eddy.rotation < 0 else '#4ECDC4'
-                    actor = self.plotter.add_mesh(tube, color=color, opacity=0.5)
-                    self.vortex_actors.append(actor)
+                    if idx >= len(self._vortex_meshes):
+                        self._vortex_meshes.append(tube)
+                        actor = self.plotter.add_mesh(tube, color=color, opacity=0.5)
+                        self.vortex_actors.append(actor)
+                    else:
+                        self._vortex_meshes[idx].points = tube.points
+                        self._vortex_meshes[idx].Modified()
+                while len(self._vortex_meshes) > len(eddies):
+                    self._vortex_meshes.pop()
+                    actor = self.vortex_actors.pop()
+                    self.plotter.remove_actor(actor)
         
-        # Update FLS Beams
+        # 原地更新 FLS 波束，避免每帧重建 actor。
         if hasattr(env, 'fls') and env.fls is not None:
             try:
                 fls = env.fls
@@ -475,51 +554,65 @@ class PyVistaRenderer:
                 terrain = getattr(env, 'terrain', None)
                 obstacles = getattr(env, 'obstacles', None)
                 
-                # Perform scan
+                # 执行当前帧声纳扫描。
                 ranges = fls.scan(pos, att, terrain, obstacles)
                 
-                # Get beam world direction vectors
-                from gym_ocean.envs.components.observation.forward_looking_sonar import _Rzyx
+                # 将 body-frame 波束方向旋转到世界坐标系。
+                from gym_ocean.envs.components.observation.fls import _Rzyx
                 R = _Rzyx(*att)
                 beam_dirs_world = (R @ fls._beam_dirs_body.T).T
                 
-                # Separate miss (max range) from valid hits
+                # 用 NaN 隐藏未命中的高亮波束和命中点。
                 valid_hits = ranges < (cfg.max_range * 0.99)
-                miss_ranges = np.where(~valid_hits, cfg.max_range, 0)
-                
-                # Plot missed beams as faint volumetric cones or semi-transparent lines
-                if np.any(~valid_hits):
-                    miss_pts = pos + cfg.max_range * beam_dirs_world[~valid_hits]
-                    lines = []
-                    for pt in miss_pts:
-                        lines.append(pv.Line(pos, pt))
-                    if lines:
-                        merged_miss = lines[0].merge(lines[1:]) if len(lines) > 1 else lines[0]
-                        actor = self.plotter.add_mesh(merged_miss, color='#10b981', opacity=0.15, line_width=1)
-                        self.fls_actors.append(actor)
-                
-                # Plot hit beams and impact points
-                if np.any(valid_hits):
-                    hit_pts = pos + ranges[valid_hits, None] * beam_dirs_world[valid_hits]
-                    
-                    # Beams
-                    hit_lines = []
-                    for pt in hit_pts:
-                        hit_lines.append(pv.Line(pos, pt))
-                    if hit_lines:
-                        merged_hits = hit_lines[0].merge(hit_lines[1:]) if len(hit_lines) > 1 else hit_lines[0]
-                        actor = self.plotter.add_mesh(merged_hits, color='#34d399', opacity=0.6, line_width=2)
-                        self.fls_actors.append(actor)
-                    
-                    # Impact points
-                    pts = pv.PolyData(hit_pts)
+                starts = np.repeat(pos[None, :], len(ranges), axis=0)
+                max_pts = pos + cfg.max_range * beam_dirs_world
+                miss_mesh = self._make_segment_mesh(starts, max_pts)
+
+                hit_pts = pos + ranges[:, None] * beam_dirs_world
+                visible_hit_pts = hit_pts.copy()
+                visible_hit_pts[~valid_hits] = np.nan
+                hit_starts = starts.copy()
+                hit_starts[~valid_hits] = np.nan
+                hit_mesh = self._make_segment_mesh(hit_starts, visible_hit_pts)
+                point_mesh = pv.PolyData(visible_hit_pts)
+
+                if self._fls_miss_mesh is None:
+                    self._fls_miss_mesh = miss_mesh
+                    miss_actor = self.plotter.add_mesh(
+                        self._fls_miss_mesh,
+                        color='#10b981',
+                        opacity=0.12,
+                        line_width=1,
+                    )
+                    self.fls_actors.append(miss_actor)
+                else:
+                    self._replace_polydata(self._fls_miss_mesh, miss_mesh)
+
+                if self._fls_hit_mesh is None:
+                    self._fls_hit_mesh = hit_mesh
+                    hit_actor = self.plotter.add_mesh(
+                        self._fls_hit_mesh,
+                        color='#34d399',
+                        opacity=0.7,
+                        line_width=2,
+                    )
+                    self.fls_actors.append(hit_actor)
+                else:
+                    self._replace_polydata(self._fls_hit_mesh, hit_mesh)
+
+                if self._fls_hit_points_mesh is None:
+                    self._fls_hit_points_mesh = point_mesh
                     pts_actor = self.plotter.add_mesh(
-                        pts, color='#ef4444', 
-                        render_points_as_spheres=True, 
+                        self._fls_hit_points_mesh,
+                        color='#ef4444',
+                        render_points_as_spheres=True,
                         point_size=8,
-                        opacity=0.9
+                        opacity=0.9,
                     )
                     self.fls_actors.append(pts_actor)
+                else:
+                    self._fls_hit_points_mesh.points = point_mesh.points
+                    self._fls_hit_points_mesh.Modified()
             except Exception:
                 pass
         

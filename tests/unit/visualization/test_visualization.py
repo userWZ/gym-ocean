@@ -9,6 +9,48 @@
 
 import numpy as np
 import pytest
+import warnings
+
+
+class _DummyVehicle:
+    def __init__(self):
+        self.position = np.array([0.0, 0.0, -10.0])
+        self.velocity = np.zeros(3)
+        self.attitude = np.zeros(3)
+
+
+class _DummySonarObstacle:
+    def __init__(self):
+        self.position = np.array([5.0, 0.0, -10.0])
+        self.radius = 1.0
+
+    def ray_intersect(self, origin, direction):
+        if np.dot(direction, np.array([1.0, 0.0, 0.0])) > 0.99:
+            return 4.0
+        return None
+
+
+class _DummyFLSEnv:
+    def __init__(self):
+        from gym_ocean.envs.components.observation import FLS, FLSConfig
+
+        cfg = FLSConfig(
+            n_beams_h=1,
+            n_beams_v=1,
+            h_fov=0.0,
+            v_fov_min=0.0,
+            v_fov_max=0.0,
+            max_range=10.0,
+            min_range=0.1,
+            noise_std=0.0,
+            n_ray_samples=8,
+        )
+        self.vehicle = _DummyVehicle()
+        self.fls = FLS(cfg)
+        self.terrain = None
+        self.current = None
+        self.obstacles = [_DummySonarObstacle()]
+        self.task_name = None
 
 
 class TestVisualizationConfig:
@@ -116,3 +158,111 @@ class TestVisualizationIntegration:
                 pytest.skip("Headless system - skipping render test")
             else:
                 raise
+
+
+class TestFLSVisualization:
+    """FLS 可视化回归测试。"""
+
+    @pytest.mark.unit
+    def test_matplotlib_fls_beams_draw_hits(self):
+        """Matplotlib FLS 波束应使用当前 fls 模块并画出命中点。"""
+        import matplotlib.pyplot as plt
+        from gym_ocean.visualization.plots.scene import draw_fls_beams_3d
+
+        env = _DummyFLSEnv()
+        fig = plt.figure()
+        ax = fig.add_subplot(111, projection='3d')
+
+        draw_fls_beams_3d(ax, env)
+
+        assert len(ax.collections) > 0
+        plt.close(fig)
+
+    @pytest.mark.unit
+    def test_pyvista_fls_actors_are_added(self):
+        """PyVista off-screen 渲染应创建 FLS actor。"""
+        from gym_ocean.visualization.renderers.pyvista_renderer import HAS_PYVISTA, PyVistaRenderer
+
+        if not HAS_PYVISTA:
+            pytest.skip("PyVista 未安装")
+
+        env = _DummyFLSEnv()
+        renderer = PyVistaRenderer(
+            render_mode='rgb_array',
+            off_screen=True,
+            show_current=False,
+            show_vortex=False,
+            show_trajectory=False,
+        )
+
+        try:
+            renderer.update(env)
+            frame = renderer.render(env)
+
+            assert isinstance(frame, np.ndarray)
+            assert frame.ndim == 3
+            assert len(renderer.fls_actors) > 0
+        finally:
+            renderer.close()
+
+
+class TestVisualizationRegressions:
+    """可视化注意点回归测试。"""
+
+    @pytest.mark.unit
+    def test_control_history_without_aux_inputs_has_no_empty_legend_warning(self):
+        """三维以内动作不应触发空 legend warning。"""
+        import matplotlib.pyplot as plt
+        from gym_ocean.visualization.plots.state_plots import plot_control_history
+
+        data = {
+            'time': np.arange(5, dtype=float),
+            'action': np.zeros((5, 3)),
+        }
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            fig = plot_control_history(data)
+
+        assert not any('No artists with labels found' in str(w.message) for w in caught)
+        plt.close(fig)
+
+    @pytest.mark.unit
+    def test_pyvista_dynamic_actors_are_reused(self):
+        """连续渲染应复用动态 actor，而不是每帧删除重建。"""
+        from gym_ocean.visualization.renderers.pyvista_renderer import HAS_PYVISTA, PyVistaRenderer
+
+        if not HAS_PYVISTA:
+            pytest.skip("PyVista 未安装")
+
+        env = _DummyFLSEnv()
+        renderer = PyVistaRenderer(
+            render_mode='rgb_array',
+            off_screen=True,
+            show_current=False,
+            show_vortex=False,
+            show_trajectory=True,
+        )
+
+        try:
+            renderer.update(env)
+            renderer.render(env)
+            first_auv_actor = renderer.auv_actor
+            first_fls_actors = tuple(renderer.fls_actors)
+
+            for i in range(1, 4):
+                env.vehicle.position = np.array([float(i), 0.0, -10.0])
+                renderer.update(env)
+                renderer.render(env)
+
+            first_trajectory_actor = renderer.trajectory_actor
+
+            env.vehicle.position = np.array([4.0, 0.0, -10.0])
+            renderer.update(env)
+            renderer.render(env)
+
+            assert renderer.auv_actor is first_auv_actor
+            assert tuple(renderer.fls_actors) == first_fls_actors
+            assert renderer.trajectory_actor is first_trajectory_actor
+        finally:
+            renderer.close()

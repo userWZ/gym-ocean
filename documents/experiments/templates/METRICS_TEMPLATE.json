@@ -1,0 +1,36 @@
+{
+  "run_id": "<run_id>",
+  "method": "baseline",
+  "stage": "sanity",
+  "scenario": "<scenario>",
+  "algo": "ppo",
+  "commit": "<short_hash>",
+  "host": "5090",
+  "remote_run_ids": [],
+  "command": "",
+  "timesteps": 30000,
+  "n_envs": 4,
+  "seeds": [42],
+  "status": "planned",
+  "started_at": null,
+  "finished_at": null,
+  "metrics": {
+    "mean_reward": null,
+    "std_reward": null,
+    "success_rate": null,
+    "mean_episode_length": null
+  },
+  "artifacts": {
+    "output_dir": "",
+    "best_model": "",
+    "final_model": "",
+    "tensorboard": "",
+    "evaluation_dir": "",
+    "remote_log": ""
+  },
+  "decision": {
+    "verdict": "pending",
+    "failure_type": null,
+    "next_step": ""
+  }
+}

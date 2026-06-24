@@ -97,6 +97,9 @@ def run_rollout_analysis(task: str, max_steps: int, output_dir: Path, save: bool
     
     if save:
         print(f"  保存图表到: {save_dir}")
+        import matplotlib.pyplot as plt
+        for fig in figures.values():
+            plt.close(fig)
     
     env.close()
     return figures

@@ -31,7 +31,7 @@ reward_configs:
   tracking:
     k_cross_track: 0.5
     k_heading: 2.0
-    k_progress: 15.0
+    k_progress: 0.15
     max_cross_track: 15.0
     waypoint_bonus: 15.0
     completion_bonus: 50.0

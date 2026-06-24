@@ -62,7 +62,9 @@ def plot_control_history(data: Dict, config: Optional[VisualizationConfig] = Non
 
     fig, axes = plt.subplots(2, 1, figsize=(10, 6), sharex=True)
     time = data['time']
-    actions = data['action']
+    actions = np.asarray(data['action'])
+    if actions.ndim == 1:
+        actions = actions.reshape(-1, 1)
 
     # 计算有效时间步
     n_steps = min(len(time), len(actions))
@@ -73,16 +75,27 @@ def plot_control_history(data: Dict, config: Optional[VisualizationConfig] = Non
     for i in range(min(3, actions.shape[1])):
         ax.plot(time_plot, actions_plot[:, i], label=f'Ctrl {i}', color=list(colors.values())[i % len(colors)])
     ax.set_ylabel('Control Inputs')
-    ax.legend(loc='upper right', fontsize=8)
+    if ax.has_data():
+        ax.legend(loc='upper right', fontsize=8)
     ax.grid(True, alpha=0.3)
 
     ax = axes[1]
     if actions.shape[1] > 3:
         for i in range(3, actions.shape[1]):
             ax.plot(time_plot, actions_plot[:, i], label=f'Ctrl {i}', color=list(colors.values())[i % len(colors)])
+    else:
+        ax.text(
+            0.5, 0.5, 'No auxiliary inputs',
+            transform=ax.transAxes,
+            ha='center',
+            va='center',
+            color='gray',
+            fontsize=10,
+        )
     ax.set_xlabel('Time [s]')
     ax.set_ylabel('Aux Inputs')
-    ax.legend(loc='upper right', fontsize=8)
+    if ax.has_data():
+        ax.legend(loc='upper right', fontsize=8)
     ax.grid(True, alpha=0.3)
 
     fig.suptitle('Control Signal History', y=0.95)

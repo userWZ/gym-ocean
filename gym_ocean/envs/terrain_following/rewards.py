@@ -93,12 +93,6 @@ class TerrainFollowingReward:
         collided = state_dict.get("collided", False) or state_dict.get("seafloor_collision", False)
         reward_components["collision"] = self.collision_penalty if collided else 0.0
 
-        # 兼容旧日志字段，默认不应在 YAML rewards 中启用。
-        reward_components["smoothness"] = 0.0
-        reward_components["energy"] = 0.0
-        reward_components["obstacle_avoidance"] = 0.0
-        reward_components["completion"] = 0.0
-
         self.prev_prog = prog
         self._last_action = np.array(action, copy=True)
         return reward_components

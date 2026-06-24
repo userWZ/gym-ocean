@@ -25,6 +25,14 @@ description: >-
 
 ## 工作流
 
+### 0. Arbor Lite 协作
+
+如果当前任务属于已有 Arbor Lite campaign，先读取
+`algorithms/<method>/result/<campaign_id>/idea_tree.json`，确认本次训练对应的
+`idea_node_id`、`parent_node_id` 和 `hypothesis`。启动训练时在小计划和最终
+`RUN_NOTE.md` / `metrics.json` 中写入这些可选字段；跑完后把 `run_id`、关键指标和
+日志/模型指针交回 `arbor-lite` 回填 node。
+
 ### 1. 明确目标和决策
 
 先输出 1-3 行小计划，让用户能拦下方向：
@@ -102,6 +110,8 @@ algorithms/<method>/result/<run_id>/
 - n_envs / n_seeds：<int> / <int>
 - 位置：local | remote-<node>
 - commit：<git short hash>
+- campaign_id / idea_node_id：<如果属于 Arbor Lite campaign>
+- hypothesis：<如果属于 Arbor Lite node>
 
 ## 关键变量（相对上一次改了什么）
 - <reward 公式 / termination 条件 / wrapper / 超参>
@@ -134,6 +144,10 @@ algorithms/<method>/result/<run_id>/
   "n_envs": 4,
   "seeds": [42, 43, 44],
   "commit": "abc1234",
+  "campaign_id": null,
+  "idea_node_id": null,
+  "parent_node_id": null,
+  "hypothesis": null,
   "location": "remote-5090",
   "command": "python algorithms/baseline/drl/train.py ...",
   "metrics": {

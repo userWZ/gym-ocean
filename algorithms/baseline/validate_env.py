@@ -71,6 +71,7 @@ class RewardAnalysis:
     min_reward: float = 0.0
     max_reward: float = 0.0
     mean_step_reward: float = 0.0
+    std_step_reward: float = 0.0
     mean_episode_length: float = 0.0
     episode_rewards: List[float] = field(default_factory=list)
     episode_lengths: List[int] = field(default_factory=list)
@@ -218,9 +219,9 @@ def analyze_rewards(
                 env.render()
                 time.sleep(0.02)
             
-            # 收集奖励组件信息（如果有）
-            if 'reward_info' in info and episode == 0:
-                for key, value in info['reward_info'].items():
+            # 收集当前 info schema 下的奖励组件。
+            if 'reward_terms' in info and episode == 0:
+                for key, value in info['reward_terms'].items():
                     if key not in analysis.reward_components:
                         analysis.reward_components[key] = []
                     analysis.reward_components[key].append(value)
@@ -238,21 +239,22 @@ def analyze_rewards(
     analysis.max_reward = float(np.max(analysis.episode_rewards))
     analysis.mean_episode_length = float(np.mean(analysis.episode_lengths))
     analysis.mean_step_reward = float(np.mean(all_step_rewards))
+    analysis.std_step_reward = float(np.std(all_step_rewards))
     
     # 诊断奖励问题
-    if analysis.std_reward < 0.5:
+    if analysis.std_step_reward < 0.01:
         analysis.is_variance_too_low = True
         analysis.recommendations.append("奖励方差过低，智能体可能难以区分好坏动作。考虑增加奖励差异化。")
     
-    if analysis.std_reward > 200:
+    if analysis.std_step_reward > 5.0:
         analysis.is_variance_too_high = True
-        analysis.recommendations.append("奖励方差过高，可能导致训练不稳定。考虑奖励归一化或裁剪。")
+        analysis.recommendations.append("单步奖励方差过高，可能导致训练不稳定。考虑奖励归一化或裁剪。")
     
-    if analysis.mean_reward < -100:
+    if analysis.mean_step_reward < -1.0:
         analysis.is_reward_too_negative = True
-        analysis.recommendations.append("平均奖励过于负面，智能体可能难以学习。考虑调整奖励尺度或添加正向奖励。")
+        analysis.recommendations.append("平均单步奖励过于负面，智能体可能难以学习。考虑调整奖励尺度或添加正向奖励。")
     
-    if np.std(all_step_rewards) < 0.01:
+    if analysis.std_step_reward < 0.01:
         analysis.is_reward_sparse = True
         analysis.recommendations.append("奖励信号可能过于稀疏。考虑添加密集的塑形奖励。")
     
@@ -467,7 +469,7 @@ def validate_environment(
         print(f"\n  统计摘要:")
         print(f"    平均回合奖励: {reward.mean_reward:.2f} ± {reward.std_reward:.2f}")
         print(f"    奖励范围: [{reward.min_reward:.2f}, {reward.max_reward:.2f}]")
-        print(f"    平均步奖励: {reward.mean_step_reward:.4f}")
+        print(f"    平均步奖励: {reward.mean_step_reward:.4f} ± {reward.std_step_reward:.4f}")
         print(f"    平均回合长度: {reward.mean_episode_length:.1f}")
         
         if reward.reward_components:
@@ -479,9 +481,9 @@ def validate_environment(
         if reward.is_reward_sparse:
             print("    ⚠️ 奖励信号稀疏")
         if reward.is_reward_too_negative:
-            print("    ⚠️ 平均奖励过于负面")
+            print("    ⚠️ 平均单步奖励过于负面")
         if reward.is_variance_too_high:
-            print("    ⚠️ 奖励方差过高")
+            print("    ⚠️ 单步奖励方差过高")
         if reward.is_variance_too_low:
             print("    ⚠️ 奖励方差过低")
         if not any([reward.is_reward_sparse, reward.is_reward_too_negative, 

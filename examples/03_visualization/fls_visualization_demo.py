@@ -21,11 +21,11 @@ from gym_ocean.config import (
     BoundsConfig,
     ObstacleConfig,
     Config,
-    EnvironsConfig
+    EnvironsConfig,
+    FLSConfig,
 )
 from gym_ocean.config._core.task_config import PathFollowingTaskConfig, PathConfig
 from gym_ocean.envs.components.obstacles.models import MovementPattern
-from gym_ocean.envs.components.observation.forward_looking_sonar import FLSConfig
 from gym_ocean.visualization.renderers.pyvista_renderer import PyVistaRenderer
 from gym_ocean.visualization.renderers.matplotlib_renderer import AUVVisualizer
 from gym_ocean.environment.terrain import TerrainPreset
@@ -122,7 +122,7 @@ def test_pyvista():
     print("Test 1: PyVista 3D FLS Rendering")
     print("="*50)
     
-    env = setup_environment(render_mode="pyvista")
+    env = setup_environment(render_mode=None)
     obs, info = env.reset()
     
     # 修改 AUV 倾角，使声纳能够探测到海底
@@ -133,7 +133,7 @@ def test_pyvista():
     video_path = os.path.join(output_dir, 'fls_demo_pyvista.mp4')
     
     renderer = PyVistaRenderer(
-        window_size=(1600, 900),
+        window_size=(1600, 912),
         off_screen=True,
         show_current=True,
         show_vortex=False,

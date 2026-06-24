@@ -247,7 +247,7 @@ def draw_fls_beams_3d(
         ranges = fls.scan(pos, att, terrain, obstacles)
         
         # 将局部波束方向转为世界系
-        from gym_ocean.envs.components.observation.forward_looking_sonar import _Rzyx
+        from gym_ocean.envs.components.observation.fls import _Rzyx
         R = _Rzyx(*att)
         beam_dirs_world = (R @ fls._beam_dirs_body.T).T
         

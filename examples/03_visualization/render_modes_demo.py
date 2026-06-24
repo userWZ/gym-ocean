@@ -9,6 +9,12 @@ This script demonstrates:
 """
 
 import numpy as np
+import os
+
+
+def has_display():
+    """检查当前进程是否可打开交互式渲染窗口。"""
+    return bool(os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'))
 
 
 def demo_no_render():
@@ -55,6 +61,11 @@ def demo_human_render():
 
     try:
         from gym_ocean import PathFollowingEnv
+
+        if not has_display():
+            print("当前环境没有 DISPLAY，跳过交互窗口测试。")
+            print("✓ 跳过")
+            return True
 
         # 使用 human 渲染模式
         env = PathFollowingEnv(render_mode='human')
@@ -183,16 +194,20 @@ def demo_pyvista_render():
         from gym_ocean import PathFollowingEnv
         from pathlib import Path
 
-        # 使用 pyvista 渲染模式
-        env = PathFollowingEnv(render_mode='pyvista')
+        render_mode = 'pyvista' if has_display() else 'pyvista_rgb'
+        if render_mode == 'pyvista_rgb':
+            print("当前环境没有 DISPLAY，使用 pyvista_rgb 进行 off-screen 渲染。")
+
+        # 使用 PyVista 渲染模式
+        env = PathFollowingEnv(render_mode=render_mode)
 
         print(f"环境: PathFollowingEnv")
-        print(f"渲染模式: pyvista")
+        print(f"渲染模式: {render_mode}")
 
         obs, info = env.reset(seed=42)
 
         # 渲染初始状态
-        env.render()
+        frame = env.render()
 
         # 保存截图
         output_dir = Path(__file__).parent / "output"
@@ -201,6 +216,10 @@ def demo_pyvista_render():
         
         if env.renderer and hasattr(env.renderer, 'plotter') and env.renderer.plotter is not None:
             env.renderer.plotter.screenshot(str(screenshot_path))
+            print(f"截图保存到: {screenshot_path}")
+        elif frame is not None:
+            import imageio
+            imageio.imwrite(screenshot_path, frame)
             print(f"截图保存到: {screenshot_path}")
 
         # 运行几步

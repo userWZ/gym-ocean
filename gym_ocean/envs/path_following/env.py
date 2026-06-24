@@ -220,7 +220,7 @@ class PathFollowingEnv(BaseAUVEnv):
         }
 
         return {
-            # progress 是 [0, 1] 附近的路径进度，供 reward、能耗统计和 info 使用。
+            # progress 是沿路径弧长（米），比例值应显式用 progress/path_length 计算。
             "progress": self.tracker.progress,
             "path_length": self.path.length,
             "cross_track_error": self.tracker.cross_track_error,

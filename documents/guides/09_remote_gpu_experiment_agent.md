@@ -1,19 +1,21 @@
 ---
-title: 远程 GPU 实验 Agent 指南
+title: 远程 GPU 实验操作指南
 version: 1.0.0
 created: 2026-04-20
-updated: 2026-05-12
+updated: 2026-06-25
 author: Wang Zihao
 status: draft
 ---
 
-# 远程 GPU 实验 Agent 指南
+# 远程 GPU 实验操作指南
 
-本文档定义 Gym-Ocean 中“本地编排、远程运行”的实验工作流。本地机器只负责同步代码、提交任务、查看日志和分析结果；训练与评估默认在远程 GPU 服务器执行。
+本文档定义 Gym-Ocean 中 `remote_experiment.py` 的远程 GPU 操作方式。本地机器只负责同步代码、提交任务、查看日志和拉回结果；训练与评估默认在远程 GPU 服务器执行。
+
+日常实验的完整纪律、预设模板、结果模板、监控模板、结果同步和分析模板见 `documents/guides/10_experiment_execution_standard.md`。本文只保留远程节点和脚本用法。
 
 ## 设计来源
 
-参考 `Auto-claude-code-research-in-sleep` 的实验队列思想，Gym-Ocean 的远程实验应拆成：实验计划、远程提交、状态监控、结果解析、完整性审计。每次正式训练前先做 sanity run，避免整夜实验消耗在入口错误或依赖错误上。
+参考 `Auto-claude-code-research-in-sleep` 的实验队列思想，Gym-Ocean 的远程实验应拆成：实验计划、远程提交、状态监控、结果同步和分析记录。每次正式训练前先做 sanity run，避免整夜实验消耗在入口错误或依赖错误上。
 
 参考 `karpathy/autoresearch` 的训练经验，实验应坚持 baseline first、固定预算、固定评估协议和简单可审计的结果文件。训练脚本可以复杂，但实验记录必须能回答：跑了什么、在哪台机器、用哪个 commit/worktree、是否完成、结果在哪里。
 
@@ -64,13 +66,13 @@ python3 scripts/remote_gpu/remote_experiment.py tail 5090 <run_id>
 
 脚本根据当前本地 worktree 目录名自动映射远程目录：
 
-| 本地 worktree | `5090` | `ouc-server` |
-| --- | --- | --- |
-| `gym_ocean` | `/home/wzh/gym-ocean` | `/disk1/all_users_sed/yangwj/gym-ocean` |
-| `gym_ocean_pinn` | `/home/wzh/gym_ocean_pinn` | `/disk1/all_users_sed/yangwj/gym_ocean_pinn` |
-| `gym_ocean_residual_rl` | `/home/wzh/gym_ocean_residual_rl` | `/disk1/all_users_sed/yangwj/gym_ocean_residual_rl` |
-| `gym_ocean_safe_rl` | `/home/wzh/gym_ocean_safe_rl` | `/disk1/all_users_sed/yangwj/gym_ocean_safe_rl` |
-| `gym_ocean_terrain_following` | `/home/wzh/gym_ocean_terrain_following` | `/disk1/all_users_sed/yangwj/gym_ocean_terrain_following` |
+| 本地 worktree | `5090` | `ouc-server` | `2080ti` |
+| --- | --- | --- | --- |
+| `gym_ocean` | `/home/wzh/gym-ocean` | `/disk1/all_users_sed/yangwj/gym-ocean` | `/home/wzh/gym-ocean` |
+| `gym_ocean_pinn` | `/home/wzh/gym_ocean_pinn` | `/disk1/all_users_sed/yangwj/gym_ocean_pinn` | `/home/wzh/gym_ocean_pinn` |
+| `gym_ocean_residual_rl` | `/home/wzh/gym_ocean_residual_rl` | `/disk1/all_users_sed/yangwj/gym_ocean_residual_rl` | `/home/wzh/gym_ocean_residual_rl` |
+| `gym_ocean_safe_rl` | `/home/wzh/gym_ocean_safe_rl` | `/disk1/all_users_sed/yangwj/gym_ocean_safe_rl` | `/home/wzh/gym_ocean_safe_rl` |
+| `gym_ocean_terrain_following` | `/home/wzh/gym_ocean_terrain_following` | `/disk1/all_users_sed/yangwj/gym_ocean_terrain_following` | `/home/wzh/gym_ocean_terrain_following` |
 
 如果某个临时 worktree 没有映射，可用 `--remote-dir` 显式指定远程目录。
 
@@ -97,8 +99,8 @@ CUDA_VISIBLE_DEVICES=<selected gpus>
 
 算法产物仍遵循仓库规范：
 
-- 训练产物：`algorithms/<algo>/output/`
-- 评估与分析结果：`algorithms/<algo>/result/`
+- 训练产物：`algorithms/<method>/output/`
+- 评估与分析结果：`algorithms/<method>/result/`
 - 远程调度日志：远程 worktree 下的 `.remote_runs/<run_id>/`
 
 `.remote_runs/<run_id>/` 中包含：
@@ -120,17 +122,14 @@ CUDA_VISIBLE_DEVICES=<selected gpus>
 
 ## Codex Automation 监控
 
-远程任务预计超过 10-15 分钟时，提交后应交给 `experiment-automation-manager`
-创建只读 heartbeat/cron 监控。automation 只负责定时唤醒，判断逻辑仍由
-`training-monitor`、`runtime-watchdog` 和 `training-quality-monitor` 完成。
+远程任务预计超过 10-15 分钟时，可以让 Codex 做只读定时监控，但不恢复停用的内部
+agent / skill / subagent 流程，也不为它们保留兼容层。automation 只能执行 `status`、`tail`、读取本地结果文件、
+追加 `monitor/TRAINING_MONITOR.md`，不能启动新实验、同步代码、修改代码/配置/evaluator/metric/环境定义或删除远程产物。
 
-每次检查写入：
+监控记录统一写入：
 
 ```text
-algorithms/<method>/result/<run_id>/reports/TRAINING_MONITOR.md
-algorithms/<method>/result/<run_id>/reports/AUTOMATION_STATE.json
+algorithms/<method>/result/<run_id>/monitor/TRAINING_MONITOR.md
 ```
 
-automation 禁止启动新实验、同步代码、修改代码/配置/evaluator/metric/环境定义或删除远程产物。
-全部完成时关闭 automation，并进入 result ingest、verified registry 和 audit；连续 3 次
-无法读取远程状态时写入 `blocked_reason`，通知用户并暂停/关闭 automation。
+连续 3 次无法读取远程状态时，标记 `INSPECT` 并停止 automation，等待人工确认。

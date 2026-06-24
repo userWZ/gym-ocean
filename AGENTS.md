@@ -6,8 +6,8 @@
 
 1. 用户在当前对话中的明确要求最高优先级。
 2. `AGENTS.md` 是长期协作规范，定义稳定边界、测试纪律、文档纪律和输出要求。
-3. `CURRENT_FOCUS.md` 是轻量任务路由，用于判断当前任务属于环境调整、训练实验、监控或文档工作流。
-4. `.agents/skills/*/SKILL.md` 是任务工作流入口，按需读取；`.agents/skills/_shared/conventions.md` 是共享约定（推荐产物 / 失败分类 / 权限）。
+3. `CURRENT_FOCUS.md` 只保留当前研究重心和常用入口，不再承担 skill 路由职责。
+4. 内部 agent / skill / subagent 工作流已停用；停用内容只作为历史备份，不作为兼容目标，默认不读取、不恢复。
 5. `documents/guides/` 和 `CLAUDE.md` 为补充规范，任务相关时读取。
 
 进入同一会话后，不必为每个子步骤反复重读入口文件；当用户切换研究方向、worktree、远程实验目标时再重新确认。
@@ -19,15 +19,16 @@ Gym-Ocean 是：
 - **AUV Gymnasium 环境仓库**：海流、地形、车辆动力学、任务环境、观测、奖励、wrapper、可视化。
 - **DRL 实验工程仓库**：baseline、Safe-RL、Residual-RL、PINN 等算法的训练、评估、远程 GPU 调度。
 
-研究模式以**单人迭代到训练出可用模型**为主线：调环境 → 跑训练 → 看曲线 → 改 → 再跑。论文级 / claim 级的完整 contract、verified registry、audit 体系已归档到 `.agents/_archive/`，平时不强制；想正式写论文时再启用。
+研究模式以**单人迭代到训练出可用模型**为主线：调环境 → 跑训练 → 看曲线 → 改 → 再跑。论文级 / claim 级的完整审计体系属于过时重流程，不作为日常流程或兼容目标；若以后需要论文级证据，重新设计当前版本的轻量审计流程。
 
 核心边界：
 
 - `gym_ocean/` 只承载环境、Gym 接口、车辆、海流、地形、可视化和通用基础能力。
 - `algorithms/` 承载训练、评估、算法实现和实验入口。
 - 算法训练产物（模型、checkpoint、TensorBoard）写入 `algorithms/<method>/output/`。
-- 每次 run 的摘要、曲线和指针写入 `algorithms/<method>/result/<run_id>/`，推荐结构见 `_shared/conventions.md`，**不强制完整 contract**。
+- 每次 run 的摘要、曲线和指针写入 `algorithms/<method>/result/<run_id>/`，推荐保留 `RUN_NOTE.md` + `metrics.json`，不强制重审计文件。
 - 不要把算法实现重新放回 `gym_ocean/`。
+- 拒绝为过时代码、过时文档、停用工作流和旧产物结构增加向后兼容层；清理或迁移到当前规范优先。
 
 ## 3. 关键目录
 
@@ -42,8 +43,7 @@ Gym-Ocean 是：
 - `algorithms/pinn/`：PINN、动力学模型、辅助训练或模型验证。
 - `analysis/env_validation/result/`：环境验证记录（轻量）。
 - `scripts/remote_gpu/`：远程 GPU 同步、提交、状态和日志。
-- `.agents/skills/`：默认 skill 工作流入口（实验、监控、诊断、环境迭代等）。
-- `.agents/_archive/`：归档的 paper-level contract 体系，按需启用。
+- `.agents_disabled_2026-06-24/`：已停用的内部 agent / skill 历史备份，默认不读取、不恢复、不兼容。
 - `tests/`：`unit/` 与 `integration/` 测试。
 - `documents/`：架构、指南、实验与变更文档。
 
@@ -85,8 +85,8 @@ python3 scripts/remote_gpu/remote_experiment.py submit 5090 --name sanity --sync
 - Python 3.8+，4 空格缩进，行宽 100（以 `pyproject.toml` 为准）。
 - 命名：函数 / 变量 `snake_case`，类 `PascalCase`。
 - 优先组合式设计（组件、工厂、wrapper），避免新增深层继承。
-- 保持已发布环境 ID 与公开接口稳定。
-- 默认不需要保留向后兼容；可以大胆重构，除非用户主动要求。
+- 公开接口、环境 ID、配置键、训练入口如需调整，可以直接破坏旧用法；同时迁移当前调用方、测试和文档。
+- 拒绝向后兼容作为默认原则：不保留旧入口、旧参数、旧目录结构、旧 wrapper 顺序或旧实验记录体系的兼容层；改动应迁移到当前规范，必要时同步清理过时引用。
 - 涉及随机过程需设置确定性种子。
 - 保护用户已有未提交改动。
 
@@ -94,7 +94,7 @@ python3 scripts/remote_gpu/remote_experiment.py submit 5090 --name sanity --sync
 
 - 新增 / 修改功能应附带对应测试，至少覆盖正常路径与关键异常路径。
 - 变更 `gym_ocean/environment/`、`gym_ocean/vehicles/` 后，至少跑 `pytest tests/unit/`。
-- 变更 `gym_ocean/envs/` reward / termination / observation 后，最低验证：random rollout 20 episodes + 短 PPO/SAC smoke（5-10 分钟），见 `env-iteration` skill。
+- 变更 `gym_ocean/envs/` reward / termination / observation 后，最低验证：random rollout 20 episodes + 短 PPO/SAC smoke（5-10 分钟）。
 - 变更训练 / 评估 pipeline 时，跑目标算法的 sanity 命令。
 - 修改远程编排脚本时，跑本地 CLI 帮助、`inventory` / `check` 等无破坏命令。
 
@@ -104,10 +104,12 @@ python3 scripts/remote_gpu/remote_experiment.py submit 5090 --name sanity --sync
 - **单 seed 不下结论**：一次单 seed 看着不错 → 跑 3 seeds 确认。
 - **改环境就验证**：改 `gym_ocean/envs/<env>/` 的 reward / termination / success / observation 后，先 random rollout + 短 smoke，再喂回完整训练。
 - **改环境不为了让训练 work 而反推 success 阈值或 evaluator 包装**；如果想这么改，先告诉用户并对齐研究意图。
-- **每次 run 留痕**：在 `algorithms/<method>/result/<run_id>/` 写 `RUN_NOTE.md` + `metrics.json`（模板见 `_shared/conventions.md`）。其他文件按需。
-- **不写 `verified_results.jsonl` / `claims/`**：这些是 archive 的 paper-level 流程，平时不触发。
+- **每次 run 留痕**：在 `algorithms/<method>/result/<run_id>/` 写 `RUN_NOTE.md` + `metrics.json`。其他文件按需。
+- **完整日常实验流程**：预设条件、固定目录、远程同步、监控、结果同步、可视化和分析模板见 `documents/guides/10_experiment_execution_standard.md`；可复制模板见 `documents/experiments/templates/`。
+- **训练能力模块**：当前可用的训练 skills 是主 Codex 的能力清单，见 `documents/guides/11_training_skills_standard.md`；不要恢复 `.agents/skills` 或 subagent 路由。
+- **不写 `verified_results.jsonl` / `claims/`**：这些是过时的 paper-level 重流程，日常不触发，也不为它们保留兼容输出。
 
-需要升级到完整 contract 的场景：用户明确说"我要写论文 / 投稿 / 长期引用这个数字"。
+需要升级证据强度时，基于当前 `result/<run_id>/` 规范补充必要记录，不恢复过时重流程。
 
 ## 8. 文档规则
 
@@ -136,13 +138,14 @@ status: draft | review | published | deprecated
 
 ## 10. AI 助手执行清单
 
-1. 先读 `CURRENT_FOCUS.md` 确认任务路由。
-2. 任务相关时读对应 SKILL.md；不知道选哪个时优先 `experiment-runner` / `training-monitor` / `failure-doctor` / `env-iteration` 四个核心 skill。
-3. 最小化修改范围，明确改动属于 `gym_ocean/`、`algorithms/`、`analysis/`、`scripts/`、`.agents/` 还是 `documents/`。
+1. 先读 `CURRENT_FOCUS.md` 确认当前研究重心和常用入口。
+2. 不使用内部 agent / skill / subagent 工作流；训练相关任务按 `documents/guides/11_training_skills_standard.md` 的能力模块执行，并直接阅读相关代码、配置、测试和文档。
+3. 最小化修改范围，明确改动属于 `gym_ocean/`、`algorithms/`、`analysis/`、`scripts/` 还是 `documents/`。
 4. 实现后运行与风险匹配的测试 / sanity 命令；无法运行时说明原因。
 5. 训练 / 评估流程优先维护 `algorithms/<method>/train.py`、`evaluate.py`、`output/`、`result/<run_id>/`。
-6. 受影响文档同步更新，遵守第 8 节规则。
-7. 输出变更说明时使用中文，明确列出修改文件与验证命令。
+6. 清理受影响范围内的过时入口、旧模板和旧引用；不为旧流程补兼容。
+7. 受影响文档同步更新，遵守第 8 节规则。
+8. 输出变更说明时使用中文，明确列出修改文件与验证命令。
 
 ## 11. 交流语言
 

@@ -237,6 +237,42 @@ class TestTrajectoryTrackingReward:
         )
         assert success_components["completion"] == 80.0
 
+    @pytest.mark.unit
+    def test_tracking_reward_includes_raw_error_progress(self):
+        """测试位置误差下降按米制差分加入 tracking。"""
+        from gym_ocean.envs.trajectory_tracking.rewards import TrajectoryTrackingReward
+
+        reward_model = TrajectoryTrackingReward(
+            tracking_cfg={
+                "k_position": 0.0,
+                "k_velocity": 0.0,
+                "k_heading": 0.0,
+                "k_error_progress": 1.0,
+            },
+            max_position_error=10.0,
+        )
+        action = np.zeros(3, dtype=np.float32)
+
+        first = reward_model.compute(
+            {
+                "position_error_magnitude": 10.0,
+                "velocity_error_magnitude": 0.0,
+                "heading_error": 0.0,
+            },
+            action,
+        )
+        second = reward_model.compute(
+            {
+                "position_error_magnitude": 8.0,
+                "velocity_error_magnitude": 0.0,
+                "heading_error": 0.0,
+            },
+            action,
+        )
+
+        assert first["tracking"] == pytest.approx(0.0)
+        assert second["tracking"] == pytest.approx(2.0)
+
 
 class TestTerrainFollowingReward:
     """TerrainFollowing 奖励计算器测试。"""

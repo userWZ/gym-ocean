@@ -3,6 +3,7 @@
 
 精简为 4 个有效组件：
 - tracking: 位置跟踪（position_error + velocity_error + heading_error）
+- error_progress: 位置误差下降量（米制差分，合并到 tracking）
 - time_progress: 时间利用奖励（鼓励在规定时间内完成）
 - attitude: 姿态稳定性
 - completion: 轨迹完成奖励
@@ -31,6 +32,7 @@ class TrajectoryTrackingReward:
         self.k_position = tc.get("k_position", 2.0)
         self.k_velocity = tc.get("k_velocity", 0.5)
         self.k_heading = tc.get("k_heading", 1.0)
+        self.k_error_progress = tc.get("k_error_progress", 1.0)
         self.position_scale = tc.get("position_scale", 10.0)
         self.velocity_scale = tc.get("velocity_scale", 2.0)
 
@@ -47,10 +49,12 @@ class TrajectoryTrackingReward:
 
         self.max_position_error = max_position_error
         self._prev_time_progress: float = 0.0
+        self._prev_position_error: Optional[float] = None
 
     def reset(self) -> None:
         """重置上一时刻 time_progress，避免跨 episode 的差分奖励泄漏。"""
         self._prev_time_progress = 0.0
+        self._prev_position_error = None
 
     def compute(
         self,
@@ -102,8 +106,15 @@ class TrajectoryTrackingReward:
         r_vel = -self.k_velocity * np.tanh(vel_err / self.velocity_scale)
         # cos(e)-1 在 e=0 时为 0，偏离越大越负，天然有角度周期性。
         r_head = self.k_heading * (np.cos(heading_err) - 1.0)
+        if self._prev_position_error is None:
+            error_progress = 0.0
+        else:
+            # 米制误差下降为正，远离轨迹为负；clip 防止单步异常跳变支配奖励。
+            error_progress = np.clip(self._prev_position_error - pos_err, -2.0, 2.0)
+        self._prev_position_error = pos_err
+        r_progress = self.k_error_progress * error_progress
 
-        return float(r_pos + r_vel + r_head)
+        return float(r_pos + r_vel + r_head + r_progress)
 
     def _compute_time_progress(self, s: Dict[str, Any]) -> float:
         """计算时间进度差分奖励。"""

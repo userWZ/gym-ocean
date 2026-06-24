@@ -200,6 +200,7 @@ TASK_REWARD_CONFIG_KEYS = {
             "k_position",
             "k_velocity",
             "k_heading",
+            "k_error_progress",
             "position_scale",
             "velocity_scale",
             "k_time_progress",

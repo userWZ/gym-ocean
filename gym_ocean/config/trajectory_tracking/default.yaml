@@ -30,7 +30,7 @@ task_config:
     preset: none
   trajectory_duration: 120.0
   cruise_speed: 1.5
-  max_position_error: 10.0
+  max_position_error: 25.0
   goal_threshold: 5.0
   depth_range: [-15.0, -5.0]
   spread: 100.0
@@ -69,7 +69,8 @@ reward_configs:
     k_position: 2.0
     k_velocity: 0.5
     k_heading: 1.0
-    position_scale: 5.0
+    k_error_progress: 1.0
+    position_scale: 15.0
     velocity_scale: 2.0
     k_time_progress: 5.0
     completion_bonus: 50.0

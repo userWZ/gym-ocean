@@ -334,6 +334,7 @@ class TargetTrackingTaskConfig(BaseTaskConfig):
     hold_duration: int = 60
     lost_steps_limit: int = 40
     spawn_radius: float = 25.0
+    target_depth_range: List[float] = field(default_factory=lambda: [-35.0, -10.0])
     target_speed: float = 1.0
     max_target_speed: float = 1.5
     motion_pattern: str = "patrol"

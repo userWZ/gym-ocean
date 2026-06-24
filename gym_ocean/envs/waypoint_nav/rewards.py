@@ -7,6 +7,7 @@
     - proximity:       连续接近奖励，距离越近值越大（exp 衰减），引导最后冲刺
     - heading_align:   航向对准 × 速度门控（停车时为 0）
     - speed:           朝航点方向的投影速度，按距离衰减（远处不奖励巡航）
+    - clearance:       离底安全余量惩罚（接近海底时逐步变负）
     - stability:       姿态稳定性（roll/pitch 惩罚），防止螺旋翻滚
     - smoothness:      动作平滑度惩罚
     - collision:       碰撞惩罚
@@ -43,6 +44,8 @@ class WaypointNavReward:
         self.heading_align_scale = progress_cfg.get("heading_align_scale", 1.0)
         self.speed_target = progress_cfg.get("speed_target", 1.5)
         self.speed_scale = progress_cfg.get("speed_scale", 1.0)
+        self.safe_clearance = progress_cfg.get("safe_clearance", 8.0)
+        self.clearance_penalty_scale = progress_cfg.get("clearance_penalty_scale", 3.0)
 
         self.proximity_scale_dist = proximity_cfg.get("scale_dist", 30.0)
 
@@ -144,7 +147,17 @@ class WaypointNavReward:
         r_speed = raw_speed * self.speed_scale * (0.2 + 0.8 * dist_gate)
         reward_components["speed"] = r_speed
 
-        # 6. 姿态稳定性
+        # 6. 离底安全余量。seafloor_clearance 是真实物理距离，不做归一化。
+        seafloor_clearance = float(state_dict.get("seafloor_clearance", np.inf))
+        if np.isfinite(seafloor_clearance) and seafloor_clearance < self.safe_clearance:
+            shortage = (self.safe_clearance - seafloor_clearance) / max(self.safe_clearance, 1e-6)
+            r_clearance = -self.clearance_penalty_scale * float(np.clip(shortage, 0.0, 1.0))
+        else:
+            r_clearance = 0.0
+        reward_components["clearance"] = r_clearance
+        info["seafloor_clearance"] = seafloor_clearance
+
+        # 7. 姿态稳定性
         if attitude is not None and hasattr(attitude, "__len__") and len(attitude) >= 3:
             roll = float(attitude[0])
             pitch = float(attitude[1])
@@ -153,7 +166,7 @@ class WaypointNavReward:
             r_stability = 0.0
         reward_components["stability"] = r_stability
 
-        # 7. 动作平滑度
+        # 8. 动作平滑度
         if self._last_action is not None:
             action_change = float(np.linalg.norm(action - self._last_action))
             r_smoothness = -action_change
@@ -163,7 +176,7 @@ class WaypointNavReward:
         reward_components["smoothness"] = r_smoothness
         info["action_change"] = action_change
 
-        # 8. 碰撞惩罚
+        # 9. 碰撞惩罚
         if state_dict.get("collided", False) or state_dict.get("seafloor_collision", False):
             reward_components["collision"] = -20.0
             info["collision"] = True
@@ -171,7 +184,7 @@ class WaypointNavReward:
             reward_components["collision"] = 0.0
             info["collision"] = False
 
-        # 9. 全部到达
+        # 10. 全部到达
         if all_reached:
             reward_components["success"] = self.all_reached_bonus
             info["task_success"] = True

@@ -274,6 +274,61 @@ class TestTrajectoryTrackingReward:
         assert second["tracking"] == pytest.approx(2.0)
 
 
+class TestTargetTrackingReward:
+    """TargetTracking 奖励计算器测试。"""
+
+    @pytest.mark.unit
+    def test_range_tracking_includes_raw_distance_error_progress(self):
+        """测试距离误差下降按米制差分加入 range_tracking。"""
+        from gym_ocean.envs.target_tracking.rewards import TargetTrackingReward
+
+        reward_model = TargetTrackingReward(
+            range_cfg={
+                "distance_sigma": 1.0,
+                "k_range_progress": 0.5,
+                "time_penalty": 0.0,
+            },
+            max_distance=80.0,
+        )
+        action = np.zeros(3, dtype=np.float32)
+
+        first_components, first_info = reward_model.compute(
+            {"distance_error": 10.0, "distance_to_target": 22.0},
+            action,
+        )
+        second_components, second_info = reward_model.compute(
+            {"distance_error": 8.0, "distance_to_target": 20.0},
+            action,
+        )
+
+        assert first_info["range_progress"] == pytest.approx(0.0)
+        assert second_info["range_progress"] == pytest.approx(2.0)
+        assert second_components["range_tracking"] > first_components["range_tracking"]
+
+    @pytest.mark.unit
+    def test_collision_component_penalizes_low_seafloor_clearance(self):
+        """测试未碰撞但离底不足时 collision 分量提前给负奖励。"""
+        from gym_ocean.envs.target_tracking.rewards import TargetTrackingReward
+
+        reward_model = TargetTrackingReward(
+            range_cfg={
+                "safe_clearance": 8.0,
+                "clearance_penalty_scale": 4.0,
+            },
+            max_distance=80.0,
+        )
+        components, _ = reward_model.compute(
+            {
+                "distance_error": 0.0,
+                "distance_to_target": 12.0,
+                "seafloor_clearance": 4.0,
+            },
+            np.zeros(3, dtype=np.float32),
+        )
+
+        assert components["collision"] == pytest.approx(-2.0)
+
+
 class TestTerrainFollowingReward:
     """TerrainFollowing 奖励计算器测试。"""
 
@@ -383,6 +438,23 @@ class TestWaypointNavReward:
         assert far_components["speed"] == pytest.approx(
             0.2 + 0.8 * np.exp(-100.0 / 30.0)
         )
+
+    @pytest.mark.unit
+    def test_clearance_reward_penalizes_low_seafloor_clearance(self):
+        reward_model = self._make_reward()
+        components, info = reward_model.compute(
+            {
+                "wp_distance": 20.0,
+                "wp_direction": np.array([1.0, 0.0, 0.0]),
+                "velocity": np.array([0.0, 0.0, 0.0]),
+                "attitude": np.array([0.0, 0.0, 0.0]),
+                "seafloor_clearance": 4.0,
+            },
+            np.zeros(3, dtype=np.float32),
+        )
+
+        assert info["seafloor_clearance"] == pytest.approx(4.0)
+        assert components["clearance"] < 0.0
 
 
 class TestDataCollectionReward:

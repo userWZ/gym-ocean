@@ -73,7 +73,7 @@ reward_configs:
     position_scale: 15.0
     velocity_scale: 2.0
     k_time_progress: 5.0
-    completion_bonus: 50.0
+    completion_bonus: 1000.0
     collision_penalty: -20.0
 
   attitude:

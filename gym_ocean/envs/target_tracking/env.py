@@ -57,6 +57,7 @@ class TargetTrackingEnv(BaseAUVEnv):
         self._hold_duration = self.task_config.hold_duration
         self._lost_steps_limit = self.task_config.lost_steps_limit
         self._spawn_radius = self.task_config.spawn_radius
+        self._target_depth_range = tuple(self.task_config.target_depth_range)
         self._target_speed = self.task_config.target_speed
         self._max_target_speed = self.task_config.max_target_speed
         self._motion_pattern = self.task_config.motion_pattern
@@ -371,17 +372,16 @@ class TargetTrackingEnv(BaseAUVEnv):
         if self.bounds is not None:
             x_min, x_max = self.bounds.x_bounds
             y_min, y_max = self.bounds.y_bounds
-            z_min, z_max = self.bounds.operational_z_range
         else:
             x_min, x_max = -150.0, 150.0
             y_min, y_max = -150.0, 150.0
-            z_min, z_max = -50.0, -5.0
 
         # 留出 margin，避免目标一开始就在边界附近，导致马上反弹或出界。
         margin = max(self._spawn_radius + self._max_distance * 0.5, 20.0)
         x = self.np_random.uniform(x_min + margin, x_max - margin)
         y = self.np_random.uniform(y_min + margin, y_max - margin)
-        z = self.np_random.uniform(z_min + 3.0, z_max - 1.0)
+        z_min, z_max = self._target_z_bounds(x, y)
+        z = self.np_random.uniform(z_min, z_max)
 
         pos = np.array([x, y, z], dtype=np.float64)
         return self._clip_position_to_world(pos)
@@ -436,11 +436,9 @@ class TargetTrackingEnv(BaseAUVEnv):
         if self.bounds is not None:
             x_min, x_max = self.bounds.x_bounds
             y_min, y_max = self.bounds.y_bounds
-            z_min, z_max = self.bounds.operational_z_range
         else:
             x_min, x_max = -150.0, 150.0
             y_min, y_max = -150.0, 150.0
-            z_min, z_max = -50.0, -5.0
 
         if pos[0] < x_min or pos[0] > x_max:
             pos[0] = np.clip(pos[0], x_min, x_max)
@@ -449,17 +447,40 @@ class TargetTrackingEnv(BaseAUVEnv):
             pos[1] = np.clip(pos[1], y_min, y_max)
             vel[1] *= -1.0
 
-        min_z = z_min
-        if self.terrain is not None:
-            seafloor_z = self.terrain.get_seafloor_z(pos[0], pos[1])
-            # 目标也必须保持离底安全距离，避免 AUV 被引向不可达位置。
-            min_z = max(min_z, seafloor_z + 3.0)
-
-        if pos[2] < min_z or pos[2] > z_max:
-            pos[2] = np.clip(pos[2], min_z, z_max)
+        z_min, z_max = self._target_z_bounds(pos[0], pos[1])
+        if pos[2] < z_min or pos[2] > z_max:
+            pos[2] = np.clip(pos[2], z_min, z_max)
             vel[2] *= -1.0
 
         return pos, vel
+
+    def _target_z_bounds(self, x: float, y: float) -> Tuple[float, float]:
+        """目标深度采样/反弹边界，结合世界边界、任务深度范围和地形余量。"""
+        if self.bounds is not None:
+            world_min_z, world_max_z = self.bounds.operational_z_range
+        else:
+            world_min_z, world_max_z = -50.0, -5.0
+
+        cfg_min_z = min(self._target_depth_range)
+        cfg_max_z = max(self._target_depth_range)
+        z_min = max(world_min_z, cfg_min_z)
+        z_max = min(world_max_z, cfg_max_z)
+
+        if self.terrain is not None:
+            # 目标保持离底至少 6m，避免把 AUV 引到碰撞边缘。
+            z_min = max(z_min, self.terrain.get_seafloor_z(x, y) + 6.0)
+
+        if z_min >= z_max:
+            # 极端地形下退回到世界可操作范围，但仍保留最小 1m 采样宽度。
+            z_min = world_min_z
+            z_max = world_max_z
+            if self.terrain is not None:
+                z_min = max(z_min, self.terrain.get_seafloor_z(x, y) + 6.0)
+            if z_min >= z_max:
+                z_min = min(z_min, world_max_z - 1.0)
+                z_max = world_max_z
+
+        return float(z_min), float(z_max)
 
     def _clip_position_to_world(self, position: np.ndarray) -> np.ndarray:
         """裁剪车辆初始位置，保证不穿越边界或海底。"""

@@ -11,21 +11,18 @@ env:
   current:
     preset: calm
   terrain:
-    preset: slope
-    base_depth: -70.0
-    shallow_z: -40.0
-    deep_z: -100.0
-    slope_direction: east
+    preset: flat
+    base_depth: -80.0
   bounds:
     x: [-250, 250]
     y: [-250, 250]
-    z: [-80, 0]
+    z: [-90, 0]
     surface_margin: 2.0
     seafloor_margin: 3.0
 
 task_config:
   obstacles:
-    preset: sparse
+    preset: none
   cruise_speed: 1.5
   target_distance: 12.0
   distance_tolerance: 4.0
@@ -33,6 +30,7 @@ task_config:
   hold_duration: 60
   lost_steps_limit: 40
   spawn_radius: 25.0
+  target_depth_range: [-35.0, -10.0]
   target_speed: 1.0
   max_target_speed: 1.5
   motion_pattern: patrol
@@ -75,9 +73,13 @@ reward_configs:
   range_tracking:
     distance_sigma: 4.0
     relative_speed_sigma: 1.0
-    collision_penalty: -20.0
-    success_bonus: 10.0
+    k_range_progress: 0.5
+    time_penalty: -0.01
+    collision_penalty: -100.0
+    success_bonus: 150.0
     energy_weight: 0.05
+    safe_clearance: 8.0
+    clearance_penalty_scale: 3.0
 
   bearing_alignment:
     azimuth_sigma: 0.35

@@ -132,7 +132,7 @@ DEFAULT_PPO_CONFIG = {
     'gamma': 0.99,
     'gae_lambda': 0.95,
     'clip_range': 0.2,
-    'ent_coef': 0.01,
+    'ent_coef': 0.0,
     'vf_coef': 0.5,
     'max_grad_norm': 0.5,
     'policy_kwargs': {

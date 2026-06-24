@@ -25,11 +25,11 @@ observe_current: true
 task_config:
   obstacles:
     preset: none
-  n_waypoints: 3
+  n_waypoints: 2
   waypoint_threshold: 10.0
-  max_leg_distance: 80.0
-  leg_distance_range: [20.0, 50.0]
-  depth_range: [-35.0, -10.0]
+  max_leg_distance: 60.0
+  leg_distance_range: [12.0, 30.0]
+  depth_range: [-24.0, -16.0]
   enable_fls: false
   enable_dvl: false
   enable_usbl: false
@@ -53,7 +53,7 @@ rewards:
 
 reward_weights:
   progress: 10.0
-  waypoint_bonus: 4.0
+  waypoint_bonus: 2.0
   proximity: 0.5
   heading_align: 0.8
   speed: 0.8
@@ -72,11 +72,11 @@ reward_configs:
     safe_clearance: 8.0
     clearance_penalty_scale: 3.0
   waypoint_bonus:
-    per_waypoint: 120.0
-    all_reached: 1000.0
+    per_waypoint: 50.0
+    all_reached: 2500.0
   proximity:
     scale_dist: 20.0
 
 # 仿真参数
-max_steps: 3000
+max_steps: 2000
 step_size: 0.1

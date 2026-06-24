@@ -26,17 +26,17 @@ task_config:
   cruise_speed: 1.5
   target_distance: 12.0
   distance_tolerance: 4.0
-  max_distance: 80.0
+  max_distance: 100.0
   hold_duration: 60
   lost_steps_limit: 40
   spawn_radius: 25.0
   target_depth_range: [-35.0, -10.0]
-  target_speed: 1.0
-  max_target_speed: 1.5
-  motion_pattern: patrol
-  heading_noise_std: 0.08
+  target_speed: 0.6
+  max_target_speed: 0.8
+  motion_pattern: straight
+  heading_noise_std: 0.02
   turn_rate: 0.2
-  vertical_rate: 0.08
+  vertical_rate: 0.0
   target_collision_distance: 2.5
   azimuth_tolerance_deg: 30.0
   elevation_tolerance_deg: 20.0

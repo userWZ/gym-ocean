@@ -24,7 +24,7 @@ n_epochs: 10              # 每次更新的 epoch 数
 gamma: 0.99               # 折扣因子
 gae_lambda: 0.95          # GAE lambda
 clip_range: 0.2           # PPO clip 范围
-ent_coef: 0.01            # 熔正则系数（鼓励探索）
+ent_coef: 0.0             # 熵正则系数；连续控制默认不额外推高探索噪声
 vf_coef: 0.5              # 价值函数系数
 max_grad_norm: 0.5        # 梯度裁剪
 

@@ -306,6 +306,49 @@ class TestTerrainFollowingReward:
         assert components["tracking"] == pytest.approx(100.0)
 
 
+class TestWaypointNavReward:
+    """WaypointNav 奖励计算器测试。"""
+
+    def _make_reward(self):
+        from gym_ocean.envs.waypoint_nav.rewards import WaypointNavReward
+
+        return WaypointNavReward(
+            progress_cfg={"speed_target": 1.5, "speed_scale": 1.0},
+            proximity_cfg={"scale_dist": 30.0},
+            n_waypoints=3,
+            waypoint_threshold=0.1,
+            max_leg_distance=150.0,
+        )
+
+    @pytest.mark.unit
+    def test_speed_reward_uses_true_waypoint_distance_gate(self):
+        reward_model = self._make_reward()
+        action = np.array([0.5, 0.0, 0.0])
+        base_state = {
+            "wp_direction": np.array([1.0, 0.0, 0.0]),  # env 提供单位方向
+            "velocity": np.array([1.5, 0.0, 0.0]),
+            "attitude": np.array([0.0, 0.0, 0.0]),
+            "wp_just_reached": False,
+            "all_reached": False,
+        }
+
+        far_components, _ = reward_model.compute(
+            {**base_state, "wp_distance": 100.0},
+            action,
+        )
+
+        reward_model.reset()
+        near_components, _ = reward_model.compute(
+            {**base_state, "wp_distance": 1.0},
+            action,
+        )
+
+        assert far_components["speed"] < near_components["speed"]
+        assert far_components["speed"] == pytest.approx(
+            0.2 + 0.8 * np.exp(-100.0 / 30.0)
+        )
+
+
 class TestDataCollectionReward:
     """DataCollection 奖励计算器测试。"""
 

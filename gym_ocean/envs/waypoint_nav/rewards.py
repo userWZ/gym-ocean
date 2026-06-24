@@ -118,12 +118,12 @@ class WaypointNavReward:
         ):
             wp_dir = np.asarray(wp_dir, dtype=float)
             vel = np.asarray(velocity[:3], dtype=float)
-            wp_distance = np.linalg.norm(wp_dir)
+            direction_norm = np.linalg.norm(wp_dir)
             wp_xy_distance = np.linalg.norm(wp_dir[:2])
 
-            if wp_distance > 1e-6:
+            if direction_norm > 1e-6:
                 # approach_speed 为速度在航点方向上的投影；负值表示远离航点。
-                approach_speed = float(np.dot(vel, wp_dir / wp_distance))
+                approach_speed = float(np.dot(vel, wp_dir / direction_norm))
 
             if wp_xy_distance > 1e-6:
                 # 只用水平航向评估 yaw 对齐，深度控制交给速度/姿态项。
@@ -137,7 +137,8 @@ class WaypointNavReward:
         r_heading = alignment * speed_ratio * self.heading_align_scale
         reward_components["heading_align"] = r_heading
 
-        # 速度奖励乘距离衰减因子：远处巡航几乎不得分，近处接近才值钱
+        # 速度奖励乘真实距离衰减因子：远处巡航几乎不得分，近处接近才值钱。
+        # wp_dir 是单位方向，不能用它的范数替代 wp_distance。
         dist_gate = float(np.exp(-wp_distance / self.proximity_scale_dist))
         raw_speed = np.clip(approach_speed / max(self.speed_target, 0.1), -1.0, 1.0)
         r_speed = raw_speed * self.speed_scale * (0.2 + 0.8 * dist_gate)

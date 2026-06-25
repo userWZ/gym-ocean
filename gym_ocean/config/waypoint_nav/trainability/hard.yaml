@@ -1,0 +1,85 @@
+# Waypoint navigation hard trainability preset.
+#
+# Longer waypoint chain with rough current, complex terrain and sparse moving
+# obstacles. FLS is enabled because obstacles become part of the environment.
+task: waypoint_nav
+energy_enabled: true
+observe_current: true
+
+env:
+  current:
+    preset: rough
+  terrain:
+    preset: complex
+    base_depth: -95.0
+    resolution: 120
+    noise_amplitude: 3.0
+  bounds:
+    x: [-420, 420]
+    y: [-420, 420]
+    z: [-110, 0]
+    surface_margin: 2.0
+    seafloor_margin: 5.0
+
+task_config:
+  obstacles:
+    preset: sparse
+    count: 4
+    placement: random
+    radius_min: 3.0
+    radius_max: 7.0
+    moving: true
+    moving_ratio: 0.5
+    max_speed: 0.8
+    min_speed: 0.2
+  n_waypoints: 4
+  waypoint_threshold: 7.0
+  max_leg_distance: 130.0
+  leg_distance_range: [40.0, 95.0]
+  depth_range: [-42.0, -16.0]
+  enable_fls: true
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
+
+max_steps: 4000
+
+rewards:
+  - progress
+  - waypoint_bonus
+  - proximity
+  - heading_align
+  - speed
+  - clearance
+  - stability
+  - smoothness
+
+reward_weights:
+  progress: 7.0
+  waypoint_bonus: 2.0
+  proximity: 0.35
+  heading_align: 0.8
+  speed: 0.5
+  clearance: 3.0
+  stability: 0.5
+  smoothness: 0.04
+  collision: 15.0
+  success: 1.0
+
+reward_configs:
+  progress:
+    time_penalty: -0.05
+    heading_align_scale: 1.0
+    speed_target: 1.5
+    speed_scale: 1.0
+    safe_clearance: 12.0
+    clearance_penalty_scale: 4.0
+  waypoint_bonus:
+    per_waypoint: 100.0
+    all_reached: 3000.0
+  proximity:
+    scale_dist: 30.0

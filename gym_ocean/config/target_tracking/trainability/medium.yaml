@@ -1,0 +1,91 @@
+# Target tracking medium trainability preset.
+#
+# Faster patrol target with moderate current and sloped terrain. No obstacles:
+# the additional difficulty is target motion and ocean disturbance.
+task: target_tracking
+max_steps: 3000
+observe_current: true
+energy_enabled: true
+
+env:
+  current:
+    preset: moderate
+  terrain:
+    preset: slope
+    shallow_z: -45.0
+    deep_z: -95.0
+    slope_direction: east
+  bounds:
+    x: [-300, 300]
+    y: [-300, 300]
+    z: [-100, 0]
+    surface_margin: 2.0
+    seafloor_margin: 4.0
+
+task_config:
+  obstacles:
+    preset: none
+  cruise_speed: 1.6
+  target_distance: 14.0
+  distance_tolerance: 3.5
+  max_distance: 110.0
+  hold_duration: 80
+  lost_steps_limit: 35
+  spawn_radius: 30.0
+  target_depth_range: [-38.0, -12.0]
+  target_speed: 0.9
+  max_target_speed: 1.1
+  motion_pattern: patrol
+  heading_noise_std: 0.05
+  turn_rate: 0.25
+  vertical_rate: 0.04
+  target_collision_distance: 2.5
+  azimuth_tolerance_deg: 25.0
+  elevation_tolerance_deg: 18.0
+  enable_fls: true
+  enable_dvl: false
+  enable_usbl: true
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
+
+rewards:
+  - range_tracking
+  - bearing_alignment
+  - speed_matching
+  - visibility
+  - smoothness
+  - energy
+  - collision
+  - success
+
+reward_weights:
+  range_tracking: 1.0
+  bearing_alignment: 0.9
+  speed_matching: 0.5
+  visibility: 0.6
+  smoothness: 0.06
+  energy: 0.025
+  collision: 1.0
+  success: 1.0
+
+reward_configs:
+  range_tracking:
+    distance_sigma: 3.5
+    relative_speed_sigma: 0.9
+    k_range_progress: 0.6
+    time_penalty: -0.015
+    collision_penalty: -120.0
+    success_bonus: 180.0
+    energy_weight: 0.05
+    safe_clearance: 10.0
+    clearance_penalty_scale: 3.5
+  bearing_alignment:
+    azimuth_sigma: 0.30
+    elevation_sigma: 0.22
+  visibility:
+    visible_bonus: 0.5
+    quality_weight: 0.6
+    lost_penalty: -1.5

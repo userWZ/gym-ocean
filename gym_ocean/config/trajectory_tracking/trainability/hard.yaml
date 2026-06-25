@@ -1,0 +1,82 @@
+# Trajectory tracking hard trainability preset.
+#
+# Long figure-8 trajectory with rough current, complex terrain and sparse
+# obstacles. This is intended for post-baseline robustness training.
+task: trajectory_tracking
+max_steps: 3600
+observe_current: true
+energy_enabled: true
+
+env:
+  current:
+    preset: rough
+  terrain:
+    preset: complex
+    base_depth: -95.0
+    resolution: 120
+    noise_amplitude: 3.0
+  bounds:
+    x: [-360, 360]
+    y: [-360, 360]
+    z: [-110, 0]
+    surface_margin: 2.0
+    seafloor_margin: 5.0
+
+task_config:
+  obstacles:
+    preset: sparse
+    count: 5
+    placement: random
+    radius_min: 3.0
+    radius_max: 8.0
+    moving: true
+    moving_ratio: 0.5
+    max_speed: 0.8
+    min_speed: 0.2
+  trajectory_duration: 180.0
+  cruise_speed: 1.6
+  max_position_error: 20.0
+  goal_threshold: 4.0
+  depth_range: [-30.0, -12.0]
+  spread: 140.0
+  trajectory_type: figure8
+  n_laps: 1
+  amplitude: 45.0
+  randomness: 0.3
+  enable_fls: true
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
+
+rewards:
+  - tracking
+  - time_progress
+  - attitude
+  - completion
+  - collision
+
+reward_weights:
+  tracking: 1.0
+  time_progress: 1.0
+  attitude: 0.6
+  completion: 1.0
+  collision: 1.0
+
+reward_configs:
+  tracking:
+    k_position: 2.2
+    k_velocity: 0.6
+    k_heading: 1.0
+    k_error_progress: 1.1
+    position_scale: 12.0
+    velocity_scale: 1.8
+    k_time_progress: 5.0
+    completion_bonus: 1200.0
+    collision_penalty: -35.0
+  attitude:
+    k_roll: 0.6
+    k_stability: 0.4

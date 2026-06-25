@@ -21,6 +21,30 @@ config/
 └── residual_rl/                # Residual RL 预设
 ```
 
+## 难度层级预设
+
+训练可用性实验使用任务内的 `trainability/` 子目录，不在仓库外另建环境实验配置。
+例如：
+
+```text
+waypoint_nav/trainability/easy
+target_tracking/trainability/medium
+trajectory_tracking/trainability/hard
+```
+
+层级约定：
+
+| 层级 | 用途 | 典型调节项 |
+|------|------|------------|
+| `easy` | 首个可训练控制器、入口 sanity、短 PPO smoke | calm current、flat terrain、短距离、无障碍、宽成功阈值 |
+| `medium` | 日常主力训练、确认任务机制稳定 | moderate current、slope terrain、更长距离、更严格阈值 |
+| `hard` | 鲁棒性训练、后期 stress/pilot | rough current、complex terrain、稀疏障碍、更长 horizon、更严格阈值 |
+
+难度 preset 只控制环境：`env`、`task_config`、`rewards`、`reward_weights`、
+`reward_configs`、`max_steps`、`step_size` 和传感器/观测开关。训练步数、seed、GPU、
+PPO/SAC 参数不写入 `gym_ocean/config/`，由 `algorithms/<method>/` 的训练配置和
+run 记录负责。
+
 ## 快速开始
 
 ```python
@@ -28,6 +52,7 @@ import gym_ocean
 
 # 从 YAML 配置创建环境
 env = gym_ocean.make('terrain_following/default')
+env = gym_ocean.make('waypoint_nav/trainability/easy')
 
 # 手动加载配置
 from gym_ocean.config import Config

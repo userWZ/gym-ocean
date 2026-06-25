@@ -1,0 +1,99 @@
+# Target tracking hard trainability preset.
+#
+# Fast patrol target in rough current, complex terrain and sparse moving
+# obstacles. This is intended as a late-stage robustness preset.
+task: target_tracking
+max_steps: 3500
+observe_current: true
+energy_enabled: true
+
+env:
+  current:
+    preset: rough
+  terrain:
+    preset: complex
+    base_depth: -95.0
+    resolution: 120
+    noise_amplitude: 3.0
+  bounds:
+    x: [-350, 350]
+    y: [-350, 350]
+    z: [-110, 0]
+    surface_margin: 2.0
+    seafloor_margin: 5.0
+
+task_config:
+  obstacles:
+    preset: sparse
+    count: 5
+    placement: random
+    radius_min: 3.0
+    radius_max: 7.0
+    moving: true
+    moving_ratio: 0.6
+    max_speed: 0.9
+    min_speed: 0.2
+  cruise_speed: 1.7
+  target_distance: 16.0
+  distance_tolerance: 3.0
+  max_distance: 130.0
+  hold_duration: 100
+  lost_steps_limit: 30
+  spawn_radius: 35.0
+  target_depth_range: [-45.0, -14.0]
+  target_speed: 1.1
+  max_target_speed: 1.4
+  motion_pattern: patrol
+  heading_noise_std: 0.08
+  turn_rate: 0.30
+  vertical_rate: 0.07
+  target_collision_distance: 2.5
+  azimuth_tolerance_deg: 22.0
+  elevation_tolerance_deg: 16.0
+  enable_fls: true
+  enable_dvl: false
+  enable_usbl: true
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
+
+rewards:
+  - range_tracking
+  - bearing_alignment
+  - speed_matching
+  - visibility
+  - smoothness
+  - energy
+  - collision
+  - success
+
+reward_weights:
+  range_tracking: 1.0
+  bearing_alignment: 1.0
+  speed_matching: 0.6
+  visibility: 0.7
+  smoothness: 0.08
+  energy: 0.03
+  collision: 1.0
+  success: 1.0
+
+reward_configs:
+  range_tracking:
+    distance_sigma: 3.0
+    relative_speed_sigma: 0.8
+    k_range_progress: 0.7
+    time_penalty: -0.02
+    collision_penalty: -150.0
+    success_bonus: 220.0
+    energy_weight: 0.06
+    safe_clearance: 12.0
+    clearance_penalty_scale: 4.0
+  bearing_alignment:
+    azimuth_sigma: 0.26
+    elevation_sigma: 0.20
+  visibility:
+    visible_bonus: 0.5
+    quality_weight: 0.7
+    lost_penalty: -2.0

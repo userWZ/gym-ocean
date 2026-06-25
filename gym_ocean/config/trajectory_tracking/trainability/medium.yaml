@@ -1,0 +1,73 @@
+# Trajectory tracking medium trainability preset.
+#
+# Sinusoidal trajectory with moderate current and slope terrain.
+task: trajectory_tracking
+max_steps: 2600
+observe_current: true
+energy_enabled: true
+
+env:
+  current:
+    preset: moderate
+  terrain:
+    preset: slope
+    shallow_z: -45.0
+    deep_z: -95.0
+    slope_direction: north
+  bounds:
+    x: [-280, 280]
+    y: [-280, 280]
+    z: [-100, 0]
+    surface_margin: 2.0
+    seafloor_margin: 4.0
+
+task_config:
+  obstacles:
+    preset: none
+  trajectory_duration: 120.0
+  cruise_speed: 1.5
+  max_position_error: 25.0
+  goal_threshold: 5.0
+  depth_range: [-22.0, -8.0]
+  spread: 100.0
+  trajectory_type: sinusoidal
+  n_laps: 1
+  amplitude: 30.0
+  randomness: 0.2
+  enable_fls: true
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
+
+rewards:
+  - tracking
+  - time_progress
+  - attitude
+  - completion
+  - collision
+
+reward_weights:
+  tracking: 1.0
+  time_progress: 1.0
+  attitude: 0.5
+  completion: 1.0
+  collision: 1.0
+
+reward_configs:
+  tracking:
+    k_position: 2.0
+    k_velocity: 0.5
+    k_heading: 1.0
+    k_error_progress: 1.0
+    position_scale: 15.0
+    velocity_scale: 2.0
+    k_time_progress: 5.0
+    completion_bonus: 1000.0
+    collision_penalty: -25.0
+  attitude:
+    k_roll: 0.5
+    k_stability: 0.3

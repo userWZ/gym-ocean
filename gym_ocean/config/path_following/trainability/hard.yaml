@@ -1,0 +1,73 @@
+# Path following trainability hard preset.
+#
+# Goal: hard path-following without changing the observation modality.
+task: path_following
+vehicle_type: ntnu
+thrust_mode: manual
+step_size: 0.1
+max_steps: 4000
+observe_current: true
+energy_enabled: true
+
+env:
+  current:
+    preset: rough
+  terrain:
+    preset: slope
+    shallow_z: -35.0
+    deep_z: -90.0
+    slope_direction: north
+  bounds:
+    x: [-380, 440]
+    y: [-380, 380]
+    z: [-100, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
+
+task_config:
+  path:
+    type: curved
+    n_waypoints: 9
+    complexity: complex
+    depth_range: [-32.0, -8.0]
+    spread: 300.0
+  obstacles:
+    preset: none
+  lookahead_distance: 14.0
+  cruise_speed: 1.5
+  waypoint_acceptance: 5.0
+  max_cross_track_error: 22.0
+  goal_threshold: 5.0
+  spawn_position_noise: 6.0
+  spawn_heading_noise_deg: 35.0
+  enable_fls: false
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+
+rewards:
+  - tracking
+  - waypoint_bonus
+  - attitude
+  - collision
+
+reward_weights:
+  tracking: 1.0
+  waypoint_bonus: 1.0
+  attitude: 1.0
+  collision: 1.0
+
+reward_configs:
+  tracking:
+    k_cross_track: 0.5
+    k_heading: 2.0
+    k_progress: 0.15
+    max_cross_track: 22.0
+    waypoint_bonus: 15.0
+    completion_bonus: 50.0
+    k_attitude: 0.1
+    k_yaw_rate: 0.05
+  obstacle_avoidance:
+    collision_penalty: -20.0

@@ -1,0 +1,38 @@
+# Obstacle branch: sparse moving obstacles placed near the path and visible by FLS.
+task: path_following
+max_steps: 2600
+
+task_config:
+  path:
+    type: curved
+    n_waypoints: 5
+    complexity: simple
+    depth_range: [-18.0, -10.0]
+    spread: 180.0
+  obstacles:
+    preset: sparse
+    placement: on_path
+    moving: true
+    moving_ratio: 1.0
+    radius_min: 2.5
+    radius_max: 5.0
+    min_speed: 0.1
+    max_speed: 0.4
+    current_coupling: 0.5
+  lookahead_distance: 10.0
+  cruise_speed: 1.5
+  waypoint_acceptance: 5.0
+  max_cross_track_error: 15.0
+  goal_threshold: 5.0
+  spawn_position_noise: 2.0
+  spawn_heading_noise_deg: 15.0
+  enable_fls: true
+  fls:
+    preset: obstacle_avoidance
+    noise_std: 0.0
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - fls

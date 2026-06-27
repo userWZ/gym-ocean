@@ -1,0 +1,50 @@
+# Single-axis geometry robustness: simple curved path -> complex long path.
+task: path_following
+max_steps: 3800
+
+env:
+  current:
+    preset: calm
+  terrain:
+    preset: flat
+    base_depth: -70.0
+  bounds:
+    x: [-380, 440]
+    y: [-380, 380]
+    z: [-100, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
+
+task_config:
+  path:
+    type: curved
+    n_waypoints: 9
+    complexity: complex
+    depth_range: [-32.0, -8.0]
+    spread: 300.0
+  obstacles:
+    preset: none
+  lookahead_distance: 14.0
+  cruise_speed: 1.5
+  waypoint_acceptance: 5.0
+  max_cross_track_error: 22.0
+  goal_threshold: 5.0
+  spawn_position_noise: 2.0
+  spawn_heading_noise_deg: 15.0
+  enable_fls: false
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+
+reward_configs:
+  tracking:
+    k_cross_track: 0.5
+    k_heading: 2.0
+    k_progress: 0.15
+    max_cross_track: 22.0
+    waypoint_bonus: 15.0
+    completion_bonus: 50.0
+    k_attitude: 0.1
+    k_yaw_rate: 0.05

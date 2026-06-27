@@ -1,0 +1,71 @@
+# Path following trainability easy preset.
+#
+# Goal: verify that an agent can learn pure path following in calm, flat water.
+task: path_following
+vehicle_type: ntnu
+thrust_mode: manual
+step_size: 0.1
+max_steps: 2000
+observe_current: true
+energy_enabled: true
+
+env:
+  current:
+    preset: calm
+  terrain:
+    preset: flat
+    base_depth: -50.0
+  bounds:
+    x: [-250, 250]
+    y: [-250, 250]
+    z: [-60, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
+
+task_config:
+  path:
+    type: curved
+    n_waypoints: 5
+    complexity: simple
+    depth_range: [-18.0, -10.0]
+    spread: 180.0
+  obstacles:
+    preset: none
+  lookahead_distance: 10.0
+  cruise_speed: 1.5
+  waypoint_acceptance: 5.0
+  max_cross_track_error: 15.0
+  goal_threshold: 5.0
+  spawn_position_noise: 2.0
+  spawn_heading_noise_deg: 15.0
+  enable_fls: false
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+
+rewards:
+  - tracking
+  - waypoint_bonus
+  - attitude
+  - collision
+
+reward_weights:
+  tracking: 1.0
+  waypoint_bonus: 1.0
+  attitude: 1.0
+  collision: 1.0
+
+reward_configs:
+  tracking:
+    k_cross_track: 0.5
+    k_heading: 2.0
+    k_progress: 0.15
+    max_cross_track: 15.0
+    waypoint_bonus: 15.0
+    completion_bonus: 50.0
+    k_attitude: 0.1
+    k_yaw_rate: 0.05
+  obstacle_avoidance:
+    collision_penalty: -20.0

@@ -1,0 +1,25 @@
+# Single-axis initialization robustness: low -> high initial state perturbation.
+task: path_following
+
+task_config:
+  path:
+    type: curved
+    n_waypoints: 5
+    complexity: simple
+    depth_range: [-18.0, -10.0]
+    spread: 180.0
+  obstacles:
+    preset: none
+  lookahead_distance: 10.0
+  cruise_speed: 1.5
+  waypoint_acceptance: 5.0
+  max_cross_track_error: 15.0
+  goal_threshold: 5.0
+  spawn_position_noise: 6.0
+  spawn_heading_noise_deg: 45.0
+  enable_fls: false
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current

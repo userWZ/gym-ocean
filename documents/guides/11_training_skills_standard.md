@@ -10,7 +10,7 @@ status: draft
 # Gym-Ocean 训练工作流与 Skills / Agents 规范
 
 本文是 Gym-Ocean DRL 训练迭代的**唯一流程入口**。它先定义"谁负责什么"（四层模型），
-再给出主循环和证据分档，最后用**分层治理**说明 21 个 `.agent/skills/` 与 6 个 `.agent/agents/`
+再给出主循环和证据分档，最后用**分层治理**说明 21 个 `.agents/skills/` 与 6 个 `.agents/agents/`
 的 tier、归属和调用边界（保留全部，不砍、不休眠）。
 
 当前主线目标（决定了本规范的取舍）：
@@ -32,8 +32,8 @@ status: draft
 | --- | --- | --- | --- | --- |
 | ① 工具层 | 确定性代码，跑一次产出固定结果，是唯一"真相源" | 直接运行 | `train.py`、`evaluate.py`、`validate_env.py`、`aggregate_seeds.py`、`remote_experiment.py` | 唯一证据来源 |
 | ② 规范层 | 目录边界、纪律、证据分档 | 人 + AI 读了遵守 | `AGENTS.md`、`CLAUDE.md`、本文件 | 薄 |
-| ③ Skill 层 | 判断型检查清单（怎么调、怎么验、怎么诊断） | 主 Codex 读了照做 | `.agent/skills/`（21 个，按 tier 分层） | 分层治理，不砍 |
-| ④ Agent 层 | 角色卡（role card），供显式调用 subagent 时作提示词 | 主 Codex 显式调用 | `.agent/agents/`（6 个 role card） | 只作 role card，不自治 |
+| ③ Skill 层 | 判断型检查清单（怎么调、怎么验、怎么诊断） | 主 Codex 读了照做 | `.agents/skills/`（21 个，按 tier 分层） | 分层治理，不砍 |
+| ④ Agent 层 | 角色卡（role card），供显式调用 subagent 时作提示词 | 主 Codex 显式调用 | `.agents/agents/`（6 个 role card） | 只作 role card，不自治 |
 
 核心原则（分层治理，而非大规模砍/休眠）：
 
@@ -275,7 +275,7 @@ reference / subcheck 档不单独驱动流程：`env-architect` 被 `env-validat
 
 ---
 
-## 6. Agents（`.agent/agents/`）：6 个 role card
+## 6. Agents（`.agents/agents/`）：6 个 role card
 
 保留 6 个 agent 作为**角色卡**，按 skill 类型划分，方便主 Codex 在需要时快速进入某个角色：
 
@@ -299,7 +299,7 @@ reference / subcheck 档不单独驱动流程：`env-architect` 被 `env-validat
 
 ## 7. 全局硬规则
 
-1. 只使用当前 `.agent/skills/` 与 `.agent/agents/`；不读取、不恢复 `.agents_disabled_2026-06-24/`。
+1. 只使用当前 `.agents/skills/` 与 `.agents/agents/`；不读取、不恢复 `.agents_disabled_2026-06-24/`。
 2. 不为旧入口、旧参数、旧目录、旧 wrapper 顺序、旧 result layout 做兼容层。
 3. daily run 不强制 `verified_results.jsonl` / `claims/` / 完整 audit；formal / claim 需要时由工具生成。
 4. 训练产物固定在 `algorithms/<method>/output/`。

@@ -95,7 +95,7 @@ claim。环境修改任务可以只使用 environment 相关 skills。单次远�
 - 不让实验执行流程修改 evaluator、success metric、environment ground truth、任务定义、
   termination 语义或 claim 数字来源。
 - 不用本 skill 作为公共知识仓库；发现 leaf skill 依赖本 skill 的 Phase 描述时，迁回 owner skill。
-- 不主动使用 subagent；如需隔离审计或并行角色，使用 `.agent/agents/` 的薄 role card。
+- 不主动使用 subagent；如需隔离审计或并行角色，使用 `.agents/agents/` 的薄 role card。
 
 ## 参考
 

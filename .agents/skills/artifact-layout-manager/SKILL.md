@@ -55,15 +55,15 @@ contract。
 ## 常用命令
 
 ```bash
-python .agent/skills/artifact-layout-manager/scripts/verify_research_artifacts.py \
+python .agents/skills/artifact-layout-manager/scripts/verify_research_artifacts.py \
   --run-dir algorithms/<method>/result/<run_id> \
   --mode quickrun|pilot|confirmation|claim|automation
 
-python .agent/skills/artifact-layout-manager/scripts/check_immutable_hashes.py \
+python .agents/skills/artifact-layout-manager/scripts/check_immutable_hashes.py \
   --contract algorithms/<method>/result/<run_id>/TRAINING_CONTRACT.md \
   --root .
 
-python .agent/skills/artifact-layout-manager/scripts/extract_metrics.py \
+python .agents/skills/artifact-layout-manager/scripts/extract_metrics.py \
   --log path/to/run.log \
   --metric-name success_rate \
   --metric-regex '^success_rate:\s*([0-9.]+)' \

@@ -56,11 +56,11 @@ or claim. Config rules defer to `../../artifact-layout-manager/references/experi
 Prefer deterministic helpers before narrative judgment:
 
 ```bash
-python .agent/skills/artifact-layout-manager/scripts/check_immutable_hashes.py \
+python .agents/skills/artifact-layout-manager/scripts/check_immutable_hashes.py \
   --contract algorithms/<method>/result/<run_id>/TRAINING_CONTRACT.md \
   --root .
 
-python .agent/skills/artifact-layout-manager/scripts/verify_research_artifacts.py \
+python .agents/skills/artifact-layout-manager/scripts/verify_research_artifacts.py \
   --run-dir algorithms/<method>/result/<run_id> \
   --mode quickrun|pilot|confirmation|claim|automation
 ```

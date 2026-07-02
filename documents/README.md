@@ -54,7 +54,7 @@ author: Gym-Ocean Team
 | **[08_info_contract_migration.md](guides/08_info_contract_migration.md)** | **Info 合同迁移**：环境 `info` 字段的结构化迁移约定 |
 | **[09_remote_gpu_experiment_agent.md](guides/09_remote_gpu_experiment_agent.md)** | **远程 GPU 实验**：远程提交、同步、监控和日志约定 |
 | **[10_experiment_execution_standard.md](guides/10_experiment_execution_standard.md)** | **实验执行规范**：run_id、结果目录、远程流程和结果记录 |
-| **[11_training_skills_standard.md](guides/11_training_skills_standard.md)** | **训练能力规范**：当前 `.agent/skills/` 与 `.agent/agents/` 的分层、触发和受控 role-card 边界 |
+| **[11_training_skills_standard.md](guides/11_training_skills_standard.md)** | **训练能力规范**：当前 `.agents/skills/` 与 `.agents/agents/` 的分层、触发和受控 role-card 边界 |
 | **[12_experiment_configuration_standard.md](guides/12_experiment_configuration_standard.md)** | **实验配置规范**：配置分层、命名、冻结、快照和验证准则 |
 
 ### 4. 特定方法与研究分支 (Method-Specific)

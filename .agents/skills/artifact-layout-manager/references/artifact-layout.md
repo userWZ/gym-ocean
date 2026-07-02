@@ -121,7 +121,7 @@ algorithms/<method>/output/
 调用示例:
 
 ```bash
-python .agent/skills/artifact-layout-manager/scripts/verify_research_artifacts.py \
+python .agents/skills/artifact-layout-manager/scripts/verify_research_artifacts.py \
   --run-dir algorithms/<method>/result/<run_id> \
   --mode quickrun|pilot|confirmation|claim|automation
 ```

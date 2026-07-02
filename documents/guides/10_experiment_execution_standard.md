@@ -10,8 +10,8 @@ status: draft
 # Gym-Ocean 实验执行规范
 
 本文定义 Gym-Ocean 日常 DRL 实验的固定流转纪律。目标是把实验从“聊天里说过”
-变成“路径固定、命令固定、结果可找回、下一轮可接上”，并与当前 `.agent/skills/`
-和 `.agent/agents/` 的受控训练能力保持一致。
+变成“路径固定、命令固定、结果可找回、下一轮可接上”，并与当前 `.agents/skills/`
+和 `.agents/agents/` 的受控训练能力保持一致。
 
 训练环境、远程执行、监控、失败诊断和结果记录对应的能力模块见
 `documents/guides/11_training_skills_standard.md`。这些模块是主 Codex 的检查清单和
@@ -84,7 +84,7 @@ sanity | smoke | pilot | seed3 | full | eval | ablation
 
 ## 3. 结果目录模板
 
-标准 result layout 以 `.agent/skills/artifact-layout-manager/references/artifact-layout.md`
+标准 result layout 以 `.agents/skills/artifact-layout-manager/references/artifact-layout.md`
 和 verifier 为准。日常 `train.py` / `evaluate.py` 是主生成器；模板只作为 schema 参考。
 
 每个 formal / gated 实验至少应形成：
@@ -424,7 +424,7 @@ Action:
 ## 10. Codex Automation 规则
 
 若使用 Codex automation / 定时唤醒，只允许做只读监控。automation 可按当前
-`.agent/skills/` 的 daily monitor / watchdog 规则检查状态，但不能启动隐藏自治流程。
+`.agents/skills/` 的 daily monitor / watchdog 规则检查状态，但不能启动隐藏自治流程。
 
 automation prompt 必须包含：
 

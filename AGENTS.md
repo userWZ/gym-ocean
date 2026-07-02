@@ -6,8 +6,8 @@
 
 1. 用户在当前对话中的明确要求最高优先级。
 2. `AGENTS.md` 是长期协作规范，定义稳定边界、测试纪律、文档纪律和输出要求。
-3. `CURRENT_FOCUS.md` 只保留当前研究重心和常用入口，不替代 `.agent` 的训练工具路由。
-4. `.agent/skills/` 与 `.agent/agents/` 是当前项目内可用的 DRL 训练协作工具；任务相关时可以读取和使用。
+3. `CURRENT_FOCUS.md` 只保留当前研究重心和常用入口，不替代 `.agents` 的训练工具路由。
+4. `.agents/skills/` 与 `.agents/agents/` 是当前项目内可用的 DRL 训练协作工具；任务相关时可以读取和使用。
 5. `documents/guides/` 和 `CLAUDE.md` 为补充规范，任务相关时读取。
 
 进入同一会话后，不必为每个子步骤反复重读入口文件；当用户切换研究方向、worktree、远程实验目标时再重新确认。
@@ -34,7 +34,7 @@ Gym-Ocean 是：
 - 算法训练产物（模型、checkpoint、TensorBoard）写入 `algorithms/<method>/output/`。
 - 每次 run 的摘要、曲线和指针写入 `algorithms/<method>/result/<run_id>/`；daily 至少保留 `RUN_NOTE.md` + `metrics.json`，formal / claim run 由工具补齐 gate 产物。
 - 不要把算法实现重新放回 `gym_ocean/`。
-- 拒绝为过时代码、过时文档和旧产物结构增加向后兼容层；清理或迁移到当前 `.agent` 与当前实验规范优先。
+- 拒绝为过时代码、过时文档和旧产物结构增加向后兼容层；清理或迁移到当前 `.agents` 与当前实验规范优先。
 
 ## 3. 关键目录
 
@@ -49,8 +49,8 @@ Gym-Ocean 是：
 - `algorithms/pinn/`：PINN、动力学模型、辅助训练或模型验证。
 - `analysis/env_validation/result/`：环境验证记录（轻量）。
 - `scripts/remote_gpu/`：远程 GPU 同步、提交、状态和日志。
-- `.agent/skills/`：当前项目级 DRL skills，按 `documents/guides/11_training_skills_standard.md` 使用和维护。
-- `.agent/agents/`：当前项目级 role cards，用于把环境、训练、远程、监控、证据审计等任务分给受控 subagent。
+- `.agents/skills/`：当前项目级 DRL skills，按 `documents/guides/11_training_skills_standard.md` 使用和维护。
+- `.agents/agents/`：当前项目级 role cards，用于把环境、训练、远程、监控、证据审计等任务分给受控 subagent。
 - `tests/`：`unit/` 与 `integration/` 测试。
 - `documents/`：架构、指南、实验与变更文档。
 
@@ -114,7 +114,7 @@ python3 scripts/remote_gpu/remote_experiment.py submit 5090 --name sanity --sync
 - **每次 run 留痕**：在 `algorithms/<method>/result/<run_id>/` 写 `RUN_NOTE.md` + `metrics.json`。formal / gated run 还应自动写 config snapshot、run context、metrics summary、evaluation evidence 和 claim 升级入口指针。
 - **完整日常实验流程**：预设条件、固定目录、远程同步、监控、结果同步、可视化和分析模板见 `documents/guides/10_experiment_execution_standard.md`；可复制模板见 `documents/experiments/templates/`。
 - **实验配置规范**：环境 preset、算法 YAML、CLI 覆盖和 run 级配置快照的分层、命名、冻结和验证见 `documents/guides/12_experiment_configuration_standard.md`。
-- **训练能力模块**：当前可用的训练 skills 与受控 subagent 见 `.agent/skills/`、`.agent/agents/` 和 `documents/guides/11_training_skills_standard.md`。
+- **训练能力模块**：当前可用的训练 skills 与受控 subagent 见 `.agents/skills/`、`.agents/agents/` 和 `documents/guides/11_training_skills_standard.md`。
 - **DRL gate 检查项**：训练和评估工具必须记录 VecNormalize 是否启用、train/eval 统计是否一致、`vec_normalize.pkl` 与 `best_model.zip` 的时点是否对应、success 来自哪个 `info` 字段、多 seed 是如何编排和聚合的。
 - **claim 级产物**：`verified_results.jsonl`、`claims/`、audit verdict 只在 claim 需要时由工具生成；formal 只保留升级入口，daily run 不手工补这些文件。
 
@@ -148,11 +148,11 @@ status: draft | review | published | deprecated
 ## 10. AI 助手执行清单
 
 1. 先读 `CURRENT_FOCUS.md` 确认当前研究重心和常用入口。
-2. 训练相关任务按 `.agent/skills/`、`.agent/agents/` 和 `documents/guides/11_training_skills_standard.md` 执行；subagent 只能按 role card 做受控、可审计的分工。
+2. 训练相关任务按 `.agents/skills/`、`.agents/agents/` 和 `documents/guides/11_training_skills_standard.md` 执行；subagent 只能按 role card 做受控、可审计的分工。
 3. 最小化修改范围，明确改动属于 `gym_ocean/`、`algorithms/`、`analysis/`、`scripts/` 还是 `documents/`。
 4. 实现后运行与风险匹配的测试 / sanity 命令；无法运行时说明原因。
 5. 训练 / 评估流程优先维护 `algorithms/<method>/train.py`、`evaluate.py`、`output/`、`result/<run_id>/`。
-6. 清理受影响范围内的过时入口、旧模板和旧引用；不为旧流程补兼容，必要时迁移到当前 `.agent` 规范。
+6. 清理受影响范围内的过时入口、旧模板和旧引用；不为旧流程补兼容，必要时迁移到当前 `.agents` 规范。
 7. 受影响文档同步更新，遵守第 8 节规则。
 8. 输出变更说明时使用中文，明确列出修改文件与验证命令。
 

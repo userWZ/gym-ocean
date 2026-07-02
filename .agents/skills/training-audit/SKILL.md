@@ -62,4 +62,4 @@ tool_generated_artifacts:
 - WARN/FAIL 不删除结果，只标记 non-comparable、integrity concern 或 required fixes。
 - 若环境 verdict 为 `failed` 或 `exploratory_only`，正式算法 claim 必须降级。
 - 缺少 run 级 config 快照时，不能把结果升级为 formal claim。
-- 隔离审计可使用 `.agent/agents/evidence-audit-agent.md` 薄角色卡，但只传原始 artifact 路径。
+- 隔离审计可使用 `.agents/agents/evidence-audit-agent.md` 薄角色卡，但只传原始 artifact 路径。

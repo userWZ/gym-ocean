@@ -83,7 +83,7 @@ python algorithms/baseline/drl/aggregate_seeds.py \
 
 ## 你不用管的东西（这是 AI 的活）
 
-- `.agent/skills/`、`.agent/agents/`：AI 做事时的检查清单和角色卡，你不用打开。
+- `.agents/skills/`、`.agents/agents/`：AI 做事时的检查清单和角色卡，你不用打开。
 - tier / 治理元数据 / agent role card：这是 AI 内部路由信息，你不用管。
 - audit / registry / claim：只在写论文或对外报数字时启用；日常永远用不到。
 - formal：远程 3-seed 或算法比较时由 AI 和工具处理，你只看最终 `seeds_summary.json`。

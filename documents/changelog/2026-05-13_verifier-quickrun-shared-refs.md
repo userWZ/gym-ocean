@@ -13,8 +13,8 @@ status: deprecated
 > 名称。当前唯一有效口径见 `AGENTS.md`、`CURRENT_FOCUS.md`、
 > `documents/guides/10_experiment_execution_standard.md`、
 > `documents/guides/11_training_skills_standard.md`、
-> `documents/guides/12_experiment_configuration_standard.md` 和当前 `.agent/skills/` /
-> `.agent/agents/`。不要按本文中的 `.agents/` 路径或旧 guide 名称执行。
+> `documents/guides/12_experiment_configuration_standard.md` 和当前 `.agents/skills/` /
+> `.agents/agents/`。不要按本文中的 `.agents/` 路径或旧 guide 名称执行。
 
 > 2026-05-14 增量:Codex 在本设计基础上做了一波接力,把字段级追溯从"字段必须存在"
 > 升级为"verifier 真的去 JSONPath resolve 并 value match",并把 canonical source 指针

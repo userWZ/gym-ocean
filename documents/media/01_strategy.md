@@ -1,8 +1,8 @@
 ---
 title: AI 机器人科研工程化自媒体战略
-version: 1.0.0
+version: 1.1.0
 created: 2026-04-22
-updated: 2026-04-22
+updated: 2026-07-02
 author: Wang Zihao
 status: draft
 ---
@@ -168,6 +168,6 @@ status: draft
 
 - 正式实验结论必须能追溯到环境验证、训练配置、seed、评估脚本、结果文件和 commit。
 - pilot search 只能写作“候选发现”或“探索性复盘”，不能写成方法有效性的正式 claim。
-- reward 曲线、单 seed 结果、短预算 smoke 只能作为现象，不作为最终结论。
+- reward 曲线、单 seed 结果、短预算 pilot / exploratory run 只能作为现象，不作为最终结论。
 - 没有验证的演示画面可以用于科普和工程讲解，但要避免暗示算法已解决任务。
 - 文章中的数字、图和结论应标注来源路径或说明为示意图。

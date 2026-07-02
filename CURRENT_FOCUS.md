@@ -17,7 +17,7 @@
 ```
 
 AI 助手在此循环中的工作不是堆重审计文件或论文 claim，而是配合用户快速迭代。
-`.agent/skills/`（21 个，按 tier 分层）和 `.agent/agents/`（6 个 role card）是 **AI 内部参考资料**，
+`.agents/skills/`（21 个，按 tier 分层）和 `.agents/agents/`（6 个 role card）是 **AI 内部参考资料**，
 由 AI 在需要时读取，用户日常不操作；论文级 claim/audit 只在写论文时启用。
 
 ## 2. 长期目录边界

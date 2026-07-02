@@ -1,0 +1,119 @@
+run_id: waypoint_nav_baseline_matrix_20260702
+stage: formal_seed3_baseline_matrix
+task: waypoint_nav
+method: baseline
+created: 2026-07-02
+owner_agents:
+  - training-design-agent
+  - remote-ops-agent
+skills:
+  - stable-baselines3-specialist
+  - training-queue
+  - remote-experiment-runner
+
+active_batch:
+  purpose: >
+    First waypoint navigation baseline batch. Train the trainability ladder before
+    expanding to robustness axes.
+  claim_boundary: >
+    This matrix creates training/evaluation evidence only. It is not a paper claim
+    until all seeds are aggregated and inspected.
+  host: ouc-server
+  gpus: [0, 1, 2]
+  num_workers: 3
+  timesteps: 500000
+  eval_episodes: 20
+  n_envs:
+    ppo: 8
+    sac: 1
+  seeds: [1, 2, 3]
+  algorithms:
+    - ppo
+    - sac
+  algorithm_configs:
+    ppo: algorithms/baseline/drl/configs/ppo.yaml
+    sac: algorithms/baseline/drl/configs/sac.yaml
+  scenarios:
+    - id: trainability_easy
+      scenario: waypoint_nav/trainability/easy
+      matrix_ref: gym_ocean/config/waypoint_nav/matrix.md::trainability_easy
+      env_config: gym_ocean/config/waypoint_nav/trainability/easy.yaml
+      role: first trainability gate
+    - id: trainability_medium
+      scenario: waypoint_nav/trainability/medium
+      matrix_ref: gym_ocean/config/waypoint_nav/matrix.md::trainability_medium
+      env_config: gym_ocean/config/waypoint_nav/trainability/medium.yaml
+      role: main benchmark candidate without obstacles
+    - id: trainability_hard
+      scenario: waypoint_nav/trainability/hard
+      matrix_ref: gym_ocean/config/waypoint_nav/matrix.md::trainability_hard
+      env_config: gym_ocean/config/waypoint_nav/trainability/hard.yaml
+      role: hard integrated benchmark candidate
+  expected_jobs: 18
+  expected_outputs:
+    - algorithms/baseline/result/waypoint_nav_baseline_matrix_20260702/queue_manifest.yaml
+    - algorithms/baseline/result/waypoint_nav_baseline_matrix_20260702/results_worker_<worker>.tsv
+    - algorithms/baseline/result/waypoint_nav_baseline_matrix_20260702/evaluations/<job>/evaluation.json
+    - algorithms/baseline/result/waypoint_nav_baseline_matrix_20260702/queue_state_worker_<worker>.json
+    - algorithms/baseline/result/waypoint_nav/trainability/<run_id>/metrics/results_summary.json
+
+followup_batches:
+  - id: waypoint_nav_robustness_ppo_seed3
+    activate_after: active_batch runtime succeeds and at least one algorithm shows non-zero success signal
+    host: ouc-server
+    gpus: [0, 1, 2]
+    num_workers: 3
+    timesteps: 500000
+    eval_episodes: 20
+    n_envs:
+      ppo: 8
+    seeds: [1, 2, 3]
+    algorithms:
+      - ppo
+    algorithm_configs:
+      ppo: algorithms/baseline/drl/configs/ppo.yaml
+    scenarios:
+      - id: current_moderate
+        scenario: waypoint_nav/robustness/current_moderate
+      - id: current_rough
+        scenario: waypoint_nav/robustness/current_rough
+      - id: terrain_slope
+        scenario: waypoint_nav/robustness/terrain_slope
+      - id: chain_long
+        scenario: waypoint_nav/robustness/chain_long
+      - id: precision_tight
+        scenario: waypoint_nav/robustness/precision_tight
+      - id: obstacle_sparse_static
+        scenario: waypoint_nav/robustness/obstacle_sparse_static
+      - id: obstacle_dynamic
+        scenario: waypoint_nav/robustness/obstacle_dynamic
+      - id: sensor_fls_noisy
+        scenario: waypoint_nav/robustness/sensor_fls_noisy
+
+remote_submit:
+  preflight:
+    - conda run -n auv python algorithms/baseline/drl/run_drl_benchmark.py --matrix documents/experiments/2026-07-02_waypoint_nav_baseline_matrix.yaml --dry-run
+    - python3 scripts/remote_gpu/remote_experiment.py check ouc-server
+    - python3 scripts/remote_gpu/remote_experiment.py sync ouc-server --dry-run
+  workers:
+    - name: waypoint_nav_baseline_matrix_20260702_w0
+      gpu: 0
+      job_index: 0
+    - name: waypoint_nav_baseline_matrix_20260702_w1
+      gpu: 1
+      job_index: 1
+    - name: waypoint_nav_baseline_matrix_20260702_w2
+      gpu: 2
+      job_index: 2
+  command_template: >
+    conda run -n auv python algorithms/baseline/drl/run_drl_benchmark.py
+    --matrix documents/experiments/2026-07-02_waypoint_nav_baseline_matrix.yaml
+    --job-index <job_index> --num-jobs 3 --continue-on-error
+
+aggregation:
+  rule: aggregate every scenario+algorithm with all three seeds; do not cherry-pick.
+  tool: algorithms/baseline/drl/aggregate_seeds.py
+  note: >
+    run_drl_benchmark.py writes matrix-level TSV, per-job evaluation JSON, and mirrors
+    each evaluation into the underlying per-run metrics/results_summary.json so
+    aggregate_seeds.py can consume all seeds without cherry-picking.

@@ -1,0 +1,68 @@
+# Tidal navigation sparse static obstacle robustness.
+task: tidal_nav
+energy_enabled: true
+
+env:
+  current:
+    preset: rough
+  terrain:
+    preset: flat
+    base_depth: -80.0
+  bounds:
+    x: [-320, 320]
+    y: [-320, 320]
+    z: [-85, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
+
+observe_current: true
+
+task_config:
+  obstacles:
+    preset: sparse
+    count: 4
+    placement: random
+    radius_min: 3.0
+    radius_max: 7.0
+    moving: false
+    moving_ratio: 0.0
+  goal_threshold: 12.0
+  max_goal_distance: 200.0
+  spawn_distance_range: [40.0, 100.0]
+  enable_fls: true
+  fls:
+    preset: obstacle_avoidance
+    noise_std: 0.0
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
+
+rewards:
+  - progress
+  - energy_efficiency
+  - smoothness
+
+reward_weights:
+  progress: 7.5
+  energy_efficiency: 1.5
+  smoothness: 0.02
+  collision: 4.0
+  success: 1.0
+
+reward_configs:
+  progress:
+    time_penalty: -0.025
+    success_bonus: 220.0
+  energy_efficiency:
+    current_scale: 2.0
+  obstacle_avoidance:
+    sonar_range: 30.0
+    sensor_span: [140, 140]
+    sensor_suite: [15, 15]
+
+max_steps: 2400
+step_size: 0.1

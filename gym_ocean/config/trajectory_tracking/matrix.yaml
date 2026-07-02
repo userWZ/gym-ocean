@@ -1,0 +1,51 @@
+task: trajectory_tracking
+version: 1.0.0
+updated: 2026-07-01
+purpose: Paper-oriented environment configuration matrix for trajectory tracking.
+
+human_readable_index:
+  file: matrix.md
+  role: Human-readable config list and experiment matrix notes.
+
+difficulty_axes:
+  current:
+    easy: calm
+    medium: moderate
+    hard: rough
+    stress: rough_dynamic_or_eddy_rich
+  terrain:
+    easy: flat
+    medium: slope
+    hard: complex
+    stress: complex_with_low_clearance
+  trajectory:
+    easy: short_straight
+    medium: sinusoidal
+    hard: long_figure8
+    stress: multi_lap_high_amplitude
+  obstacles:
+    easy: none
+    medium: sparse_static
+    hard: sparse_dynamic
+    stress: dense_dynamic
+  sensors:
+    easy: vehicle_current
+    medium: vehicle_current_fls_clean
+    hard: vehicle_current_fls_noisy
+    stress: degraded_or_partial
+
+fixed_semantics:
+  reward_components:
+    - tracking
+    - time_progress
+    - attitude
+    - completion
+    - collision
+  success:
+    goal_threshold_m: varies_by_preset
+    max_position_error_m: varies_by_preset
+  failure:
+    collision: true
+    attitude_limit: task_default
+    max_steps: varies_by_preset
+  note: Reward and success semantics stay fixed unless a dedicated reward ablation is designed.

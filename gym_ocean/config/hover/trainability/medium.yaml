@@ -1,0 +1,68 @@
+# Hover medium trainability preset.
+task: hover
+max_steps: 2000
+observe_current: true
+energy_enabled: true
+
+env:
+  current:
+    preset: moderate
+  terrain:
+    preset: flat
+    base_depth: -60.0
+  bounds:
+    x: [-100, 100]
+    y: [-100, 100]
+    z: [-80, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
+
+task_config:
+  obstacles:
+    preset: none
+  spawn_center: [0, 0, -10]
+  spawn_radius: 8.0
+  position_tolerance: 1.0
+  hold_duration: 100
+  max_position_error: 22.0
+  enable_fls: true
+  fls:
+    preset: combined
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
+
+rewards:
+  - position_tracking
+  - stability_bonus
+  - velocity
+  - attitude_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  position_tracking: 1.0
+  stability_bonus: 0.5
+  velocity: 0.3
+  attitude_stability: 0.2
+  smoothness: 0.01
+  energy: 0.01
+  collision: 1.0
+  success: 1.0
+
+reward_configs:
+  position_tracking:
+    sigma_position: 5.0
+    sigma_velocity: 0.2
+    w_position: 1.0
+    w_stability: 0.5
+    w_velocity: 0.3
+    w_energy: 0.01
+    success_bonus: 10.0
+  attitude_stability:
+    sigma_attitude: 0.3
+    w_attitude: 0.2

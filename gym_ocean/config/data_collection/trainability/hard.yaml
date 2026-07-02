@@ -1,0 +1,68 @@
+# Data collection hard trainability preset.
+task: data_collection
+max_steps: 3600
+observe_current: true
+energy_enabled: true
+
+env:
+  current:
+    preset: rough
+  terrain:
+    preset: complex
+    base_depth: -95.0
+    resolution: 120
+  bounds:
+    x: [-360, 360]
+    y: [-360, 360]
+    z: [-120, 0]
+    surface_margin: 2.0
+    seafloor_margin: 4.0
+
+task_config:
+  obstacles:
+    preset: sparse_static
+    count: 8
+    placement: random
+    radius_min: 4.0
+    radius_max: 9.0
+    moving: false
+    moving_ratio: 0.0
+  cruise_speed: 1.7
+  n_nodes: 16
+  max_collections: 8
+  safe_dist: 12.0
+  lambda_options: [6, 9, 12, 16]
+  buffer_capacity: 4500.0
+  collection_radius: 10.0
+  frequency_khz: 22.0
+  bandwidth: 0.8
+  transmit_power: 0.08
+  target_selection_lambda: 0.055
+  enable_fls: true
+  fls:
+    noise_std: 0.0
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
+
+rewards:
+  - distance
+  - collection
+  - collision
+  - boundary
+  - terrain
+  - energy
+  - overflow
+
+reward_weights:
+  distance: 44.0
+  collection: 45.0
+  collision: 14.0
+  boundary: 8.0
+  terrain: 16.0
+  energy: 0.12
+  overflow: 7.0

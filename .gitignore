@@ -221,8 +221,15 @@ evaluation_plots
 demo_output
 **/output
 **/result
-.agent
 paper
+
+# Project-local AI workflow definitions are tracked; only runtime scratch stays ignored.
+.agent/**/__pycache__/
+.agent/**/*.pyc
+.agent/**/.DS_Store
+.agent/**/tmp/
+.agent/**/cache/
+.agent/**/runs/
 
 classical_results/
 
@@ -239,3 +246,4 @@ algorithms/*/result/
 
 # Local-only media/content planning drafts
 documents/media/
+.claude

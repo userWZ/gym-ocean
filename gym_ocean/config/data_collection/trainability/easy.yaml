@@ -1,0 +1,59 @@
+# Data collection easy trainability preset.
+task: data_collection
+max_steps: 1800
+observe_current: true
+energy_enabled: true
+
+env:
+  current:
+    preset: calm
+  terrain:
+    preset: flat
+    base_depth: -60.0
+    resolution: 80
+  bounds:
+    x: [-120, 120]
+    y: [-120, 120]
+    z: [-75, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
+
+task_config:
+  obstacles:
+    preset: none
+  cruise_speed: 1.2
+  n_nodes: 6
+  max_collections: 3
+  safe_dist: 12.0
+  lambda_options: [3, 4, 5]
+  buffer_capacity: 4000.0
+  collection_radius: 20.0
+  frequency_khz: 18.0
+  bandwidth: 1.2
+  transmit_power: 0.12
+  target_selection_lambda: 0.04
+  enable_fls: false
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - energy
+
+rewards:
+  - distance
+  - collection
+  - collision
+  - boundary
+  - terrain
+  - energy
+  - overflow
+
+reward_weights:
+  distance: 32.0
+  collection: 45.0
+  collision: 10.0
+  boundary: 6.0
+  terrain: 10.0
+  energy: 0.08
+  overflow: 4.0

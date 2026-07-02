@@ -1,0 +1,97 @@
+# Target tracking dynamic obstacle robustness.
+task: target_tracking
+max_steps: 3000
+observe_current: true
+energy_enabled: true
+
+env:
+  current:
+    preset: calm
+  terrain:
+    preset: flat
+    base_depth: -80.0
+  bounds:
+    x: [-280, 280]
+    y: [-280, 280]
+    z: [-95, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
+
+task_config:
+  obstacles:
+    preset: sparse
+    count: 4
+    placement: random
+    radius_min: 3.0
+    radius_max: 7.0
+    moving: true
+    moving_ratio: 0.75
+    min_speed: 0.2
+    max_speed: 0.8
+  cruise_speed: 1.5
+  target_distance: 12.0
+  distance_tolerance: 4.0
+  max_distance: 100.0
+  hold_duration: 60
+  lost_steps_limit: 40
+  spawn_radius: 25.0
+  target_depth_range: [-35.0, -10.0]
+  target_speed: 0.6
+  max_target_speed: 0.8
+  motion_pattern: straight
+  heading_noise_std: 0.02
+  turn_rate: 0.2
+  vertical_rate: 0.0
+  target_collision_distance: 2.5
+  azimuth_tolerance_deg: 30.0
+  elevation_tolerance_deg: 20.0
+  enable_fls: true
+  fls:
+    preset: obstacle_avoidance
+    noise_std: 0.15
+  enable_dvl: false
+  enable_usbl: true
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
+
+rewards:
+  - range_tracking
+  - bearing_alignment
+  - speed_matching
+  - visibility
+  - smoothness
+  - energy
+  - collision
+  - success
+
+reward_weights:
+  range_tracking: 1.0
+  bearing_alignment: 0.8
+  speed_matching: 0.4
+  visibility: 0.5
+  smoothness: 0.05
+  energy: 0.02
+  collision: 1.0
+  success: 1.0
+
+reward_configs:
+  range_tracking:
+    distance_sigma: 4.0
+    relative_speed_sigma: 1.0
+    k_range_progress: 0.5
+    time_penalty: -0.01
+    collision_penalty: -120.0
+    success_bonus: 150.0
+    energy_weight: 0.05
+    safe_clearance: 8.0
+    clearance_penalty_scale: 3.0
+  bearing_alignment:
+    azimuth_sigma: 0.35
+    elevation_sigma: 0.25
+  visibility:
+    visible_bonus: 0.5
+    quality_weight: 0.5
+    lost_penalty: -1.0

@@ -1,0 +1,68 @@
+# Trajectory tracking long-horizon trajectory robustness.
+task: trajectory_tracking
+max_steps: 3600
+observe_current: true
+energy_enabled: true
+
+env:
+  current:
+    preset: calm
+  terrain:
+    preset: flat
+    base_depth: -80.0
+  bounds:
+    x: [-360, 360]
+    y: [-360, 360]
+    z: [-95, 0]
+    surface_margin: 2.0
+    seafloor_margin: 4.0
+
+task_config:
+  obstacles:
+    preset: none
+  trajectory_duration: 180.0
+  cruise_speed: 1.5
+  max_position_error: 22.0
+  goal_threshold: 5.0
+  depth_range: [-25.0, -8.0]
+  spread: 150.0
+  trajectory_type: sinusoidal
+  n_laps: 1
+  amplitude: 45.0
+  randomness: 0.25
+  enable_fls: false
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - energy
+
+rewards:
+  - tracking
+  - time_progress
+  - attitude
+  - completion
+  - collision
+
+reward_weights:
+  tracking: 1.0
+  time_progress: 1.0
+  attitude: 0.5
+  completion: 1.0
+  collision: 1.0
+
+reward_configs:
+  tracking:
+    k_position: 2.0
+    k_velocity: 0.5
+    k_heading: 1.0
+    k_error_progress: 1.0
+    position_scale: 14.0
+    velocity_scale: 2.0
+    k_time_progress: 5.0
+    completion_bonus: 1100.0
+    collision_penalty: -25.0
+  attitude:
+    k_roll: 0.5
+    k_stability: 0.3

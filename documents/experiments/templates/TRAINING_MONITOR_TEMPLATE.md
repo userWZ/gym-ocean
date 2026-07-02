@@ -1,8 +1,8 @@
 ---
 title: 训练监控记录模板
-version: 1.0.0
+version: 1.1.0
 created: 2026-06-25
-updated: 2026-06-25
+updated: 2026-07-02
 author: Wang Zihao
 status: draft
 ---

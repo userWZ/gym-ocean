@@ -122,14 +122,15 @@ CUDA_VISIBLE_DEVICES=<selected gpus>
 
 ## Codex Automation 监控
 
-远程任务预计超过 10-15 分钟时，可以让 Codex 做只读定时监控，但不恢复停用的内部
-agent / skill / subagent 流程，也不为它们保留兼容层。automation 只能执行 `status`、`tail`、读取本地结果文件、
-追加 `monitor/TRAINING_MONITOR.md`，不能启动新实验、同步代码、修改代码/配置/evaluator/metric/环境定义或删除远程产物。
+远程任务预计超过 10-15 分钟时，可以让 Codex 做只读定时监控；监控可读取当前
+`.agent/skills/` 的 daily monitor / watchdog 规则，但只能由主 Codex 或显式 role card
+受控调用。automation 只能执行 `status`、`tail`、读取本地结果文件、追加
+`reports/TRAINING_MONITOR.md`，不能启动新实验、同步代码、修改代码/配置/evaluator/metric/环境定义或删除远程产物。
 
 监控记录统一写入：
 
 ```text
-algorithms/<method>/result/<run_id>/monitor/TRAINING_MONITOR.md
+algorithms/<method>/result/<run_id>/reports/TRAINING_MONITOR.md
 ```
 
 连续 3 次无法读取远程状态时，标记 `INSPECT` 并停止 automation，等待人工确认。

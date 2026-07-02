@@ -147,6 +147,9 @@ python algorithms/baseline/drl/evaluate.py --model algorithms/baseline/output/..
 
 可以通过 YAML 配置文件自定义超参数：
 
+实验配置的分层、命名、CLI 覆盖记录和 run 级快照规则见
+`documents/guides/12_experiment_configuration_standard.md`。
+
 ```yaml
 # algorithms/baseline/drl/configs/ppo.yaml
 algorithm: PPO

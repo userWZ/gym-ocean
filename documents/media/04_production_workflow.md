@@ -1,8 +1,8 @@
 ---
 title: 自媒体内容生产流程
-version: 1.0.0
+version: 1.1.0
 created: 2026-04-22
-updated: 2026-04-22
+updated: 2026-07-02
 author: Wang Zihao
 status: draft
 ---
@@ -134,7 +134,7 @@ Gym-Ocean 素材：
 | Residual-RL | `algorithms/residual_rl/`、`documents/residual_rl/` |
 | PINN | `algorithms/pinn/`、`documents/pinn/` |
 | 远程实验 | `scripts/remote_gpu/`、`documents/guides/09_remote_gpu_experiment_agent.md` |
-| 研究工程化 | `documents/guides/10_training_research_skillpack.md`、`documents/guides/11_drl_research_agent_architecture.md` |
+| 研究工程化 | `documents/guides/10_experiment_execution_standard.md`、`documents/guides/11_training_skills_standard.md`、`documents/guides/12_experiment_configuration_standard.md` |
 
 ## 发布前检查清单
 

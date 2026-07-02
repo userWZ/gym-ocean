@@ -70,9 +70,10 @@ daily 不强制 audit / claims / registry；formal 由工具补齐 gate 产物�
         ▼
 [环境验证]  validate_env.py --config <scenario> --episodes 20     ← random rollout
         │
+        │  只改 reward 数值 → 跳过本地 smoke，直接远程
         ▼
-[本地 pipeline smoke]  train.py --scenario <s> --algo ppo --timesteps 1000 --n-envs 1
-        │
+[(可选) 本地 pipeline smoke]  train.py --scenario <s> --algo ppo --timesteps 1000 --n-envs 1
+        │                    仅当改了观测/动作空间/wrapper/config/train.py 时
         ▼
 [远程 pilot / 正式训练]  remote_experiment.py submit <host> ...
         │
@@ -96,7 +97,8 @@ daily 不强制 audit / claims / registry；formal 由工具补齐 gate 产物�
 [换算法比较]  worktree + td3.yaml/ddpg.yaml，同一 scenario / eval 协议 / seed 集 → 各自 aggregate
 ```
 
-- **内循环（目标 ②）**：改 reward → random rollout → pipeline smoke 排除工程错误 → 远程 pilot 看分项曲线 → 再改。
+- **内循环（目标 ②）**：改 reward → random rollout →（只改 reward 数值直接）远程 pilot 看分项曲线 → 再改；
+  只有改了观测/动作空间/wrapper/config/train.py 时才在中间补一次可选本地 pipeline smoke 排除接线错误。
 - **拿 baseline（目标 ①）**：内循环收敛后 → 3 seed 正式训练 + 评估 + `aggregate_seeds.py` 聚合。
 - **算法比较（目标 ③）**：不同 worktree / 不同算法 config，走同一评估口径与 seed 集，
   各算法分别 `aggregate_seeds.py`，比较 mean±std，不比 best seed。
@@ -190,10 +192,11 @@ tier 含义：
 
 ### 4.2 `env-trainability-gate`
 
-- 触发：新环境 / reward 大改 / termination 大改后，进入正式训练前；或 pipeline smoke 异常需判断是否值得烧 GPU。
-- 关键检查：random policy 稳定 reset/step 无 NaN/Inf；reward 尺度可学（非全 0/常数、终端奖励未压垮
+- 触发：新环境 / 改了观测/动作空间/wrapper/config/train.py，进入远程训练前需确认管线能起跑；
+  只改 reward 数值时不需要本 gate，直接 random rollout → 远程。
+- 关键检查：random policy 稳定 reset/step 无 NaN/Inf；reward 尺度合理（非全 0/常数、终端奖励未压垮
   shaping、单步量级不失控）；termination 合理（非大量瞬间终止、非永远 timeout）；
-  PPO/SAC pipeline smoke 能启动、保存模型、产出可解析日志。短步数结果不作为“可训练/不可训练”的证据。
+  （可选）PPO/SAC pipeline smoke 能启动、保存模型、产出可解析日志。短步数结果不作为“可训练/不可训练”的证据。
 - 输出 verdict：`PASS` / `WARN`（可探索但结论标风险）/ `FAIL`（先修环境）/ `UNVERIFIABLE`（缺日志先补）。
 
 ### 4.3 `stable-baselines3-specialist`
@@ -305,7 +308,7 @@ reference / subcheck 档不单独驱动流程：`env-architect` 被 `env-validat
 7. 每个正式 run 至少保留 `RUN_NOTE.md` 和 `metrics.json`。
 8. 本地只跑 15 分钟以内 sanity / pipeline smoke；凡是要看学习趋势、reward shaping 是否有效或算法是否 work 的训练走远程 GPU。
 9. 单 seed 只形成观察，不形成"有效 / 无效"最终判断；3 seed 起。
-10. 改环境 reward / termination / success / observation 后，先 random rollout 20 episodes + pipeline smoke；不要用 1k/5k 步短训曲线判断可训练性。
+10. 改环境 reward / termination / success / observation 后先 random rollout 20 episodes；只改 reward 数值即可直接上远程，改动观测/动作空间/wrapper/config/train.py 时再补一次可选 pipeline smoke。不要用 1k/5k 步短训曲线判断可训练性。
 11. 不为让训练看起来成功而反推 success 阈值、evaluator、wrapper 顺序或环境真值。
 12. 远程只运行 Git/Gitee 已提交并同步的代码；禁止在远程直接改代码。
 13. 发现旧文档、旧模板、旧字段仍被引用时，优先迁移或删除引用，不做兼容。
@@ -329,7 +332,8 @@ DRL gate 检查项（训练 / 评估工具必须记录）：
 - **配置维护**：改 `gym_ocean/config/` 时配置键与 `_core/` dataclass / loader 同步；删除不用的旧键，
   不做兼容别名；改后跑配置加载测试和目标 scenario sanity。
 - **测试守护**：有功能改动就补对应测试；先跑最相关测试再按风险扩大；改 reward / termination / observation
-  不能只跑单元测试，还要 random rollout + pipeline smoke；学习趋势用远程 pilot / full run 判断。
+  不能只跑单元测试，还要 random rollout（改到观测/动作空间/wrapper/config/train.py 时再补可选 pipeline smoke）；
+  学习趋势用远程 pilot / full run 判断。
 - **可视化调试**：可视化只读物理状态、不改训练环境；图表用于解释结果，不替代 metrics。
 
 ---

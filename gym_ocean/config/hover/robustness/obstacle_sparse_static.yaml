@@ -1,0 +1,75 @@
+# Hover sparse static obstacle robustness.
+task: hover
+max_steps: 2200
+observe_current: true
+energy_enabled: true
+
+env:
+  current:
+    preset: calm
+  terrain:
+    preset: flat
+    base_depth: -60.0
+  bounds:
+    x: [-120, 120]
+    y: [-120, 120]
+    z: [-80, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
+
+task_config:
+  obstacles:
+    preset: sparse
+    count: 3
+    placement: around_goal
+    radius_min: 3.0
+    radius_max: 6.0
+    moving: false
+    moving_ratio: 0.0
+  spawn_center: [0, 0, -10]
+  spawn_radius: 0.0
+  position_tolerance: 1.0
+  hold_duration: 100
+  max_position_error: 24.0
+  enable_fls: true
+  fls:
+    preset: obstacle_avoidance
+    noise_std: 0.0
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
+
+rewards:
+  - position_tracking
+  - stability_bonus
+  - velocity
+  - attitude_stability
+  - smoothness
+  - energy
+
+reward_weights:
+  position_tracking: 1.0
+  stability_bonus: 0.5
+  velocity: 0.3
+  attitude_stability: 0.2
+  smoothness: 0.01
+  energy: 0.01
+  collision: 1.0
+  success: 1.0
+
+reward_configs:
+  position_tracking:
+    sigma_position: 5.0
+    sigma_velocity: 0.2
+    w_position: 1.0
+    w_stability: 0.5
+    w_velocity: 0.3
+    w_energy: 0.01
+    success_bonus: 10.0
+  attitude_stability:
+    sigma_attitude: 0.3
+    w_attitude: 0.2

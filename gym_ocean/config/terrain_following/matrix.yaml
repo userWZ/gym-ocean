@@ -1,0 +1,50 @@
+task: terrain_following
+version: 1.0.0
+updated: 2026-07-01
+purpose: Paper-oriented environment configuration matrix for terrain following.
+
+human_readable_index:
+  file: matrix.md
+  role: Human-readable config list and experiment matrix notes.
+
+difficulty_axes:
+  current:
+    easy: calm
+    medium: moderate
+    hard: rough
+    stress: rough_dynamic_or_eddy_rich
+  terrain:
+    easy: slope_smooth
+    medium: complex
+    hard: rough_complex
+    stress: custom_multi_feature
+  clearance:
+    easy: wide_band
+    medium: standard_band
+    hard: tight_band
+    stress: tight_band_low_margin
+  route:
+    easy: short_smooth
+    medium: medium_s_curve
+    hard: long_complex
+    stress: long_complex_high_amplitude
+  sensors:
+    easy: terrain_fls_clean
+    medium: terrain_fls_default
+    hard: terrain_fls_noisy
+    stress: degraded_or_partial
+
+fixed_semantics:
+  reward_components:
+    - tracking
+    - clearance
+    - roll_stability
+    - waypoint_bonus
+    - collision
+  success:
+    progress_ratio: task_config.success_progress_ratio
+    clearance_band_occupancy: task_config.min_clearance_band_occupancy
+  failure:
+    collision: true
+    critical_clearance_m: task_config.critical_clearance
+    max_cross_track_error_m: varies_by_preset

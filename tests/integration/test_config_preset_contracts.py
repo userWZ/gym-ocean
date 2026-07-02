@@ -92,6 +92,7 @@ TASK_REWARD_COMPONENTS = {
     },
     "waypoint_nav": {
         "progress",
+        "time",
         "waypoint_bonus",
         "proximity",
         "heading_align",
@@ -217,15 +218,17 @@ TASK_REWARD_CONFIG_KEYS = {
     },
     "waypoint_nav": {
         "progress": {
-            "time_penalty",
+            "clip",
             "heading_align_scale",
             "speed_target",
             "speed_scale",
+            "speed_gate_floor",
             "safe_clearance",
             "clearance_penalty_scale",
         },
+        "time": {"step_penalty"},
         "waypoint_bonus": {"per_waypoint", "all_reached"},
-        "proximity": {"scale_dist"},
+        "proximity": {"scale_dist", "progress_scale"},
         "energy": {"penalty_coefficient", "efficiency_coefficient", "max_efficiency_reward"},
     },
 }

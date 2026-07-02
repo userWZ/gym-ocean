@@ -19,11 +19,12 @@ status: published
         │
 ② 验证没崩            validate_env.py --config <场景> --episodes 20
         │
-③ 本地入口 smoke       train.py --scenario <场景> --algo ppo --timesteps 1000 --n-envs 1
-        │             只看是否崩溃 / NaN / 写产物，不判断是否学会
+        ├─ 只改了 reward 数值 ──────────────▶ 直接跳到 ④
         │
-   工程错误？──是──▶ 回 ①
-        │否
+③ (可选) 管线 smoke    仅当改了观测/动作空间 / wrapper / config / train.py 时：
+        │             train.py --scenario <场景> --algo ppo --timesteps 1000 --n-envs 1
+        │             只确认能起跑 + 保存产物，不判断是否学会
+        ▼
 ④ 远程 pilot / 3 seed  remote_experiment.py submit <机器> --sync -- python ... train.py ...
         │
 ⑤ 看曲线 + 评估聚合    tensorboard --logdir algorithms/baseline/output
@@ -32,6 +33,10 @@ status: published
         │
    看 seeds_summary.json 的 mean±std → 有效就是 baseline；想比别的算法换 worktree 重跑 ④⑤
 ```
+
+> **本地 smoke 只是可选的管线排错**：`validate_env.py` 已经验证环境本身；本地 smoke 额外验证的是
+> 训练管线接线（VecEnv / VecNormalize / 保存 / 日志）。**只改 reward 数值时它没用，跳过**；
+> 只有改了观测/动作空间、wrapper、算法 config 或 train.py 时才值得跑一次，避免白烧远程 GPU。
 
 ## 5 条命令（复制改场景名即可）
 
@@ -44,7 +49,7 @@ status: published
 # ② 改完环境先验证（random rollout，看有没有 NaN / 崩）
 python algorithms/baseline/validate_env.py --config path_following/default --episodes 20 --verbose
 
-# ③ 本地 pipeline smoke（<15 分钟），只检查入口/NaN/日志/保存，不判断可训练性
+# ③ (可选) 管线 smoke：仅当改了观测/动作空间/wrapper/config/train.py 时才跑；只改 reward 数值可跳过
 python algorithms/baseline/drl/train.py --scenario path_following/default --algo ppo --timesteps 1000 --n-envs 1
 
 # ④ 环境 OK 后，远程 pilot 或正式跑（学习趋势只看远程训练）
@@ -66,7 +71,7 @@ python algorithms/baseline/drl/aggregate_seeds.py \
 | 你想做的 | 就是走 | 关键看 |
 | --- | --- | --- |
 | 训出有效 baseline | ①→⑤ 走一遍 | `seeds_summary.json` 的 success_rate mean±std |
-| reward shaping | ①②③ 排除工程错，④⑤ 看学习信号 | 远程 TensorBoard 里 reward **分项**曲线，看哪项主导 |
+| reward shaping | ①② 验证 →(改 reward 直接)④⑤ 看学习信号 | 远程 TensorBoard 里 reward **分项**曲线，看哪项主导 |
 | 比不同算法 | 每个算法换 worktree / 改 `--algo`，各跑 ④⑤ | 各自 `seeds_summary.json`，比 mean±std |
 
 ## 产物去哪了（你只需知道两个）
@@ -86,5 +91,6 @@ python algorithms/baseline/drl/aggregate_seeds.py \
 
 ## 只有两条纪律要你记住
 
-1. **改了环境就先 ②③ 排除工程错误**，再喂 ④ 远程训练看学习信号。
+1. **改了环境就先 ② 验证**；改了观测/动作空间/wrapper/config/train.py 再补 ③ 管线 smoke，
+   只改 reward 数值直接上 ④ 远程看学习信号。
 2. **单 seed 不下结论**，永远看 ⑤ 的 3-seed mean±std。

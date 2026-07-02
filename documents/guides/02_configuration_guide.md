@@ -1,8 +1,8 @@
 ---
 title: 配置指南
-version: 2.1.0
+version: 2.3.0
 created: 2025-12-17
-updated: 2026-04-17
+updated: 2026-06-27
 author: Gym-Ocean Team
 status: published
 ---
@@ -12,11 +12,18 @@ status: published
 ## 1. 配置系统概述
 Gym-Ocean 使用分层配置系统，允许灵活地管理环境参数。配置实现集中在 `config/_core/` 子目录，通过 `config/__init__.py` 统一导出。
 
+实验场景、算法超参数、CLI 覆盖和 run 级配置快照的管理规范见
+`documents/guides/12_experiment_configuration_standard.md`。
+
 配置加载顺序如下：
 1. **默认配置 (`gym_ocean/config/defaults.yaml`)**: 包含所有参数的基础值。
 2. **任务默认 (`gym_ocean/config/{task}/default.yaml`)**: 特定任务的默认覆盖。
-3. **预设配置**: 如 `benchmarks/complex_no_obstacles.yaml`，覆盖任务默认。
+3. **任务内预设配置**: 如 `trainability/easy.yaml`、`robustness/current_rough.yaml`、
+   `benchmarks/complex_no_obstacles.yaml`，覆盖任务默认。
 4. **运行时覆盖**: 用户在创建环境时传入的参数。
+
+可复用训练环境配置统一维护在 `gym_ocean/config/<task>/` 内。`algorithms/`、
+`documents/` 和 run 目录只允许引用环境 preset 或保存快照，不作为环境定义来源。
 
 ## 2. 配置文件结构
 
@@ -143,6 +150,12 @@ config/
 ├── defaults.yaml             # 全局默认
 ├── data_collection/
 ├── depth_tracking/
+├── path_following/
+│   ├── default.yaml
+│   ├── matrix.yaml
+│   ├── matrix.md
+│   ├── trainability/
+│   └── robustness/
 ├── hover/
 ├── docking/
 │   ├── default.yaml
@@ -157,6 +170,8 @@ config/
 ```
 
 可以通过 `gym_ocean.make('任务/分类/预设名')` 直接使用这些预设。
+`matrix.yaml` / `matrix.md` 是论文实验矩阵索引，不是 `gym_ocean.make()` 的
+scenario 名；训练入口仍使用 Markdown 表格中的 `Scenario` 列。
 
 ## 4. 配置组合函数
 
@@ -165,7 +180,7 @@ from gym_ocean.config import compose_config, list_configs, list_tasks
 
 # 列出所有可用配置预设
 presets = list_configs()
-# ['terrain_following/default', 'terrain_following/benchmarks/complex_no_obstacles', ...]
+# ['path_following/trainability/easy', 'terrain_following/benchmarks/complex_no_obstacles', ...]
 
 # 列出所有支持的任务
 tasks = list_tasks()

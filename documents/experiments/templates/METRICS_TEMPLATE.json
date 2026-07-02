@@ -11,6 +11,15 @@
   "timesteps": 30000,
   "n_envs": 4,
   "seeds": [42],
+  "config": {
+    "scenario_preset": "<scenario>",
+    "environment_config_source": "gym_ocean/config/<task>/<category>/<preset>.yaml",
+    "environment_matrix_id": null,
+    "algorithm_config": "algorithms/<method>/drl/configs/<algo>.yaml",
+    "cli_overrides": {},
+    "resolved_env_snapshot": "config/resolved_env.yaml",
+    "output_config_snapshot": ""
+  },
   "status": "planned",
   "started_at": null,
   "finished_at": null,
@@ -18,14 +27,14 @@
     "mean_reward": null,
     "std_reward": null,
     "success_rate": null,
-    "mean_episode_length": null
+    "mean_length": null
   },
   "artifacts": {
     "output_dir": "",
     "best_model": "",
     "final_model": "",
     "tensorboard": "",
-    "evaluation_dir": "",
+    "evaluations_dir": "",
     "remote_log": ""
   },
   "decision": {

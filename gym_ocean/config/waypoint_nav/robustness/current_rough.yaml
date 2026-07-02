@@ -1,0 +1,76 @@
+# Waypoint navigation current robustness: calm -> rough.
+task: waypoint_nav
+energy_enabled: true
+observe_current: true
+
+env:
+  current:
+    preset: rough
+  terrain:
+    preset: flat
+    base_depth: -80.0
+  bounds:
+    x: [-250, 250]
+    y: [-250, 250]
+    z: [-90, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
+
+task_config:
+  obstacles:
+    preset: none
+  n_waypoints: 2
+  waypoint_threshold: 10.0
+  max_leg_distance: 60.0
+  leg_distance_range: [12.0, 30.0]
+  depth_range: [-24.0, -16.0]
+  enable_fls: false
+  enable_dvl: false
+  observe_components:
+    - vehicle
+    - current
+    - energy
+
+max_steps: 2200
+
+rewards:
+  - progress
+  - time
+  - waypoint_bonus
+  - proximity
+  - heading_align
+  - speed
+  - clearance
+  - stability
+  - smoothness
+
+reward_weights:
+  progress: 4.0
+  time: 1.0
+  waypoint_bonus: 1.5
+  proximity: 0.35
+  heading_align: 0.8
+  speed: 1.1
+  clearance: 2.0
+  stability: 0.22
+  smoothness: 0.03
+  collision: 10.0
+  success: 1.0
+
+reward_configs:
+  progress:
+    clip: 5.0
+    heading_align_scale: 1.0
+    speed_target: 1.5
+    speed_scale: 1.0
+    speed_gate_floor: 0.6
+    safe_clearance: 8.0
+    clearance_penalty_scale: 3.0
+  time:
+    step_penalty: -0.011
+  waypoint_bonus:
+    per_waypoint: 90.0
+    all_reached: 550.0
+  proximity:
+    scale_dist: 20.0
+    progress_scale: 0.4

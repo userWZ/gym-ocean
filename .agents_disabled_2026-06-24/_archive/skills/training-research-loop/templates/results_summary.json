@@ -1,9 +1,0 @@
-{
-  "status": "planned",
-  "run_id": "<run_id>",
-  "primary_metric": "<metric>",
-  "primary_metric_direction": "maximize",
-  "seeds": [],
-  "results": [],
-  "source_files": []
-}

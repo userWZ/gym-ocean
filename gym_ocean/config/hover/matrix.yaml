@@ -1,0 +1,50 @@
+task: hover
+version: 1.0.0
+updated: 2026-07-01
+purpose: Paper-oriented environment configuration matrix for hover station keeping.
+
+human_readable_index:
+  file: matrix.md
+  role: Human-readable config list and experiment matrix notes.
+
+difficulty_axes:
+  current:
+    easy: calm
+    medium: moderate
+    hard: rough
+    stress: rough_dynamic_or_eddy_rich
+  position:
+    easy: fixed_spawn
+    medium: spawn_radius_8m
+    hard: spawn_radius_18m
+    stress: spawn_radius_30m
+  tolerance:
+    easy: tolerance_2m
+    medium: tolerance_1m
+    hard: tolerance_0_6m
+    stress: tolerance_0_4m
+  obstacles:
+    easy: none
+    medium: sparse_static
+    hard: sparse_dynamic
+    stress: dense_dynamic
+  sensors:
+    easy: vehicle_current
+    medium: vehicle_current_fls_clean
+    hard: vehicle_current_fls_noisy
+    stress: degraded_or_partial
+
+fixed_semantics:
+  reward_components:
+    - position_tracking
+    - stability_bonus
+    - velocity
+    - attitude_stability
+    - smoothness
+    - energy
+  success:
+    position_tolerance_m: varies_by_preset
+    hold_duration_steps: varies_by_preset
+  failure:
+    max_position_error_m: varies_by_preset
+    collision: true

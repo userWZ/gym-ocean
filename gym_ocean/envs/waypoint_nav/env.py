@@ -73,6 +73,7 @@ class WaypointNavEnv(BaseAUVEnv):
         # 还是“靠近但不会稳定穿过阈值”。
         self.reward_model = WaypointNavReward(
             progress_cfg=reward_configs.get("progress", {}),
+            time_cfg=reward_configs.get("time", {}),
             waypoint_cfg=reward_configs.get("waypoint_bonus", {}),
             proximity_cfg=reward_configs.get("proximity", {}),
             n_waypoints=self._n_waypoints,

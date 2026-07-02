@@ -1,0 +1,53 @@
+task: target_tracking
+version: 1.0.0
+updated: 2026-07-01
+purpose: Paper-oriented environment configuration matrix for target tracking.
+
+human_readable_index:
+  file: matrix.md
+  role: Human-readable config list and experiment matrix notes.
+
+difficulty_axes:
+  current:
+    easy: calm
+    medium: moderate
+    hard: rough
+    stress: rough_dynamic_or_eddy_rich
+  target_motion:
+    easy: slow_straight
+    medium: patrol
+    hard: fast_maneuvering
+    stress: fast_maneuvering_with_vertical_rate
+  range_precision:
+    easy: wide_tolerance
+    medium: default_tolerance
+    hard: tight_tolerance
+    stress: tight_tolerance_lost_limit
+  obstacles:
+    easy: none
+    medium: sparse_static
+    hard: sparse_dynamic
+    stress: dense_dynamic
+  sensors:
+    easy: vehicle_current_fls
+    medium: fls_clean
+    hard: fls_noisy
+    stress: degraded_or_partial
+
+fixed_semantics:
+  reward_components:
+    - range_tracking
+    - bearing_alignment
+    - speed_matching
+    - visibility
+    - smoothness
+    - energy
+    - collision
+    - success
+  success:
+    target_distance_m: varies_by_preset
+    distance_tolerance_m: varies_by_preset
+  failure:
+    lost_steps_limit: varies_by_preset
+    collision: true
+    max_distance_m: varies_by_preset

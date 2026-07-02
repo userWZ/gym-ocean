@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from algorithms.baseline.run_drl_benchmark import (
+from algorithms.baseline.drl.run_drl_benchmark import (
     ALGORITHMS,
     build_jobs,
     normalize_model_path,

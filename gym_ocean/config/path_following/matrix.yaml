@@ -1,7 +1,15 @@
 task: path_following
-version: 1.0.0
-updated: 2026-06-27
+version: 1.2.0
+updated: 2026-06-29
 purpose: Paper-oriented environment configuration matrix for path following.
+
+human_readable_index:
+  file: matrix.md
+  role: Human-readable config list and experiment matrix notes.
+  note: >
+    Use the Markdown file when browsing configs, preparing experiment plans,
+    or copying a table into paper notes. This YAML file stores axis definitions,
+    scoring rules, and fixed task semantics.
 
 difficulty_axes:
   current:
@@ -62,144 +70,3 @@ fixed_semantics:
     collision: true
     attitude_limit: task_default
   note: Reward and success semantics stay fixed unless a dedicated reward ablation is designed.
-
-scenarios:
-  - id: trainability_easy
-    file: trainability/easy.yaml
-    level: easy
-    score: 0
-    current: calm
-    terrain: flat
-    obstacles: none
-    sensors: vehicle_current
-    geometry: simple_curved_short
-    init_noise: low
-    purpose: First trainability gate for pure path following.
-
-  - id: trainability_medium
-    file: trainability/medium.yaml
-    level: medium
-    score: 4
-    current: moderate
-    terrain: flat
-    obstacles: none
-    sensors: vehicle_current
-    geometry: medium_curved
-    init_noise: medium
-    purpose: Main paper benchmark for path following without obstacle avoidance.
-
-  - id: trainability_hard
-    file: trainability/hard.yaml
-    level: hard
-    score: 8
-    current: rough
-    terrain: slope
-    obstacles: none
-    sensors: vehicle_current
-    geometry: complex_curved_long
-    init_noise: high
-    purpose: Hard path-following benchmark without changing observation modality.
-
-  - id: current_moderate
-    file: robustness/current_moderate.yaml
-    level: medium
-    score: 1
-    axis_under_test: current
-    current: moderate
-    terrain: flat
-    obstacles: none
-    sensors: vehicle_current
-    geometry: simple_curved_short
-    init_noise: low
-    purpose: Single-axis current robustness from calm to moderate.
-
-  - id: current_rough
-    file: robustness/current_rough.yaml
-    level: hard
-    score: 2
-    axis_under_test: current
-    current: rough
-    terrain: flat
-    obstacles: none
-    sensors: vehicle_current
-    geometry: simple_curved_short
-    init_noise: low
-    purpose: Single-axis current robustness from calm to rough.
-
-  - id: terrain_slope
-    file: robustness/terrain_slope.yaml
-    level: medium
-    score: 1
-    axis_under_test: terrain
-    current: calm
-    terrain: slope
-    obstacles: none
-    sensors: vehicle_current
-    geometry: simple_curved_short
-    init_noise: low
-    purpose: Terrain robustness while keeping path geometry unchanged.
-
-  - id: geometry_complex
-    file: robustness/geometry_complex.yaml
-    level: hard
-    score: 2
-    axis_under_test: geometry
-    current: calm
-    terrain: flat
-    obstacles: none
-    sensors: vehicle_current
-    geometry: complex_curved_long
-    init_noise: low
-    purpose: Path geometry scalability without current or obstacle changes.
-
-  - id: init_high_noise
-    file: robustness/init_high_noise.yaml
-    level: hard
-    score: 2
-    axis_under_test: init_noise
-    current: calm
-    terrain: flat
-    obstacles: none
-    sensors: vehicle_current
-    geometry: simple_curved_short
-    init_noise: high
-    purpose: Recovery from larger initial position and heading errors.
-
-  - id: obstacle_sparse_static
-    file: robustness/obstacle_sparse_static.yaml
-    level: medium
-    score: 2
-    axis_under_test: obstacles
-    current: calm
-    terrain: flat
-    obstacles: sparse_static_on_path
-    sensors: vehicle_current_fls_clean
-    geometry: simple_curved_short
-    init_noise: low
-    purpose: Obstacle-awareness branch with visible static obstacles.
-
-  - id: obstacle_dynamic
-    file: robustness/obstacle_dynamic.yaml
-    level: hard
-    score: 4
-    axis_under_test: obstacles
-    current: calm
-    terrain: flat
-    obstacles: sparse_dynamic_on_path
-    sensors: vehicle_current_fls_clean
-    geometry: simple_curved_short
-    init_noise: low
-    purpose: Dynamic obstacle branch with the same base path geometry.
-
-  - id: sensor_fls_noisy
-    file: robustness/sensor_fls_noisy.yaml
-    level: hard
-    score: 5
-    axis_under_test: sensors
-    current: calm
-    terrain: flat
-    obstacles: sparse_static_on_path
-    sensors: vehicle_current_fls_noisy
-    geometry: simple_curved_short
-    init_noise: low
-    purpose: Sensor degradation test within the obstacle-awareness branch.

@@ -45,7 +45,7 @@ AI 助手在此循环中的工作不是堆重审计文件或论文 claim，而�
 ## 4. 实验执行约定（精简）
 
 - **本地 vs 远程**：本地只跑 < 15 分钟的 sanity / pipeline smoke；想看学习趋势、reward shaping 是否有效或算法是否 work，直接转远程 5090 / ouc-server / 2080ti。
-- **改环境就验证**：改完 reward / termination / success 后先 random rollout 20 episodes + pipeline smoke 排除工程错误，再喂远程 pilot / 长训练。
+- **改环境就验证**：改完 reward / termination / success 后先 random rollout 20 episodes；只改 reward 数值直接上远程，改动观测/动作空间/wrapper/config/train.py 时再补一次可选 pipeline smoke，再喂远程 pilot / 长训练。
 - **单 seed 不下结论**：3 seeds 起。
 - **每次 run 留痕**：`algorithms/<method>/result/<run_id>/` 下 `RUN_NOTE.md` + `metrics.json` 必需。
 - **完整日常流程**：实验预设、远程同步、监控、结果回收、可视化和分析模板见 `documents/guides/10_experiment_execution_standard.md`。

@@ -1,0 +1,41 @@
+task: tidal_nav
+version: 1.0.0
+updated: 2026-07-01
+purpose: Paper-oriented environment configuration matrix for tidal navigation.
+
+human_readable_index:
+  file: matrix.md
+  role: Human-readable config list and experiment matrix notes.
+
+difficulty_axes:
+  current:
+    easy: moderate
+    medium: rough
+    hard: rough_dynamic
+    stress: eddy_rich
+  goal_distance:
+    easy: short
+    medium: medium
+    hard: long
+    stress: long_with_disturbance
+  obstacles:
+    easy: none
+    medium: sparse_static
+    hard: sparse_dynamic
+    stress: dense_dynamic
+  sensors:
+    easy: vehicle_current
+    medium: vehicle_current_dvl
+    hard: vehicle_current_dvl_noisy
+    stress: degraded_or_partial
+
+fixed_semantics:
+  reward_components:
+    - progress
+    - energy_efficiency
+    - smoothness
+  success:
+    goal_threshold_m: varies_by_preset
+  failure:
+    collision: true
+    max_steps: varies_by_preset

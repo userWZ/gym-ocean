@@ -1,0 +1,52 @@
+task: docking
+version: 1.0.0
+updated: 2026-07-01
+purpose: Paper-oriented environment configuration matrix for docking.
+
+human_readable_index:
+  file: matrix.md
+  role: Human-readable config list and experiment matrix notes.
+
+difficulty_axes:
+  approach:
+    easy: terminal_or_short_approach
+    medium: standard_approach
+    hard: long_approach
+    stress: long_approach_with_disturbance
+  precision:
+    easy: docking_distance_1m_alignment_10deg
+    medium: standard_contact_speed
+    hard: docking_distance_0_5m_alignment_5deg
+    stress: strict_contact_speed_and_alignment
+  current:
+    easy: calm
+    medium: moderate
+    hard: rough
+    stress: rough_dynamic
+  obstacles:
+    easy: none
+    medium: sparse
+    hard: sparse_near_approach
+    stress: dense_near_approach
+  sensors:
+    easy: no_noise_beacons
+    medium: low_noise_beacons
+    hard: moderate_noise_beacons
+    stress: high_noise_or_partial
+
+fixed_semantics:
+  reward_components:
+    - distance
+    - alignment
+    - speed
+    - corridor
+    - collision
+    - contact
+  success:
+    docking_distance_m: varies_by_preset
+    alignment_threshold_deg: varies_by_preset
+    max_contact_velocity_mps: task_config
+  failure:
+    collision: true
+    max_distance_m: varies_by_preset
+    max_steps: varies_by_preset

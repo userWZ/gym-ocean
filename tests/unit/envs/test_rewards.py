@@ -435,9 +435,73 @@ class TestWaypointNavReward:
         )
 
         assert far_components["speed"] < near_components["speed"]
-        assert far_components["speed"] == pytest.approx(
-            0.2 + 0.8 * np.exp(-100.0 / 30.0)
+        assert far_components["speed"] == pytest.approx(0.5 + 0.5 * np.exp(-100.0 / 30.0))
+
+    @pytest.mark.unit
+    def test_progress_reward_is_distance_delta_and_time_is_separate(self):
+        from gym_ocean.envs.waypoint_nav.rewards import WaypointNavReward
+
+        reward_model = WaypointNavReward(
+            progress_cfg={"clip": 5.0},
+            time_cfg={"step_penalty": -0.02},
+            n_waypoints=3,
         )
+        action = np.zeros(3, dtype=np.float32)
+        base_state = {
+            "wp_direction": np.array([1.0, 0.0, 0.0]),
+            "velocity": np.zeros(3),
+            "attitude": np.zeros(3),
+            "wp_just_reached": False,
+            "all_reached": False,
+        }
+
+        first_components, first_info = reward_model.compute(
+            {**base_state, "wp_distance": 20.0},
+            action,
+        )
+        second_components, second_info = reward_model.compute(
+            {**base_state, "wp_distance": 15.0},
+            action,
+        )
+
+        assert first_components["progress"] == pytest.approx(0.0)
+        assert first_components["time"] == pytest.approx(-0.02)
+        assert first_info["step_progress"] == pytest.approx(0.0)
+        assert second_components["progress"] == pytest.approx(5.0)
+        assert second_components["time"] == pytest.approx(-0.02)
+        assert second_info["step_progress"] == pytest.approx(5.0)
+
+    @pytest.mark.unit
+    def test_proximity_reward_requires_positive_progress(self):
+        from gym_ocean.envs.waypoint_nav.rewards import WaypointNavReward
+
+        reward_model = WaypointNavReward(
+            proximity_cfg={"scale_dist": 30.0, "progress_scale": 0.5},
+            n_waypoints=3,
+        )
+        action = np.zeros(3, dtype=np.float32)
+        base_state = {
+            "wp_direction": np.array([1.0, 0.0, 0.0]),
+            "velocity": np.zeros(3),
+            "attitude": np.zeros(3),
+            "wp_just_reached": False,
+            "all_reached": False,
+        }
+
+        reward_model.compute({**base_state, "wp_distance": 5.0}, action)
+        stalled_components, stalled_info = reward_model.compute(
+            {**base_state, "wp_distance": 5.0},
+            action,
+        )
+        approaching_components, approaching_info = reward_model.compute(
+            {**base_state, "wp_distance": 4.75},
+            action,
+        )
+
+        assert stalled_components["proximity"] == pytest.approx(0.0)
+        assert stalled_info["proximity_progress_gate"] == pytest.approx(0.0)
+        assert approaching_components["proximity"] > 0.0
+        assert approaching_info["proximity_progress_gate"] == pytest.approx(0.5)
 
     @pytest.mark.unit
     def test_clearance_reward_penalizes_low_seafloor_clearance(self):

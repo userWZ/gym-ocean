@@ -1,0 +1,69 @@
+# Tidal navigation hard trainability preset.
+task: tidal_nav
+energy_enabled: true
+
+env:
+  current:
+    preset: rough_dynamic
+  terrain:
+    preset: flat
+    base_depth: -85.0
+  bounds:
+    x: [-360, 360]
+    y: [-360, 360]
+    z: [-90, 0]
+    surface_margin: 2.0
+    seafloor_margin: 4.0
+
+observe_current: true
+
+task_config:
+  obstacles:
+    preset: sparse
+    count: 4
+    placement: random
+    radius_min: 3.0
+    radius_max: 7.0
+    moving: true
+    moving_ratio: 0.5
+    min_speed: 0.2
+    max_speed: 0.8
+  goal_threshold: 10.0
+  max_goal_distance: 280.0
+  spawn_distance_range: [80.0, 180.0]
+  enable_fls: true
+  fls:
+    preset: obstacle_avoidance
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
+
+rewards:
+  - progress
+  - energy_efficiency
+  - smoothness
+
+reward_weights:
+  progress: 7.0
+  energy_efficiency: 1.8
+  smoothness: 0.03
+  collision: 4.0
+  success: 1.0
+
+reward_configs:
+  progress:
+    time_penalty: -0.03
+    success_bonus: 250.0
+  energy_efficiency:
+    current_scale: 2.5
+  obstacle_avoidance:
+    sonar_range: 30.0
+    sensor_span: [140, 140]
+    sensor_suite: [15, 15]
+
+max_steps: 3200
+step_size: 0.1

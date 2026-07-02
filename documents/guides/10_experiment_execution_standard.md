@@ -1,8 +1,8 @@
 ---
 title: Gym-Ocean 实验执行规范
-version: 1.0.0
+version: 1.3.0
 created: 2026-06-25
-updated: 2026-06-25
+updated: 2026-07-02
 author: Wang Zihao
 status: draft
 ---
@@ -10,22 +10,26 @@ status: draft
 # Gym-Ocean 实验执行规范
 
 本文定义 Gym-Ocean 日常 DRL 实验的固定流转纪律。目标是把实验从“聊天里说过”
-变成“路径固定、命令固定、结果可找回、下一轮可接上”，不为停用的 agent / skill
-重流程保留兼容层。
+变成“路径固定、命令固定、结果可找回、下一轮可接上”，并与当前 `.agent/skills/`
+和 `.agent/agents/` 的受控训练能力保持一致。
 
 训练环境、远程执行、监控、失败诊断和结果记录对应的能力模块见
-`documents/guides/11_training_skills_standard.md`。这些模块是主 Codex 的检查清单，
-不是恢复 `.agents/skills` 或 subagent 路由。
+`documents/guides/11_training_skills_standard.md`。这些模块是主 Codex 的检查清单和
+可显式调用 role card，不做隐藏自治流程。
+
+实验配置的分层、命名、冻结和验证规则见
+`documents/guides/12_experiment_configuration_standard.md`。
 
 适用范围：
 
 - baseline / safe_rl / residual_rl / pinn 等 `algorithms/<method>/` 下的训练与评估。
-- 环境改动后的 random rollout、短 smoke、正式训练。
+- 环境改动后的 random rollout、pipeline smoke、远程 pilot / 正式训练。
 - 远程 GPU 上的 sanity、单 seed、3 seed、多配置和 overnight 实验。
 
 不适用范围：
 
-- 投稿、论文 claim、长期引用数字的完整审计流程。那类场景应基于当前结果目录补充证据，不恢复过时归档流程。
+- 投稿、论文 claim、长期引用数字的完整审计流程。那类场景应基于当前结果目录升级到
+  claim 档，由工具生成 `audit/`、`verified_results.jsonl` 和 `claims/`，不手工补账。
 
 ## 1. 固定目录
 
@@ -80,31 +84,53 @@ sanity | smoke | pilot | seed3 | full | eval | ablation
 
 ## 3. 结果目录模板
 
-每个正式实验至少建立：
+标准 result layout 以 `.agent/skills/artifact-layout-manager/references/artifact-layout.md`
+和 verifier 为准。日常 `train.py` / `evaluate.py` 是主生成器；模板只作为 schema 参考。
+
+每个 formal / gated 实验至少应形成：
 
 ```text
 algorithms/<method>/result/<run_id>/
-├── EXPERIMENT_PRESET.md    # 实验预设条件，提交前写
-├── RUN_NOTE.md             # 跑完后的执行记录和人类结论
-├── metrics.json            # 机器可读指标
-├── commands.sh             # 实际执行过的命令
-├── remote_runs.md          # 远程 run id、服务器、日志路径
-├── monitor/
-│   └── TRAINING_MONITOR.md # 监控记录
-├── evaluation/             # evaluate.py 输出、episode summary、截图索引
+├── EXPERIMENT_PRESET.md
+├── RUN_NOTE.md
+├── commands.sh
+├── metrics.json
+├── RUN_CONTEXT.json
+├── METHOD_CONTEXT.json
+├── ENV_DEPENDENCIES.json
+├── TRAINING_CONTRACT.md
+├── EXPERIMENT_PLAN.md
+├── config/
+│   ├── algorithm.yaml
+│   ├── env_preset.yaml
+│   ├── resolved_env.yaml
+│   ├── cli_overrides.yaml
+│   └── config_sources.md
+├── queue_manifest.yaml
+├── queue_state/
+│   └── queue_state.json
+├── remote_runs/
+├── evaluations/            # evaluate.py episode evidence / summaries
+├── metrics/
+│   └── results_summary.json
+├── reports/
+│   ├── TRAINING_MONITOR.md
+│   └── AUTOMATION_STATE.json
 ├── plots/                  # reward / success / loss / trajectory 图
+├── index.json
 └── ANALYSIS.md             # 结果分析和下一步决策
 ```
 
-轻量 sanity 可只写：
+daily / quickrun 至少保留：
 
 ```text
-EXPERIMENT_PRESET.md
 RUN_NOTE.md
 metrics.json
 commands.sh
-remote_runs.md
 ```
+
+`RUN_CONTEXT.json`、`index.json`、`config/` 快照、`metrics/results_summary.json`、
+`reports/` 等由工具在运行和评估时自动生成；缺失时优先修工具或重跑，不要求人手工补账。
 
 可复制模板固定放在：
 
@@ -112,13 +138,12 @@ remote_runs.md
 documents/experiments/templates/
 ```
 
-创建新 run 目录时建议从该目录复制：
+创建人工记录或补充说明时可参考：
 
 ```text
-EXPERIMENT_PRESET_TEMPLATE.md -> EXPERIMENT_PRESET.md
 RUN_NOTE_TEMPLATE.md -> RUN_NOTE.md
 METRICS_TEMPLATE.json -> metrics.json
-TRAINING_MONITOR_TEMPLATE.md -> monitor/TRAINING_MONITOR.md
+TRAINING_MONITOR_TEMPLATE.md -> reports/TRAINING_MONITOR.md
 ANALYSIS_TEMPLATE.md -> ANALYSIS.md
 CODEX_AUTOMATION_PROMPT_TEMPLATE.md -> 按需作为只读监控 prompt
 ```
@@ -128,19 +153,19 @@ CODEX_AUTOMATION_PROMPT_TEMPLATE.md -> 按需作为只读监控 prompt
 
 ## 4. 设备分配
 
-默认使用远程 GPU 资源。只有本地 < 15 分钟的检查可以直接本地跑。
+默认使用远程 GPU 资源。只有本地 < 15 分钟的工程检查可以直接本地跑；它们不用于判断模型是否学会。
 
 | 设备 | 默认用途 | 默认 GPU | 规则 |
 | --- | --- | --- | --- |
 | `5090` | 单卡正式训练、快速强算力验证、单 seed full run | `0` | 默认主力单卡节点 |
 | `ouc-server` | 4x3090，多 seed、多配置、队列实验 | `0,1,2`；GPU 3 需先确认空闲 | 默认批量节点 |
-| `2080ti` | 入口 sanity、smoke、小预算单卡实验 | `0` | 不承担长训练或高显存任务 |
+| `2080ti` | 入口 sanity、pipeline smoke、小预算远程 pilot | `0` | 不承担长训练或高显存任务 |
 
 选择规则：
 
 - 单个 run，预计 > 15 分钟：优先 `5090`。
 - 3 seed 或多配置：优先 `ouc-server`。
-- 只验证入口、依赖、短 smoke：可用 `2080ti`。
+- 只验证入口、依赖、pipeline smoke：可本地或用 `2080ti`。想看学习趋势时使用远程 pilot，不用本地短步数曲线下判断。
 - 不确定时先跑 `check`，再决定节点。
 
 ## 5. 代码同步纪律
@@ -191,22 +216,22 @@ python3 scripts/remote_gpu/remote_experiment.py submit <host> \
 每个实验按以下顺序执行：
 
 ```text
-写 EXPERIMENT_PRESET
+确定 run_id / scenario / algo / seed
 -> git commit/push
 -> remote check
 -> remote sync dry-run
--> sanity/smoke
+-> sanity / pipeline smoke
 -> full run 或 seed3
 -> monitor
 -> 同步结果回本地
 -> evaluate / visualize
--> 写 RUN_NOTE + metrics.json + ANALYSIS
+-> 确认工具产物 + 写 RUN_NOTE / ANALYSIS
 -> 决定下一步
 ```
 
 硬规则：
 
-- 新环境或 reward / termination / observation 改动后，先 random rollout 20 episodes，再短 PPO/SAC smoke。
+- 新环境或 reward / termination / observation 改动后，先 random rollout 20 episodes；只改 reward 数值即可直接上远程，改动观测/动作空间/wrapper/config/train.py 时再补一次可选 pipeline smoke 排除接线错误。不要从 1k/5k 步短训判断可训练性。
 - 批量实验前必须先跑 sanity。
 - 单 seed 只能作为观察，不写“算法有效/无效”。
 - 正式比较默认 3 seeds。
@@ -238,17 +263,26 @@ algorithms/<method>/result/<run_id>/EXPERIMENT_PRESET.md
 
 ## 环境与任务
 - method：baseline | safe_rl | residual_rl | pinn
-- scenario / preset：
+- scenario / preset：`gym_ocean/config/<task>/<category>/<preset>.yaml` 对应的加载名
+- matrix id：无 | `gym_ocean/config/<task>/matrix.md::<id>`
 - env 变更：无 | 有（列出文件）
 - env 验证：random rollout | smoke | 已有记录 <env_id>
 
 ## 算法与预算
 - algo：PPO | SAC | TD3 | DDPG | other
+- algorithm config：algorithms/<method>/drl/configs/<algo>.yaml
 - timesteps：
 - n_envs：
 - seeds：
 - eval episodes：
 - VecNormalize / wrapper：
+
+## 配置快照
+- env preset source：`gym_ocean/config/<task>/<category>/<preset>.yaml`
+- algorithm config source：
+- CLI overrides：
+- resolved env snapshot：config/resolved_env.yaml
+- output config snapshot：algorithms/<method>/output/<...>/config.yaml
 
 ## 设备
 - host：5090 | ouc-server | 2080ti
@@ -287,7 +321,7 @@ python3 scripts/remote_gpu/remote_experiment.py submit 5090 \
     --n-envs 4
 ```
 
-SAC smoke：
+SAC pipeline smoke：
 
 ```bash
 python3 scripts/remote_gpu/remote_experiment.py submit 5090 \
@@ -297,7 +331,7 @@ python3 scripts/remote_gpu/remote_experiment.py submit 5090 \
   -- conda run -n auv python algorithms/baseline/drl/train.py \
     --scenario <scenario> \
     --algo sac \
-    --timesteps 50000 \
+    --timesteps 1000 \
     --n-envs 1
 ```
 
@@ -339,14 +373,14 @@ python3 scripts/remote_gpu/remote_experiment.py tail <host> <remote_run_id> -n 1
 
 监控频率：
 
-- sanity / smoke：5-10 分钟查一次。
+- sanity / pipeline smoke：5-10 分钟查一次。
 - 1-2 小时训练：15-20 分钟查一次。
 - overnight：30-60 分钟查一次，或使用 Codex automation 定时唤醒。
 
 每次监控追加到：
 
 ```text
-algorithms/<method>/result/<run_id>/monitor/TRAINING_MONITOR.md
+algorithms/<method>/result/<run_id>/reports/TRAINING_MONITOR.md
 ```
 
 监控模板：
@@ -389,7 +423,8 @@ Action:
 
 ## 10. Codex Automation 规则
 
-当前仓库不启动停用的 skill 流程。若使用 Codex automation / 定时唤醒，只允许做只读监控。
+若使用 Codex automation / 定时唤醒，只允许做只读监控。automation 可按当前
+`.agent/skills/` 的 daily monitor / watchdog 规则检查状态，但不能启动隐藏自治流程。
 
 automation prompt 必须包含：
 
@@ -404,7 +439,7 @@ result_dir: algorithms/<method>/result/<run_id>/
 1. python3 scripts/remote_gpu/remote_experiment.py status <host>
 2. python3 scripts/remote_gpu/remote_experiment.py tail <host> <remote_run_id> -n 120
 3. 读取 result_dir 中已有 metrics / monitor 文件
-4. 追加 result_dir/monitor/TRAINING_MONITOR.md
+4. 追加 result_dir/reports/TRAINING_MONITOR.md
 
 禁止：
 - 启动新实验
@@ -461,7 +496,7 @@ conda run -n auv python algorithms/baseline/drl/evaluate.py \
   --scenario <scenario> \
   --n-episodes 10 \
   --save-plots \
-  --output-dir algorithms/<method>/result/<run_id>/evaluation
+  --output-dir algorithms/<method>/result/<run_id>/evaluations
 ```
 
 需要 3D 截图或视频时：
@@ -474,13 +509,13 @@ conda run -n auv python algorithms/baseline/drl/evaluate.py \
   --render pyvista \
   --save-plots \
   --save-screenshot \
-  --output-dir algorithms/<method>/result/<run_id>/evaluation
+  --output-dir algorithms/<method>/result/<run_id>/evaluations
 ```
 
 可视化结果统一放：
 
 ```text
-algorithms/<method>/result/<run_id>/evaluation/
+algorithms/<method>/result/<run_id>/evaluations/
 algorithms/<method>/result/<run_id>/plots/
 ```
 
@@ -522,7 +557,7 @@ algorithms/<method>/result/<run_id>/RUN_NOTE.md
 ## 结果
 - mean_reward：
 - success_rate：
-- mean_episode_length：
+- mean_length：
 - best_model：
 - final_model：
 - tensorboard：
@@ -570,14 +605,14 @@ algorithms/<method>/result/<run_id>/metrics.json
     "mean_reward": null,
     "std_reward": null,
     "success_rate": null,
-    "mean_episode_length": null
+    "mean_length": null
   },
   "artifacts": {
     "output_dir": "",
     "best_model": "",
     "final_model": "",
     "tensorboard": "",
-    "evaluation_dir": "",
+    "evaluations_dir": "",
     "remote_log": ""
   },
   "decision": {
@@ -623,7 +658,7 @@ algorithms/<method>/result/<run_id>/ANALYSIS.md
 | --- | --- | --- |
 | mean_reward | | |
 | success_rate | | |
-| mean_episode_length | | |
+| mean_length | | |
 | wall_clock | | |
 
 ## 曲线与可视化
@@ -655,8 +690,7 @@ algorithms/<method>/result/<run_id>/ANALYSIS.md
 
 提交前：
 
-- [ ] `EXPERIMENT_PRESET.md` 已写。
-- [ ] `run_id` 已确定。
+- [ ] `run_id`、scenario、algo、seed 和预算已确定。
 - [ ] 本地改动已提交并 push，或确认不进入实验。
 - [ ] 已跑 `remote_experiment.py check <host>`。
 - [ ] 已跑 `sync <host> --dry-run`。
@@ -666,13 +700,13 @@ algorithms/<method>/result/<run_id>/ANALYSIS.md
 
 - [ ] 记录 `remote_run_id`。
 - [ ] 至少检查一次 `status` 和 `tail`。
-- [ ] 长任务有 monitor 记录或 automation 只读 prompt。
+- [ ] 长任务有 `reports/TRAINING_MONITOR.md` 记录或 automation 只读 prompt。
 
 完成后：
 
 - [ ] 远程 `.remote_runs` 已同步回本地。
 - [ ] 模型 / TensorBoard / output 路径已记录。
-- [ ] evaluate 输出已放到 `result/<run_id>/evaluation/`。
+- [ ] evaluate 输出已放到 `result/<run_id>/evaluations/`。
 - [ ] `RUN_NOTE.md` 已写。
 - [ ] `metrics.json` 已更新。
 - [ ] `ANALYSIS.md` 已写。

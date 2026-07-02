@@ -1,0 +1,42 @@
+task: depth_tracking
+version: 1.0.0
+updated: 2026-07-01
+purpose: Paper-oriented environment configuration matrix for depth tracking.
+
+human_readable_index:
+  file: matrix.md
+  role: Human-readable config list and experiment matrix notes.
+
+difficulty_axes:
+  current:
+    easy: calm
+    medium: moderate
+    hard: rough
+    stress: rough_dynamic_or_eddy_rich
+  profile:
+    easy: constant
+    medium: sinusoidal
+    hard: step
+    stress: high_amplitude_step
+  depth_band:
+    easy: shallow_narrow
+    medium: medium_band
+    hard: wide_band
+    stress: near_boundary
+  sensors:
+    easy: vehicle_only
+    medium: vehicle_current
+    hard: dvl_high_noise
+    stress: degraded_or_partial
+
+fixed_semantics:
+  reward_components:
+    - depth_tracking
+    - pitch_stability
+    - smoothness
+  success:
+    max_depth_error_m: varies_by_preset
+    hold_duration_steps: varies_by_preset
+  failure:
+    collision: true
+    max_steps: varies_by_preset

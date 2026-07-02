@@ -1,0 +1,68 @@
+# Trajectory tracking current robustness in rough current.
+task: trajectory_tracking
+max_steps: 2200
+observe_current: true
+energy_enabled: true
+
+env:
+  current:
+    preset: rough
+  terrain:
+    preset: flat
+    base_depth: -70.0
+  bounds:
+    x: [-240, 240]
+    y: [-240, 240]
+    z: [-85, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
+
+task_config:
+  obstacles:
+    preset: none
+  trajectory_duration: 90.0
+  cruise_speed: 1.4
+  max_position_error: 30.0
+  goal_threshold: 6.0
+  depth_range: [-15.0, -7.0]
+  spread: 70.0
+  trajectory_type: straight
+  n_laps: 1
+  amplitude: 12.0
+  randomness: 0.05
+  enable_fls: false
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - energy
+
+rewards:
+  - tracking
+  - time_progress
+  - attitude
+  - completion
+  - collision
+
+reward_weights:
+  tracking: 1.0
+  time_progress: 1.0
+  attitude: 0.5
+  completion: 1.0
+  collision: 1.0
+
+reward_configs:
+  tracking:
+    k_position: 2.0
+    k_velocity: 0.5
+    k_heading: 1.0
+    k_error_progress: 1.0
+    position_scale: 18.0
+    velocity_scale: 2.0
+    k_time_progress: 5.0
+    completion_bonus: 800.0
+    collision_penalty: -20.0
+  attitude:
+    k_roll: 0.5
+    k_stability: 0.3

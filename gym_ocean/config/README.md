@@ -11,7 +11,7 @@ config/
 │   └── loader.py               # YAML 加载与组合
 ├── __init__.py                 # 配置模块公共 API
 ├── defaults.yaml               # 全局默认参数
-├── path_following/             # 路径跟踪任务
+├── path_following/             # 路径跟踪任务（含 matrix/trainability/robustness）
 ├── hover/                      # 悬停任务
 ├── trajectory_tracking/        # 轨迹跟踪任务
 ├── docking/                    # 对接任务
@@ -23,7 +23,10 @@ config/
 
 ## 难度层级预设
 
-训练可用性实验使用任务内的 `trainability/` 子目录，不在仓库外另建环境实验配置。
+训练可用性实验使用任务内的 `trainability/` 子目录，鲁棒性和单环境元素扫描使用
+`robustness/` 子目录，长期主基准使用 `benchmarks/` 子目录。不要在仓库外、
+`algorithms/` 或 `documents/` 中另建可复用环境实验配置；这些位置只保存引用、
+记录或 run 级快照。
 例如：
 
 ```text
@@ -44,6 +47,12 @@ trajectory_tracking/trainability/hard
 `reward_configs`、`max_steps`、`step_size` 和传感器/观测开关。训练步数、seed、GPU、
 PPO/SAC 参数不写入 `gym_ocean/config/`，由 `algorithms/<method>/` 的训练配置和
 run 记录负责。
+
+论文实验矩阵可在任务目录根部维护 `matrix.yaml` 和 `matrix.md`。`matrix.yaml`
+记录难度轴、打分规则和固定语义；`matrix.md` 记录便于查看的一行一个 scenario
+的表格，用于论文笔记、筛选和 sweep 规划。二者都是索引文件，不作为
+`gym_ocean.make()` 或 `compose_config()` 的 scenario 名直接加载；训练入口使用
+Markdown 表格中的 `Scenario` 列。
 
 ## 快速开始
 

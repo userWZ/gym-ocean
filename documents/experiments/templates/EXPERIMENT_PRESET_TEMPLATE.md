@@ -1,8 +1,8 @@
 ---
 title: 实验预设条件模板
-version: 1.0.0
+version: 1.1.0
 created: 2026-06-25
-updated: 2026-06-25
+updated: 2026-06-27
 author: Wang Zihao
 status: draft
 ---
@@ -25,18 +25,28 @@ status: draft
 ## 环境与任务
 
 - method：baseline | safe_rl | residual_rl | pinn
-- scenario / preset：
+- scenario / preset：`gym_ocean/config/<task>/<category>/<preset>.yaml` 对应的加载名
+- matrix id：无 | `gym_ocean/config/<task>/matrix.md::<id>`
 - env 变更：无 | 有（列出文件）
 - env 验证：random rollout | smoke | 已有记录 <env_id>
 
 ## 算法与预算
 
 - algo：PPO | SAC | TD3 | DDPG | other
+- algorithm config：algorithms/<method>/drl/configs/<algo>.yaml
 - timesteps：
 - n_envs：
 - seeds：
 - eval episodes：
 - VecNormalize / wrapper：
+
+## 配置快照
+
+- env preset source：`gym_ocean/config/<task>/<category>/<preset>.yaml`
+- algorithm config source：
+- CLI overrides：
+- resolved env snapshot：config/resolved_env.yaml
+- output config snapshot：algorithms/<method>/output/<...>/config.yaml
 
 ## 设备
 

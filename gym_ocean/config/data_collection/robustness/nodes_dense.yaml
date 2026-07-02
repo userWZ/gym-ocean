@@ -1,0 +1,60 @@
+# Data collection dense-node robustness preset.
+task: data_collection
+max_steps: 3400
+observe_current: true
+energy_enabled: true
+
+env:
+  current:
+    preset: moderate
+  terrain:
+    preset: complex
+    base_depth: -80.0
+    resolution: 100
+  bounds:
+    x: [-250, 250]
+    y: [-250, 250]
+    z: [-100, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
+
+task_config:
+  obstacles:
+    preset: none
+  cruise_speed: 1.5
+  n_nodes: 18
+  max_collections: 8
+  safe_dist: 10.0
+  lambda_options: [6, 9, 12, 16]
+  buffer_capacity: 4500.0
+  collection_radius: 15.0
+  frequency_khz: 20.0
+  bandwidth: 1.0
+  transmit_power: 0.09
+  target_selection_lambda: 0.05
+  enable_fls: true
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
+
+rewards:
+  - distance
+  - collection
+  - collision
+  - boundary
+  - terrain
+  - energy
+  - overflow
+
+reward_weights:
+  distance: 40.0
+  collection: 44.0
+  collision: 10.0
+  boundary: 6.0
+  terrain: 12.0
+  energy: 0.1
+  overflow: 7.0

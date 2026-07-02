@@ -1,0 +1,78 @@
+# Trajectory tracking FLS degradation test in the obstacle branch.
+task: trajectory_tracking
+max_steps: 3000
+observe_current: true
+energy_enabled: true
+
+env:
+  current:
+    preset: calm
+  terrain:
+    preset: flat
+    base_depth: -80.0
+  bounds:
+    x: [-300, 300]
+    y: [-300, 300]
+    z: [-95, 0]
+    surface_margin: 2.0
+    seafloor_margin: 4.0
+
+task_config:
+  obstacles:
+    preset: sparse
+    count: 3
+    placement: random
+    radius_min: 3.0
+    radius_max: 7.0
+    moving: false
+    moving_ratio: 0.0
+  trajectory_duration: 120.0
+  cruise_speed: 1.5
+  max_position_error: 25.0
+  goal_threshold: 5.0
+  depth_range: [-22.0, -8.0]
+  spread: 100.0
+  trajectory_type: sinusoidal
+  n_laps: 1
+  amplitude: 30.0
+  randomness: 0.2
+  enable_fls: true
+  fls:
+    preset: obstacle_avoidance
+    noise_std: 0.6
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
+
+rewards:
+  - tracking
+  - time_progress
+  - attitude
+  - completion
+  - collision
+
+reward_weights:
+  tracking: 1.0
+  time_progress: 1.0
+  attitude: 0.6
+  completion: 1.0
+  collision: 1.0
+
+reward_configs:
+  tracking:
+    k_position: 2.0
+    k_velocity: 0.5
+    k_heading: 1.0
+    k_error_progress: 1.0
+    position_scale: 15.0
+    velocity_scale: 2.0
+    k_time_progress: 5.0
+    completion_bonus: 1000.0
+    collision_penalty: -35.0
+  attitude:
+    k_roll: 0.6
+    k_stability: 0.4

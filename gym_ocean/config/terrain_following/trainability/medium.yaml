@@ -1,0 +1,83 @@
+# Terrain following medium trainability preset.
+task: terrain_following
+
+env:
+  current:
+    preset: moderate
+  terrain:
+    preset: slope
+    base_depth: -55.0
+    resolution: 120
+    noise_amplitude: 1.0
+  bounds:
+    x: [-180, 220]
+    y: [-160, 160]
+    z: [-85, 0]
+
+max_steps: 4000
+observe_current: true
+energy_enabled: true
+
+task_config:
+  path:
+    type: terrain_following
+    n_waypoints: 10
+    spread: 180.0
+  obstacles:
+    preset: none
+  lookahead_distance: 10.0
+  cruise_speed: 1.2
+  waypoint_acceptance: 2.0
+  max_cross_track_error: 18.0
+  goal_threshold: 6.0
+  clearance_range: [8.0, 12.0]
+  y_amplitude: 25.0
+  randomness: 0.15
+  min_clearance_band_occupancy: 0.85
+  success_progress_ratio: 0.98
+  critical_clearance: 2.0
+  max_reference_pitch: 0.65
+  route_generation_attempts: 16
+  route_feasibility_samples: 240
+  surface_margin: 2.0
+  enable_fls: true
+  fls:
+    preset: terrain_profile
+  enable_dvl: false
+  observe_components:
+    - vehicle
+    - current
+    - fls
+
+rewards:
+  - tracking
+  - clearance
+  - roll_stability
+  - waypoint_bonus
+  - collision
+
+reward_weights:
+  tracking: 0.6
+  clearance: 0.8
+  roll_stability: 0.3
+  waypoint_bonus: 1.0
+  collision: 1.0
+
+reward_configs:
+  tracking:
+    k_cross_track: 0.4
+    k_heading: 1.5
+    k_pitch: 0.7
+    k_progress: 0.05
+    max_cross_track: 18.0
+    waypoint_bonus: 5.0
+    completion_bonus: 20.0
+    k_attitude: 0.1
+    k_yaw_rate: 0.05
+  clearance:
+    k_clearance: 0.12
+    k_above: 0.4
+    k_below: 1.5
+    critical_threshold: 2.0
+    max_reward: 1.0
+    penalty_clip: 3.0

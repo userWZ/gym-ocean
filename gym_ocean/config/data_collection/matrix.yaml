@@ -1,0 +1,56 @@
+task: data_collection
+version: 1.0.0
+updated: 2026-07-01
+purpose: Paper-oriented environment configuration matrix for data collection.
+
+human_readable_index:
+  file: matrix.md
+  role: Human-readable config list and experiment matrix notes.
+
+difficulty_axes:
+  current:
+    easy: calm
+    medium: moderate
+    hard: rough
+    stress: rough_dynamic_or_eddy_rich
+  node_field:
+    easy: sparse_near
+    medium: standard
+    hard: dense_wide
+    stress: dense_wide_with_high_arrival_rate
+  collection_budget:
+    easy: low_quota
+    medium: standard_quota
+    hard: high_quota
+    stress: high_quota_with_overflow_pressure
+  communication:
+    easy: generous_radius
+    medium: standard_radius
+    hard: tight_radius
+    stress: tight_radius_low_power
+  obstacles:
+    easy: none
+    medium: none
+    hard: sparse_static
+    stress: sparse_dynamic
+  sensors:
+    easy: vehicle_current
+    medium: vehicle_current_fls
+    hard: vehicle_current_fls_clean
+    stress: vehicle_current_fls_noisy
+
+fixed_semantics:
+  reward_components:
+    - distance
+    - collection
+    - collision
+    - boundary
+    - terrain
+    - energy
+    - overflow
+  success:
+    max_collections: varies_by_preset
+  failure:
+    collision: true
+    boundary: true
+    max_steps: varies_by_preset

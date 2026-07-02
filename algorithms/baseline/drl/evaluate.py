@@ -28,9 +28,11 @@ Usage:
 """
 
 import argparse
+import csv
+import json
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import yaml
 import time
@@ -39,7 +41,7 @@ project_root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(project_root))
 
 # 产物仍落在 algorithms/baseline/ 下（parents[1]），与 AGENTS.md 约定一致。
-RESULT_ROOT = Path(__file__).resolve().parents[1] / 'result'
+RESULT_ROOT = Path(__file__).resolve().parents[1] / "result"
 
 from stable_baselines3 import DDPG, PPO, SAC, TD3
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
@@ -56,52 +58,71 @@ if HAS_PYVISTA:
 
 
 SCENARIO_GROUPS = {
-    'core': [
-        'data_collection/default',
-        'depth_tracking/default',
-        'docking/default',
-        'hover/default',
-        'target_tracking/default',
-        'terrain_following/default',
-        'tidal_nav/default',
-        'trajectory_tracking/default',
-        'waypoint_nav/default',
+    "core": [
+        "data_collection/default",
+        "depth_tracking/default",
+        "docking/default",
+        "hover/default",
+        "target_tracking/default",
+        "terrain_following/default",
+        "tidal_nav/default",
+        "trajectory_tracking/default",
+        "waypoint_nav/default",
     ],
-    'docking': [
-        'docking/benchmarks/sac_easy_v1',
-        'docking/benchmarks/sac_terminal_v1',
-        'docking/benchmarks/sac_terminal_v2',
+    "docking": [
+        "docking/benchmarks/sac_easy_v1",
+        "docking/benchmarks/sac_terminal_v1",
+        "docking/benchmarks/sac_terminal_v2",
     ],
-    'terrain_following': [
-        'terrain_following/default',
-        'terrain_following/benchmarks/complex_no_obstacles',
-        'terrain_following/benchmarks/stress_rough_clearance',
+    "terrain_following": [
+        "terrain_following/default",
+        "terrain_following/benchmarks/complex_no_obstacles",
+        "terrain_following/benchmarks/stress_rough_clearance",
     ],
 }
 
 ALGORITHMS = {
-    'PPO': PPO,
-    'SAC': SAC,
-    'TD3': TD3,
-    'DDPG': DDPG,
+    "PPO": PPO,
+    "SAC": SAC,
+    "TD3": TD3,
+    "DDPG": DDPG,
 }
+
+
+def json_safe(value: Any) -> Any:
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, dict):
+        return {str(k): json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_safe(v) for v in value]
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, (np.integer, np.floating, np.bool_)):
+        return value.item()
+    return value
+
+
+def extract_episode_success_with_source(info: Dict) -> Tuple[bool, str]:
+    """Read success and record the exact info source used."""
+    termination = info.get("termination", {})
+    if isinstance(termination, dict) and "success" in termination:
+        return bool(termination["success"]), "termination.success"
+
+    episode_summary = info.get("episode_summary", {})
+    if isinstance(episode_summary, dict) and "success" in episode_summary:
+        return bool(episode_summary["success"]), "episode_summary.success"
+
+    episode = info.get("episode", {})
+    if isinstance(episode, dict) and "success" in episode:
+        return bool(episode["success"]), "episode.success"
+
+    return False, "missing"
 
 
 def extract_episode_success(info: Dict) -> bool:
     """Read success from Gym-Ocean info, falling back to Monitor-style info."""
-    termination = info.get('termination', {})
-    if isinstance(termination, dict) and 'success' in termination:
-        return bool(termination['success'])
-
-    episode_summary = info.get('episode_summary', {})
-    if isinstance(episode_summary, dict) and 'success' in episode_summary:
-        return bool(episode_summary['success'])
-
-    episode = info.get('episode', {})
-    if isinstance(episode, dict) and 'success' in episode:
-        return bool(episode['success'])
-
-    return False
+    return extract_episode_success_with_source(info)[0]
 
 
 def evaluate_model(
@@ -135,60 +156,64 @@ def evaluate_model(
     # 确定环境渲染模式
     # 注意：matplotlib 渲染使用 AUVVisualizer，不需要设置环境渲染模式
     env_render_mode = None
-    if render_mode == 'pyvista' and HAS_PYVISTA:
-        env_render_mode = 'pyvista'
+    if render_mode == "pyvista" and HAS_PYVISTA:
+        env_render_mode = "pyvista"
     # matplotlib 模式不设置 env_render_mode，使用 AUVVisualizer 单独渲染
-    
+
     env = gym_ocean.make(scenario, render_mode=env_render_mode)
 
     # 加载 VecNormalize 统计量（如果训练时启用了 obs/reward 归一化）。
     # 训练侧契约：env 输出 raw 物理量，policy 必须吃归一化后的 obs。
     # 这里只对 policy.predict 用的 obs 做归一化，env.step/render/info 仍用 raw。
     vec_norm: Optional[VecNormalize] = None
+    vec_normalize_loaded = False
     if vec_normalize_path and Path(vec_normalize_path).exists():
         dummy_venv = DummyVecEnv([lambda: gym_ocean.make(scenario)])
         vec_norm = VecNormalize.load(vec_normalize_path, dummy_venv)
         vec_norm.training = False
         vec_norm.norm_reward = False
+        vec_normalize_loaded = True
         print(f"  使用 VecNormalize 统计量: {vec_normalize_path}")
     elif vec_normalize_path:
         print(f"  警告: 指定的 VecNormalize 路径不存在: {vec_normalize_path}")
 
     # 创建可视化器（用于记录数据和保存图像）
     viz = AUVVisualizer()
-    
+
     # 对于 matplotlib 模式，绘制初始场景
     matplotlib_fig = None
     matplotlib_ax = None
-    if render_mode == 'matplotlib':
+    if render_mode == "matplotlib":
         import matplotlib.pyplot as plt
+
         matplotlib_fig = viz.plot_initial_state(env, save_path=None)
         plt.ion()  # 开启交互模式
         plt.show(block=False)
 
     all_rewards = []
     all_lengths = []
+    episode_records = []
     successes = 0
 
     # 准备输出目录
     if (save_plots or save_screenshot or save_video) and output_dir:
         output_path = Path(output_dir)
         output_path.mkdir(parents=True, exist_ok=True)
-    
+
     # 创建 PyVista 渲染器（用于视频录制）
     pyvista_renderer = None
     if save_video and HAS_PYVISTA:
         pyvista_renderer = PyVistaRenderer(
-            render_mode='rgb_array',
+            render_mode="rgb_array",
             off_screen=True,
-            bounds=env.bounds if hasattr(env, 'bounds') else None,
+            bounds=env.bounds if hasattr(env, "bounds") else None,
         )
 
     for episode in range(n_episodes):
         obs, info = env.reset(seed=seed + episode)
-        if hasattr(viz, 'reset'):
+        if hasattr(viz, "reset"):
             viz.reset()
-        elif hasattr(viz, 'history') and hasattr(viz.history, 'reset'):
+        elif hasattr(viz, "history") and hasattr(viz.history, "reset"):
             viz.history.reset()
 
         episode_reward = 0
@@ -197,14 +222,14 @@ def evaluate_model(
 
         # 保存初始状态（第一个episode）
         if episode == 0 and save_plots and output_dir:
-            scenario_name = scenario.replace('/', '_')
+            scenario_name = scenario.replace("/", "_")
             initial_path = output_path / f"{scenario_name}_initial_state.png"
             viz.plot_initial_state(env, save_path=str(initial_path))
             print(f"  保存初始状态: {initial_path.name}")
-        
+
         # 启动视频录制
         if save_video and pyvista_renderer and output_dir:
-            scenario_name = scenario.replace('/', '_')
+            scenario_name = scenario.replace("/", "_")
             video_path = output_path / f"{scenario_name}_episode_{episode + 1}.mp4"
             pyvista_renderer.reset()
             pyvista_renderer.start_recording(str(video_path), fps=video_fps)
@@ -219,13 +244,14 @@ def evaluate_model(
             viz.update(env, action)
 
             # 实时渲染
-            if render_mode == 'pyvista':
+            if render_mode == "pyvista":
                 env.render()
-            elif render_mode == 'matplotlib':
+            elif render_mode == "matplotlib":
                 # matplotlib 模式：更新图表（可选，这里只是保持窗口响应）
                 import matplotlib.pyplot as plt
+
                 plt.pause(0.01)
-            
+
             # PyVista 视频录制
             if save_video and pyvista_renderer:
                 pyvista_renderer.update(env, action)
@@ -244,20 +270,36 @@ def evaluate_model(
         all_rewards.append(episode_reward)
         all_lengths.append(episode_length)
 
-        termination = info.get('termination', {})
-        termination_reason = termination.get('reason', 'unknown')
-        termination_details = termination.get('details', {})
+        termination = info.get("termination", {})
+        termination_reason = termination.get("reason", "unknown")
+        termination_details = termination.get("details", {})
 
-        # 检查是否成功
-        is_success = extract_episode_success(info)
+        # 检查是否成功，并记录 success 的确切来源，避免从 reward 事后反推。
+        is_success, success_source = extract_episode_success_with_source(info)
         if is_success:
             successes += 1
 
+        episode_record = {
+            "scenario": scenario,
+            "episode": episode + 1,
+            "seed": seed + episode,
+            "reward": float(episode_reward),
+            "length": int(episode_length),
+            "success": bool(is_success),
+            "success_source": success_source,
+            "termination_reason": termination_reason,
+            "termination_details": json_safe(termination_details),
+            "truncated_or_terminated": bool(done),
+            "vec_normalize_loaded": vec_normalize_loaded,
+            "vec_normalize_path": vec_normalize_path,
+        }
+        episode_records.append(episode_record)
+
         # 保存回放结果图（每个episode）
         success_str = "success" if is_success else "failed"
-        
+
         if save_plots and output_dir:
-            scenario_name = scenario.replace('/', '_')
+            scenario_name = scenario.replace("/", "_")
             episode_dir = output_path / f"{scenario_name}_episode_{episode + 1}"
             episode_dir.mkdir(exist_ok=True)
             viz.plot_rollout_results(
@@ -267,22 +309,23 @@ def evaluate_model(
                 termination_details=termination_details,
                 is_success=is_success,
             )
-        
+
         # 保存 3D 截图（最后一帧）
-        if save_screenshot and output_dir and render_mode == 'pyvista':
-            scenario_name = scenario.replace('/', '_')
+        if save_screenshot and output_dir and render_mode == "pyvista":
+            scenario_name = scenario.replace("/", "_")
             screenshot_path = output_path / f"{scenario_name}_ep{episode + 1}_3d.png"
             try:
                 frame = env.render()
                 if frame is not None:
                     import matplotlib.pyplot as plt
+
                     plt.imsave(str(screenshot_path), frame)
                     print(f"  保存 3D 截图: {screenshot_path.name}")
             except Exception as e:
                 print(f"  截图失败: {e}")
-        
+
         print(f"  Episode {episode + 1}: {success_str}, reward={episode_reward:.2f}")
-    
+
     # 关闭 PyVista 渲染器
     if pyvista_renderer:
         pyvista_renderer.close()
@@ -290,20 +333,23 @@ def evaluate_model(
     env.close()
 
     return {
-        'mean_reward': float(np.mean(all_rewards)),
-        'std_reward': float(np.std(all_rewards)),
-        'min_reward': float(np.min(all_rewards)),
-        'max_reward': float(np.max(all_rewards)),
-        'mean_length': float(np.mean(all_lengths)),
-        'success_rate': successes / n_episodes,
-        'all_rewards': [float(r) for r in all_rewards],
-        'all_lengths': [int(l) for l in all_lengths],
+        "mean_reward": float(np.mean(all_rewards)),
+        "std_reward": float(np.std(all_rewards)),
+        "min_reward": float(np.min(all_rewards)),
+        "max_reward": float(np.max(all_rewards)),
+        "mean_length": float(np.mean(all_lengths)),
+        "success_rate": successes / n_episodes,
+        "all_rewards": [float(r) for r in all_rewards],
+        "all_lengths": [int(l) for l in all_lengths],
+        "episodes": episode_records,
+        "vec_normalize_path": vec_normalize_path,
+        "vec_normalize_loaded": vec_normalize_loaded,
     }
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description='评估训练好的模型',
+        description="评估训练好的模型",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 示例:
@@ -336,110 +382,71 @@ def main():
       --save-plots \\
       --save-screenshot \\
       --save-results evaluation.yaml
-        """
+        """,
     )
+    parser.add_argument("--model", type=str, help="模型文件路径 (.zip)")
+    parser.add_argument("--model-dir", type=str, help="模型目录（自动查找best_model.zip）")
+    parser.add_argument("--scenario", type=str, help="单个场景配置路径")
     parser.add_argument(
-        '--model',
-        type=str,
-        help='模型文件路径 (.zip)'
-    )
-    parser.add_argument(
-        '--model-dir',
-        type=str,
-        help='模型目录（自动查找best_model.zip）'
-    )
-    parser.add_argument(
-        '--scenario',
-        type=str,
-        help='单个场景配置路径'
-    )
-    parser.add_argument(
-        '--scenario-group',
+        "--scenario-group",
         type=str,
         choices=list(SCENARIO_GROUPS.keys()),
-        help='场景组 (core | docking | terrain_following)'
+        help="场景组 (core | docking | terrain_following)",
     )
     parser.add_argument(
-        '--n-episodes',
-        type=int,
-        default=10,
-        help='每个场景评估的episode数 (默认: 10)'
+        "--n-episodes", type=int, default=10, help="每个场景评估的episode数 (默认: 10)"
     )
+    parser.add_argument("--seed", type=int, default=42, help="随机种子 (默认: 42)")
+    parser.add_argument("--save-results", type=str, help="保存结果到YAML文件")
     parser.add_argument(
-        '--seed',
-        type=int,
-        default=42,
-        help='随机种子 (默认: 42)'
-    )
-    parser.add_argument(
-        '--save-results',
+        "--render",
         type=str,
-        help='保存结果到YAML文件'
+        choices=["pyvista", "matplotlib", "none"],
+        default="none",
+        help="渲染模式: pyvista (3D), matplotlib (2D), none (无)",
     )
+    parser.add_argument("--save-plots", action="store_true", help="保存 2D 轨迹图像")
     parser.add_argument(
-        '--render',
-        type=str,
-        choices=['pyvista', 'matplotlib', 'none'],
-        default='none',
-        help='渲染模式: pyvista (3D), matplotlib (2D), none (无)'
+        "--save-screenshot", action="store_true", help="保存 3D 截图 (需要 --render pyvista)"
     )
+    parser.add_argument("--save-video", action="store_true", help="录制 PyVista 3D 视频 (MP4)")
+    parser.add_argument("--video-fps", type=int, default=30, help="视频帧率 (默认: 30)")
     parser.add_argument(
-        '--save-plots',
-        action='store_true',
-        help='保存 2D 轨迹图像'
-    )
-    parser.add_argument(
-        '--save-screenshot',
-        action='store_true',
-        help='保存 3D 截图 (需要 --render pyvista)'
-    )
-    parser.add_argument(
-        '--save-video',
-        action='store_true',
-        help='录制 PyVista 3D 视频 (MP4)'
-    )
-    parser.add_argument(
-        '--video-fps',
-        type=int,
-        default=30,
-        help='视频帧率 (默认: 30)'
-    )
-    parser.add_argument(
-        '--output-dir',
+        "--output-dir",
         type=str,
         default=None,
-        help='图像/视频保存目录 (默认: 模型目录下的 evaluation_plots)'
+        help="图像/视频保存目录 (默认: 模型目录下的 evaluation_plots)",
     )
     parser.add_argument(
-        '--vec-normalize-path',
+        "--vec-normalize-path",
         type=str,
         default=None,
-        help='VecNormalize 统计量文件 (默认: 自动从 model 同目录查找 vec_normalize.pkl；'
-             '若训练未启用 normalize_obs 可显式传空串禁用)'
+        help="VecNormalize 统计量文件 (默认: 自动从 model 同目录查找 vec_normalize.pkl；"
+        "若训练未启用 normalize_obs 可显式传空串禁用)",
     )
 
     args = parser.parse_args()
 
     # 检查 PyVista 依赖
-    if args.render == 'pyvista' and not HAS_PYVISTA:
+    if args.render == "pyvista" and not HAS_PYVISTA:
         print("警告: PyVista 未安装，回退到 matplotlib")
         print("  安装: pip install pyvista")
-        args.render = 'matplotlib'
-    
+        args.render = "matplotlib"
+
     if args.save_video and not HAS_PYVISTA:
         print("警告: PyVista 未安装，无法录制视频")
         print("  安装: pip install pyvista")
         args.save_video = False
-    
+
     # 转换 render 参数
-    render_mode = None if args.render == 'none' else args.render
+    render_mode = None if args.render == "none" else args.render
 
     # 加载模型
     if args.model:
         model_path = Path(args.model)
     elif args.model_dir:
         model_dir = Path(args.model_dir)
-        model_path = model_dir / 'best_model.zip'
+        model_path = model_dir / "best_model.zip"
         if not model_path.exists():
             print(f"错误: 未找到 {model_path}")
             return
@@ -479,17 +486,17 @@ def main():
     # 都按 "首选匹配文件 → 回退 vec_normalize.pkl" 的顺序探测。
     if args.vec_normalize_path is None:
         parent = model_path.parent
-        if 'final' in model_path.stem:
-            preferred = [parent / 'vec_normalize_final.pkl', parent / 'vec_normalize.pkl']
+        if "final" in model_path.stem:
+            preferred = [parent / "vec_normalize_final.pkl", parent / "vec_normalize.pkl"]
         else:
-            preferred = [parent / 'vec_normalize.pkl']
-        vec_normalize_path = next(
-            (str(p) for p in preferred if p.exists()), None
-        )
+            preferred = [parent / "vec_normalize.pkl"]
+        vec_normalize_path = next((str(p) for p in preferred if p.exists()), None)
         if vec_normalize_path:
             print(f"自动检测到 VecNormalize: {vec_normalize_path}\n")
         else:
-            print("未检测到 vec_normalize 统计；将使用 raw obs 评估（仅当训练未启用 normalize_obs 时正确）\n")
+            print(
+                "未检测到 vec_normalize 统计；将使用 raw obs 评估（仅当训练未启用 normalize_obs 时正确）\n"
+            )
     else:
         vec_normalize_path = args.vec_normalize_path or None
         if vec_normalize_path:
@@ -513,7 +520,9 @@ def main():
             scenario_path = Path(args.scenario)
             output_dir = str(RESULT_ROOT / scenario_path.parent / model_path.parent.name)
         else:
-            output_dir = str(RESULT_ROOT / (args.scenario_group or 'custom') / model_path.parent.name)
+            output_dir = str(
+                RESULT_ROOT / (args.scenario_group or "custom") / model_path.parent.name
+            )
     else:
         output_dir = args.output_dir
 
@@ -554,8 +563,18 @@ def main():
         )
 
         # 移除详细数据用于显示
-        display_results = {k: v for k, v in results.items()
-                         if k not in ['all_rewards', 'all_lengths']}
+        display_results = {
+            k: v
+            for k, v in results.items()
+            if k
+            not in [
+                "all_rewards",
+                "all_lengths",
+                "episodes",
+                "vec_normalize_path",
+                "vec_normalize_loaded",
+            ]
+        }
         all_results[scenario] = results
 
         print(f"\n  结果汇总:")
@@ -569,61 +588,154 @@ def main():
     print("评估总结")
     print("=" * 70)
 
-    mean_rewards = [r['mean_reward'] for r in all_results.values()]
-    success_rates = [r['success_rate'] for r in all_results.values()]
+    mean_rewards = [r["mean_reward"] for r in all_results.values()]
+    success_rates = [r["success_rate"] for r in all_results.values()]
 
     print(f"\n整体表现:")
     print(f"  平均奖励: {np.mean(mean_rewards):.2f} +/- {np.std(mean_rewards):.2f}")
     print(f"  平均成功率: {np.mean(success_rates)*100:.1f}%")
 
     print(f"\n各场景排名（按平均奖励）:")
-    sorted_results = sorted(all_results.items(), key=lambda x: x[1]['mean_reward'], reverse=True)
+    sorted_results = sorted(all_results.items(), key=lambda x: x[1]["mean_reward"], reverse=True)
     for i, (scenario, results) in enumerate(sorted_results, 1):
-        if results['success_rate'] > 0.8:
+        if results["success_rate"] > 0.8:
             status = "[OK]"
-        elif results['success_rate'] > 0.5:
+        elif results["success_rate"] > 0.5:
             status = "[--]"
         else:
             status = "[XX]"
-        print(f"  {i}. {status} {scenario:50s} {results['mean_reward']:8.2f} ({results['success_rate']*100:.0f}%)")
+        print(
+            f"  {i}. {status} {scenario:50s} {results['mean_reward']:8.2f} ({results['success_rate']*100:.0f}%)"
+        )
 
     # 保存结果
-    save_path = Path(args.save_results) if args.save_results else Path(output_dir) / 'evaluation.yaml'
+    save_path = (
+        Path(args.save_results) if args.save_results else Path(output_dir) / "evaluation.yaml"
+    )
     if save_path:
         save_path.parent.mkdir(parents=True, exist_ok=True)
 
         # 准备保存数据（移除不可序列化的内容）
         save_data = {
-            'model': str(model_path),
-            'algorithm': algo,
-            'n_episodes': args.n_episodes,
-            'seed': args.seed,
-            'vec_normalize_path': vec_normalize_path,
-            'results': {
+            "model": str(model_path),
+            "algorithm": algo,
+            "n_episodes": args.n_episodes,
+            "seed": args.seed,
+            "vec_normalize_path": vec_normalize_path,
+            "vec_normalize_loaded": {
+                scenario: r["vec_normalize_loaded"] for scenario, r in all_results.items()
+            },
+            "results": {
                 scenario: {
-                    'mean_reward': r['mean_reward'],
-                    'std_reward': r['std_reward'],
-                    'min_reward': r['min_reward'],
-                    'max_reward': r['max_reward'],
-                    'mean_length': r['mean_length'],
-                    'success_rate': r['success_rate'],
+                    "mean_reward": r["mean_reward"],
+                    "std_reward": r["std_reward"],
+                    "min_reward": r["min_reward"],
+                    "max_reward": r["max_reward"],
+                    "mean_length": r["mean_length"],
+                    "success_rate": r["success_rate"],
                 }
                 for scenario, r in all_results.items()
             },
-            'summary': {
-                'mean_reward': float(np.mean(mean_rewards)),
-                'std_reward': float(np.std(mean_rewards)),
-                'mean_success_rate': float(np.mean(success_rates)),
-            }
+            "summary": {
+                "mean_reward": float(np.mean(mean_rewards)),
+                "std_reward": float(np.std(mean_rewards)),
+                "mean_success_rate": float(np.mean(success_rates)),
+            },
+            "episodes": {scenario: r["episodes"] for scenario, r in all_results.items()},
         }
 
-        with open(save_path, 'w') as f:
-            yaml.dump(save_data, f, default_flow_style=False, allow_unicode=True)
+        with open(save_path, "w", encoding="utf-8") as f:
+            yaml.safe_dump(
+                json_safe(save_data),
+                f,
+                default_flow_style=False,
+                allow_unicode=True,
+                sort_keys=False,
+            )
 
         print(f"\n结果已保存到: {save_path}")
+
+        json_path = save_path.with_suffix(".json")
+        with open(json_path, "w", encoding="utf-8") as f:
+            json.dump(json_safe(save_data), f, ensure_ascii=False, indent=2, sort_keys=True)
+            f.write("\n")
+        print(f"JSON 证据已保存到: {json_path}")
+
+        episode_rows = []
+        for scenario, result in all_results.items():
+            for episode in result["episodes"]:
+                row = dict(episode)
+                row["termination_details"] = json.dumps(
+                    json_safe(row.get("termination_details", {})),
+                    ensure_ascii=False,
+                    sort_keys=True,
+                )
+                episode_rows.append(row)
+
+        episodes_path = save_path.parent / "episodes.tsv"
+        fieldnames = [
+            "scenario",
+            "episode",
+            "seed",
+            "reward",
+            "length",
+            "success",
+            "success_source",
+            "termination_reason",
+            "termination_details",
+            "truncated_or_terminated",
+            "vec_normalize_loaded",
+            "vec_normalize_path",
+        ]
+        with open(episodes_path, "w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames, delimiter="\t")
+            writer.writeheader()
+            for row in episode_rows:
+                writer.writerow({name: row.get(name) for name in fieldnames})
+        print(f"Episode 证据已保存到: {episodes_path}")
+
+        metrics_summary = {
+            "status": "evaluated",
+            "model": str(model_path),
+            "algorithm": algo,
+            "n_episodes": args.n_episodes,
+            "seed": args.seed,
+            "vec_normalize_path": vec_normalize_path,
+            "vec_normalize_loaded": save_data["vec_normalize_loaded"],
+            "results": save_data["results"],
+            "summary": save_data["summary"],
+            "episode_evidence": str(episodes_path),
+            "evaluation_yaml": str(save_path),
+            "evaluation_json": str(json_path),
+        }
+        metrics_dir = save_path.parent / "metrics"
+        metrics_dir.mkdir(parents=True, exist_ok=True)
+        metrics_summary_path = metrics_dir / "results_summary.json"
+        with open(metrics_summary_path, "w", encoding="utf-8") as f:
+            json.dump(
+                json_safe(metrics_summary),
+                f,
+                ensure_ascii=False,
+                indent=2,
+                sort_keys=True,
+            )
+            f.write("\n")
+        print(f"Metrics summary 已保存到: {metrics_summary_path}")
+
+        evaluations_dir = save_path.parent / "evaluations"
+        if evaluations_dir.exists():
+            with open(evaluations_dir / "evaluation.json", "w", encoding="utf-8") as f:
+                json.dump(
+                    json_safe(save_data),
+                    f,
+                    ensure_ascii=False,
+                    indent=2,
+                    sort_keys=True,
+                )
+                f.write("\n")
 
     print("=" * 70)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

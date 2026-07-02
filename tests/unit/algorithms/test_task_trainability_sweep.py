@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from algorithms.baseline.task_trainability_sweep import (
+from algorithms.baseline.drl.task_trainability_sweep import (
     policy_delta,
     save_model_vec_normalize,
 )

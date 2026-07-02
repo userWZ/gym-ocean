@@ -1,0 +1,77 @@
+task: waypoint_nav
+version: 1.0.0
+updated: 2026-06-29
+purpose: Paper-oriented environment configuration matrix for waypoint navigation.
+
+human_readable_index:
+  file: matrix.md
+  role: Human-readable config list and experiment matrix notes.
+  note: >
+    Use the Markdown file when browsing configs, preparing experiment plans,
+    or copying a table into paper notes. This YAML file stores axis definitions,
+    scoring rules, and fixed task semantics.
+
+difficulty_axes:
+  current:
+    easy: calm
+    medium: moderate
+    hard: rough
+    stress: rough_dynamic_or_eddy_rich
+  terrain:
+    easy: flat
+    medium: slope
+    hard: complex
+    stress: complex_with_low_clearance
+  waypoint_chain:
+    easy: two_short_legs
+    medium: three_medium_legs
+    hard: four_long_legs
+    stress: long_chain_tight_thresholds
+  obstacles:
+    easy: none
+    medium: sparse_static
+    hard: sparse_dynamic
+    stress: dense_dynamic
+  sensors:
+    easy: vehicle_current
+    medium: vehicle_current_fls_clean
+    hard: vehicle_current_fls_noisy
+    stress: degraded_or_partial
+  precision:
+    easy: threshold_10m
+    medium: threshold_8m
+    hard: threshold_6m
+    stress: threshold_4m
+
+difficulty_score:
+  rule: Sum axis scores; core task axes for waypoint_nav are waypoint_chain, current, and precision.
+  axis_scores:
+    easy: 0
+    medium: 1
+    hard: 2
+    stress: 3
+  level_thresholds:
+    easy: [0, 2]
+    medium: [3, 6]
+    hard: [7, 10]
+    stress: [11, 18]
+
+fixed_semantics:
+  reward_components:
+    - progress
+    - time
+    - waypoint_bonus
+    - proximity
+    - heading_align
+    - speed
+    - clearance
+    - stability
+    - smoothness
+  success:
+    all_waypoints_reached: true
+    waypoint_threshold_m: varies_by_preset
+  failure:
+    collision: true
+    attitude_limit: task_default
+    max_steps: varies_by_preset
+  note: Reward and success semantics stay fixed unless a dedicated reward ablation is designed.

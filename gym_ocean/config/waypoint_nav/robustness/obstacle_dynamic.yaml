@@ -1,0 +1,88 @@
+# Waypoint navigation with sparse dynamic obstacles around the route.
+task: waypoint_nav
+energy_enabled: true
+observe_current: true
+
+env:
+  current:
+    preset: calm
+  terrain:
+    preset: flat
+    base_depth: -80.0
+  bounds:
+    x: [-280, 280]
+    y: [-280, 280]
+    z: [-90, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
+
+task_config:
+  obstacles:
+    preset: sparse
+    count: 4
+    placement: around_goal
+    radius_min: 3.0
+    radius_max: 6.0
+    moving: true
+    moving_ratio: 0.75
+    min_speed: 0.2
+    max_speed: 0.8
+  n_waypoints: 2
+  waypoint_threshold: 10.0
+  max_leg_distance: 60.0
+  leg_distance_range: [12.0, 30.0]
+  depth_range: [-24.0, -16.0]
+  enable_fls: true
+  fls:
+    preset: obstacle_avoidance
+    noise_std: 0.15
+  enable_dvl: false
+  observe_components:
+    - vehicle
+    - current
+    - fls
+    - energy
+
+max_steps: 2600
+
+rewards:
+  - progress
+  - time
+  - waypoint_bonus
+  - proximity
+  - heading_align
+  - speed
+  - clearance
+  - stability
+  - smoothness
+
+reward_weights:
+  progress: 4.0
+  time: 1.0
+  waypoint_bonus: 1.8
+  proximity: 0.35
+  heading_align: 0.8
+  speed: 1.2
+  clearance: 3.2
+  stability: 0.25
+  smoothness: 0.04
+  collision: 15.0
+  success: 1.0
+
+reward_configs:
+  progress:
+    clip: 5.0
+    heading_align_scale: 1.0
+    speed_target: 1.4
+    speed_scale: 1.0
+    speed_gate_floor: 0.6
+    safe_clearance: 10.0
+    clearance_penalty_scale: 4.0
+  time:
+    step_penalty: -0.012
+  waypoint_bonus:
+    per_waypoint: 110.0
+    all_reached: 700.0
+  proximity:
+    scale_dist: 24.0
+    progress_scale: 0.5

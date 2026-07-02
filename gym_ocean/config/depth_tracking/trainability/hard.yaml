@@ -1,0 +1,61 @@
+# Depth tracking hard trainability preset.
+task: depth_tracking
+energy_enabled: true
+
+env:
+  current:
+    preset: rough
+  terrain:
+    preset: slope
+    shallow_z: -45.0
+    deep_z: -90.0
+    slope_direction: east
+  bounds:
+    x: [-240, 240]
+    y: [-240, 240]
+    z: [-95, 0]
+    surface_margin: 2.0
+    seafloor_margin: 4.0
+
+observe_current: true
+
+task_config:
+  obstacles:
+    preset: none
+  profile: step
+  target_depth: -25.0
+  depth_range: [-50.0, -8.0]
+  amplitude: 14.0
+  period_steps: 700
+  step_interval: 320
+  max_depth_error: 7.0
+  hold_duration: 120
+  spawn_x_range: [-80.0, 80.0]
+  enable_fls: false
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - energy
+
+rewards:
+  - depth_tracking
+  - pitch_stability
+  - smoothness
+
+reward_weights:
+  depth_tracking: 5.5
+  pitch_stability: 1.1
+  smoothness: 0.06
+  collision: 3.0
+  success: 1.0
+
+reward_configs:
+  depth_tracking:
+    sigma: 2.5
+  pitch_stability:
+    sigma: 0.28
+
+max_steps: 3600
+step_size: 0.1

@@ -1,8 +1,8 @@
 ---
 title: Gym-Ocean 文档主页
-version: 1.1.0
+version: 1.3.0
 created: 2025-12-17
-updated: 2025-12-17
+updated: 2026-07-02
 status: stable
 author: Gym-Ocean Team
 ---
@@ -51,6 +51,11 @@ author: Gym-Ocean Team
 | **[05_vehicle_dynamics.md](guides/05_vehicle_dynamics.md)** | **动力学手册**：AUV 运动方程与水动力系数 |
 | **[06_developer_guide.md](guides/06_developer_guide.md)** | **开发者指南**：代码结构、贡献规范、测试流程 |
 | **[07_gebco_integration.md](guides/07_gebco_integration.md)** | **GEBCO 集成**：如何使用真实海底地形数据 |
+| **[08_info_contract_migration.md](guides/08_info_contract_migration.md)** | **Info 合同迁移**：环境 `info` 字段的结构化迁移约定 |
+| **[09_remote_gpu_experiment_agent.md](guides/09_remote_gpu_experiment_agent.md)** | **远程 GPU 实验**：远程提交、同步、监控和日志约定 |
+| **[10_experiment_execution_standard.md](guides/10_experiment_execution_standard.md)** | **实验执行规范**：run_id、结果目录、远程流程和结果记录 |
+| **[11_training_skills_standard.md](guides/11_training_skills_standard.md)** | **训练能力规范**：当前 `.agent/skills/` 与 `.agent/agents/` 的分层、触发和受控 role-card 边界 |
+| **[12_experiment_configuration_standard.md](guides/12_experiment_configuration_standard.md)** | **实验配置规范**：配置分层、命名、冻结、快照和验证准则 |
 
 ### 4. 特定方法与研究分支 (Method-Specific)
 

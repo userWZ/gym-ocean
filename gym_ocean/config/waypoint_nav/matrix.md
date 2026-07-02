@@ -1,0 +1,36 @@
+# Waypoint Navigation Config Matrix
+
+这个文件是 `waypoint_nav` 任务环境配置的人读清单。训练入口使用 `Scenario`
+列，例如：
+
+```bash
+python algorithms/baseline/drl/train.py --scenario waypoint_nav/trainability/medium
+```
+
+`matrix.yaml` 维护难度轴、打分规则和固定语义；本文件只负责让所有 config 一眼可查。
+
+## Config 总览
+
+| ID | Scenario | 文件 | 类型 | 难度 | 分数 | 测试轴 | 海流 | 地形 | 航点链 | 障碍物 | 传感器 | 精度 | 用途 |
+| --- | --- | --- | --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- |
+| default | `waypoint_nav/default` | `default.yaml` | default | easy | - | baseline | calm | flat | two_short_legs | none | vehicle_current | threshold_10m | 保守可启动默认配置。 |
+| trainability_easy | `waypoint_nav/trainability/easy` | `trainability/easy.yaml` | trainability | easy | 0 | combined | calm | flat | two_short_legs | none | vehicle_current | threshold_10m | 航点导航第一道可训练性门槛。 |
+| trainability_medium | `waypoint_nav/trainability/medium` | `trainability/medium.yaml` | trainability | medium | 4 | combined | moderate | slope | three_medium_legs | none | vehicle_current | threshold_8m | 无障碍物的主论文 benchmark。 |
+| trainability_hard | `waypoint_nav/trainability/hard` | `trainability/hard.yaml` | trainability | hard | 9 | combined | rough | complex | four_long_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | 困难综合 benchmark，含地形、海流、动态障碍物和 FLS。 |
+| current_moderate | `waypoint_nav/robustness/current_moderate` | `robustness/current_moderate.yaml` | robustness | medium | 1 | current | moderate | flat | two_short_legs | none | vehicle_current | threshold_10m | 单轴测试：从 calm 到 moderate 的海流鲁棒性。 |
+| current_rough | `waypoint_nav/robustness/current_rough` | `robustness/current_rough.yaml` | robustness | hard | 2 | current | rough | flat | two_short_legs | none | vehicle_current | threshold_10m | 单轴测试：从 calm 到 rough 的海流鲁棒性。 |
+| terrain_slope | `waypoint_nav/robustness/terrain_slope` | `robustness/terrain_slope.yaml` | robustness | medium | 1 | terrain | calm | slope | two_short_legs | none | vehicle_current | threshold_10m | 保持航点链不变，仅测试坡地地形影响。 |
+| chain_long | `waypoint_nav/robustness/chain_long` | `robustness/chain_long.yaml` | robustness | hard | 2 | waypoint_chain | calm | flat | four_long_legs | none | vehicle_current | threshold_8m | 测试更长航点链和更长单段距离。 |
+| precision_tight | `waypoint_nav/robustness/precision_tight` | `robustness/precision_tight.yaml` | robustness | hard | 2 | precision | calm | flat | two_short_legs | none | vehicle_current | threshold_6m | 测试更紧航点到达阈值下的稳定穿越能力。 |
+| obstacle_sparse_static | `waypoint_nav/robustness/obstacle_sparse_static` | `robustness/obstacle_sparse_static.yaml` | robustness | medium | 2 | obstacles | calm | flat | two_short_legs | sparse_static | vehicle_current_fls_clean | threshold_10m | 可见静态障碍物下的航点导航。 |
+| obstacle_dynamic | `waypoint_nav/robustness/obstacle_dynamic` | `robustness/obstacle_dynamic.yaml` | robustness | hard | 4 | obstacles | calm | flat | two_short_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_10m | 同一基础航点链下测试动态障碍物。 |
+| sensor_fls_noisy | `waypoint_nav/robustness/sensor_fls_noisy` | `robustness/sensor_fls_noisy.yaml` | robustness | hard | 5 | sensors | calm | flat | two_short_legs | sparse_static | vehicle_current_fls_noisy | threshold_10m | 避障分支中的 FLS 噪声退化测试。 |
+
+## 使用建议
+
+- `trainability/*`：用于展示航点导航从 easy 到 hard 的可训练性阶梯。
+- `robustness/current_*`：用于海流单因素鲁棒性实验。
+- `robustness/terrain_slope`：用于地形扰动单因素实验。
+- `robustness/chain_long`：用于航点链长度和长距离导航实验。
+- `robustness/precision_tight`：用于航点到达精度实验。
+- `robustness/obstacle_*` 和 `sensor_fls_noisy`：用于避障感知分支和传感器退化实验。

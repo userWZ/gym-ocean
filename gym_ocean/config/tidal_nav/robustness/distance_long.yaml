@@ -1,0 +1,58 @@
+# Tidal navigation long-distance robustness.
+task: tidal_nav
+energy_enabled: true
+
+env:
+  current:
+    preset: rough
+  terrain:
+    preset: flat
+    base_depth: -80.0
+  bounds:
+    x: [-360, 360]
+    y: [-360, 360]
+    z: [-85, 0]
+    surface_margin: 2.0
+    seafloor_margin: 3.0
+
+observe_current: true
+
+task_config:
+  obstacles:
+    preset: none
+  goal_threshold: 12.0
+  max_goal_distance: 280.0
+  spawn_distance_range: [100.0, 200.0]
+  enable_fls: false
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - energy
+
+rewards:
+  - progress
+  - energy_efficiency
+  - smoothness
+
+reward_weights:
+  progress: 7.5
+  energy_efficiency: 1.6
+  smoothness: 0.02
+  collision: 3.0
+  success: 1.0
+
+reward_configs:
+  progress:
+    time_penalty: -0.025
+    success_bonus: 240.0
+  energy_efficiency:
+    current_scale: 2.2
+  obstacle_avoidance:
+    sonar_range: 25.0
+    sensor_span: [140, 140]
+    sensor_suite: [15, 15]
+
+max_steps: 2800
+step_size: 0.1

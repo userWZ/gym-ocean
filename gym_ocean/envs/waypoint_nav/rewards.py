@@ -2,11 +2,12 @@
 航点导航任务奖励计算
 
 奖励组件：
-    - progress:       每步向当前航点靠近的距离差分 + 时间惩罚（密集信号）
+    - progress:       每步向当前航点靠近的距离差分（密集信号）
+    - time:           每步时间惩罚，独立于 progress 权重
     - waypoint_bonus:  到达单个航点的奖励 + 全部到达的额外奖励
-    - proximity:       连续接近奖励，距离越近值越大（exp 衰减），引导最后冲刺
+    - proximity:       正向推进时的接近奖励，距离越近值越大，引导最后冲刺
     - heading_align:   航向对准 × 速度门控（停车时为 0）
-    - speed:           朝航点方向的投影速度，按距离衰减（远处不奖励巡航）
+    - speed:           朝航点方向的投影速度，远距离保留基础推进奖励
     - clearance:       离底安全余量惩罚（接近海底时逐步变负）
     - stability:       姿态稳定性（roll/pitch 惩罚），防止螺旋翻滚
     - smoothness:      动作平滑度惩罚
@@ -27,6 +28,7 @@ class WaypointNavReward:
     def __init__(
         self,
         progress_cfg: Dict[str, Any] = None,
+        time_cfg: Dict[str, Any] = None,
         waypoint_cfg: Dict[str, Any] = None,
         proximity_cfg: Dict[str, Any] = None,
         n_waypoints: int = 5,
@@ -34,20 +36,24 @@ class WaypointNavReward:
         max_leg_distance: float = 150.0,
     ):
         progress_cfg = progress_cfg or {}
+        time_cfg = time_cfg or {}
         waypoint_cfg = waypoint_cfg or {}
         proximity_cfg = proximity_cfg or {}
 
-        # progress 相关参数：差分距离 + 时间惩罚，构成最稳定的密集信号。
-        self.time_penalty = progress_cfg.get("time_penalty", -0.01)
+        # progress 是纯距离差分；时间成本拆到独立组件，避免被 progress 权重放大。
+        self.progress_clip = float(progress_cfg.get("clip", 5.0))
+        self.time_penalty = float(time_cfg.get("step_penalty", -0.01))
         self.per_waypoint_bonus = waypoint_cfg.get("per_waypoint", 50.0)
         self.all_reached_bonus = waypoint_cfg.get("all_reached", 200.0)
         self.heading_align_scale = progress_cfg.get("heading_align_scale", 1.0)
         self.speed_target = progress_cfg.get("speed_target", 1.5)
         self.speed_scale = progress_cfg.get("speed_scale", 1.0)
+        self.speed_gate_floor = progress_cfg.get("speed_gate_floor", 0.5)
         self.safe_clearance = progress_cfg.get("safe_clearance", 8.0)
         self.clearance_penalty_scale = progress_cfg.get("clearance_penalty_scale", 3.0)
 
         self.proximity_scale_dist = proximity_cfg.get("scale_dist", 30.0)
+        self.proximity_progress_scale = proximity_cfg.get("progress_scale", 0.5)
 
         self.n_waypoints = n_waypoints
         self.waypoint_threshold = waypoint_threshold
@@ -76,17 +82,21 @@ class WaypointNavReward:
         wp_just_reached = state_dict.get("wp_just_reached", False)
         all_reached = state_dict.get("all_reached", False)
 
-        # 1. 进度差分 + 时间惩罚
+        # 1. 进度差分
         if self._last_distance is None:
             self._last_distance = wp_distance
 
         # 距离减少为正进度；clip 防止单步异常跳变主导总奖励。
         progress = self._last_distance - wp_distance
-        r_progress = progress + self.time_penalty
+        r_progress = progress
 
-        reward_components["progress"] = float(np.clip(r_progress, -5.0, 5.0))
+        reward_components["progress"] = float(
+            np.clip(r_progress, -self.progress_clip, self.progress_clip)
+        )
+        reward_components["time"] = 0.0 if all_reached else self.time_penalty
         info["wp_distance"] = wp_distance
         info["step_progress"] = progress
+        info["time_penalty"] = reward_components["time"]
 
         self._last_distance = wp_distance
 
@@ -98,12 +108,17 @@ class WaypointNavReward:
             self._last_distance = None
         reward_components["waypoint_bonus"] = r_wp
 
-        # 3. 接近奖励：exp 衰减，距离越近值越大，引导"最后一公里"冲刺
-        if not (wp_just_reached or all_reached):
-            r_proximity = float(np.exp(-wp_distance / self.proximity_scale_dist))
+        # 3. 接近奖励：只在正向推进时给，避免停在阈值外刷每步 proximity。
+        if not (wp_just_reached or all_reached) and progress > 0.0:
+            progress_gate = float(
+                np.clip(progress / max(self.proximity_progress_scale, 1e-6), 0.0, 1.0)
+            )
+            r_proximity = float(np.exp(-wp_distance / self.proximity_scale_dist) * progress_gate)
         else:
+            progress_gate = 0.0
             r_proximity = 0.0
         reward_components["proximity"] = r_proximity
+        info["proximity_progress_gate"] = progress_gate
 
         # 4 & 5. 航向对准 + 投影速度
         attitude = state_dict.get("attitude", None)
@@ -140,12 +155,17 @@ class WaypointNavReward:
         r_heading = alignment * speed_ratio * self.heading_align_scale
         reward_components["heading_align"] = r_heading
 
-        # 速度奖励乘真实距离衰减因子：远处巡航几乎不得分，近处接近才值钱。
+        # 速度奖励乘真实距离衰减因子，但远距离保留基础推进奖励。
         # wp_dir 是单位方向，不能用它的范数替代 wp_distance。
         dist_gate = float(np.exp(-wp_distance / self.proximity_scale_dist))
         raw_speed = np.clip(approach_speed / max(self.speed_target, 0.1), -1.0, 1.0)
-        r_speed = raw_speed * self.speed_scale * (0.2 + 0.8 * dist_gate)
+        speed_gate_floor = float(np.clip(self.speed_gate_floor, 0.0, 1.0))
+        speed_gate = speed_gate_floor + (1.0 - speed_gate_floor) * dist_gate
+        r_speed = raw_speed * self.speed_scale * speed_gate
         reward_components["speed"] = r_speed
+        info["approach_speed"] = approach_speed
+        info["heading_alignment"] = alignment
+        info["speed_gate"] = speed_gate
 
         # 6. 离底安全余量。seafloor_clearance 是真实物理距离，不做归一化。
         seafloor_clearance = float(state_dict.get("seafloor_clearance", np.inf))

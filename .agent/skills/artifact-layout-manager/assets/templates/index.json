@@ -1,0 +1,42 @@
+{
+  "run_id": "<run_id>",
+  "kind": "training",
+  "status": "planned",
+  "created_at": "<iso8601>",
+  "updated_at": "<iso8601>",
+  "entrypoints": {
+    "experiment_preset": "EXPERIMENT_PRESET.md",
+    "run_note": "RUN_NOTE.md",
+    "commands": "commands.sh",
+    "metrics": "metrics.json",
+    "run_context": "RUN_CONTEXT.json",
+    "method_context": "METHOD_CONTEXT.json",
+    "env_dependencies": "ENV_DEPENDENCIES.json",
+    "training_contract": "TRAINING_CONTRACT.md",
+    "experiment_plan": "EXPERIMENT_PLAN.md",
+    "config_algorithm": "config/algorithm.yaml",
+    "config_env_preset": "config/env_preset.yaml",
+    "config_resolved_env": "config/resolved_env.yaml",
+    "config_cli_overrides": "config/cli_overrides.yaml",
+    "config_sources": "config/config_sources.md",
+    "queue_manifest": "queue_manifest.yaml",
+    "queue_state": "queue_state/queue_state.json",
+    "metrics_summary": "metrics/results_summary.json",
+    "training_monitor": "reports/TRAINING_MONITOR.md",
+    "automation_state": "reports/AUTOMATION_STATE.json",
+    "audit": "audit/EXPERIMENT_AUDIT.json",
+    "claims": "claims/CLAIMS_FROM_RESULTS.md",
+    "verified_results": "verified_results.jsonl"
+  },
+  "artifact_policy": {
+    "large_artifacts_are_pointers_only": true,
+    "forbidden_default_copies": [
+      "model.zip",
+      "checkpoint",
+      "tensorboard",
+      "video",
+      "long_trajectory",
+      "large_log"
+    ]
+  }
+}

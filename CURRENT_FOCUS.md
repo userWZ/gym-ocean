@@ -1,6 +1,9 @@
 # 当前工作上下文 (CURRENT OPERATING CONTEXT)
 
 > AI 助手进入 Gym-Ocean 时的轻量当前上下文。先用它确认研究重心，再直接阅读相关模块、测试和文档。
+>
+> **用户日常只看 `documents/guides/00_daily_playbook.md`（一页操作卡，5 条命令）即可；**
+> 本文件及 skills/agents 等是 AI 内部资料。
 
 ## 1. 当前重心
 
@@ -14,7 +17,8 @@
 ```
 
 AI 助手在此循环中的工作不是堆重审计文件或论文 claim，而是配合用户快速迭代。
-内部 agent / skill / subagent 工作流已停用，平时不读取也不触发；停用内容只作为历史备份，不作为兼容目标。
+`.agent/skills/`（21 个，按 tier 分层）和 `.agent/agents/`（6 个 role card）是 **AI 内部参考资料**，
+由 AI 在需要时读取，用户日常不操作；论文级 claim/audit 只在写论文时启用。
 
 ## 2. 长期目录边界
 
@@ -40,8 +44,8 @@ AI 助手在此循环中的工作不是堆重审计文件或论文 claim，而�
 
 ## 4. 实验执行约定（精简）
 
-- **本地 vs 远程**：本地只跑 < 15 分钟的 sanity / smoke；超过转远程 5090 / ouc-server / 2080ti。
-- **改环境就验证**：改完 reward / termination / success 后先 random rollout 20 episodes + 短 smoke，再喂长训练。
+- **本地 vs 远程**：本地只跑 < 15 分钟的 sanity / pipeline smoke；想看学习趋势、reward shaping 是否有效或算法是否 work，直接转远程 5090 / ouc-server / 2080ti。
+- **改环境就验证**：改完 reward / termination / success 后先 random rollout 20 episodes + pipeline smoke 排除工程错误，再喂远程 pilot / 长训练。
 - **单 seed 不下结论**：3 seeds 起。
 - **每次 run 留痕**：`algorithms/<method>/result/<run_id>/` 下 `RUN_NOTE.md` + `metrics.json` 必需。
 - **完整日常流程**：实验预设、远程同步、监控、结果回收、可视化和分析模板见 `documents/guides/10_experiment_execution_standard.md`。
@@ -58,4 +62,4 @@ AI 助手在此循环中的工作不是堆重审计文件或论文 claim，而�
 ---
 
 维护提示：当主线（当前在调哪个环境 / 哪个算法 / 哪个 scenario）变化时，更新本文件第 1 节。
-长期规则放 `AGENTS.md`。内部 agent / skill / subagent 相关材料保持停用，默认不进入日常路由，也不作为向后兼容目标。
+长期规则放 `AGENTS.md`；日常操作看 `documents/guides/00_daily_playbook.md`。

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Verified Result Registry"
+  short_description: "Register traceable metrics for later claims"
+  default_prompt: "Use $verified-result-registry to record traceable Gym-Ocean metrics before they are used in a claim."

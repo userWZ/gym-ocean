@@ -1,0 +1,4 @@
+interface:
+  display_name: "Training Quality Monitor"
+  short_description: "Inspect reward loss eval and success signals"
+  default_prompt: "Use $training-quality-monitor to judge whether this Gym-Ocean training curve is improving or failing."

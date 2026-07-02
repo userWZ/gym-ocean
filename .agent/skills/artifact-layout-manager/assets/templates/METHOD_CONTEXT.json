@@ -1,0 +1,19 @@
+{
+  "run_id": "<run_id>",
+  "method_family": "<baseline|safe_rl|residual_rl|pinn>",
+  "algorithms": [],
+  "algorithm_config": "algorithms/<method>/drl/configs/<algo>.yaml",
+  "candidate": null,
+  "baseline": null,
+  "normalization": {
+    "normalize_obs": null,
+    "normalize_reward": null,
+    "vecnormalize_stats": null
+  },
+  "primary_metric": {
+    "name": "<metric>",
+    "direction": "<higher-is-better|lower-is-better>"
+  },
+  "secondary_metrics": [],
+  "editable_tuning_surface": []
+}

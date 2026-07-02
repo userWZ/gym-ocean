@@ -1,0 +1,4 @@
+interface:
+  display_name: "Artifact Layout Manager"
+  short_description: "Manage Gym-Ocean experiment artifact layout"
+  default_prompt: "Use $artifact-layout-manager to plan and verify a Gym-Ocean experiment result directory."

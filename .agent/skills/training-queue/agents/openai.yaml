@@ -1,0 +1,4 @@
+interface:
+  display_name: "Training Queue"
+  short_description: "Coordinate multi-job and multi-seed training"
+  default_prompt: "Use $training-queue to organize these Gym-Ocean jobs into a staged remote training queue."

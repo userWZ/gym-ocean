@@ -1,0 +1,4 @@
+interface:
+  display_name: "RL Eval Auditor"
+  short_description: "Audit DRL evaluation metrics and evidence"
+  default_prompt: "Use $rl-eval-auditor to check whether this Gym-Ocean evaluation result is internally consistent."

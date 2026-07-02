@@ -1,0 +1,4 @@
+interface:
+  display_name: "Training Confirmation"
+  short_description: "Plan multi-seed confirmation and ablations"
+  default_prompt: "Use $training-confirmation to promote this pilot winner into multi-seed confirmation and ablation runs."

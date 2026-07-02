@@ -1,0 +1,4 @@
+interface:
+  display_name: "Experiment Automation Manager"
+  short_description: "Manage heartbeat monitoring for remote runs"
+  default_prompt: "Use $experiment-automation-manager to set up or update monitoring for this Gym-Ocean remote experiment."

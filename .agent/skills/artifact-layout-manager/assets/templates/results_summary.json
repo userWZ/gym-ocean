@@ -1,0 +1,17 @@
+{
+  "status": "planned",
+  "run_id": "<run_id>",
+  "scenario": "<task>/<category>/<preset>",
+  "algorithm_config": "algorithms/<method>/drl/configs/<algo>.yaml",
+  "config_snapshots": {
+    "algorithm": "config/algorithm.yaml",
+    "env_preset": "config/env_preset.yaml",
+    "resolved_env": "config/resolved_env.yaml",
+    "cli_overrides": "config/cli_overrides.yaml"
+  },
+  "primary_metric": "<metric>",
+  "primary_metric_direction": "maximize",
+  "seeds": [],
+  "results": [],
+  "source_files": []
+}

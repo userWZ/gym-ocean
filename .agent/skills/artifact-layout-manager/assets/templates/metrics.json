@@ -1,0 +1,44 @@
+{
+  "run_id": "<run_id>",
+  "method": "<baseline|safe_rl|residual_rl|pinn>",
+  "stage": "<sanity|smoke|pilot|seed3|full|eval|ablation>",
+  "scenario": "<task>/<category>/<preset>",
+  "algo": "<ppo|sac|td3|ddpg>",
+  "commit": "<short_hash>",
+  "host": null,
+  "remote_run_ids": [],
+  "command": "",
+  "timesteps": null,
+  "n_envs": null,
+  "seeds": [],
+  "config": {
+    "environment_config_source": "gym_ocean/config/<task>/<category>/<preset>.yaml",
+    "environment_matrix_id": null,
+    "algorithm_config": "algorithms/<method>/drl/configs/<algo>.yaml",
+    "cli_overrides": {},
+    "resolved_env_snapshot": "config/resolved_env.yaml",
+    "output_config_snapshot": ""
+  },
+  "status": "planned",
+  "started_at": null,
+  "finished_at": null,
+  "metrics": {
+    "mean_reward": null,
+    "std_reward": null,
+    "success_rate": null,
+    "mean_length": null
+  },
+  "artifacts": {
+    "output_dir": "",
+    "best_model": "",
+    "final_model": "",
+    "tensorboard": "",
+    "evaluations_dir": "",
+    "remote_log": ""
+  },
+  "decision": {
+    "verdict": "pending",
+    "failure_type": null,
+    "next_step": ""
+  }
+}

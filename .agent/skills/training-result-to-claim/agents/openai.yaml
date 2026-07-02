@@ -1,0 +1,4 @@
+interface:
+  display_name: "Training Result To Claim"
+  short_description: "Translate audited results into defensible claims"
+  default_prompt: "Use $training-result-to-claim to convert audited Gym-Ocean results into supported or unsupported claims."

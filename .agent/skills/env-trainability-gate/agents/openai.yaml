@@ -1,0 +1,4 @@
+interface:
+  display_name: "Env Pipeline Gate"
+  short_description: "Run rollout and pipeline checks before remote training"
+  default_prompt: "Use $env-trainability-gate to decide whether this Gym-Ocean task is ready for remote pilot or formal training."

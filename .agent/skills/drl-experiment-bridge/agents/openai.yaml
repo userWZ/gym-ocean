@@ -1,0 +1,4 @@
+interface:
+  display_name: "DRL Experiment Bridge"
+  short_description: "Convert DRL plans into runnable commands"
+  default_prompt: "Use $drl-experiment-bridge to turn this Gym-Ocean experiment plan into sanity and remote commands."

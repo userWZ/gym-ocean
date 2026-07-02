@@ -1,0 +1,4 @@
+interface:
+  display_name: "Training Monitor"
+  short_description: "Monitor Gym-Ocean training health and quality"
+  default_prompt: "Use $training-monitor to inspect this running Gym-Ocean training job and decide continue, wait, stop, or inspect."

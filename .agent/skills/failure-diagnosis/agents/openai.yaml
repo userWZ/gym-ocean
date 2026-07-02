@@ -1,0 +1,4 @@
+interface:
+  display_name: "Failure Diagnosis"
+  short_description: "Classify Gym-Ocean training failure modes"
+  default_prompt: "Use $failure-diagnosis to classify this Gym-Ocean environment or training failure and propose the next action."

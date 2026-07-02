@@ -1,568 +1,358 @@
 ---
-title: Gym-Ocean 训练 Skills 规范
-version: 1.0.0
+title: Gym-Ocean 训练工作流与 Skills / Agents 规范
+version: 2.2.0
 created: 2026-06-25
-updated: 2026-06-25
+updated: 2026-07-02
 author: Wang Zihao
 status: draft
 ---
 
-# Gym-Ocean 训练 Skills 规范
+# Gym-Ocean 训练工作流与 Skills / Agents 规范
 
-本文定义 Gym-Ocean 当前训练迭代中应具备的 **skills**。这里的 skill 指主 Codex
-在训练环境、算法实验、远程运行、监控和诊断时应使用的能力模块与检查清单，不是恢复
-`.agents/skills`、subagent 或旧 automation 工作流。
+本文是 Gym-Ocean DRL 训练迭代的**唯一流程入口**。它先定义"谁负责什么"（四层模型），
+再给出主循环和证据分档，最后用**分层治理**说明 21 个 `.agent/skills/` 与 6 个 `.agent/agents/`
+的 tier、归属和调用边界（保留全部，不砍、不休眠）。
 
-archive 中的很多规则仍然有价值：例如 sanity-first、baseline-first、random rollout、
-短 smoke、多 seed、远程只跑已提交代码、训练监控分层、失败分类和评估一致性检查。但旧体系把日常训练
-绑定到 `TRAINING_CONTRACT.md`、`ENV_DEPENDENCIES.json`、`verified_results.jsonl`、
-`claims/`、完整 audit 和 queue registry 上，已经不适合当前“快速迭代到可用模型”的主线。
+当前主线目标（决定了本规范的取舍）：
 
-当前规范的原则：
+1. 在各任务环境上**训练出有效 baseline**。
+2. reward 不好时做**奖励塑形（reward shaping）**。
+3. 在不同 worktree 里**训练和比较不同算法**（PPO / SAC / TD3 / DDPG）。
 
-- 保留训练工程纪律，删除论文级重流程。
-- 保留可解释的检查项，删除内部 agent / subagent 路由。
-- 保留固定目录和模板，拒绝向旧目录和旧字段做兼容。
-- 环境只暴露真实物理量；观测 / 奖励 / 物理状态的归一化放在训练代码或 wrapper 中，不写进环境真值。
-- 先确认环境可训练，再做长训练；先确认 pipeline 能跑，再做批量远程实验。
+这三件事都落在 **daily / formal** 两档，几乎不触及 claim 档。论文级证据（claim 档）只在真正
+写论文 / 对外报数字时启用，且必须由工具生成，不让人事后补账。
 
-## 1. 最终 Skill 集合
+---
 
-当前 Gym-Ocean 训练迭代保留 11 个能力模块：
+## 0. 混乱的根源与统一心智模型
 
-| Skill | 中文名 | 主要解决的问题 |
+过去的混乱来自四个层次被搅在一起。分开后每层职责清晰：
+
+| 层 | 是什么 | 谁执行 | 载体 | 治理方式 |
+| --- | --- | --- | --- | --- |
+| ① 工具层 | 确定性代码，跑一次产出固定结果，是唯一"真相源" | 直接运行 | `train.py`、`evaluate.py`、`validate_env.py`、`aggregate_seeds.py`、`remote_experiment.py` | 唯一证据来源 |
+| ② 规范层 | 目录边界、纪律、证据分档 | 人 + AI 读了遵守 | `AGENTS.md`、`CLAUDE.md`、本文件 | 薄 |
+| ③ Skill 层 | 判断型检查清单（怎么调、怎么验、怎么诊断） | 主 Codex 读了照做 | `.agent/skills/`（21 个，按 tier 分层） | 分层治理，不砍 |
+| ④ Agent 层 | 角色卡（role card），供显式调用 subagent 时作提示词 | 主 Codex 显式调用 | `.agent/agents/`（6 个 role card） | 只作 role card，不自治 |
+
+核心原则（分层治理，而非大规模砍/休眠）：
+
+- **工具是真相源**：run layout、config 快照、metrics、evaluation evidence、VecNormalize 对齐、
+  多 seed 聚合由工具自动生成；skill 和文档不重复定义这些格式。
+- **规范薄**：只保留目录边界、证据分档、DRL gate 检查项和工程纪律。
+- **skill 分层不分砍**：21 个 skill 全部保留；`SKILL.md` frontmatter 只放 `name` /
+  `description`，`tier` / `status` / `owner_agent` / `tool_generated_artifacts`
+  放在正文 `## 治理元数据` 中，标清"什么时候用、归哪个 agent、哪些产物由工具生成"。
+- **agent 是 role card**：6 个 agent 保留为角色卡，由主 Codex 在需要时显式调用，不做隐藏自治流程、
+  不自行串联。它们的价值是让 Codex 按 skill 类型快速进入某个角色，而不是自动编排。
+
+---
+
+## 1. 证据三档
+
+| 档 | 触发场景 | 应产出 | 由谁产出 |
+| --- | --- | --- | --- |
+| **daily** | 本地 sanity / smoke、单次调参、reward 迭代 | `RUN_NOTE.md` + `metrics.json` + `commands.sh` + reward 曲线 | `train.py`（daily 模式，轻量） |
+| **formal** | 3 seed、远程长训练、要下"算法有效/比较"结论 | daily 全部 + `config/` 快照 + `RUN_CONTEXT.json` + `evaluations/` + `metrics/results_summary.json` | `train.py` + `evaluate.py` 自动 |
+| **claim** | 写论文 / 报告 / 对外结论 | formal 全部 + `verified_results.jsonl` + `audit/` + `claims/` | claim 档工具（按需启用，不日常触发） |
+
+daily 不强制 audit / claims / registry；formal 由工具补齐 gate 产物；claim 只在需要时升级。
+
+---
+
+## 2. 主循环
+
+三个目标 = 一个内循环（reward shaping）+ 外层的正式训练与算法比较：
+
+```text
+[改环境 reward/termination]  gym_ocean/envs/<env>/rewards.py + config
+        │
+        ▼
+[环境验证]  validate_env.py --config <scenario> --episodes 20     ← random rollout
+        │
+        ▼
+[本地 pipeline smoke]  train.py --scenario <s> --algo ppo --timesteps 1000 --n-envs 1
+        │
+        ▼
+[远程 pilot / 正式训练]  remote_experiment.py submit <host> ...
+        │
+        ▼
+[看曲线]  tensorboard --logdir algorithms/baseline/output/.../logs   ← 学习趋势只看远程训练，重点看 reward 分项
+        │
+   可学 / 分项合理？── 否 ──▶ 回到"改环境 reward"（内循环 = reward shaping）
+        │ 是
+        ▼
+[正式训练 3 seeds]  remote_experiment.py submit <host> ...           ← formal 档
+        │
+        ▼
+[评估]  evaluate.py --model .../best_model.zip --scenario <s> --output-dir <result_dir>
+        │
+        ▼
+[多 seed 聚合]  aggregate_seeds.py --glob '<...>_seed*' --label <run>  → seeds_summary.json
+        │
+   baseline 有效（mean±std）？── 否 ──▶ 回到"改环境 reward" 或 调参
+        │ 是
+        ▼
+[换算法比较]  worktree + td3.yaml/ddpg.yaml，同一 scenario / eval 协议 / seed 集 → 各自 aggregate
+```
+
+- **内循环（目标 ②）**：改 reward → random rollout → pipeline smoke 排除工程错误 → 远程 pilot 看分项曲线 → 再改。
+- **拿 baseline（目标 ①）**：内循环收敛后 → 3 seed 正式训练 + 评估 + `aggregate_seeds.py` 聚合。
+- **算法比较（目标 ③）**：不同 worktree / 不同算法 config，走同一评估口径与 seed 集，
+  各算法分别 `aggregate_seeds.py`，比较 mean±std，不比 best seed。
+
+---
+
+## 3. Skill 分层治理（21 个全部保留）
+
+不砍 skill。每个 `SKILL.md` 的 YAML frontmatter 保持 `skill-creator` 兼容，只放
+`name` 和 `description`；分层治理信息放在正文开头的 `## 治理元数据` 块里，让
+"什么时候用、归哪个 agent、哪些产物由工具生成"一目了然。
+
+### 3.1 统一 SKILL.md 元数据
+
+```yaml
+---
+name: <skill-id>
+description: >-
+  ...
+---
+```
+
+```text
+## 治理元数据
+```
+
+```yaml
+tier: daily | formal | claim | subcheck | reference
+status: active            # 当前是否为规范内技能
+owner_agent: <agent-id>   # 主要归属的 role card
+used_by_agents: [...]     # 可选：跨 agent 复用
+tool_generated_artifacts: # 该 skill 相关、由工具自动生成的产物（不手工补）
+  - "<artifact> : <生成工具>"
+```
+
+tier 含义：
+
+- **daily**：日常主循环必用，用户直接暴露的入口。
+- **formal**：3 seed / 正式比较 / 队列时启用。
+- **claim**：写论文 / 对外报数字时启用，产物必须工具生成。
+- **subcheck**：不单独暴露，作为某个 daily skill 的内部子检查。
+- **reference**：被其他 skill 调用或作为 schema/verifier 参考，不独立驱动流程。
+
+### 3.2 21 个 skill 分层表
+
+| Skill | tier | owner_agent | 可取之处（保留的检查/纪律） |
+| --- | --- | --- | --- |
+| `env-validation-loop` | daily | environment-agent | 改环境后 API/space/seed/reward/termination 审计 + random rollout |
+| `env-trainability-gate` | daily | environment-agent | PASS/WARN/FAIL 工程可运行性、reward/length/termination 分布、pipeline smoke |
+| `stable-baselines3-specialist` | daily | training-design-agent | PPO/SAC/TD3/DDPG 参数、VecEnv、VecNormalize 一致性、action noise |
+| `training-monitor` | daily | monitor-diagnosis-agent | CONTINUE/WAIT/STOP/INSPECT/COMPLETED 决策 |
+| `rl-eval-auditor` | daily | monitor-diagnosis-agent | success 来源、termination、eval 一致、reward 高但 success=0 |
+| `failure-diagnosis` | daily | monitor-diagnosis-agent | runtime/pipeline/environment/algorithm/recording 五类失败 + 最小下一步 |
+| `remote-experiment-runner` | daily | remote-ops-agent | 节点选择、Git-only 同步、worktree→远程映射、submit/status/tail |
+| `env-architect` | reference | environment-agent | Gymnasium API、与底层物理解耦、space/dtype（由 env-validation-loop 调用） |
+| `drl-experiment-bridge` | reference | training-design-agent | scenario 可加载、config 来源正确、sanity-first preflight 清单 |
+| `artifact-layout-manager` | reference | research-orchestrator | schema 参考 + `verify_research_artifacts.py` 校验器 |
+| `runtime-watchdog` | subcheck | remote-ops-agent | SSH/tmux/GPU/log/OOM/stale（training-monitor 的运行时子检查） |
+| `training-quality-monitor` | subcheck | monitor-diagnosis-agent | reward/loss/success/NaN/plateau/mismatch（training-monitor 的质量子检查） |
+| `training-contract` | formal | training-design-agent | 比较前冻结 evaluator/metric/seed 口径（hash 契约属 claim） |
+| `training-confirmation` | formal | evidence-audit-agent | 多 seed、baseline vs candidate、ablation、不报 best seed |
+| `training-pilot-search` | formal | training-design-agent | 短预算候选、单句 hypothesis、crash/OOM 也记录 |
+| `training-queue` | formal | remote-ops-agent | 多 job / 多 seed / 阶段依赖状态机 |
+| `experiment-automation-manager` | formal | remote-ops-agent | 只读 heartbeat、连续失败即停 |
+| `training-research-loop` | formal | research-orchestrator | 端到端阶段路由（成体系 campaign 时） |
+| `training-audit` | claim | evidence-audit-agent | 评估一致性、seed cherry-pick、metric mismatch 警惕 |
+| `verified-result-registry` | claim | evidence-audit-agent | "每个数字可追溯到 source" |
+| `training-result-to-claim` | claim | evidence-audit-agent | 不夸大、pilot≠robust/general |
+
+小结：**daily 7 + reference 3 + subcheck 2 + formal 6 + claim 3 = 21**。日常主循环只需 daily 7 个
+（reference/subcheck 由它们自动带出）；formal / claim 在升级证据强度时按 tier 启用。
+
+---
+
+## 4. 日常必用 Skills（A 组细则）
+
+以下 skill 在对应场景**必须**被主 Codex 使用；输出为轻量 verdict + 证据路径，不新增重文件。
+
+### 4.1 `env-validation-loop`（调用 `env-architect`）
+
+- 触发：改 `gym_ocean/envs/<env>/` 的 reward / termination / success / observation / wrapper / preset。
+- 关键检查：`reset` 返回 `(obs, info)`、`step` 返回 5 元组；space/dtype/shape/seed 稳定；
+  任务环境不重写车辆 / 海流 / 地形真值；reward 分项、termination reason、success 条件可解释；
+  observation 暴露真实物理量（归一化在训练侧）。
+- 最低验证：
+  ```bash
+  conda run -n auv pytest tests/unit/envs/ tests/integration/test_info_contract.py -m "not slow"
+  conda run -n auv python algorithms/baseline/validate_env.py --config <scenario> --episodes 20 --verbose
+  ```
+- 输出：环境是否可进入训练；不通过时给出最小修复点，不为让曲线好看而反推 success 阈值。
+
+### 4.2 `env-trainability-gate`
+
+- 触发：新环境 / reward 大改 / termination 大改后，进入正式训练前；或 pipeline smoke 异常需判断是否值得烧 GPU。
+- 关键检查：random policy 稳定 reset/step 无 NaN/Inf；reward 尺度可学（非全 0/常数、终端奖励未压垮
+  shaping、单步量级不失控）；termination 合理（非大量瞬间终止、非永远 timeout）；
+  PPO/SAC pipeline smoke 能启动、保存模型、产出可解析日志。短步数结果不作为“可训练/不可训练”的证据。
+- 输出 verdict：`PASS` / `WARN`（可探索但结论标风险）/ `FAIL`（先修环境）/ `UNVERIFIABLE`（缺日志先补）。
+
+### 4.3 `stable-baselines3-specialist`
+
+- 触发：训练 / 调参 PPO / SAC / TD3 / DDPG，或 train/eval 出现 wrapper、seed、归一化不一致。
+- 关键检查：算法超参来自 `algorithms/baseline/drl/configs/<algo>.yaml` 或 CLI，不写进
+  `gym_ocean/config/`；PPO(on-policy) 与 SAC/TD3/DDPG(off-policy) 的 `n_envs` 差异有记录；
+  VecEnv / Monitor / EvalCallback 一致；seed 同时作用于 env / action space / model；
+  **VecNormalize**：训练开启则评估加载同一统计，`vec_normalize.pkl↔best_model.zip`、
+  `vec_normalize_final.pkl↔final_model.zip` 时点对应；TD3/DDPG 结果异常一致时先查 action noise / seed / 加载逻辑。
+- 输出：可比较 / 可复现的训练配置；改超参记为调参候选，不改 evaluator。
+
+### 4.4 `training-monitor`（子检查 `runtime-watchdog` + `training-quality-monitor`）
+
+- 触发：查看训练状态 / 远程日志 / TensorBoard，决定是否继续。
+- 运行时子检查：SSH / tmux / GPU / `run.log` 增长 / result 文件 / OOM / stale。
+- 质量子检查：reward、eval mean reward、success_rate、episode length、termination、
+  NaN/Inf、plateau、发散、reward 高但 success=0、train/eval wrapper mismatch。
+- 输出：`CONTINUE` / `WAIT` / `STOP` / `INSPECT` / `COMPLETED`；`STOP` 必须有明确证据；
+  连续 3 次 SSH/路径失败标 `INSPECT`，不静默重试；监控只读，不改代码/配置/evaluator/环境。
+
+### 4.5 `rl-eval-auditor`
+
+- 触发：reward 高但 success=0；evaluation 与 episode 证据 / termination / wrapper 互相矛盾；train/eval 不可比较。
+- 关键检查：success 来自环境 `info` 明确字段（`termination.success` / `episode_summary.success` /
+  `episode.success`），评估记录 success 来源（`evaluate.py` 已写 `success_source`）；termination reason 完整；
+  `evaluation.json` 与 `episodes.tsv` 聚合一致；mean_reward / success_rate / mean_length 计算正确；
+  reward 分项能解释最终指标；train/eval wrapper / VecEnv / VecNormalize 一致。
+- 输出：`PASS` / `WARN` / `FAIL` / `UNVERIFIABLE`；WARN/FAIL 不删结果，只标风险与下一步。
+
+### 4.6 `failure-diagnosis`
+
+- 触发：训练崩溃 / 不学 / 结果离谱 / 远程异常；"为什么不收敛 / success 为 0 / 不同算法一样"。
+- 五类失败：`runtime` / `training_pipeline` / `environment_definition` / `algorithm_or_hyperparam` /
+  `result_recording`。
+- 工作方式：先读最小证据（报错尾部、config、命令、最近改动、关键 result）；给最可能类别 + 备选；
+  给一个最小可验证下一步。不把"不学"直接归咎算法，先排除 runtime / pipeline / environment / evaluation。
+
+### 4.7 `remote-experiment-runner`
+
+- 触发：预计 > 15 分钟；需要 5090 / ouc-server(3090x4) / 2080ti；多 seed / 多配置 / overnight。
+- 节点：`5090` 单卡正式训练；`ouc-server` 多 seed/多配置队列；`2080ti` 仅 sanity/smoke。
+- 关键纪律：远程只跑 Git/Gitee 已提交并同步的 HEAD；worktree→远程目录自动映射（映射失败才 `--remote-dir`）；
+  代码只在本地改；不 scp/rsync 同步代码。
+- 常用命令：
+  ```bash
+  python3 scripts/remote_gpu/remote_experiment.py inventory
+  python3 scripts/remote_gpu/remote_experiment.py check <host>
+  python3 scripts/remote_gpu/remote_experiment.py sync <host> --dry-run
+  python3 scripts/remote_gpu/remote_experiment.py submit <host> --name <run_id> --sync --gpus <ids> -- <command>
+  python3 scripts/remote_gpu/remote_experiment.py status <host>
+  python3 scripts/remote_gpu/remote_experiment.py tail <host> <remote_run_id>
+  ```
+- 注意：`RUN_CONTEXT.json` 等 run 产物由 `train.py` 在运行时生成（可能在远程），preflight 不要求它们提交前就存在。
+
+---
+
+## 5. formal / claim 档 Skills（按 tier 启用）
+
+以下 skill 保留为规范内技能，只在对应 tier 启用，日常不触发，也不作为 daily 必需产物：
+
+- `training-contract`（formal）：比较前用**轻量口径约定**冻结 scenario / evaluator / metric / seed 集；
+  immutable hash 契约仅 claim 档。
+- `training-confirmation`（formal）：多 seed 聚合，保留"不报 best seed、同 evaluator 对比、关键组件有
+  ablation"；聚合由 `aggregate_seeds.py` 产出 `seeds_summary.json`。
+- `training-pilot-search` / `training-queue` / `experiment-automation-manager`（formal）：多候选 / 多 job /
+  overnight 时按需。
+- `training-research-loop`（formal）：成体系的 campaign 需要端到端阶段路由时使用。
+- `training-audit` / `verified-result-registry` / `training-result-to-claim`（claim）：写论文 / 对外报数字时
+  启用，产出 `audit/` / `verified_results.jsonl` / `claims/`；必须由工具生成，不手工补账。
+
+reference / subcheck 档不单独驱动流程：`env-architect` 被 `env-validation-loop` 调用；
+`drl-experiment-bridge` 作为提交前 preflight 参考清单；`artifact-layout-manager` 提供 schema 与
+`verify_research_artifacts.py` 校验器；`runtime-watchdog` / `training-quality-monitor` 作为
+`training-monitor` 的子检查。
+
+---
+
+## 6. Agents（`.agent/agents/`）：6 个 role card
+
+保留 6 个 agent 作为**角色卡**，按 skill 类型划分，方便主 Codex 在需要时快速进入某个角色：
+
+| Agent | 负责阶段 | 主要 skill |
 | --- | --- | --- |
-| `env-iteration` | 环境迭代 | reward / termination / observation / wrapper / preset 怎么改、改完怎么验证 |
-| `env-trainability-gate` | 环境可训练性闸门 | 环境是否值得进入正式 DRL 训练 |
-| `experiment-runner` | 实验执行 | 从目标到命令、设备、run_id、目录和结果记录 |
-| `remote-experiment-runner` | 远程 GPU 执行 | 5090 / 3090x4 / 2080ti 的提交、同步和日志 |
-| `stable-baselines3-specialist` | SB3 训练专员 | PPO / SAC / TD3 / DDPG 的训练参数、VecEnv、VecNormalize 和评估一致性 |
-| `training-monitor` | 训练监控 | 运行中训练是否继续、等待、停止、介入或完成 |
-| `runtime-watchdog` | 运行时看门狗 | SSH、tmux、GPU、日志增长、OOM、进程死锁 |
-| `training-quality-monitor` | 训练质量监控 | reward、loss、success_rate、NaN、plateau、reward-success mismatch |
-| `failure-doctor` | 失败诊断 | 训练崩溃、不学、指标异常时定位下一步 |
-| `rl-eval-auditor` | RL 评估一致性检查 | evaluate 输出、success、termination、wrapper、episode 聚合是否可信 |
-| `result-recorder` | 结果记录与分析 | `RUN_NOTE.md`、`metrics.json`、曲线、可视化和下一步结论 |
+| `environment-agent` | 环境实现 / 验证 / 可训练性 | env-architect、env-validation-loop、env-trainability-gate |
+| `training-design-agent` | 训练设计 / SB3 配置 / pilot | training-contract、drl-experiment-bridge、stable-baselines3-specialist、training-pilot-search |
+| `remote-ops-agent` | 远程提交 / 队列 / 运行时健康 | remote-experiment-runner、training-queue、experiment-automation-manager、runtime-watchdog |
+| `monitor-diagnosis-agent` | 训练监控 / 质量 / 失败诊断 / eval 初筛 | training-monitor、training-quality-monitor、runtime-watchdog、failure-diagnosis、rl-eval-auditor |
+| `evidence-audit-agent` | confirmation / 审计 / registry / claim | training-confirmation、training-audit、verified-result-registry、training-result-to-claim、rl-eval-auditor |
+| `research-orchestrator` | 阶段路由 / artifact gate 建议 | training-research-loop、artifact-layout-manager、failure-diagnosis |
 
-辅助能力不单独成为主 skill，但在相关任务中必须被主 Codex 使用：
+约束（写入每个 agent 的 `## 使用约束（role card）` 与 frontmatter `autonomous_chaining: false`）：
 
-- `yaml-config-maintainer`：维护 YAML 层级、配置键、默认值和加载测试。
-- `test-guardian`：维护单元测试、集成测试、sanity 和 smoke 验证。
-- `visualization-debugger`：维护轨迹、渲染、视频和图表诊断。
+- role card 只作提示词：由主 Codex 或用户**显式调用**，不做隐藏自治流程、不自行串联下一个 agent。
+- "交接规则"是给主 Codex 的下一步**建议**，不是自动跳转。
+- 日常三个主目标多为串行、人在环迭代，可直接在主 Codex 中按 daily skill 执行；需要隔离上下文、
+  并行或长流程时，再显式调用对应 role card。
 
-## 2. 全局硬规则
+---
 
-所有 skill 共享以下规则：
+## 7. 全局硬规则
 
-1. 不恢复内部 agent / subagent / `.agents/skills` 路由；主 Codex 直接执行。
+1. 只使用当前 `.agent/skills/` 与 `.agent/agents/`；不读取、不恢复 `.agents_disabled_2026-06-24/`。
 2. 不为旧入口、旧参数、旧目录、旧 wrapper 顺序、旧 result layout 做兼容层。
-3. 不写 `verified_results.jsonl`、`claims/`、旧 `ENV_CONTRACT.md`、旧 `TRAINING_CONTRACT.md`
-   作为日常训练必需文件。
+3. daily run 不强制 `verified_results.jsonl` / `claims/` / 完整 audit；formal / claim 需要时由工具生成。
 4. 训练产物固定在 `algorithms/<method>/output/`。
 5. 结果摘要固定在 `algorithms/<method>/result/<run_id>/`。
 6. 环境验证记录按需写入 `analysis/env_validation/result/<env_id>/`。
 7. 每个正式 run 至少保留 `RUN_NOTE.md` 和 `metrics.json`。
-8. 本地只跑 15 分钟以内的 sanity / smoke；更长训练走远程 GPU。
-9. 单 seed 只能形成观察，不形成“有效 / 无效”的最终判断。
-10. 修改环境 reward / termination / success / observation 后，必须先 random rollout 20 episodes
-    和短 PPO/SAC smoke。
-11. 不为了让训练看起来成功而反推 success 阈值、evaluator、wrapper 顺序或环境真值。
-12. 远程只运行 Git/Gitee 上已提交并同步的代码；禁止在远程直接改代码。
-13. 发现旧文档、旧模板、旧字段仍被当前路径引用时，优先迁移或删除引用，不做兼容。
-
-## 3. `env-iteration`
-
-### 触发场景
-
-- 修改 `gym_ocean/envs/` 中的 reward、termination、success、observation、wrapper 或 task preset。
-- 训练结果异常，需要判断是不是环境定义导致。
-- 用户明确要求优化 Gym-Ocean benchmark 环境。
-
-### 负责内容
-
-- 明确这次环境改动的假设：为什么改、改什么、预期信号是什么。
-- 检查 Gymnasium API：`reset` 返回 `(obs, info)`，`step` 返回 5 元组。
-- 检查 task env 只负责任务定义，不把车辆动力学、海流、地形真值重写到 task env 中。
-- 检查 reward terms、termination reason、success condition 是否能解释训练曲线。
-- 检查 observation 是否暴露真实物理量；需要归一化时放到训练代码或 wrapper。
-- 同步修改配置、测试和文档。
-
-### 必做验证
-
-环境改动后的最低验证：
-
-```bash
-conda run -n auv pytest tests/unit/envs/ tests/integration/test_info_contract.py -m "not slow"
-conda run -n auv python algorithms/baseline/validate_env.py --config <scenario> --episodes 20 --verbose
-conda run -n auv python algorithms/baseline/drl/train.py --scenario <scenario> --algo ppo --timesteps 5000 --n-envs 2
-```
-
-如果改动影响 SAC 更敏感的连续控制行为，再追加短 SAC smoke。
-
-### 禁止事项
-
-- 不把物理量在环境内部归一化成训练尺度。
-- 不把 success 阈值改成适配当前训练曲线的事后规则。
-- 不为旧 reward key、旧 `info` 字段、旧 termination reason 保兼容。
-- 不新增新的 env id 来规避迁移；当前规范下直接迁移调用方、测试和文档。
-
-## 4. `env-trainability-gate`
-
-### 触发场景
-
-- 新环境、新 scenario、reward 大改或 termination 大改后，准备进入正式训练前。
-- random rollout 或短训练表现异常，需要判断是否值得继续烧 GPU。
-
-### 检查项
-
-- API 和 space 是否稳定：reset/step、obs shape、action bound、dtype。
-- seed 是否可控：相同 seed 下初始状态和关键随机过程可复现。
-- reward 尺度是否可学：不是全 0、全常数、终端奖励压倒所有 shaping、单步量级失控。
-- termination 是否合理：不是大部分 episode 立即终止，也不是永远只 timeout。
-- success 是否来自环境定义，而不是从 reward 猜测。
-- random rollout 20 episodes 的 reward、长度、termination 分布是否合理。
-- PPO/SAC 短 smoke 是否至少能完成训练并产出可解析日志。
-
-### 输出
-
-输出轻量 verdict：
-
-- `PASS`：可以进入正式训练。
-- `WARN`：可以做探索训练，但结论必须标记风险。
-- `FAIL`：先修环境，不进入长训练。
-- `UNVERIFIABLE`：缺少关键日志或指标，先补验证。
-
-如需留档，写入：
-
-```text
-analysis/env_validation/result/<env_id>/
-```
-
-但不要求旧版 `ENV_CONTEXT.json`、`ENV_CONTRACT.md`、`audit/` 和 `index.json`。
-
-## 5. `experiment-runner`
-
-### 触发场景
-
-- 用户要启动训练、评估、多 seed、远程提交或比较不同算法。
-- 用户说“跑一下 PPO/SAC/TD3/DDPG”“做一个 baseline”“跑三种 seed”。
-
-### 负责内容
-
-- 确定 method、scenario、algo、stage、timesteps、n_envs、seeds、eval episodes。
-- 确定 run_id 和固定目录：
-
-```text
-algorithms/<method>/output/
-algorithms/<method>/result/<run_id>/
-```
-
-- 先写实验预设，再跑命令。
-- 本地 sanity 通过后再进入 full run 或 seed3。
-- 训练前确认当前代码状态、commit、branch、远程同步方式。
-- 训练后同步结果、评估、可视化并写 `RUN_NOTE.md` 和 `metrics.json`。
-
-### 默认流程
-
-```text
-EXPERIMENT_PRESET
--> git status / commit / push
--> local sanity 或 remote sanity
--> full run / seed3
--> monitor
--> result sync
--> evaluate / visualize
--> RUN_NOTE + metrics.json + ANALYSIS
-```
-
-### 禁止事项
-
-- 不凭一个单 seed 下结论。
-- 不跳过 sanity 直接提交批量远程训练。
-- 不把远程 `.remote_runs/<run_id>/` 当成本地 result 目录。
-- 不把训练日志全文复制进聊天上下文；只读关键尾部、错误、指标和路径。
-
-## 6. `remote-experiment-runner`
-
-### 触发场景
-
-- 预计运行超过 15 分钟。
-- 需要 5090、3090x4 或 2080ti。
-- 需要多 seed、多配置、overnight 或远程 tmux。
-
-### 节点规则
-
-| 节点 | 用途 | 默认 GPU |
-| --- | --- | --- |
-| `5090` | 单卡正式训练、快速强算力验证、单 seed full run | `0` |
-| `ouc-server` | 4x3090，多 seed、多配置、队列实验 | `0,1,2`，GPU 3 先确认 |
-| `2080ti` | sanity、smoke、小预算单卡实验 | `0` |
-
-### 固定命令
-
-```bash
-python3 scripts/remote_gpu/remote_experiment.py inventory
-python3 scripts/remote_gpu/remote_experiment.py check <host>
-python3 scripts/remote_gpu/remote_experiment.py sync <host> --dry-run
-python3 scripts/remote_gpu/remote_experiment.py sync <host>
-python3 scripts/remote_gpu/remote_experiment.py submit <host> --name <run_id> --sync --gpus <gpu_ids> -- <command>
-python3 scripts/remote_gpu/remote_experiment.py status <host>
-python3 scripts/remote_gpu/remote_experiment.py tail <host> <remote_run_id>
-```
-
-### 禁止事项
-
-- 不在远程编辑代码、配置或测试。
-- 不提交本地 dirty worktree 中尚未确认进入实验的改动。
-- 不用 scp/rsync 同步代码；代码同步只走 Git/Gitee。
-- 不把 2080ti 当长训练默认节点。
-
-## 7. `stable-baselines3-specialist`
-
-### 触发场景
-
-- 训练 PPO、SAC、TD3、DDPG。
-- 调整 learning rate、batch、n_steps、n_epochs、buffer、learning_starts、action noise、VecNormalize。
-- 训练和评估出现 wrapper、seed、归一化统计不一致。
-
-### 负责内容
-
-- PPO 默认使用合理的 `n_envs`、`n_steps`、batch 和 evaluation interval。
-- SAC/TD3/DDPG 关注 replay buffer、warmup、action noise、target update 和 eval frequency。
-- 确保训练和评估使用同一 scenario、同一环境定义和兼容 wrapper。
-- 如果使用 VecNormalize，训练保存统计，评估加载统计；归一化属于训练侧，不属于环境真值。
-- 对 TD3/DDPG 这类 deterministic policy 检查 action noise、seed 和模型加载逻辑，避免不同算法结果异常一致。
-
-### 禁止事项
-
-- 不通过改环境 reward / success 来“修复”算法训练曲线。
-- 不在环境内部实现训练归一化。
-- 不用更多预算掩盖 pipeline 错误；baseline 跑不通先修 pipeline。
-
-## 8. `training-monitor`
-
-### 触发场景
-
-- 用户要求查看训练状态、远程日志、TensorBoard 或决定是否继续。
-- Codex 需要对长训练做只读监控。
-
-### 决策枚举
-
-- `CONTINUE`：运行健康，学习信号没有明确问题。
-- `WAIT`：训练太早或信息不足，稍后再看。
-- `STOP`：明确浪费资源或污染结果，例如 OOM loop、反复 NaN、进程死亡、日志停滞。
-- `INSPECT`：需要人工判断，例如 reward 上升但 success 为 0、评估口径异常。
-- `COMPLETED`：训练完成且结果文件可读。
-
-### 监控记录
-
-记录写入：
-
-```text
-algorithms/<method>/result/<run_id>/monitor/TRAINING_MONITOR.md
-```
-
-每次追加：
-
-```markdown
-## <timestamp> <run_id / remote_run_id>
-
-- Decision:
-- Runtime evidence:
-- Training evidence:
-- Log path:
-- Result path:
-- Reason:
-- Action:
-```
-
-### 禁止事项
-
-- 监控只读，不启动新实验，不同步代码，不改代码/配置/evaluator/metric/环境定义。
-- 不因单个噪声点停止训练；`STOP` 要有明确证据。
-- 连续 3 次 SSH、权限或路径失败时，停止静默重试并标记 `INSPECT`。
-
-## 9. `runtime-watchdog`
-
-### 触发场景
-
-- 远程训练无输出、疑似卡死、OOM、tmux 消失、GPU 空转或日志停滞。
-
-### 检查项
-
-- SSH 是否可用。
-- tmux/session 是否存在。
-- Python 进程是否还在。
-- GPU 利用率、显存、进程是否匹配本次 run。
-- `run.log` 是否增长。
-- `exit_code`、`finished_at`、checkpoint、TensorBoard 是否更新。
-- 是否出现 OOM、CUDA error、ImportError、文件路径错误。
-
-### 输出
-
-给 `training-monitor` 提供 runtime verdict：
-
-- `runtime_healthy`
-- `runtime_wait`
-- `runtime_failed`
-- `runtime_stale`
-- `runtime_unverifiable`
-
-## 10. `training-quality-monitor`
-
-### 触发场景
-
-- 训练还在跑，但需要判断曲线是否值得继续。
-- reward、success、loss、entropy、value loss、Q loss 或 evaluation 指标异常。
-
-### 检查项
-
-- episode reward 是否完全不变、爆炸、持续 NaN/Inf。
-- episode length 是否异常短或只 timeout。
-- success_rate 是否长期为 0，且 reward 已经很高。
-- PPO 的 approx_kl、clip_fraction、entropy、value_loss 是否失控。
-- SAC/TD3/DDPG 的 critic loss、Q value、action saturation 是否异常。
-- evaluation 指标和 training reward 是否方向相反。
-
-### 输出
-
-给 `training-monitor` 提供 quality verdict：
-
-- `learning_signal_ok`
-- `too_early`
-- `plateau_warning`
-- `diverged`
-- `metric_mismatch`
-- `needs_eval_audit`
-
-## 11. `failure-doctor`
-
-### 触发场景
-
-- 训练崩溃、不学、结果离谱或远程运行异常。
-- 用户问“为什么不收敛 / 为什么 success 为 0 / 为什么不同算法一样”。
-
-### 失败分类
-
-当前保留 5 类失败：
-
-1. `runtime_failure`：依赖、CUDA、OOM、路径、远程、权限、tmux、进程。
-2. `training_pipeline_failure`：训练入口、wrapper、VecNormalize、Monitor、模型保存/加载、评估脚本。
-3. `environment_definition_failure`：reward、termination、success、observation、物理不变量。
-4. `algorithm_or_hyperparam_failure`：算法选择、学习率、batch、探索噪声、预算、seed 方差。
-5. `result_recording_failure`：结果目录、metrics、RUN_NOTE、评估文件、图表或路径缺失。
-
-### 工作方式
-
-- 先读最小证据：报错尾部、配置、命令、最近改动、关键 result 文件。
-- 给出最可能类别和备选类别。
-- 给出一个最小可验证下一步。
-- 如果需要改代码，主 Codex 直接按当前规范修复，不转交 subagent。
-
-### 禁止事项
-
-- 不把“训练不学”直接归咎于算法，必须先排除环境、pipeline 和评估。
-- 不用大范围重构代替最小诊断。
-- 不为旧 claim / registry / contract 补兼容。
-
-## 12. `rl-eval-auditor`
-
-### 触发场景
-
-- reward 很高但 success_rate 为 0。
-- evaluation JSON、episode summary、success、termination reason 或 wrapper 结果互相矛盾。
-- 训练和评估曲线不可比较。
-
-### 检查项
-
-- success condition 是否来自环境定义。
-- termination/truncation reason 是否完整记录。
-- `evaluation.json`、episode TSV/JSON 和 `metrics.json` 聚合是否一致。
-- mean_reward、success_rate、mean_length 的计算是否正确。
-- reward_terms 是否能解释最终指标。
-- train/eval wrapper、VecEnv、Monitor、VecNormalize 是否一致。
-- TD3/DDPG 等结果异常一致时，检查 seed、action noise、模型加载和实现路径。
-
-### 输出
-
-- `PASS`：评估可信。
-- `WARN`：结果可看，但结论要标风险。
-- `FAIL`：先修评估或重跑。
-- `UNVERIFIABLE`：缺原始评估文件或 episode 证据。
-
-## 13. `result-recorder`
-
-### 触发场景
-
-- 训练完成、同步远程结果、生成曲线、写分析或准备下一轮实验。
-
-### 必须维护
-
-```text
-algorithms/<method>/result/<run_id>/
-├── EXPERIMENT_PRESET.md
-├── RUN_NOTE.md
-├── metrics.json
-├── commands.sh
-├── remote_runs.md
-├── monitor/TRAINING_MONITOR.md
-├── evaluation/
-├── plots/
-└── ANALYSIS.md
-```
-
-轻量 sanity 至少写：
-
-```text
-RUN_NOTE.md
-metrics.json
-commands.sh
-remote_runs.md
-```
-
-模板固定在：
-
-```text
-documents/experiments/templates/
-```
-
-### 记录原则
-
-- `metrics.json` 只写可机器读取的指标、路径、commit、scenario、seed、设备和状态。
-- `RUN_NOTE.md` 写人类可读的执行过程、异常、结论和下一步。
-- `ANALYSIS.md` 写曲线解释、失败分类、是否值得 seed3 / full / 环境修改。
-- 大模型、checkpoint、TensorBoard、视频只记录路径，不复制到 result 目录。
-
-## 14. 辅助能力
-
-### `yaml-config-maintainer`
-
-使用场景：
-
-- 修改 `gym_ocean/config/`。
-- 新增 scenario / preset。
-- 训练命令读不到配置或覆盖顺序异常。
-
-要求：
-
-- 配置键和 dataclass / loader 同步。
-- 删除不用的旧键，不做兼容别名。
-- 修改配置后跑配置加载测试和目标 scenario sanity。
-
-### `test-guardian`
-
-使用场景：
-
-- 修改主库代码、训练入口、reward、termination、observation 或远程脚本。
-
-要求：
-
-- 有功能改动就补对应测试。
-- 先跑最相关测试，再按风险扩大。
-- 环境 reward / termination / observation 改动不能只跑单元测试，还要 random rollout + short smoke。
-
-### `visualization-debugger`
-
-使用场景：
-
-- trajectory、terrain、current、渲染、视频或 plots 不可信。
-
-要求：
-
-- 可视化只读物理状态，不改变训练环境。
-- 图表用于解释结果，不替代 metrics。
-- 改可视化后跑对应 demo、测试或最小渲染检查。
-
-## 15. 常见流程组合
-
-### 环境 reward / termination 调整
-
-```text
-env-iteration
--> yaml-config-maintainer
--> test-guardian
--> env-trainability-gate
--> experiment-runner sanity/smoke
--> result-recorder
-```
-
-### 正式 baseline 训练
-
-```text
-experiment-runner
--> stable-baselines3-specialist
--> remote-experiment-runner
--> training-monitor
--> rl-eval-auditor
--> result-recorder
-```
-
-### 远程长训练监控
-
-```text
-training-monitor
--> runtime-watchdog
--> training-quality-monitor
--> result-recorder
-```
-
-### 训练失败诊断
-
-```text
-failure-doctor
--> runtime-watchdog 或 training-quality-monitor
--> env-iteration / stable-baselines3-specialist / rl-eval-auditor
--> test-guardian
-```
-
-### 多 seed 确认
-
-```text
-experiment-runner
--> remote-experiment-runner
--> training-monitor
--> rl-eval-auditor
--> result-recorder
-```
-
-## 16. Archive 内容取舍
-
-| Archive skill | 保留内容 | 删除或替换内容 |
-| --- | --- | --- |
-| `env-iteration` | 改动假设、random rollout、短 smoke、不要反推 success | Arbor Lite、handoff 到内部 skills、旧 `reward_info` 字段 |
-| `env-validation-loop` | API/space/seed/reward/termination/random rollout/smoke 检查 | `ENV_CONTRACT.md`、强制 artifact gate、旧 index/audit |
-| `env-trainability-gate` | 可训练性 verdict、reward/length/termination 分布、PPO/SAC smoke | 旧 trainability_smoke 目录强制结构 |
-| `experiment-runner` | baseline-first、run plan、本地/远程选择、多 seed | `.agents` 脚本、旧 contract 字段、完整 audit 门槛 |
-| `remote-experiment-runner` | 远程节点定位、Git-only 同步、tmux/log/status | 旧 artifact layout、claim/audit 串联 |
-| `stable-baselines3-specialist` | PPO/SAC/TD3/DDPG、VecEnv、VecNormalize、action noise、eval 一致性 | 把环境归一化写入 env、旧 baseline 路径 |
-| `training-monitor` | CONTINUE/WAIT/STOP/INSPECT/COMPLETED 决策 | `reports/AUTOMATION_STATE.json` 强制依赖 |
-| `runtime-watchdog` | SSH/tmux/GPU/log/OOM/stale 检查 | 旧 automation state contract |
-| `training-quality-monitor` | reward/loss/success/NaN/plateau/mismatch 诊断 | verified registry 和 claim 风险输出 |
-| `failure-diagnosis` | 失败分类、最小下一步 | `claim_integrity_failure` 分类 |
-| `rl-eval-auditor` | success、termination、reward_terms、wrapper、聚合一致性 | claim 风险语言 |
-| `training-pilot-search` | 短预算候选、单句 hypothesis、crash/OOM 也记录 | `TRAINING_CONTRACT.md` 强制、registry、claim promotion |
-| `training-confirmation` | 多 seed、baseline、candidate、ablation、成本检查 | 论文级 audit/verifier |
-| `training-queue` | 多 seed / 多配置队列思路、状态机 | `queue_state/` 作为强制日常 layout |
-| `experiment-automation-manager` | 只读 heartbeat 思路、连续失败停止 | 创建内部 automation agent |
-| `artifact-layout-manager` | 固定 result 路径、轻量摘要、大产物只记路径 | 旧完整目录树、`index.json` 强制、claims/registry |
-| `training-audit` | 评估一致性、seed cherry-pick、metric mismatch 警惕 | 正式 claim audit 流程 |
-| `verified-result-registry` | 字段级可追溯思想 | `verified_results.jsonl` 日常输出 |
-| `training-result-to-claim` | 不夸大结论、pilot 不写 robust/general | `claims/` 目录和 claim verdict 流程 |
-
-## 17. 当前结论
-
-Gym-Ocean 当前需要的不是一套可执行的内部 skills 系统，而是一套稳定、轻量、可重复的训练能力纪律。
-
-保留的核心是：
-
-- 环境定义严格；
-- 训练执行固定；
-- 远程同步严格；
-- 监控只读；
-- 失败诊断分类；
-- 结果位置固定；
-- 分析不夸大；
-- 不向旧流程兼容。
-
-后续如果需要论文级证据，再基于当前 `result/<run_id>/`、`metrics.json`、evaluation 原始文件和
-多 seed 结果补充一套新的轻量审计流程，不恢复 archive 的 contract / registry / claim 体系。
+8. 本地只跑 15 分钟以内 sanity / pipeline smoke；凡是要看学习趋势、reward shaping 是否有效或算法是否 work 的训练走远程 GPU。
+9. 单 seed 只形成观察，不形成"有效 / 无效"最终判断；3 seed 起。
+10. 改环境 reward / termination / success / observation 后，先 random rollout 20 episodes + pipeline smoke；不要用 1k/5k 步短训曲线判断可训练性。
+11. 不为让训练看起来成功而反推 success 阈值、evaluator、wrapper 顺序或环境真值。
+12. 远程只运行 Git/Gitee 已提交并同步的代码；禁止在远程直接改代码。
+13. 发现旧文档、旧模板、旧字段仍被引用时，优先迁移或删除引用，不做兼容。
+
+DRL gate 检查项（训练 / 评估工具必须记录）：
+
+14. VecNormalize：训练是否开启、评估是否加载同一统计、`vec_normalize.pkl↔best_model.zip`、
+    `vec_normalize_final.pkl↔final_model.zip` 是否对应。
+15. success 只能来自环境 `info` 明确字段，评估必须记录 success 来源，不从 reward 反推。
+16. reward 分项：训练 / 评估应记录各 reward 分项（环境已在 `info["reward_terms"]` 暴露），
+    便于 reward shaping 时定位是哪一项主导，而不是只看总 reward。
+17. 多 seed：记录 seed 列表、编排方式、每 seed 目录；聚合用 `aggregate_seeds.py` 产出
+    `seeds_summary.json`（mean±std，纳入所有 seed，不 cherry-pick best seed）。
+
+---
+
+## 8. 工程辅助纪律
+
+这些不是独立 skill，但在相关任务中必须遵守：
+
+- **配置维护**：改 `gym_ocean/config/` 时配置键与 `_core/` dataclass / loader 同步；删除不用的旧键，
+  不做兼容别名；改后跑配置加载测试和目标 scenario sanity。
+- **测试守护**：有功能改动就补对应测试；先跑最相关测试再按风险扩大；改 reward / termination / observation
+  不能只跑单元测试，还要 random rollout + pipeline smoke；学习趋势用远程 pilot / full run 判断。
+- **可视化调试**：可视化只读物理状态、不改训练环境；图表用于解释结果，不替代 metrics。
+
+---
+
+## 9. 从旧版迁移
+
+- 旧的 11 模块名（`env-iteration` / `experiment-runner` / `result-recorder` / `failure-doctor` /
+  `yaml-config-maintainer` / `test-guardian` / `visualization-debugger`）不再作为 skill 名：
+  环境改动并入 `env-validation-loop`，实验执行由主循环 + `train.py` 承载，结果记录由工具自动产出，
+  失败诊断为 `failure-diagnosis`，配置 / 测试 / 可视化并入第 8 节工程辅助纪律。
+- 旧的 daily 重审计（每 run 强制 contract / registry / claim）取消；改为 daily / formal / claim 分档。
+- layout / metrics / evaluation evidence 的**唯一格式来源是 `train.py` / `evaluate.py`**；
+  skill 与本文档不再重复定义字段。
+
+## 10. 当前结论
+
+Gym-Ocean 采用**分层治理**，而不是砍 skill 或休眠 agent：
+
+- **工具产出证据**：`train.py` / `evaluate.py` / `validate_env.py` / `aggregate_seeds.py` /
+  `remote_experiment.py` 是唯一真相源。
+- **21 个 skill 全部保留**，按 `tier`（daily / formal / claim / subcheck / reference）分层；
+  owner_agent 与工具产物写在正文 `## 治理元数据`，frontmatter 仍只保留 `name` /
+  `description`。日常主循环只需 daily 7 个。
+- **6 个 agent 作 role card**：显式调用、不自治、不自行串联。
+- 三个主目标（baseline、reward shaping、算法比较）落在 daily / formal 两档；claim 档只在写论文时
+  启用，且由工具生成，不让人补账。

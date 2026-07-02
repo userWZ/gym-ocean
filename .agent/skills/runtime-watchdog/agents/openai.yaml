@@ -1,0 +1,4 @@
+interface:
+  display_name: "Runtime Watchdog"
+  short_description: "Check remote run process and log health"
+  default_prompt: "Use $runtime-watchdog to check whether this remote Gym-Ocean training process is still healthy."

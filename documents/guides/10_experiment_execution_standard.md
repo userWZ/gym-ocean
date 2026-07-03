@@ -2,7 +2,7 @@
 title: Gym-Ocean 实验执行规范
 version: 1.3.0
 created: 2026-06-25
-updated: 2026-07-02
+updated: 2026-07-04
 author: Wang Zihao
 status: draft
 ---
@@ -500,12 +500,13 @@ conda run -n auv python algorithms/baseline/drl/evaluate.py \
   --scenario <scenario> \
   --n-episodes 10 \
   --save-plots \
-  --output-dir algorithms/<method>/result/<run_id>
+  --run-dir algorithms/<method>/result/<run_id>
 ```
 
-`--output-dir` 必须是 run 根目录(`result/<run_id>`),不要带 `/evaluations` 后缀:
-`evaluate.py` 会在其下自动写 `metrics/results_summary.json` 与 `evaluations/evaluation.json`,
-formal gate 从 run 根目录的 `metrics/results_summary.json` 读评估指标;写进嵌套 `evaluations/` 会导致 gate 读不到。
+`--run-dir` 必须是 run 根目录(`result/<run_id>`),不要带 `/evaluations` 后缀:
+`evaluate.py` 会在其下自动写 `evaluation.yaml`、`evaluation.json`、`episodes.tsv`、
+`metrics/results_summary.json` 与 `evaluations/evaluation.json`;formal gate 从 run 根目录的
+`metrics/results_summary.json` 读评估指标。图片/视频才写入 `--media-dir`。
 
 需要 3D 截图或视频时：
 
@@ -517,13 +518,14 @@ conda run -n auv python algorithms/baseline/drl/evaluate.py \
   --render pyvista \
   --save-plots \
   --save-screenshot \
-  --output-dir algorithms/<method>/result/<run_id>/evaluations
+  --run-dir algorithms/<method>/result/<run_id> \
+  --media-dir algorithms/<method>/result/<run_id>/evaluations/media
 ```
 
 可视化结果统一放：
 
 ```text
-algorithms/<method>/result/<run_id>/evaluations/
+algorithms/<method>/result/<run_id>/evaluations/media/
 algorithms/<method>/result/<run_id>/plots/
 ```
 

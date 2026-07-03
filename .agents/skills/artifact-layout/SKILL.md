@@ -24,19 +24,20 @@ tool_generated_artifacts:
 让所有环境验证、训练 run、远程队列、automation、audit 和 claim 使用同一套产物 contract、同一条
 追溯链和同一个 verifier gate。本 skill 是 schema 与 verifier 的 owner,不亲自跑训练。
 
-## 核心原则:工具是真相源,tier 定 gate 不定写入
+## 核心原则:工具是真相源,按阶段写最小闭环产物
 
-- 主生成器是工具:`train.py` / `evaluate.py` 在运行时**无条件写全套 daily+formal 产物**
-  (`RUN_CONTEXT.json`、`config/`、`metrics.json`、`TRAINING_CONTRACT.md`、`queue_*`、`reports/` 等)。
-- **tier 决定 verifier 强制校验哪些文件,不决定工具写哪些文件。** daily run 不因为磁盘上存在
-  `TRAINING_CONTRACT.md` 就升级,也不因为缺 `claims/` 就被 block。
-- `audit/`、`claims/`、`verified_results.jsonl` 只在 claim 档由 claim 工具生成,daily/formal 不写。
+- 主生成器是工具:`train.py` 写单 run 训练证据,`evaluate.py` 写评估证据,
+  `aggregate_seeds.py` 写多 seed 聚合证据,heartbeat/monitor 写 automation 状态。
+- **阶段决定工具写哪些文件,verifier mode 决定哪些文件成为 gate。** daily run 只写当前阶段最小闭环,
+  formal / claim 需要的增量产物由升级工具补齐。
+- `queue_*`、`reports/AUTOMATION_STATE.json`、`audit/`、`claims/`、`verified_results.jsonl`
+  不由 `train.py` 默认生成;只有对应队列、automation 或 claim 阶段才写。
 - skill 与文档不重复定义字段;字段以 `assets/templates/` 和 `references/artifact-layout.md` 为准。
 
 ## 严格产物规范:证据三档 × 产物 × gate
 
 `train.py` 按 `--timesteps` 自动给 `RUN_CONTEXT.mode` 打标签(`daily_smoke` ≤1万 / `pilot` ≤10万 /
-`formal_candidate` 更长),并**无条件写全套 pilot 级文件**。`RUN_CONTEXT.mode`(工具按预算打的标签)
+`formal_candidate` 更长),并写单 run 训练证据。`RUN_CONTEXT.mode`(工具按预算打的标签)
 与 verifier `--mode`(人选的校验档)是两件事,不同名也不同值:
 
 | 档 | 触发 | RUN_CONTEXT.mode | verifier gate | 校验要点 |
@@ -47,7 +48,7 @@ tool_generated_artifacts:
 | **claim** | 写论文 / 对外报数字 | `formal_candidate` | `--mode claim` | formal 全套 + `audit/EXPERIMENT_AUDIT.json` + 非空 `verified_results.jsonl` + `claims/CLAIMS_FROM_RESULTS.md` |
 | (监控) | heartbeat / cron 只读 | 任意 | `--mode automation` | `reports/AUTOMATION_STATE.json` schema 齐 + `consecutive_failures < 3` |
 
-- **daily run 用 `--mode pilot` 校验,不是 quickrun**:train.py 写了全套文件且 mode 为 `daily_smoke`/`pilot`,
+- **daily run 用 `--mode pilot` 校验,不是 quickrun**:train.py 写了标准单 run 文件且 mode 为 `daily_smoke`/`pilot`,
   跑 quickrun gate 会因 `mode != exploratory_quickrun` 直接 FAIL。
 - `--mode quickrun` 只给不经 train.py 的手动极简 run;正常都走 train.py,即 pilot 档起步。
 

@@ -10,10 +10,10 @@ status: draft
 # Artifact Layout Contract
 
 本节定义环境验证、训练 run、远程队列、automation 监控、audit 与 claim 的目录与文件 **schema**。
-`train.py` / `evaluate.py` 在运行时**无条件写全套 daily+formal 产物**;**tier 决定 verifier 强制
-校验哪些文件,不决定工具写哪些文件**(见 §3 五档 mode)。daily run 不因磁盘上存在
-`TRAINING_CONTRACT.md` 就升级,也不因缺 `claims/` 就被 block。`audit/` / `claims/` /
-`verified_results.jsonl` 只在 claim 档生成。
+`train.py` / `evaluate.py` / `aggregate_seeds.py` 按阶段写当前最小闭环产物;verifier mode
+决定解释结果时必须满足哪些 gate。daily run 不因磁盘上存在 `TRAINING_CONTRACT.md` 就升级,
+也不因缺 `claims/` 就被 block。`queue_*`、`reports/AUTOMATION_STATE.json`、`audit/` /
+`claims/` / `verified_results.jsonl` 只在对应队列、automation 或 claim 阶段生成。
 
 ## 1. 环境验证目录
 

@@ -1,0 +1,82 @@
+# Waypoint navigation medium reward candidate: dense-progress v1.
+#
+# Same task semantics as trainability/medium. Only reward weights/configs are
+# changed to strengthen continuous approach, proximity, and heading gradients.
+task: waypoint_nav
+energy_enabled: true
+observe_current: true
+
+env:
+  current:
+    preset: moderate
+  terrain:
+    preset: slope
+    shallow_z: -50.0
+    deep_z: -95.0
+    slope_direction: north
+  bounds:
+    x: [-320, 320]
+    y: [-320, 320]
+    z: [-100, 0]
+    surface_margin: 2.0
+    seafloor_margin: 4.0
+
+task_config:
+  obstacles:
+    preset: none
+  n_waypoints: 3
+  waypoint_threshold: 8.0
+  max_leg_distance: 95.0
+  leg_distance_range: [25.0, 65.0]
+  depth_range: [-34.0, -14.0]
+  enable_fls: false
+  enable_dvl: false
+  enable_usbl: false
+  observe_components:
+    - vehicle
+    - current
+    - energy
+
+max_steps: 3000
+
+rewards:
+  - progress
+  - time
+  - waypoint_bonus
+  - proximity
+  - heading_align
+  - speed
+  - clearance
+  - stability
+  - smoothness
+
+reward_weights:
+  progress: 5.5
+  time: 1.0
+  waypoint_bonus: 1.6
+  proximity: 0.65
+  heading_align: 1.0
+  speed: 1.25
+  clearance: 2.5
+  stability: 0.25
+  smoothness: 0.03
+  collision: 10.0
+  success: 1.0
+
+reward_configs:
+  progress:
+    clip: 4.0
+    heading_align_scale: 1.1
+    speed_target: 1.5
+    speed_scale: 1.0
+    speed_gate_floor: 0.55
+    safe_clearance: 10.0
+    clearance_penalty_scale: 3.5
+  time:
+    step_penalty: -0.01
+  waypoint_bonus:
+    per_waypoint: 120.0
+    all_reached: 700.0
+  proximity:
+    scale_dist: 32.0
+    progress_scale: 0.35

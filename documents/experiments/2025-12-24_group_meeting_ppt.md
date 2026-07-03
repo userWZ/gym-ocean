@@ -2,7 +2,7 @@
 title: 组会汇报PPT文稿（导师关注版：进度与论文产出优先）
 version: 1.1.0
 created: 2025-12-24
-updated: 2025-12-24
+updated: 2026-07-04
 author: 王子豪
 status: draft
 ---
@@ -222,7 +222,7 @@ status: draft
 页面要点
 - 训练：支持按 scenario / scenario-group（tests/curriculum）批量训练；算法 PPO/SAC
 - 评估：统一脚本跑多个场景；输出 success_rate、reward 等；支持 2D/3D 渲染与截图
-- 产物：results/ 与 evaluation_plots* 形成固定结构，便于复现实验
+- 产物：`output/`、`result/<run_id>/` 与 `result/<run_id>/evaluations/media/` 形成固定结构，便于复现实验
 
 讲述提示：强调“我把训练/评估变成一个按钮”，节省后续方法比较成本。
 
@@ -368,11 +368,11 @@ status: draft
 ## A1｜可复现实验命令（从文档直接摘）
 
 - 训练 tests 场景组：
-  - `python baselines/train_v2.py --scenario-group tests --total_timesteps 200000 --n_envs 4 --seed 42`
+  - `python algorithms/baseline/drl/train.py --scenario-group core --timesteps 200000 --n-envs 4 --seed 42`
 - 评估并保存结果：
-  - `python baselines/evaluate.py --model-dir results/... --scenario-group tests --save-results evaluation.yaml --render none`
+  - `python algorithms/baseline/drl/evaluate.py --model-dir algorithms/baseline/output/<output_run_dir> --scenario-group core --run-dir algorithms/baseline/result/<run_id> --render none`
 - 评估并渲染：
-  - `python baselines/evaluate.py --model-dir results/... --scenario-group tests --render pyvista --save-plots --save-screenshot`
+  - `python algorithms/baseline/drl/evaluate.py --model-dir algorithms/baseline/output/<output_run_dir> --scenario-group core --run-dir algorithms/baseline/result/<run_id> --render pyvista --save-plots --save-screenshot`
 
 ## A2｜建议的“论文主表”字段模板
 
@@ -390,4 +390,3 @@ status: draft
 - 观测：是否观测洋流（observe_current）
 - 奖励：tracking/obstacle/energy 的权重消融
 - 课程：课程学习 vs 单阶段训练
-

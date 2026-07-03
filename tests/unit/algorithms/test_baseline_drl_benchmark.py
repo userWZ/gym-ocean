@@ -22,7 +22,7 @@ def test_build_jobs_uses_scenario_major_order():
     jobs = build_jobs(
         ["ppo", "sac"],
         ["path_following/default", "target_tracking/default"],
-        seed=42,
+        seeds=[42],
         timesteps=100,
     )
 

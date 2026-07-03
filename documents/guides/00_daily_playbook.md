@@ -2,7 +2,7 @@
 title: 日常训练操作卡（只看这个就够）
 version: 1.1.0
 created: 2026-07-02
-updated: 2026-07-02
+updated: 2026-07-04
 author: Wang Zihao
 status: published
 ---
@@ -61,7 +61,7 @@ tensorboard --logdir algorithms/baseline/output
 
 # ⑤ 评估 + 多 seed 聚合（看 mean±std，别看单个 best seed）
 python algorithms/baseline/drl/evaluate.py --model algorithms/baseline/output/ppo_path_s1/best_model.zip \
-  --scenario path_following/default --n-episodes 20 --output-dir algorithms/baseline/result/ppo_path_s1
+  --scenario path_following/default --n-episodes 20 --run-dir algorithms/baseline/result/ppo_path_s1
 python algorithms/baseline/drl/aggregate_seeds.py \
   --glob 'algorithms/baseline/result/ppo_path_s*' --label ppo_path_following
 ```

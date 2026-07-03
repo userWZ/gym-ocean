@@ -2,7 +2,7 @@
 title: 组会汇报PPT文案内容（逐页版）
 version: 1.0.0
 created: 2025-12-24
-updated: 2025-12-24
+updated: 2026-07-04
 author: 王子豪
 status: draft
 ---
@@ -482,7 +482,7 @@ Master
 
 **产物**
 ```
-results/ 与 evaluation_plots* 形成固定结构
+output/、result/<run_id>/ 与 result/<run_id>/evaluations/media/ 形成固定结构
 便于复现实验
 ```
 
@@ -794,27 +794,28 @@ PPO vs PPO-Lagrangian
 
 **训练 tests 场景组**
 ```bash
-python baselines/train_v2.py \
-    --scenario-group tests \
-    --total_timesteps 200000 \
-    --n_envs 4 \
+python algorithms/baseline/drl/train.py \
+    --scenario-group core \
+    --timesteps 200000 \
+    --n-envs 4 \
     --seed 42
 ```
 
 **评估并保存结果**
 ```bash
-python baselines/evaluate.py \
-    --model-dir results/... \
-    --scenario-group tests \
-    --save-results evaluation.yaml \
+python algorithms/baseline/drl/evaluate.py \
+    --model-dir algorithms/baseline/output/<output_run_dir> \
+    --scenario-group core \
+    --run-dir algorithms/baseline/result/<run_id> \
     --render none
 ```
 
 **评估并渲染**
 ```bash
-python baselines/evaluate.py \
-    --model-dir results/... \
-    --scenario-group tests \
+python algorithms/baseline/drl/evaluate.py \
+    --model-dir algorithms/baseline/output/<output_run_dir> \
+    --scenario-group core \
+    --run-dir algorithms/baseline/result/<run_id> \
     --render pyvista \
     --save-plots \
     --save-screenshot
@@ -852,4 +853,3 @@ python baselines/evaluate.py \
 
 **课程**
 - 课程学习 vs 单阶段训练
-

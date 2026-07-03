@@ -1,0 +1,132 @@
+run_id: waypoint_nav_self_iteration_20260704
+task: waypoint_nav
+method: baseline
+created: 2026-07-04
+time_budget_hours: 10
+
+objective: >
+  Use all available remote GPU resources to obtain a usable DRL controller for
+  waypoint navigation. Start from the known usable easy preset, focus adaptive
+  reward search on trainability/medium, and only escalate to hard after a
+  medium candidate is confirmed.
+
+skills:
+  - env-validation
+  - auv-reward-shaping
+  - training-setup
+  - experiment-execution
+  - training-monitor
+  - experiment-evidence
+  - artifact-layout
+
+stop_criteria:
+  mean_success_rate: 0.8
+  min_seeds: 3
+  eval_episodes_per_seed: 20
+  required_evidence:
+    - VecNormalize loaded for evaluation when training used normalize_obs.
+    - success_source recorded from environment info, not inferred from reward.
+    - reward_terms_summary present in evaluation evidence.
+    - seeds_summary.json uses all completed seeds, not best-seed cherry-pick.
+
+write_policy:
+  allowed:
+    - gym_ocean/config/waypoint_nav/trainability/*reward*.yaml
+    - algorithms/baseline/drl/waypoint_nav_self_iteration.py
+    - documents/experiments/2026-07-04_waypoint_nav_self_iteration.yaml
+    - documents/experiments/2026-07-04_waypoint_nav_self_iteration.md
+  needs_explicit_user_alignment:
+    - gym_ocean/envs/waypoint_nav/rewards.py
+    - gym_ocean/envs/waypoint_nav/env.py
+  prohibited:
+    - success threshold changes
+    - termination truth changes
+    - evaluator success logic changes
+    - wrapper-order changes to make old results look better
+    - backward-compatibility shims for old result layouts
+
+batches:
+  sanity_easy:
+    purpose: >
+      Reconfirm the known easy usable baseline with the current train/eval
+      layout before spending long budget.
+    host: 2080ti
+    gpus: [0]
+    run_id: waypoint_nav_selfiter_sanity_easy_20260704
+    scenarios:
+      - waypoint_nav/trainability/easy
+    algorithms: [ppo]
+    seeds: [1]
+    timesteps: 50000
+    eval_episodes: 20
+    n_envs:
+      ppo: 4
+      sac: 1
+
+  medium_reward_search:
+    purpose: >
+      Parallel single-seed pilot across baseline medium and three reward-only
+      variants. This is the adaptive reward-shaping search batch.
+    host: ouc-server
+    gpus: [0, 1, 2]
+    run_id: waypoint_nav_selfiter_medium_reward_search_20260704
+    scenarios:
+      - waypoint_nav/trainability/medium
+      - waypoint_nav/trainability/medium_reward_terminal_v1
+      - waypoint_nav/trainability/medium_reward_dense_v1
+      - waypoint_nav/trainability/medium_reward_fast_v1
+    algorithms: [ppo, sac]
+    seeds: [1]
+    timesteps: 300000
+    eval_episodes: 20
+    n_envs:
+      ppo: 8
+      sac: 1
+
+  ppo_medium_long_probe:
+    purpose: >
+      Use the strongest single GPU for a longer PPO probe on baseline medium
+      while ouc-server explores reward variants.
+    host: 5090
+    gpus: [0]
+    run_id: waypoint_nav_selfiter_medium_ppo_long_20260704
+    scenarios:
+      - waypoint_nav/trainability/medium
+    algorithms: [ppo]
+    seeds: [2]
+    timesteps: 800000
+    eval_episodes: 20
+    n_envs:
+      ppo: 16
+      sac: 1
+
+  confirmation_template:
+    purpose: >
+      After analyze selects a winner, rerun this template by replacing scenarios
+      and algorithms with the selected candidate. Keep only seed different.
+    host: ouc-server
+    gpus: [0, 1, 2]
+    run_id: waypoint_nav_selfiter_confirmation_<candidate>_20260704
+    scenarios:
+      - waypoint_nav/trainability/<winner>
+    algorithms: [<winner_algo>]
+    seeds: [1, 2, 3]
+    timesteps: 500000
+    eval_episodes: 20
+    n_envs:
+      ppo: 8
+      sac: 1
+
+decision_rules:
+  - If sanity_easy fails, inspect runtime/pipeline before reward changes.
+  - If medium_reward_search has a candidate with success_rate >= 0.8, run confirmation_template.
+  - If only weak success exists, inspect reward_terms_summary and launch a focused second reward batch.
+  - If all medium candidates have zero success, inspect termination distribution and reward_terms before touching env.py.
+  - Hard preset is not a 10-hour target until medium has a confirmed usable model.
+
+monitoring:
+  readonly: true
+  commands:
+    - python3 scripts/remote_gpu/remote_experiment.py status <host>
+    - python3 scripts/remote_gpu/remote_experiment.py tail <host> <remote_run_id>
+    - conda run -n auv python algorithms/baseline/drl/waypoint_nav_self_iteration.py analyze --run-dir algorithms/baseline/result/<run_id>

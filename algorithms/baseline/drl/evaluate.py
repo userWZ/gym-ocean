@@ -18,13 +18,21 @@ Usage:
     python algorithms/baseline/drl/evaluate.py --model results/.../best_model.zip --render matplotlib
 
     # 保存轨迹图
-    python algorithms/baseline/drl/evaluate.py --model results/.../best_model.zip --save-plots
+    python algorithms/baseline/drl/evaluate.py --model results/.../best_model.zip \
+        --scenario terrain_following/default --save-plots \
+        --run-dir algorithms/baseline/result/<run_id>
     
     # 保存 3D 截图
-    python algorithms/baseline/drl/evaluate.py --model results/.../best_model.zip --save-screenshot
+    python algorithms/baseline/drl/evaluate.py --model results/.../best_model.zip \
+        --scenario terrain_following/default --render pyvista --save-screenshot \
+        --run-dir algorithms/baseline/result/<run_id> \
+        --media-dir algorithms/baseline/result/<run_id>/evaluations/media
     
     # 录制 PyVista 3D 视频
-    python algorithms/baseline/drl/evaluate.py --model results/.../best_model.zip --save-video --video-fps 30
+    python algorithms/baseline/drl/evaluate.py --model results/.../best_model.zip \
+        --scenario terrain_following/default --render pyvista --save-video --video-fps 30 \
+        --run-dir algorithms/baseline/result/<run_id> \
+        --media-dir algorithms/baseline/result/<run_id>/evaluations/media
 """
 
 import argparse
@@ -125,6 +133,40 @@ def extract_episode_success(info: Dict) -> bool:
     return extract_episode_success_with_source(info)[0]
 
 
+def update_reward_term_totals(totals: Dict[str, float], reward_terms: Any) -> None:
+    """Accumulate numeric reward_terms exposed by Gym-Ocean info."""
+    if not isinstance(reward_terms, dict):
+        return
+    for name, value in reward_terms.items():
+        if isinstance(value, (int, float, np.integer, np.floating)):
+            totals[str(name)] = totals.get(str(name), 0.0) + float(value)
+
+
+def summarize_reward_terms(all_results: Dict[str, Dict]) -> Dict[str, Dict[str, Dict[str, float]]]:
+    """Aggregate per-episode reward term totals for quick reward-shaping diagnosis."""
+    summary: Dict[str, Dict[str, Dict[str, float]]] = {}
+    for scenario, result in all_results.items():
+        values_by_term: Dict[str, List[float]] = {}
+        for episode in result.get("episodes", []):
+            terms = episode.get("reward_terms") or {}
+            if not isinstance(terms, dict):
+                continue
+            for name, value in terms.items():
+                if isinstance(value, (int, float, np.integer, np.floating)):
+                    values_by_term.setdefault(str(name), []).append(float(value))
+        if values_by_term:
+            summary[scenario] = {
+                name: {
+                    "mean": float(np.mean(values)),
+                    "std": float(np.std(values)),
+                    "min": float(np.min(values)),
+                    "max": float(np.max(values)),
+                }
+                for name, values in values_by_term.items()
+            }
+    return summary
+
+
 def evaluate_model(
     model,
     scenario: str,
@@ -135,7 +177,7 @@ def evaluate_model(
     save_screenshot: bool = False,
     save_video: bool = False,
     video_fps: int = 30,
-    output_dir: Optional[str] = None,
+    media_dir: Optional[str] = None,
     vec_normalize_path: Optional[str] = None,
 ):
     """
@@ -151,7 +193,7 @@ def evaluate_model(
         save_screenshot: 是否保存 3D 截图
         save_video: 是否录制 PyVista 3D 视频
         video_fps: 视频帧率 (默认: 30)
-        output_dir: 输出目录
+        media_dir: 图片/视频保存目录
     """
     # 确定环境渲染模式
     # 注意：matplotlib 渲染使用 AUVVisualizer，不需要设置环境渲染模式
@@ -196,8 +238,8 @@ def evaluate_model(
     successes = 0
 
     # 准备输出目录
-    if (save_plots or save_screenshot or save_video) and output_dir:
-        output_path = Path(output_dir)
+    if (save_plots or save_screenshot or save_video) and media_dir:
+        output_path = Path(media_dir)
         output_path.mkdir(parents=True, exist_ok=True)
 
     # 创建 PyVista 渲染器（用于视频录制）
@@ -218,17 +260,18 @@ def evaluate_model(
 
         episode_reward = 0
         episode_length = 0
+        episode_reward_terms: Dict[str, float] = {}
         done = False
 
         # 保存初始状态（第一个episode）
-        if episode == 0 and save_plots and output_dir:
+        if episode == 0 and save_plots and media_dir:
             scenario_name = scenario.replace("/", "_")
             initial_path = output_path / f"{scenario_name}_initial_state.png"
             viz.plot_initial_state(env, save_path=str(initial_path))
             print(f"  保存初始状态: {initial_path.name}")
 
         # 启动视频录制
-        if save_video and pyvista_renderer and output_dir:
+        if save_video and pyvista_renderer and media_dir:
             scenario_name = scenario.replace("/", "_")
             video_path = output_path / f"{scenario_name}_episode_{episode + 1}.mp4"
             pyvista_renderer.reset()
@@ -259,6 +302,7 @@ def evaluate_model(
 
             episode_reward += reward
             episode_length += 1
+            update_reward_term_totals(episode_reward_terms, info.get("reward_terms", {}))
             done = terminated or truncated
         print(f"Episode {episode + 1} done after {step} steps")
         # 停止视频录制
@@ -287,6 +331,7 @@ def evaluate_model(
             "length": int(episode_length),
             "success": bool(is_success),
             "success_source": success_source,
+            "reward_terms": json_safe(episode_reward_terms),
             "termination_reason": termination_reason,
             "termination_details": json_safe(termination_details),
             "truncated_or_terminated": bool(done),
@@ -298,7 +343,7 @@ def evaluate_model(
         # 保存回放结果图（每个episode）
         success_str = "success" if is_success else "failed"
 
-        if save_plots and output_dir:
+        if save_plots and media_dir:
             scenario_name = scenario.replace("/", "_")
             episode_dir = output_path / f"{scenario_name}_episode_{episode + 1}"
             episode_dir.mkdir(exist_ok=True)
@@ -311,7 +356,7 @@ def evaluate_model(
             )
 
         # 保存 3D 截图（最后一帧）
-        if save_screenshot and output_dir and render_mode == "pyvista":
+        if save_screenshot and media_dir and render_mode == "pyvista":
             scenario_name = scenario.replace("/", "_")
             screenshot_path = output_path / f"{scenario_name}_ep{episode + 1}_3d.png"
             try:
@@ -381,7 +426,8 @@ def main():
       --render pyvista \\
       --save-plots \\
       --save-screenshot \\
-      --save-results evaluation.yaml
+      --run-dir algorithms/baseline/result/<run_id> \\
+      --media-dir algorithms/baseline/result/<run_id>/evaluations/media
         """,
     )
     parser.add_argument("--model", type=str, help="模型文件路径 (.zip)")
@@ -397,7 +443,6 @@ def main():
         "--n-episodes", type=int, default=10, help="每个场景评估的episode数 (默认: 10)"
     )
     parser.add_argument("--seed", type=int, default=42, help="随机种子 (默认: 42)")
-    parser.add_argument("--save-results", type=str, help="保存结果到YAML文件")
     parser.add_argument(
         "--render",
         type=str,
@@ -412,10 +457,16 @@ def main():
     parser.add_argument("--save-video", action="store_true", help="录制 PyVista 3D 视频 (MP4)")
     parser.add_argument("--video-fps", type=int, default=30, help="视频帧率 (默认: 30)")
     parser.add_argument(
-        "--output-dir",
+        "--run-dir",
         type=str,
         default=None,
-        help="图像/视频保存目录 (默认: 模型目录下的 evaluation_plots)",
+        help="标准 run 根目录；evaluation.yaml/json、episodes.tsv 和 metrics/results_summary.json 写到这里",
+    )
+    parser.add_argument(
+        "--media-dir",
+        type=str,
+        default=None,
+        help="图片/视频保存目录 (默认: <run-dir>/evaluations/media)",
     )
     parser.add_argument(
         "--vec-normalize-path",
@@ -514,17 +565,18 @@ def main():
         parser.print_help()
         return
 
-    # 确定输出目录：如果未指定，则在模型目录下创建 evaluation_plots
-    if args.output_dir is None:
+    # 确定标准 run 根目录。
+    if args.run_dir:
+        run_dir = Path(args.run_dir)
+    else:
         if args.scenario:
             scenario_path = Path(args.scenario)
-            output_dir = str(RESULT_ROOT / scenario_path.parent / model_path.parent.name)
+            run_dir = RESULT_ROOT / scenario_path.parent / model_path.parent.name
         else:
-            output_dir = str(
-                RESULT_ROOT / (args.scenario_group or "custom") / model_path.parent.name
-            )
-    else:
-        output_dir = args.output_dir
+            run_dir = RESULT_ROOT / (args.scenario_group or "custom") / model_path.parent.name
+
+    media_dir = Path(args.media_dir) if args.media_dir else run_dir / "evaluations" / "media"
+    media_output_dir = str(media_dir) if (args.save_plots or args.save_screenshot or args.save_video) else None
 
     # 评估
     print("=" * 70)
@@ -532,8 +584,9 @@ def main():
     print(f"每场景 {args.n_episodes} 个episode")
     if render_mode:
         print(f"渲染模式: {render_mode}")
+    print(f"Run 目录: {run_dir}/")
     if args.save_plots or args.save_screenshot or args.save_video:
-        print(f"输出目录: {output_dir}/")
+        print(f"媒体目录: {media_dir}/")
     if args.save_plots:
         print(f"  2D 轨迹图")
     if args.save_screenshot:
@@ -558,23 +611,10 @@ def main():
             save_screenshot=args.save_screenshot,
             save_video=args.save_video,
             video_fps=args.video_fps,
-            output_dir=output_dir,
+            media_dir=media_output_dir,
             vec_normalize_path=vec_normalize_path,
         )
 
-        # 移除详细数据用于显示
-        display_results = {
-            k: v
-            for k, v in results.items()
-            if k
-            not in [
-                "all_rewards",
-                "all_lengths",
-                "episodes",
-                "vec_normalize_path",
-                "vec_normalize_loaded",
-            ]
-        }
         all_results[scenario] = results
 
         print(f"\n  结果汇总:")
@@ -590,6 +630,7 @@ def main():
 
     mean_rewards = [r["mean_reward"] for r in all_results.values()]
     success_rates = [r["success_rate"] for r in all_results.values()]
+    reward_terms_summary = summarize_reward_terms(all_results)
 
     print(f"\n整体表现:")
     print(f"  平均奖励: {np.mean(mean_rewards):.2f} +/- {np.std(mean_rewards):.2f}")
@@ -609,10 +650,9 @@ def main():
         )
 
     # 保存结果
-    save_path = (
-        Path(args.save_results) if args.save_results else Path(output_dir) / "evaluation.yaml"
-    )
+    save_path = run_dir / "evaluation.yaml"
     if save_path:
+        run_dir.mkdir(parents=True, exist_ok=True)
         save_path.parent.mkdir(parents=True, exist_ok=True)
 
         # 准备保存数据（移除不可序列化的内容）
@@ -641,6 +681,7 @@ def main():
                 "std_reward": float(np.std(mean_rewards)),
                 "mean_success_rate": float(np.mean(success_rates)),
             },
+            "reward_terms_summary": reward_terms_summary,
             "episodes": {scenario: r["episodes"] for scenario, r in all_results.items()},
         }
 
@@ -670,9 +711,14 @@ def main():
                     ensure_ascii=False,
                     sort_keys=True,
                 )
+                row["reward_terms"] = json.dumps(
+                    json_safe(row.get("reward_terms", {})),
+                    ensure_ascii=False,
+                    sort_keys=True,
+                )
                 episode_rows.append(row)
 
-        episodes_path = save_path.parent / "episodes.tsv"
+        episodes_path = run_dir / "episodes.tsv"
         fieldnames = [
             "scenario",
             "episode",
@@ -681,6 +727,7 @@ def main():
             "length",
             "success",
             "success_source",
+            "reward_terms",
             "termination_reason",
             "termination_details",
             "truncated_or_terminated",
@@ -704,11 +751,12 @@ def main():
             "vec_normalize_loaded": save_data["vec_normalize_loaded"],
             "results": save_data["results"],
             "summary": save_data["summary"],
+            "reward_terms_summary": reward_terms_summary,
             "episode_evidence": str(episodes_path),
             "evaluation_yaml": str(save_path),
             "evaluation_json": str(json_path),
         }
-        metrics_dir = save_path.parent / "metrics"
+        metrics_dir = run_dir / "metrics"
         metrics_dir.mkdir(parents=True, exist_ok=True)
         metrics_summary_path = metrics_dir / "results_summary.json"
         with open(metrics_summary_path, "w", encoding="utf-8") as f:
@@ -722,17 +770,17 @@ def main():
             f.write("\n")
         print(f"Metrics summary 已保存到: {metrics_summary_path}")
 
-        evaluations_dir = save_path.parent / "evaluations"
-        if evaluations_dir.exists():
-            with open(evaluations_dir / "evaluation.json", "w", encoding="utf-8") as f:
-                json.dump(
-                    json_safe(save_data),
-                    f,
-                    ensure_ascii=False,
-                    indent=2,
-                    sort_keys=True,
-                )
-                f.write("\n")
+        evaluations_dir = run_dir / "evaluations"
+        evaluations_dir.mkdir(parents=True, exist_ok=True)
+        with open(evaluations_dir / "evaluation.json", "w", encoding="utf-8") as f:
+            json.dump(
+                json_safe(save_data),
+                f,
+                ensure_ascii=False,
+                indent=2,
+                sort_keys=True,
+            )
+            f.write("\n")
 
     print("=" * 70)
 

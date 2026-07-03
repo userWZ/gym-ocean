@@ -1193,14 +1193,16 @@ def train_single_scenario(
         print(f"tensorboard --logdir {log_dir}")
 
         # 评估命令
-        eval_output_dir = result_dir
+        eval_run_dir = result_dir
+        eval_media_dir = result_dir / "evaluations" / "media"
         print(f"\n# 评估模型（5个episode，保存图片）")
         print(f"python algorithms/baseline/drl/evaluate.py \\")
         print(f"    --model {results_dir}/best_model.zip \\")
         print(f"    --scenario {scenario} \\")
         print(f"    --n-episodes 5 \\")
         print(f"    --save-plots \\")
-        print(f"    --output-dir {eval_output_dir}")
+        print(f"    --run-dir {eval_run_dir} \\")
+        print(f"    --media-dir {eval_media_dir}")
 
         # 实时渲染评估命令
         print(f"\n# 评估模型（实时渲染）")
@@ -1318,13 +1320,15 @@ def train_scenario_group(
         if result["status"] == "success":
             model_path = result.get("model", "N/A")
             scenario_path = Path(scenario)
-            eval_output = f"evaluation_plots/{scenario_path.parent}_{scenario_path.name}"
+            eval_run_dir = RESULT_ROOT / scenario_path.parent / Path(model_path).parent.name
+            eval_media_dir = eval_run_dir / "evaluations" / "media"
             print(f"\n# 评估 {scenario}")
             print(f"python algorithms/baseline/drl/evaluate.py \\")
             print(f"    --model {model_path} \\")
             print(f"    --scenario {scenario} \\")
             print(f"    --n-episodes 5 --save-plots \\")
-            print(f"    --output-dir {eval_output}")
+            print(f"    --run-dir {eval_run_dir} \\")
+            print(f"    --media-dir {eval_media_dir}")
 
     print("-" * 70)
     print(f"{'='*70}\n")

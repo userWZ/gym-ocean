@@ -1,3 +1,12 @@
+---
+title: 训练系统升级 - 场景配置支持
+version: 1.0.0
+created: 2025-12-02
+updated: 2026-07-04
+author: Codex AI
+status: deprecated
+---
+
 # 训练系统升级 - 场景配置支持
 
 生成时间：2025-12-02
@@ -51,10 +60,10 @@ python baselines/train_v2.py --scenario-group curriculum
 - 生成评估报告（YAML格式）
 
 ```bash
-python baselines/evaluate_scenarios.py \
-    --model-dir results/path_following_tests_test_path_ppo_20231202/ \
-    --scenario-group tests \
-    --save-results evaluation.yaml
+python algorithms/baseline/drl/evaluate.py \
+    --model-dir algorithms/baseline/output/<output_run_dir> \
+    --scenario-group core \
+    --run-dir algorithms/baseline/result/<run_id>
 ```
 
 ---
@@ -199,10 +208,10 @@ for scenario in beginner intermediate proficient advanced expert; do
 done
 
 # 评估所有curriculum场景
-python baselines/evaluate_scenarios.py \
-    --model-dir results/path_following_curriculum_expert_ppo_*/ \
-    --scenario-group curriculum \
-    --save-results curriculum_evaluation.yaml
+python algorithms/baseline/drl/evaluate.py \
+    --model-dir algorithms/baseline/output/<output_run_dir> \
+    --scenario terrain_following/default \
+    --run-dir algorithms/baseline/result/<run_id>
 ```
 
 ---
@@ -295,10 +304,11 @@ tensorboard --logdir results/
 
 # 3. 评估
 for dir in results/path_following_tests_*ppo*; do
-    python baselines/evaluate_scenarios.py \
-        --model-dir "$dir" \
-        --scenario-group tests \
-        --save-results "$dir/evaluation.yaml"
+    run_id="$(basename "$dir")"
+    python algorithms/baseline/drl/evaluate.py \
+        --model-dir "algorithms/baseline/output/$run_id" \
+        --scenario-group core \
+        --run-dir "algorithms/baseline/result/$run_id"
 done
 
 # 4. 分析结果
@@ -399,4 +409,3 @@ print(f"Observation shape: {obs.shape}")
 4. 对比不同场景和超参数
 
 **开始验证吧！** 🚀
-

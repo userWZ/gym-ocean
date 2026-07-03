@@ -1,6 +1,6 @@
 task: waypoint_nav
 version: 1.0.0
-updated: 2026-06-29
+updated: 2026-07-04
 purpose: Paper-oriented environment configuration matrix for waypoint navigation.
 
 human_readable_index:
@@ -75,3 +75,20 @@ fixed_semantics:
     attitude_limit: task_default
     max_steps: varies_by_preset
   note: Reward and success semantics stay fixed unless a dedicated reward ablation is designed.
+
+reward_ablation_candidates:
+  medium_reward_terminal_v1:
+    scenario: waypoint_nav/trainability/medium_reward_terminal_v1
+    base_semantics: waypoint_nav/trainability/medium
+    changed_surface: reward_weights_and_reward_configs_only
+    hypothesis: Completion bonuses are too weak relative to dense shaping on medium.
+  medium_reward_dense_v1:
+    scenario: waypoint_nav/trainability/medium_reward_dense_v1
+    base_semantics: waypoint_nav/trainability/medium
+    changed_surface: reward_weights_and_reward_configs_only
+    hypothesis: Medium needs stronger continuous approach gradients before waypoint crossing.
+  medium_reward_fast_v1:
+    scenario: waypoint_nav/trainability/medium_reward_fast_v1
+    base_semantics: waypoint_nav/trainability/medium
+    changed_surface: reward_weights_and_reward_configs_only
+    hypothesis: Faster decisive approach may reduce timeout and improve waypoint completion.

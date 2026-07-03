@@ -121,7 +121,10 @@ python algorithms/baseline/drl/evaluate.py --model algorithms/baseline/output/..
 
 # 保存轨迹图和视频
 python algorithms/baseline/drl/evaluate.py --model algorithms/baseline/output/.../best_model.zip \
-    --save-plots --save-video --output-dir evaluation_output
+    --scenario terrain_following/default \
+    --save-plots --save-video \
+    --run-dir algorithms/baseline/result/<run_id> \
+    --media-dir algorithms/baseline/result/<run_id>/evaluations/media
 ```
 
 ## 场景组说明

@@ -25,7 +25,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from algorithms.baseline.drl.evaluate import evaluate_model  # noqa: E402
+from algorithms.baseline.drl.evaluate import (  # noqa: E402
+    evaluate_model,
+    json_safe,
+    summarize_reward_terms,
+)
 from algorithms.baseline.drl.train import ALGORITHMS, train_single_scenario  # noqa: E402
 
 DEFAULT_ALGOS = ["ppo", "sac", "td3", "ddpg"]
@@ -224,7 +228,7 @@ def result_dir_for_output(train_output_dir: str) -> Path:
 def write_json_file(path: Path, data: Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        json.dumps(json_safe(data), ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
 
@@ -255,6 +259,7 @@ def write_single_run_evaluation_artifacts(
         "length",
         "success",
         "success_source",
+        "reward_terms",
         "termination_reason",
         "termination_details",
         "truncated_or_terminated",
@@ -269,6 +274,11 @@ def write_single_run_evaluation_artifacts(
             row = dict(episode)
             row["termination_details"] = json.dumps(
                 row.get("termination_details", {}),
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+            row["reward_terms"] = json.dumps(
+                row.get("reward_terms", {}),
                 ensure_ascii=False,
                 sort_keys=True,
             )
@@ -296,6 +306,7 @@ def write_single_run_evaluation_artifacts(
             "std_reward": result_metrics["std_reward"],
             "mean_success_rate": result_metrics["success_rate"],
         },
+        "reward_terms_summary": summarize_reward_terms({scenario: eval_result}),
         "episode_evidence": str(episodes_path),
         "evaluation_json": str(eval_json_path),
     }
@@ -533,7 +544,6 @@ def run_job(
             n_episodes=eval_episodes,
             seed=seed + 10_000,
             render_mode=None,
-            output_dir=str(eval_dir),
             vec_normalize_path=vec_normalize_arg,
         )
         eval_dir.mkdir(parents=True, exist_ok=True)
@@ -757,9 +767,9 @@ def main() -> int:
             job,
             run_dir=run_dir,
             worker=args.job_index,
-            eval_episodes=args.eval_episodes,
-            onpolicy_n_envs=args.n_envs,
-            offpolicy_n_envs=args.offpolicy_n_envs,
+            eval_episodes=eval_episodes,
+            onpolicy_n_envs=n_envs,
+            offpolicy_n_envs=offpolicy_n_envs,
             progress_bar=args.progress_bar,
         )
         state["jobs"].append(result)

@@ -51,6 +51,7 @@ batches:
       Reconfirm the known easy usable baseline with the current train/eval
       layout before spending long budget.
     host: 2080ti
+    remote_python: /home/wzh/anaconda3/envs/auv/bin/python
     gpus: [0]
     run_id: waypoint_nav_selfiter_sanity_easy_20260704
     scenarios:
@@ -68,6 +69,7 @@ batches:
       Parallel single-seed pilot across baseline medium and three reward-only
       variants. This is the adaptive reward-shaping search batch.
     host: ouc-server
+    remote_python: /disk1/all_users_sed/yangwj/anaconda3/envs/auv/bin/python
     gpus: [0, 1, 2]
     run_id: waypoint_nav_selfiter_medium_reward_search_20260704
     scenarios:
@@ -88,6 +90,7 @@ batches:
       Use the strongest single GPU for a longer PPO probe on baseline medium
       while ouc-server explores reward variants.
     host: 5090
+    remote_python: /home/wzh/anaconda3/envs/auv/bin/python
     gpus: [0]
     run_id: waypoint_nav_selfiter_medium_ppo_long_20260704
     scenarios:
@@ -105,6 +108,7 @@ batches:
       After analyze selects a winner, rerun this template by replacing scenarios
       and algorithms with the selected candidate. Keep only seed different.
     host: ouc-server
+    remote_python: /disk1/all_users_sed/yangwj/anaconda3/envs/auv/bin/python
     gpus: [0, 1, 2]
     run_id: waypoint_nav_selfiter_confirmation_<candidate>_20260704
     scenarios:

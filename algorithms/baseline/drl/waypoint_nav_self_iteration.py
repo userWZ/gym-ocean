@@ -51,7 +51,12 @@ def get_batch(plan: Dict[str, Any], name: str) -> Dict[str, Any]:
     return batch
 
 
-def batch_run_command(batch: Dict[str, Any], *, job_index: Optional[int] = None) -> List[str]:
+def batch_run_command(
+    batch: Dict[str, Any],
+    *,
+    job_index: Optional[int] = None,
+    remote: bool = False,
+) -> List[str]:
     n_envs_value = batch.get("n_envs", {})
     if isinstance(n_envs_value, dict):
         ppo_n_envs = n_envs_value.get("ppo", 8)
@@ -60,13 +65,23 @@ def batch_run_command(batch: Dict[str, Any], *, job_index: Optional[int] = None)
         ppo_n_envs = n_envs_value
         sac_n_envs = batch.get("offpolicy_n_envs", 1)
 
-    command = [
-        "conda",
-        "run",
-        "-n",
-        "auv",
-        "python",
-        "algorithms/baseline/drl/run_drl_benchmark.py",
+    if remote:
+        command = [
+            str(batch["remote_python"]),
+            "algorithms/baseline/drl/run_drl_benchmark.py",
+        ]
+    else:
+        command = [
+            "conda",
+            "run",
+            "-n",
+            "auv",
+            "python",
+            "algorithms/baseline/drl/run_drl_benchmark.py",
+        ]
+
+    command.extend(
+        [
         "--run-id",
         str(batch["run_id"]),
         "--algos",
@@ -84,7 +99,8 @@ def batch_run_command(batch: Dict[str, Any], *, job_index: Optional[int] = None)
         "--offpolicy-n-envs",
         str(sac_n_envs),
         "--continue-on-error",
-    ]
+        ]
+    )
     if job_index is not None:
         command.extend(["--job-index", str(job_index), "--num-jobs", str(len(batch["gpus"]))])
     return command
@@ -111,7 +127,7 @@ def print_commands(plan: Dict[str, Any], batch_name: str) -> None:
     for index, gpu in enumerate(gpus):
         run_id = batch["run_id"]
         name = f"{run_id}_w{index}"
-        command = batch_run_command(batch, job_index=index)
+        command = batch_run_command(batch, job_index=index, remote=True)
         print(
             "python3 scripts/remote_gpu/remote_experiment.py submit "
             f"{host} --name {name} --sync --gpus {gpu} -- "

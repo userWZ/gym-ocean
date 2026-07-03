@@ -994,7 +994,7 @@ def train_single_scenario(
     scenario_path = Path(scenario)
     scenario_base = scenario_path.name  # 最后一级作为基础名称
     scenario_parent = scenario_path.parent  # 父目录路径保持层级结构
-    results_dir = OUTPUT_ROOT / scenario_parent / f"{scenario_base}_{algo}_{timestamp}"
+    results_dir = OUTPUT_ROOT / scenario_parent / f"{scenario_base}_{algo}_seed{seed}_{timestamp}"
     result_dir = RESULT_ROOT / scenario_parent / results_dir.name
     results_dir.mkdir(parents=True, exist_ok=True)
 

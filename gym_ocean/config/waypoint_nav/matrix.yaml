@@ -92,3 +92,8 @@ reward_ablation_candidates:
     base_semantics: waypoint_nav/trainability/medium
     changed_surface: reward_weights_and_reward_configs_only
     hypothesis: Faster decisive approach may reduce timeout and improve waypoint completion.
+  medium_reward_success_aligned_v2:
+    scenario: waypoint_nav/trainability/medium_reward_success_aligned_v2
+    base_semantics: waypoint_nav/trainability/medium
+    changed_surface: reward_weights_and_reward_configs_only
+    hypothesis: Align reward-best with success-best by making long non-completing episodes costly.

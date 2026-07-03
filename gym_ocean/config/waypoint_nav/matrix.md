@@ -19,6 +19,7 @@ python algorithms/baseline/drl/train.py --scenario waypoint_nav/trainability/med
 | medium_reward_terminal_v1 | `waypoint_nav/trainability/medium_reward_terminal_v1` | `trainability/medium_reward_terminal_v1.yaml` | reward_ablation | medium | 4 | reward_terminal | moderate | slope | three_medium_legs | none | vehicle_current | threshold_8m | medium 语义不变，只增强航点/终局奖励。 |
 | medium_reward_dense_v1 | `waypoint_nav/trainability/medium_reward_dense_v1` | `trainability/medium_reward_dense_v1.yaml` | reward_ablation | medium | 4 | reward_dense | moderate | slope | three_medium_legs | none | vehicle_current | threshold_8m | medium 语义不变，只增强连续接近/航向梯度。 |
 | medium_reward_fast_v1 | `waypoint_nav/trainability/medium_reward_fast_v1` | `trainability/medium_reward_fast_v1.yaml` | reward_ablation | medium | 4 | reward_speed | moderate | slope | three_medium_legs | none | vehicle_current | threshold_8m | medium 语义不变，只增强接近速度并保留稳定惩罚。 |
+| medium_reward_success_aligned_v2 | `waypoint_nav/trainability/medium_reward_success_aligned_v2` | `trainability/medium_reward_success_aligned_v2.yaml` | reward_ablation | medium | 4 | reward_success_aligned | moderate | slope | three_medium_legs | none | vehicle_current | threshold_8m | medium 语义不变，压低长 episode shaping 收益并强化完成奖励。 |
 | trainability_hard | `waypoint_nav/trainability/hard` | `trainability/hard.yaml` | trainability | hard | 9 | combined | rough | complex | four_long_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | 困难综合 benchmark，含地形、海流、动态障碍物和 FLS。 |
 | current_moderate | `waypoint_nav/robustness/current_moderate` | `robustness/current_moderate.yaml` | robustness | medium | 1 | current | moderate | flat | two_short_legs | none | vehicle_current | threshold_10m | 单轴测试：从 calm 到 moderate 的海流鲁棒性。 |
 | current_rough | `waypoint_nav/robustness/current_rough` | `robustness/current_rough.yaml` | robustness | hard | 2 | current | rough | flat | two_short_legs | none | vehicle_current | threshold_10m | 单轴测试：从 calm 到 rough 的海流鲁棒性。 |
@@ -32,7 +33,7 @@ python algorithms/baseline/drl/train.py --scenario waypoint_nav/trainability/med
 ## 使用建议
 
 - `trainability/*`：用于展示航点导航从 easy 到 hard 的可训练性阶梯。
-- `trainability/*reward*_v1`：只做 reward ablation，不改变 success / termination / task_config 语义。
+- `trainability/*reward*_v1` 和 `trainability/*reward*_v2`：只做 reward ablation，不改变 success / termination / task_config 语义。
 - `robustness/current_*`：用于海流单因素鲁棒性实验。
 - `robustness/terrain_slope`：用于地形扰动单因素实验。
 - `robustness/chain_long`：用于航点链长度和长距离导航实验。

@@ -46,8 +46,11 @@ status: draft
 ## 1. 证据三档 × 产物 × gate
 
 `train.py` 按 `--timesteps` 自动给 `RUN_CONTEXT.mode` 打标签(`daily_smoke` ≤1万 / `pilot` ≤10万 /
-`formal_candidate` 更长),且**每个 run 都写 daily+formal 全集文件**。人类语义的"证据三档"靠选择
-不同 verifier `--mode` 卡 gate,与 `RUN_CONTEXT.mode` 不同名:
+`formal_candidate` 更长)。`train.py` 只写**单 run 证据**(RUN_CONTEXT / METHOD_CONTEXT /
+ENV_DEPENDENCIES / TRAINING_CONTRACT / config 快照 / RUN_NOTE / commands.sh / metrics 占位);
+formal 才需要的 evaluated metrics、真实 env verdict、`seeds_summary.json` 分别由 `evaluate.py` /
+env-validation / `aggregate_seeds.py` 补齐。人类语义的"证据三档"靠选择不同 verifier `--mode` 卡
+gate,与 `RUN_CONTEXT.mode` 不同名:
 
 | 档 | 触发 | RUN_CONTEXT.mode | verifier gate | 由谁产出 |
 | --- | --- | --- | --- | --- |
@@ -61,9 +64,12 @@ heartbeat 只读监控用 `--mode automation`。
 **关键澄清**:
 
 - `RUN_CONTEXT.mode` 是工具按预算打的标签,verifier `--mode` 是人选的校验档,两者不同名。
-  **daily run 用 `--mode pilot` 校验**——train.py 写了全套文件,跑 quickrun 会因 mode 不符直接 FAIL。
-- **tier 决定 verifier 强制校验哪些,不决定工具写哪些**:daily run 不因存在 `TRAINING_CONTRACT.md`
-  就升级,也不因缺 `claims/` 就被 block。
+  **daily run 用 `--mode pilot` 校验**——train.py 写了单 run 证据(mode=daily_smoke/pilot),
+  跑 quickrun 会因 mode 不符直接 FAIL。
+- **tier 决定跑哪个 verifier gate**:daily 用 `--mode pilot`,train 的占位 env verdict 与
+  running 占位 metrics 只 WARN;formal 用 `--mode confirmation`,要求 `evaluate.py` 的
+  `results_summary`(status=evaluated)+ 非空 `evaluations/` + 真实 env verdict/id +
+  `seeds_summary.json` 且 `n_seeds>=3`。daily run 不因存在 `TRAINING_CONTRACT.md` 就自动升级。
 - `audit/` / `verified_results.jsonl` / `claims/` 只在 claim 档由工具生成。完整 schema 与追溯链见
   `.agents/skills/artifact-layout/`。
 

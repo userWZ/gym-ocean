@@ -42,8 +42,8 @@ tool_generated_artifacts:
 | 档 | 触发 | RUN_CONTEXT.mode | verifier gate | 校验要点 |
 | --- | --- | --- | --- | --- |
 | (极简探索,可选) | 不经 train.py 的裸 smoke | `exploratory_quickrun`(手写) | `--mode quickrun` | 只查 `RUN_CONTEXT.json`+`index.json`;禁止 verified_results/claims/automation |
-| **daily** | 本地 sanity、reward 迭代、单次调参 | `daily_smoke` / `pilot` | `--mode pilot` | train.py 写全套文件;`metrics/results_summary.json` 可占位 |
-| **formal** | 3 seed、远程长训、算法比较 | `formal_candidate` | `--mode confirmation` | 非占位 `metrics/results_summary.json` + 非空 `evaluations/` + `seeds_summary.json` |
+| **daily** | 本地 sanity、reward 迭代、单次调参 | `daily_smoke` / `pilot` | `--mode pilot` | train.py 写单 run 证据(不含 queue/automation);`results_summary.json` 为 running 占位、env verdict 占位只 WARN |
+| **formal** | 3 seed、远程长训、算法比较 | `formal_candidate` | `--mode confirmation` | `results_summary.json` status=evaluated + 非空 `evaluations/` + 真实 env verdict/id + `seeds_summary.json` 且 `n_seeds>=3` |
 | **claim** | 写论文 / 对外报数字 | `formal_candidate` | `--mode claim` | formal 全套 + `audit/EXPERIMENT_AUDIT.json` + 非空 `verified_results.jsonl` + `claims/CLAIMS_FROM_RESULTS.md` |
 | (监控) | heartbeat / cron 只读 | 任意 | `--mode automation` | `reports/AUTOMATION_STATE.json` schema 齐 + `consecutive_failures < 3` |
 
@@ -75,7 +75,7 @@ run_id
 ```text
 env-validation       → env_validation_id + verdict + rollout_checks/
   → training-setup   → 冻结 TRAINING_CONTRACT + config/ + 写 ENV_DEPENDENCIES.verdict
-  → experiment-execution → 跑训练/pilot/queue,train.py 产 RUN_CONTEXT/metrics/queue_state
+  → experiment-execution → 跑训练/pilot,train.py 产 RUN_CONTEXT/metrics/config(不写 queue/automation)
   → training-monitor → 只读读 log/metrics,追加 reports/TRAINING_MONITOR.md
   → experiment-evidence → 读 evaluations/+seeds_summary,产 audit/+verified_results+claims/
 ```

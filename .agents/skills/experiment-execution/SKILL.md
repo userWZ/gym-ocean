@@ -15,7 +15,7 @@ status: active
 scope: 远程 GPU 执行为 daily;pilot 搜索 / 队列 / heartbeat 监控为 formal 子能力
 tool_generated_artifacts:
   - ".remote_runs/<run> / status / tail : scripts/remote_gpu/remote_experiment.py"
-  - "RUN_CONTEXT / metrics / queue_state(运行时,可能在远程) : algorithms/baseline/drl/train.py"
+  - "RUN_CONTEXT / metrics / config 快照(运行时,可能在远程) : algorithms/baseline/drl/train.py"
 ```
 
 ## 目标
@@ -50,8 +50,9 @@ tool_generated_artifacts:
 
 - 使用条件:>5 个 job、多 seed/多配置 grid、baseline→candidate→ablation 阶段依赖、需要 OOM retry / overnight。
 - 状态机:`planned → pending → running → completed`,`failed_oom → pending/stuck`,`failed_other → stuck`。
-- 队列状态写 `queue_state/queue_state.json`;每 job 记录 scenario、algorithm_config、CLI 覆盖、seed、
-  预算、`env_validation_id`、expected outputs。细则见 `references/queue-and-automation.md`。
+- 多 job 队列由编排器(`run_drl_benchmark.py` / 远程编排)在 benchmark run 根写
+  `queue_manifest.yaml` + `queue_state_worker_<n>.json`;每 job 记录 scenario、algorithm_config、CLI 覆盖、seed、
+  预算、`env_validation_id`、expected outputs。单 seed `train.py` run 不写 per-run 队列。细则见 `references/queue-and-automation.md`。
 
 ## D. 只读 heartbeat 监控生命周期(原 experiment-automation-manager,formal)
 

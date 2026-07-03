@@ -20,8 +20,7 @@ schema 参考，缺失标准产物时优先修工具或重跑，不手工补账�
 
 需要补充人工说明时可参考：
 
-- `EXPERIMENT_PRESET_TEMPLATE.md` -> `EXPERIMENT_PRESET.md`
-- `RUN_NOTE_TEMPLATE.md` -> `RUN_NOTE.md`
+- `RUN_NOTE_TEMPLATE.md` -> `RUN_NOTE.md`（train.py 自动生成含 preset 要点;人工补充目标/keep-discard 时用）
 - `METRICS_TEMPLATE.json` -> `metrics.json`
 - `TRAINING_MONITOR_TEMPLATE.md` -> `reports/TRAINING_MONITOR.md`
 - `ANALYSIS_TEMPLATE.md` -> `ANALYSIS.md`
@@ -37,6 +36,7 @@ formal / gated 实验还应由工具生成或更新：
 - `RUN_CONTEXT.json`
 - `METHOD_CONTEXT.json`
 - `ENV_DEPENDENCIES.json`
-- `metrics/results_summary.json`
+- `metrics/results_summary.json`（evaluate.py，status=evaluated）
 - `evaluations/`
 - `reports/TRAINING_MONITOR.md`
+- `seeds_summary.json`（aggregate_seeds.py，confirmation/claim 需 n_seeds>=3）

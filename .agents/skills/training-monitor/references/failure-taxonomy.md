@@ -60,7 +60,7 @@ Action:
 | 缺当前 verifier mode 的必需 artifact（如 quickrun 缺 `RUN_CONTEXT.json`，pilot 缺 contract/queue/metrics） | `runtime` + `claim_integrity` | 任意 mode |
 | `ENV_DEPENDENCIES.json.validation_verdict ∈ {failed, exploratory_only}` 但 mode=confirmation/claim | `environment_definition` | confirmation, claim |
 | `metrics/results_summary.json.status ∈ {planned, pending, not_started}` 但 mode=confirmation/claim | `claim_integrity` | confirmation, claim |
-| 缺少 `EXPERIMENT_PRESET.md`、`commands.sh` 或 `config/` 快照但进入 pilot/confirmation/claim | `runtime` + `claim_integrity` | pilot, confirmation, claim |
+| 缺少 `RUN_NOTE.md`、`commands.sh` 或 `config/` 快照但进入 pilot/confirmation/claim | `runtime` + `claim_integrity` | pilot, confirmation, claim |
 | 环境 preset 含 PPO/SAC/seed/GPU/output/run_id 等训练字段 | `environment_definition` | 任意 |
 | 算法 config 重新定义 `env`、`task_config`、`rewards` 等环境语义 | `training` + `environment_definition` | 任意 |
 | `evaluations/` 为空但 mode=confirmation/claim | `claim_integrity` | confirmation, claim |

@@ -124,5 +124,5 @@ conda run -n auv python algorithms/baseline/drl/train.py \
 This pipeline smoke only verifies loading, wrappers, logging, saving, and NaN/crash behavior.
 Use remote pilot/full runs for learning curves or reward-shaping conclusions.
 
-Before remote execution, freeze config provenance in `EXPERIMENT_PRESET.md`, `commands.sh`,
+Before remote execution, freeze config provenance in `RUN_NOTE.md`, `commands.sh`,
 `metrics.json`, and `config/`.

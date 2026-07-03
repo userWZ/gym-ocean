@@ -91,35 +91,37 @@ sanity | smoke | pilot | seed3 | full | eval | ablation
 
 ```text
 algorithms/<method>/result/<run_id>/
-├── EXPERIMENT_PRESET.md
-├── RUN_NOTE.md
+├── RUN_NOTE.md             # run 摘要(含 preset 要点:total_timesteps/n_envs/seed + commands.sh 指针)
 ├── commands.sh
 ├── metrics.json
 ├── RUN_CONTEXT.json
 ├── METHOD_CONTEXT.json
-├── ENV_DEPENDENCIES.json
+├── ENV_DEPENDENCIES.json   # env_validation_id + validation_verdict + config_hashes
 ├── TRAINING_CONTRACT.md
-├── EXPERIMENT_PLAN.md
 ├── config/
 │   ├── algorithm.yaml
 │   ├── env_preset.yaml
 │   ├── resolved_env.yaml
 │   ├── cli_overrides.yaml
 │   └── config_sources.md
-├── queue_manifest.yaml
-├── queue_state/
-│   └── queue_state.json
 ├── remote_runs/
 ├── evaluations/            # evaluate.py episode evidence / summaries
 ├── metrics/
 │   └── results_summary.json
 ├── reports/
 │   ├── TRAINING_MONITOR.md
-│   └── AUTOMATION_STATE.json
+│   └── AUTOMATION_STATE.json   # 仅监控/automation 工具产出,train.py 不写(automation 档才检查)
+├── seeds_summary.json      # aggregate_seeds.py;confirmation/claim 必需(n_seeds>=3)
 ├── plots/                  # reward / success / loss / trajectory 图
 ├── index.json
-└── ANALYSIS.md             # 结果分析和下一步决策
+└── ANALYSIS.md             # 结果分析和下一步决策(可选,人写)
 ```
+
+其中 `train.py` 只产单 run 证据(不含 queue / automation);`evaluations/` + `results_summary`
+(status=evaluated) 由 `evaluate.py` 写;`seeds_summary.json` 由 `aggregate_seeds.py` 写;
+`AUTOMATION_STATE.json` 由监控工具写。per-run 不再产 `EXPERIMENT_PRESET.md` /
+`EXPERIMENT_PLAN.md` / `queue_manifest.yaml` / `queue_state/`(多 job 队列由
+`run_drl_benchmark.py` / 远程编排在 benchmark run 根自持)。
 
 daily 档至少保留（人类摘要，呼应硬规则）：
 
@@ -237,12 +239,14 @@ python3 scripts/remote_gpu/remote_experiment.py submit <host> \
 - 正式比较默认 3 seeds。
 - 不为了让结果好看而改 evaluator、success 阈值或 wrapper 顺序；如果确实要改，先把它作为环境定义变更记录。
 
-## 7. 实验预设模板
+## 7. 实验计划与分析模板（可选，人写）
 
-保存为：
+`train.py` 会自动把 preset 要点(total_timesteps / n_envs / seed + `commands.sh` 指针)写进
+`RUN_NOTE.md`,不需要人再手写 preset 文件。需要更完整的目标 / 假设 / keep-discard 记录时,
+把下面模板写入该 run 的分析文档(不覆盖自动生成的 `RUN_NOTE.md`)：
 
 ```text
-algorithms/<method>/result/<run_id>/EXPERIMENT_PRESET.md
+algorithms/<method>/result/<run_id>/ANALYSIS.md
 ```
 
 模板：
@@ -496,8 +500,12 @@ conda run -n auv python algorithms/baseline/drl/evaluate.py \
   --scenario <scenario> \
   --n-episodes 10 \
   --save-plots \
-  --output-dir algorithms/<method>/result/<run_id>/evaluations
+  --output-dir algorithms/<method>/result/<run_id>
 ```
+
+`--output-dir` 必须是 run 根目录(`result/<run_id>`),不要带 `/evaluations` 后缀:
+`evaluate.py` 会在其下自动写 `metrics/results_summary.json` 与 `evaluations/evaluation.json`,
+formal gate 从 run 根目录的 `metrics/results_summary.json` 读评估指标;写进嵌套 `evaluations/` 会导致 gate 读不到。
 
 需要 3D 截图或视频时：
 

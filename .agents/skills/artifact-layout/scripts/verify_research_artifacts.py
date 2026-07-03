@@ -10,7 +10,10 @@
 - ``pilot``        pilot search 阶段：preset / commands / config snapshots / contract /
                    plan / queue / metrics / monitor 已就绪，但还不要求 verified_results 与
                    automation_state，避免误把 pilot 当 claim。
-- ``confirmation`` 在 pilot 基础上要求非占位 metrics 与 episode evidence。
+- ``confirmation`` 在 pilot 基础上要求：``metrics/results_summary.json`` 为 evaluate.py 产出
+                   （``status == 'evaluated'`` 且 results/summary 非空）、``evaluations/`` 非空、
+                   ``ENV_DEPENDENCIES.json`` 有真实 env-validation verdict + id（非 train 占位），
+                   以及 ``seeds_summary.json`` 且 ``n_seeds >= 3``（不能靠单/少 seed 下结论）。
 - ``claim``        在 confirmation 基础上额外要求 audit、``verified_results.jsonl`` 非空、
                    ``claims/CLAIMS_FROM_RESULTS.md`` 已写、audit verdict 非 FAIL/BLOCKED，
                    且 registry 记录可用 ``source_file`` + ``source_json_path`` 追溯到字段。
@@ -34,7 +37,6 @@ QUICKRUN_REQUIRED_FILES = [
 ]
 
 PILOT_REQUIRED_FILES = [
-    "EXPERIMENT_PRESET.md",
     "RUN_NOTE.md",
     "commands.sh",
     "metrics.json",
@@ -42,14 +44,11 @@ PILOT_REQUIRED_FILES = [
     "METHOD_CONTEXT.json",
     "ENV_DEPENDENCIES.json",
     "TRAINING_CONTRACT.md",
-    "EXPERIMENT_PLAN.md",
     "config/algorithm.yaml",
     "config/env_preset.yaml",
     "config/resolved_env.yaml",
     "config/cli_overrides.yaml",
     "config/config_sources.md",
-    "queue_manifest.yaml",
-    "queue_state/queue_state.json",
     "metrics/results_summary.json",
     "reports/TRAINING_MONITOR.md",
     "index.json",
@@ -57,14 +56,19 @@ PILOT_REQUIRED_FILES = [
 
 PILOT_REQUIRED_DIRS = [
     "config",
-    "queue_state",
     "remote_runs",
     "evaluations",
     "metrics",
     "reports",
 ]
 
-CONFIRMATION_EXTRA_FILES = []
+# confirmation/claim 才要求的多 seed 聚合产物。
+CONFIRMATION_EXTRA_FILES = [
+    "seeds_summary.json",
+]
+
+# 可靠结论所需最小 seed 数（与 AGENTS.md / aggregate_seeds.py 对齐）。
+MIN_SEEDS_FOR_CONCLUSION = 3
 
 CONFIRMATION_REQUIRED_DIRS = PILOT_REQUIRED_DIRS
 
@@ -290,15 +294,37 @@ def verify_env_dependencies(run_dir, mode, failures, warnings, details):
             "ENV_DEPENDENCIES.json missing keys: {}".format(",".join(missing))
         )
     verdict = env_data.get("validation_verdict")
+    env_val_id = env_data.get("env_validation_id")
     details["validation_verdict"] = verdict
-    if mode in ("confirmation", "claim") and verdict in ("failed", "exploratory_only"):
-        failures.append(
-            "validation_verdict={} cannot support mode={}".format(verdict, mode)
-        )
-    elif verdict in ("failed", "exploratory_only"):
-        warnings.append(
-            "validation_verdict={} limits results to exploratory use".format(verdict)
-        )
+    details["env_validation_id"] = env_val_id
+    blocking_verdicts = ("failed", "exploratory_only")
+    placeholder_verdicts = ("unverified_by_train_script", "unverified", "", None)
+    placeholder_ids = ("unverified", "", None)
+    if mode in ("confirmation", "claim"):
+        if verdict in blocking_verdicts:
+            failures.append(
+                "validation_verdict={} cannot support mode={}".format(verdict, mode)
+            )
+        elif verdict in placeholder_verdicts:
+            failures.append(
+                "validation_verdict={!r} is a train-script placeholder; mode={} requires a real "
+                "env-validation verdict (run env-validation skill first)".format(verdict, mode)
+            )
+        if env_val_id in placeholder_ids:
+            failures.append(
+                "env_validation_id={!r} is a placeholder; mode={} requires a real "
+                "env_validation_id".format(env_val_id, mode)
+            )
+    else:
+        if verdict in blocking_verdicts:
+            warnings.append(
+                "validation_verdict={} limits results to exploratory use".format(verdict)
+            )
+        elif verdict in placeholder_verdicts:
+            warnings.append(
+                "validation_verdict is a train-script placeholder; fine for pilot/daily, "
+                "must be upgraded before confirmation/claim"
+            )
 
 
 def verify_quickrun_constraints(run_dir, failures, warnings, details):
@@ -349,6 +375,9 @@ def verify_metrics_status(run_dir, mode, failures, warnings):
         return
     p = run_dir / "metrics" / "results_summary.json"
     if not p.exists():
+        failures.append(
+            "metrics/results_summary.json missing; run evaluate.py before {}".format(mode)
+        )
         return
     try:
         data = read_json(p)
@@ -356,13 +385,48 @@ def verify_metrics_status(run_dir, mode, failures, warnings):
         failures.append("metrics/results_summary.json invalid JSON: {}".format(exc))
         return
     status = data.get("status")
-    if status in ("planned", "pending", "not_started"):
+    if status != "evaluated":
         failures.append(
-            "metrics/results_summary.json is still status={}; cannot {}".format(status, mode)
+            "metrics/results_summary.json status={!r}; mode={} requires evaluate.py output "
+            "(status='evaluated'), a training-only stub cannot pass".format(status, mode)
+        )
+    if not data.get("results") and not data.get("summary"):
+        failures.append(
+            "metrics/results_summary.json has empty results/summary; episode evidence is "
+            "required for {}".format(mode)
         )
     evaluations_dir = run_dir / "evaluations"
     if evaluations_dir.is_dir() and not any(evaluations_dir.iterdir()):
         failures.append("evaluations/ is empty; episode evidence is required for {}".format(mode))
+
+
+def verify_seeds_summary(run_dir, mode, failures, warnings, details):
+    if mode not in ("confirmation", "claim"):
+        return
+    p = run_dir / "seeds_summary.json"
+    if not p.exists():
+        # 缺失已由 CONFIRMATION_EXTRA_FILES 的 check_files 报告，这里不重复。
+        return
+    try:
+        data = read_json(p)
+    except json.JSONDecodeError as exc:
+        failures.append("seeds_summary.json invalid JSON: {}".format(exc))
+        return
+    n_seeds = data.get("n_seeds")
+    details["n_seeds"] = n_seeds
+    insufficient = data.get("insufficient_seeds") is True or (
+        isinstance(n_seeds, int) and n_seeds < MIN_SEEDS_FOR_CONCLUSION
+    )
+    if insufficient:
+        failures.append(
+            "seeds_summary.json n_seeds={} < {}; single/insufficient seeds cannot support {}".format(
+                n_seeds, MIN_SEEDS_FOR_CONCLUSION, mode
+            )
+        )
+    if not data.get("overall"):
+        failures.append(
+            "seeds_summary.json has empty overall aggregation; run evaluate.py per seed first"
+        )
 
 
 def verify_audit_for_claim(run_dir, failures, warnings, details):
@@ -490,6 +554,7 @@ def verify(run_dir, mode):
         verify_not_quickrun_mode(run_dir, mode, failures, details)
         verify_env_dependencies(run_dir, mode, failures, warnings, details)
         verify_metrics_status(run_dir, mode, failures, warnings)
+        verify_seeds_summary(run_dir, mode, failures, warnings, details)
     elif mode == "claim":
         check_files(
             run_dir,
@@ -500,6 +565,7 @@ def verify(run_dir, mode):
         verify_not_quickrun_mode(run_dir, mode, failures, details)
         verify_env_dependencies(run_dir, mode, failures, warnings, details)
         verify_metrics_status(run_dir, mode, failures, warnings)
+        verify_seeds_summary(run_dir, mode, failures, warnings, details)
         verify_audit_for_claim(run_dir, failures, warnings, details)
         verify_verified_results(run_dir, failures, warnings, details)
     elif mode == "automation":

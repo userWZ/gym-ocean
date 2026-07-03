@@ -452,6 +452,9 @@ def render_run_note(
     algo: str,
     status: str,
     output_dir: Path,
+    total_timesteps: Optional[int] = None,
+    n_envs: Optional[int] = None,
+    seed: Optional[int] = None,
     best_model_path: Optional[Path] = None,
     final_model_path: Optional[Path] = None,
     vecnormalize_summary: Optional[Dict[str, Any]] = None,
@@ -465,6 +468,13 @@ def render_run_note(
         f"- algorithm: `{algo}`",
         f"- output_dir: `{output_dir}`",
     ]
+    if total_timesteps is not None:
+        lines.append(f"- total_timesteps: `{total_timesteps}`")
+    if n_envs is not None:
+        lines.append(f"- n_envs: `{n_envs}`")
+    if seed is not None:
+        lines.append(f"- seed: `{seed}`")
+    lines.append("- command: 见 `commands.sh`")
     if best_model_path:
         lines.append(f"- best_model: `{best_model_path}`")
     if final_model_path:
@@ -508,6 +518,7 @@ def initialize_run_artifacts(
     pretrained_lr: Optional[float],
     progress_bar: bool,
     vec_contract: Dict[str, Any],
+    env_validation_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Create the current run layout and initial gate artifacts."""
     run_id = output_dir.name
@@ -515,7 +526,6 @@ def initialize_run_artifacts(
     result_dir.mkdir(parents=True, exist_ok=True)
     for subdir in (
         "config",
-        "queue_state",
         "remote_runs",
         "evaluations",
         "metrics",
@@ -661,10 +671,17 @@ def initialize_run_artifacts(
 
     env_dependencies = {
         "scenario": scenario,
-        "env_preset_path": str(env_preset_path) if env_preset_path else None,
-        "env_preset_sha256": sha256_file(env_preset_path),
-        "resolved_env_snapshot": str(resolved_env_path),
+        "env_validation_id": env_validation_id or "unverified",
         "validation_verdict": "unverified_by_train_script",
+        "env_preset_path": str(env_preset_path) if env_preset_path else None,
+        "resolved_env_snapshot": str(resolved_env_path),
+        "config_hashes": {
+            "env_preset": sha256_file(env_preset_path),
+            "env_preset_snapshot": sha256_file(env_preset_snapshot_path),
+            "resolved_env_snapshot": sha256_file(resolved_env_path),
+            "algorithm_snapshot": sha256_file(algorithm_snapshot_path),
+            "cli_overrides": sha256_file(cli_overrides_path),
+        },
         "success_info_sources": [
             "termination.success",
             "episode_summary.success",
@@ -681,64 +698,8 @@ def initialize_run_artifacts(
         ),
     )
     write_text(
-        result_dir / "EXPERIMENT_PRESET.md",
-        f"""# Experiment Preset
-
-- run_id: `{run_id}`
-- mode: `{run_mode}`
-- scenario: `{scenario}`
-- algorithm: `{algo}`
-- total_timesteps: `{total_timesteps}`
-- n_envs: `{n_envs}`
-- seed: `{seed}`
-
-## Command
-
-```bash
-{command}
-```
-""",
-    )
-    write_text(
-        result_dir / "EXPERIMENT_PLAN.md",
-        f"""# Experiment Plan
-
-1. Create training/eval VecEnv with Monitor.
-2. Apply VecNormalize according to `config/algorithm.yaml`.
-3. Save best model and matching VecNormalize statistics during EvalCallback.
-4. Save final model and final VecNormalize statistics at training end.
-5. Evaluate with `evaluate.py` to produce success source and episode evidence.
-""",
-    )
-    write_text(
         result_dir / "commands.sh",
         f"#!/usr/bin/env bash\nset -euo pipefail\n\n{command}\n",
-    )
-
-    queue_manifest = {
-        "run_id": run_id,
-        "status": "running",
-        "orchestration": "single_seed_local_or_remote",
-        "jobs": [
-            {
-                "job_id": f"{run_id}_seed{seed}",
-                "scenario": scenario,
-                "algorithm": algo,
-                "seed": seed,
-                "command": command,
-                "status": "running",
-            }
-        ],
-    }
-    write_yaml(result_dir / "queue_manifest.yaml", queue_manifest)
-    write_json(
-        result_dir / "queue_state" / "queue_state.json",
-        {
-            "run_id": run_id,
-            "status": "running",
-            "updated_at": created_at,
-            "jobs": queue_manifest["jobs"],
-        },
     )
 
     metrics = {
@@ -769,18 +730,18 @@ def initialize_run_artifacts(
         result_dir / "reports" / "TRAINING_MONITOR.md",
         f"# Training Monitor\n\n- status: `running`\n- created_at: `{created_at}`\n",
     )
-    write_json(
-        result_dir / "reports" / "AUTOMATION_STATE.json",
-        {
-            "run_id": run_id,
-            "status": "running",
-            "heartbeat_at": created_at,
-            "decision": "CONTINUE",
-        },
-    )
     write_text(
         result_dir / "RUN_NOTE.md",
-        render_run_note(run_id, scenario, algo, "running", output_dir),
+        render_run_note(
+            run_id,
+            scenario,
+            algo,
+            "running",
+            output_dir,
+            total_timesteps=total_timesteps,
+            n_envs=n_envs,
+            seed=seed,
+        ),
     )
 
     index = {
@@ -795,8 +756,6 @@ def initialize_run_artifacts(
             "metrics": "metrics.json",
             "results_summary": "metrics/results_summary.json",
             "monitor": "reports/TRAINING_MONITOR.md",
-            "queue_manifest": "queue_manifest.yaml",
-            "queue_state": "queue_state/queue_state.json",
             "config_sources": "config/config_sources.md",
         },
     }
@@ -891,12 +850,6 @@ def update_run_artifacts_after_training(
         },
     )
 
-    queue_state = read_json(result_dir / "queue_state" / "queue_state.json")
-    for job in queue_state.get("jobs", []):
-        job["status"] = status
-    queue_state.update({"status": status, "updated_at": updated_at})
-    write_json(result_dir / "queue_state" / "queue_state.json", queue_state)
-
     write_text(
         result_dir / "reports" / "TRAINING_MONITOR.md",
         f"""# Training Monitor
@@ -909,16 +862,6 @@ def update_run_artifacts_after_training(
 - vec_normalize_best_stats_aligned: `{vecnormalize_summary["best_stats_aligned"]}`
 """,
     )
-    write_json(
-        result_dir / "reports" / "AUTOMATION_STATE.json",
-        {
-            "run_id": run_id,
-            "status": status,
-            "heartbeat_at": updated_at,
-            "decision": "COMPLETED" if not interrupted else "INSPECT",
-            "vec_normalize_gate": vecnormalize_summary,
-        },
-    )
     write_text(
         result_dir / "RUN_NOTE.md",
         render_run_note(
@@ -927,6 +870,9 @@ def update_run_artifacts_after_training(
             algo,
             status,
             output_dir,
+            total_timesteps=total_timesteps,
+            n_envs=n_envs,
+            seed=seed,
             best_model_path=best_model_path,
             final_model_path=final_model_path,
             vecnormalize_summary=vecnormalize_summary,
@@ -1007,6 +953,7 @@ def train_single_scenario(
     config: Optional[Dict] = None,
     config_path: Optional[str] = None,
     pretrained_lr: Optional[float] = None,
+    env_validation_id: Optional[str] = None,
     verbose: bool = True,
     progress_bar: bool = False,
 ) -> tuple[str, str]:
@@ -1089,6 +1036,7 @@ def train_single_scenario(
         pretrained_lr=pretrained_lr,
         progress_bar=progress_bar,
         vec_contract=vec_contract,
+        env_validation_id=env_validation_id,
     )
 
     if verbose:
@@ -1446,6 +1394,12 @@ def main():
         "--n-envs", type=int, default=None, help="并行环境数量 (默认: config.n_envs 或 32)"
     )
     parser.add_argument("--seed", type=int, default=None, help="随机种子 (默认: config.seed 或 42)")
+    parser.add_argument(
+        "--env-validation-id",
+        type=str,
+        default=None,
+        help="env-validation skill 产出的环境验证 id;缺省写占位 'unverified'，正式档需真实 id",
+    )
 
     # 场景步数参数
     parser.add_argument(
@@ -1533,6 +1487,7 @@ def main():
             config_path=args.config,
             pretrained_lr=args.pretrained_lr,
             progress_bar=args.progress_bar,
+            env_validation_id=args.env_validation_id,
         )
 
 

@@ -50,32 +50,28 @@ analysis/env_validation/result/<env_validation_id>/
 
 ```text
 algorithms/<method>/result/<run_id>/
-├── EXPERIMENT_PRESET.md
-├── RUN_NOTE.md
-├── commands.sh
-├── metrics.json
+├── RUN_NOTE.md                  run 摘要:含 preset 要点(total_timesteps/n_envs/seed + commands.sh 指针)
+├── commands.sh                  真实执行命令
+├── metrics.json                 run 根快速索引
 ├── RUN_CONTEXT.json
 ├── METHOD_CONTEXT.json
-├── ENV_DEPENDENCIES.json
+├── ENV_DEPENDENCIES.json        env_validation_id + validation_verdict + config_hashes
 ├── TRAINING_CONTRACT.md
-├── EXPERIMENT_PLAN.md
 ├── config/
 │   ├── algorithm.yaml
 │   ├── env_preset.yaml
 │   ├── resolved_env.yaml
 │   ├── cli_overrides.yaml
 │   └── config_sources.md
-├── queue_manifest.yaml
-├── queue_state/
-│   └── queue_state.json
 ├── remote_runs/
-├── evaluations/
+├── evaluations/                 evaluate.py 每 episode 证据(confirmation+ 必需非空)
 ├── metrics/
-│   └── results_summary.json
+│   └── results_summary.json     evaluate.py 产出(status=evaluated);train 只写 running 占位
 ├── reports/
-│   ├── TRAINING_MONITOR.md
-│   └── AUTOMATION_STATE.json
-├── audit/
+│   ├── TRAINING_MONITOR.md      训练摘要;监控工具可追加
+│   └── AUTOMATION_STATE.json    仅监控/automation 工具产出,train.py 不写(automation 档才检查)
+├── seeds_summary.json           aggregate_seeds.py 产出;confirmation/claim 必需(n_seeds>=3)
+├── audit/                       experiment-evidence 产出(claim 档)
 │   ├── EXPERIMENT_AUDIT.md
 │   └── EXPERIMENT_AUDIT.json
 ├── claims/
@@ -83,6 +79,15 @@ algorithms/<method>/result/<run_id>/
 ├── verified_results.jsonl
 └── index.json
 ```
+
+其中 `train.py` 只写单 run 证据:`RUN_NOTE` / `commands.sh` / `metrics.json` /
+`RUN_CONTEXT` / `METHOD_CONTEXT` / `ENV_DEPENDENCIES` / `TRAINING_CONTRACT` / `config/` /
+`metrics/results_summary.json`(running 占位) / `reports/TRAINING_MONITOR.md`(占位) / `index.json`。
+`evaluations/`+`results_summary`(evaluated) 由 `evaluate.py` 写;`seeds_summary.json` 由
+`aggregate_seeds.py` 写(载体默认放代表性 seed 的 run 根);`reports/AUTOMATION_STATE.json` 由
+监控工具写;`audit/`+`verified_results.jsonl`+`claims/` 由 `experiment-evidence` 写。
+per-run 不再产 `EXPERIMENT_PRESET.md` / `EXPERIMENT_PLAN.md` / `queue_manifest.yaml` /
+`queue_state/`(单 seed 队列与 RUN_CONTEXT 冗余;多 job 队列由 `run_drl_benchmark.py` / 远程编排自持)。
 
 训练产物本体(model.zip、checkpoint、完整 TensorBoard、视频、长轨迹)写入:
 
@@ -96,7 +101,7 @@ algorithms/<method>/output/
 
 训练 run 的配置规则由 `experiment-config-contract.md` 维护。最小要求:
 
-- `EXPERIMENT_PRESET.md` 写清 scenario、matrix id、算法配置、CLI 覆盖、设备和通过标准。
+- `RUN_NOTE.md` 记录 run_id/status/scenario/algorithm、total_timesteps/n_envs/seed 与命令指针(`commands.sh`),取代旧的独立 `EXPERIMENT_PRESET.md`。
 - `commands.sh` 保留真实执行命令,包含 `--scenario`、算法 config、seed、timesteps、n_envs。
 - `metrics.json` 在 run 根目录给日常实验快速索引;`metrics/results_summary.json` 给
   pilot/confirmation/audit/claim gate 使用。
@@ -116,8 +121,8 @@ algorithms/<method>/output/
 | Mode | 最低门槛 | 用途 |
 | --- | --- | --- |
 | `quickrun` | `RUN_CONTEXT.json` + `index.json`,且 `RUN_CONTEXT.json.mode == "exploratory_quickrun"` | 探索性 pipeline smoke:看任务是否能 step、训练入口是否能跑、日志和产物是否能写。**不判断是否学会,不能写 verified_results,不能创建 automation,不能写 claim。** |
-| `pilot` | 上面 + `EXPERIMENT_PRESET.md` / `commands.sh` / `metrics.json` / `config/` snapshots / `METHOD_CONTEXT` / `ENV_DEPENDENCIES` / `TRAINING_CONTRACT.md` / `EXPERIMENT_PLAN.md` / `queue_manifest.yaml` / `queue_state/` / `metrics/results_summary.json` / `reports/TRAINING_MONITOR.md` + 必要目录 | autoresearch 风格短预算候选搜索。 |
-| `confirmation` | 上面 + 非占位 `metrics/results_summary.json` + `evaluations/` episode evidence(audit 在本档非必需,留到 claim 档强制) | 多 seed / full budget 正式验证;通过后再进入 audit。 |
+| `pilot` | 上面 + `RUN_NOTE.md` / `commands.sh` / `metrics.json` / `config/` snapshots / `METHOD_CONTEXT` / `ENV_DEPENDENCIES`(env_validation_id/verdict/config_hashes 键齐)/ `TRAINING_CONTRACT.md` / `metrics/results_summary.json` / `reports/TRAINING_MONITOR.md` + 必要目录。train 的占位 verdict 只 WARN 不 FAIL。 | autoresearch 风格短预算候选搜索。 |
+| `confirmation` | 上面 + `metrics/results_summary.json` 为 evaluate.py 产出(`status == "evaluated"` 且 results/summary 非空)+ `evaluations/` 非空 + `ENV_DEPENDENCIES` 为真实 env-validation verdict/id(非 train 占位)+ `seeds_summary.json` 且 `n_seeds >= 3`(不能靠单/少 seed 下结论) | 多 seed / full budget 正式验证;通过后再进入 audit。 |
 | `claim` | 上面 + `audit/EXPERIMENT_AUDIT.json` + `audit/EXPERIMENT_AUDIT.md`(WARN 级) + 非空 `verified_results.jsonl`(每条带 `source_json_path`/`env_validation_id`,且 JSONPath 可解析到 source_file 中的真实值并与 `value` 字段匹配)+ `claims/CLAIMS_FROM_RESULTS.md` + audit verdict 非 FAIL/BLOCKED | 写入论文 / 报告 / 组会 claim 的最终 verdict 入口。 |
 | `automation` | `RUN_CONTEXT.json` + `reports/AUTOMATION_STATE.json` + `reports/TRAINING_MONITOR.md` + `index.json`,且 `AUTOMATION_STATE.consecutive_failures < 3` | Codex heartbeat / cron 的只读健康检查。 |
 
@@ -138,6 +143,10 @@ Registry 字段规则由 `../../experiment-evidence/references/registry-contract
 跨 `env_validation_id` 比较规则由 `experiment-evidence` 处理。
 
 ## 5. `AUTOMATION_STATE.json` 字段 contract
+
+`reports/AUTOMATION_STATE.json` 由 heartbeat / cron 监控工具(experiment-execution 远程编排、
+training-monitor)产出,`train.py` **不写**它;只有 `--mode automation` 检查它。本地单机
+训练不产该文件属于正常。
 
 必需字段:
 
@@ -176,8 +185,8 @@ tensorboard/  events.out.tfevents*
 ## 7. 跨 worktree 同步规则
 
 应同步:`index.json` / `RUN_CONTEXT.json` / `ENV_DEPENDENCIES.json` /
-`EXPERIMENT_PRESET.md` / `RUN_NOTE.md` / `commands.sh` / `metrics.json` / `config/` /
-`metrics/results_summary.json` / `verified_results.jsonl` /
+`RUN_NOTE.md` / `commands.sh` / `metrics.json` / `config/` /
+`metrics/results_summary.json` / `seeds_summary.json` / `verified_results.jsonl` /
 `audit/EXPERIMENT_AUDIT.json` / `claims/CLAIMS_FROM_RESULTS.md`。
 
 不默认同步:`algorithms/*/output/` / `remote_runs/long_logs` / 大 checkpoint /

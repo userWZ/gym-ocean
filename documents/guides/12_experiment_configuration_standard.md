@@ -55,7 +55,7 @@ train.py 内置算法默认值
 ```
 
 命令行覆盖优先级最高，但也最容易丢失，因此必须记录到 `commands.sh` 和
-`EXPERIMENT_PRESET.md`。
+`config/cli_overrides.yaml`（train.py 自动快照）。
 
 ## 2. 固定目录
 
@@ -130,7 +130,7 @@ sac_seed3.yaml
 ```
 
 不要把日期、run_id 或个人备注写进可复用 preset 文件名。日期和本次目的属于
-`run_id`、`EXPERIMENT_PRESET.md` 和 `RUN_NOTE.md`。
+`run_id` 和 `RUN_NOTE.md`。
 
 ## 4. 修改准则
 
@@ -214,7 +214,7 @@ PPO 当前默认要求显式记录 `normalize_obs: true`，因为环境输出 ra
 
 ## 7. Run 级配置记录
 
-正式实验提交前，`EXPERIMENT_PRESET.md` 必须写清：
+正式实验提交前，run 的 `RUN_NOTE.md` + `config/` 快照必须覆盖：
 
 - `scenario / preset`：例如 `path_following/trainability/medium`。
 - `matrix id`：如果来自任务矩阵，记录 `gym_ocean/config/<task>/matrix.md` 表格中的 `ID`。
@@ -266,7 +266,7 @@ with out.open("w", encoding="utf-8") as fh:
 PY
 ```
 
-如果实验使用 dirty worktree，该 run 不能作为正式结果解释，除非 `EXPERIMENT_PRESET.md`
+如果实验使用 dirty worktree，该 run 不能作为正式结果解释，除非 `RUN_NOTE.md`
 明确列出 dirty 文件并说明它们不影响本次远程执行。
 
 ## 9. 验证规则

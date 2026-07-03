@@ -88,8 +88,8 @@ Mode selection cheat sheet (canonical definitions in `./artifact-layout.md` §3)
 For audit or claim review, pass raw artifact paths instead of executor summaries:
 
 - Good: `RUN_CONTEXT.json`, `ENV_DEPENDENCIES.json`, `TRAINING_CONTRACT.md`,
-  `EXPERIMENT_PRESET.md`, `commands.sh`, `config/`, `metrics/results_summary.json`,
-  `verified_results.jsonl`, logs, queue state.
+  `RUN_NOTE.md`, `commands.sh`, `config/`, `metrics/results_summary.json`,
+  `seeds_summary.json`, `verified_results.jsonl`, logs.
 - Avoid: "The run passed and SAC was best" without source file paths.
 
 If using a subagent prompt card, give it only the minimum task-local context and raw paths.

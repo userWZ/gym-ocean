@@ -27,7 +27,7 @@ evaluator、metric、环境定义或 claim。
 ## A. 运行时健康(原 runtime-watchdog)
 
 - `remote_experiment status`;tmux/session 是否存在;GPU util/memory 是否符合预期。
-- `run.log` 是否增长,尾部有无 Traceback/OOM;`queue_state/`、worker TSV、evaluation JSON 是否生成/增长。
+- `run.log` 是否增长,尾部有无 Traceback/OOM;多 job 队列/worker TSV、evaluation JSON 是否生成/增长。
 - 远程目录、权限、conda/PATH/PYTHONPATH 是否异常。
 - 连续 3 次 SSH/路径失败 → `INSPECT`/`STOP` 并建议暂停 automation,不静默重试。
 
@@ -35,7 +35,7 @@ evaluator、metric、环境定义或 claim。
 
 - reward curve、eval mean reward、success_rate、episode length、termination/collision rate。
 - policy/value/critic loss、entropy、learning rate;NaN/Inf、发散、长期 plateau。
-- scenario/算法 config/CLI 覆盖是否与 `EXPERIMENT_PRESET.md` / `config/` 快照一致。
+- scenario/算法 config/CLI 覆盖是否与 `RUN_NOTE.md` / `config/` 快照一致。
 - reward 高但 success_rate 为 0、TD3/DDPG 结果异常一致、train/eval wrapper 或 VecEnv 不一致 → 交 C 层。
 
 ## C. 评估一致性(原 rl-eval-auditor)

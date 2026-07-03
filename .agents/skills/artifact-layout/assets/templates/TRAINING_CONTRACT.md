@@ -63,25 +63,22 @@
 ## Gym-Ocean Paths
 - Training output: `algorithms/<method>/output/<run_id>/`
 - Result / audit output: `algorithms/<method>/result/<run_id>/`
-- Required result layout:
+- Required result layout (per-run by train.py/evaluate.py):
   - `RUN_CONTEXT.json`
-  - `EXPERIMENT_PRESET.md`
   - `RUN_NOTE.md`
   - `commands.sh`
   - `metrics.json`
   - `config/`
   - `METHOD_CONTEXT.json`
   - `ENV_DEPENDENCIES.json`
-  - `EXPERIMENT_PLAN.md`
-  - `queue_manifest.yaml`
-  - `queue_state/queue_state.json`
+  - `TRAINING_CONTRACT.md`
   - `metrics/results_summary.json`
   - `reports/TRAINING_MONITOR.md`
-  - `reports/AUTOMATION_STATE.json`
-  - `audit/`
-  - `claims/`
-  - `verified_results.jsonl`
+  - `evaluations/`
   - `index.json`
+- formal (confirmation+): `seeds_summary.json` (n_seeds>=3) + real env verdict/id
+- claim: `audit/`, `verified_results.jsonl`, `claims/`
+- monitor/automation tooling only (train.py does not write it): `reports/AUTOMATION_STATE.json`
 
 ## Claim Boundary
 Pilot results may suggest candidates only. Claims require confirmation, ablation, and audit.

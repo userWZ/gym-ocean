@@ -16,7 +16,9 @@ planned -> pending -> running -> completed
                  \-> failed_other -> stuck
 ```
 
-- 队列状态写 `queue_state/queue_state.json`(不写 run 根目录旧式 `queue_state.json`)。
+- 多 job 队列由编排器(`run_drl_benchmark.py` / 远程编排)写在 benchmark run 根:
+  `queue_manifest.yaml` + `queue_state_worker_<n>.json`。单 seed `train.py` run 不再写
+  per-run 队列(与 `RUN_CONTEXT` 冗余)。
 - 每 job 记录:`scenario`、`algorithm_config`、CLI 覆盖、seed、预算、`env_validation_id`
   或 inherited `ENV_DEPENDENCIES.json`、expected outputs(evaluation JSON、episode TSV、result summary)。
 - 多配置队列中环境变化必须引用不同 `gym_ocean/config/<task>/...` scenario;算法变化引用

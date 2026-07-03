@@ -95,14 +95,20 @@ def load_run_summary(run_dir: Path) -> Dict[str, Any]:
 
 
 def _extract_seed(raw: Dict[str, Any], run_dir: Path) -> Optional[int]:
+    context = _read_json(run_dir / "RUN_CONTEXT.json") or {}
+    if context.get("seed") is not None:
+        return int(context["seed"])
+    context_seeds = context.get("seeds")
+    if isinstance(context_seeds, list) and context_seeds:
+        return int(context_seeds[0])
+    seed_policy = context.get("seed_policy")
+    if isinstance(seed_policy, dict) and seed_policy.get("current_seed") is not None:
+        return int(seed_policy["current_seed"])
     if raw.get("seed") is not None:
         return int(raw["seed"])
     seeds = raw.get("seeds")
     if isinstance(seeds, list) and seeds:
         return int(seeds[0])
-    context = _read_json(run_dir / "RUN_CONTEXT.json") or {}
-    if context.get("seed") is not None:
-        return int(context["seed"])
     return None
 
 

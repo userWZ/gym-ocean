@@ -106,6 +106,41 @@ def test_load_run_summary_prefers_evaluated(tmp_path):
     assert summary["results"]["path_following"]["success_rate"] == 0.8
 
 
+def test_load_run_summary_uses_training_seed_from_run_context(tmp_path):
+    run_dir = tmp_path / "run_seed7"
+    (run_dir / "metrics").mkdir(parents=True)
+    (run_dir / "metrics" / "results_summary.json").write_text(
+        json.dumps(
+            {
+                "status": "evaluated",
+                "seed": 10007,
+                "results": {
+                    "path_following": {
+                        "success_rate": 0.8,
+                        "mean_reward": 15.0,
+                        "mean_length": 90.0,
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    (run_dir / "RUN_CONTEXT.json").write_text(
+        json.dumps(
+            {
+                "seeds": [7],
+                "seed_policy": {
+                    "current_seed": 7,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    summary = load_run_summary(run_dir)
+    assert summary["seed"] == 7
+
+
 def test_load_run_summary_rejects_training_only_metrics(tmp_path):
     run_dir = tmp_path / "run_seed7"
     run_dir.mkdir(parents=True)

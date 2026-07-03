@@ -1,4 +1,0 @@
-interface:
-  display_name: "Stable-Baselines3 Specialist"
-  short_description: "Tune and audit SB3 baseline configuration"
-  default_prompt: "Use $stable-baselines3-specialist to review this PPO, SAC, TD3, or DDPG setup for Gym-Ocean."

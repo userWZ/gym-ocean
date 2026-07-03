@@ -1,0 +1,4 @@
+interface:
+  display_name: "Environment Validation"
+  short_description: "Validate Gym-Ocean environments before treating training as evidence"
+  default_prompt: "Use $env-validation to check and validate this Gym-Ocean environment before training."

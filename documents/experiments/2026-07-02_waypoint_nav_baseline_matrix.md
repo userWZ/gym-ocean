@@ -17,7 +17,7 @@ documents/experiments/2026-07-02_waypoint_nav_baseline_matrix.yaml
 
 ## 使用的能力模块
 
-- Skill：`stable-baselines3-specialist`、`training-queue`、`remote-experiment-runner`
+- Skill：`training-setup`、`experiment-execution`
 - Role card：`training-design-agent` 负责矩阵与 SB3 配置口径，`remote-ops-agent` 负责远程队列提交和运行时监控
 
 ## Active Batch

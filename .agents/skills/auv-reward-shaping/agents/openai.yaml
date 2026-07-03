@@ -1,0 +1,4 @@
+interface:
+  display_name: "AUV Reward Shaping"
+  short_description: "Reward shaping intuition for Gym-Ocean AUV tasks"
+  default_prompt: "Use $auv-reward-shaping to design or debug the reward for this Gym-Ocean AUV task."

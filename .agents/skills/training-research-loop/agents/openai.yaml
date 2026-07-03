@@ -1,4 +1,0 @@
-interface:
-  display_name: "Training Research Loop"
-  short_description: "Orchestrate Gym-Ocean DRL research workflow"
-  default_prompt: "Use $training-research-loop to plan or execute a Gym-Ocean DRL research cycle from validation to claims."

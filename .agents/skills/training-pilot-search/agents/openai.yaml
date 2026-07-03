@@ -1,4 +1,0 @@
-interface:
-  display_name: "Training Pilot Search"
-  short_description: "Run short-budget DRL candidate searches"
-  default_prompt: "Use $training-pilot-search to run a contract-bounded short-budget search for better Gym-Ocean training settings."

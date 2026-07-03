@@ -1,4 +1,0 @@
-interface:
-  display_name: "Remote Experiment Runner"
-  short_description: "Submit and inspect Gym-Ocean GPU runs"
-  default_prompt: "Use $remote-experiment-runner to submit or inspect this Gym-Ocean training run on a remote GPU."

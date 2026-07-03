@@ -1,4 +1,0 @@
-interface:
-  display_name: "Environment Architect"
-  short_description: "Review Gym-Ocean task environment code"
-  default_prompt: "Use $env-architect to inspect and fix this Gym-Ocean task environment implementation."

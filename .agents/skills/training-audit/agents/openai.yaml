@@ -1,4 +1,0 @@
-interface:
-  display_name: "Training Audit"
-  short_description: "Audit training evidence before claims"
-  default_prompt: "Use $training-audit to audit this Gym-Ocean training result before writing any claim."

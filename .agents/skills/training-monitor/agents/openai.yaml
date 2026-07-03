@@ -1,4 +1,4 @@
 interface:
   display_name: "Training Monitor"
-  short_description: "Monitor Gym-Ocean training health and quality"
-  default_prompt: "Use $training-monitor to inspect this running Gym-Ocean training job and decide continue, wait, stop, or inspect."
+  short_description: "Read-only runtime/quality/eval/failure monitoring for Gym-Ocean training"
+  default_prompt: "Use $training-monitor to judge this Gym-Ocean run: CONTINUE / WAIT / STOP / INSPECT / COMPLETED / BLOCKED."

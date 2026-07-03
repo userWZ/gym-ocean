@@ -7,9 +7,8 @@ owner_agents:
   - training-design-agent
   - remote-ops-agent
 skills:
-  - stable-baselines3-specialist
-  - training-queue
-  - remote-experiment-runner
+  - training-setup
+  - experiment-execution
 
 active_batch:
   purpose: >

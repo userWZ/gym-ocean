@@ -1,0 +1,4 @@
+interface:
+  display_name: "AUV Task Domain"
+  short_description: "Gym-Ocean AUV task, vehicle, current, and terrain domain knowledge"
+  default_prompt: "Use $auv-task-domain to look up the task semantics, vehicle dynamics, and safety invariants for this Gym-Ocean AUV environment."

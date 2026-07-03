@@ -123,7 +123,7 @@ CUDA_VISIBLE_DEVICES=<selected gpus>
 ## Codex Automation 监控
 
 远程任务预计超过 10-15 分钟时，可以让 Codex 做只读定时监控；监控可读取当前
-`.agents/skills/` 的 daily monitor / watchdog 规则，但只能由主 Codex 或显式 role card
+`.agents/skills/training-monitor` 规则，但只能由主 Codex 或显式调用的通用 subagent
 受控调用。automation 只能执行 `status`、`tail`、读取本地结果文件、追加
 `reports/TRAINING_MONITOR.md`，不能启动新实验、同步代码、修改代码/配置/evaluator/metric/环境定义或删除远程产物。
 

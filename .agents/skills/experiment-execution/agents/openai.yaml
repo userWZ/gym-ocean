@@ -1,0 +1,4 @@
+interface:
+  display_name: "Experiment Execution"
+  short_description: "Remote GPU submission, pilot search, queue, and heartbeat for Gym-Ocean"
+  default_prompt: "Use $experiment-execution to submit this Gym-Ocean run to remote GPU and orchestrate pilot/queue/monitoring."

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Training Contract"
-  short_description: "Freeze evaluator metrics budgets and scope"
-  default_prompt: "Use $training-contract to define the evaluator, budget, seeds, metrics, and tuning surface for this run."

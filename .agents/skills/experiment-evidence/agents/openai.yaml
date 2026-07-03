@@ -1,0 +1,4 @@
+interface:
+  display_name: "Experiment Evidence"
+  short_description: "Multi-seed confirmation, audit, registry, and claim for Gym-Ocean results"
+  default_prompt: "Use $experiment-evidence to confirm, audit, register, and turn this Gym-Ocean result into a defensible claim."

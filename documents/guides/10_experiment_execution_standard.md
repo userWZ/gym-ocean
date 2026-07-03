@@ -11,11 +11,11 @@ status: draft
 
 本文定义 Gym-Ocean 日常 DRL 实验的固定流转纪律。目标是把实验从“聊天里说过”
 变成“路径固定、命令固定、结果可找回、下一轮可接上”，并与当前 `.agents/skills/`
-和 `.agents/agents/` 的受控训练能力保持一致。
+（8 个功能域 skill）保持一致。
 
 训练环境、远程执行、监控、失败诊断和结果记录对应的能力模块见
-`documents/guides/11_training_skills_standard.md`。这些模块是主 Codex 的检查清单和
-可显式调用 role card，不做隐藏自治流程。
+`documents/guides/11_training_skills_standard.md`。这些模块是主 Codex 的检查清单；
+需要隔离上下文或并行时由主 Codex 显式调用通用 subagent，不做隐藏自治流程。
 
 实验配置的分层、命名、冻结和验证规则见
 `documents/guides/12_experiment_configuration_standard.md`。
@@ -84,7 +84,7 @@ sanity | smoke | pilot | seed3 | full | eval | ablation
 
 ## 3. 结果目录模板
 
-标准 result layout 以 `.agents/skills/artifact-layout-manager/references/artifact-layout.md`
+标准 result layout 以 `.agents/skills/artifact-layout/references/artifact-layout.md`
 和 verifier 为准。日常 `train.py` / `evaluate.py` 是主生成器；模板只作为 schema 参考。
 
 每个 formal / gated 实验至少应形成：
@@ -121,7 +121,7 @@ algorithms/<method>/result/<run_id>/
 └── ANALYSIS.md             # 结果分析和下一步决策
 ```
 
-daily / quickrun 至少保留：
+daily 档至少保留（人类摘要，呼应硬规则）：
 
 ```text
 RUN_NOTE.md

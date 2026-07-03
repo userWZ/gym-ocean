@@ -1,0 +1,4 @@
+interface:
+  display_name: "Artifact Layout"
+  short_description: "Result layout, evidence tiers, and verifier gates for Gym-Ocean experiments"
+  default_prompt: "Use $artifact-layout to check the result layout, tier, and verifier gate for this Gym-Ocean run."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Training Setup"
+  short_description: "SB3 config, preflight, and contract freeze for Gym-Ocean training"
+  default_prompt: "Use $training-setup to configure SB3, run preflight, and freeze the contract for this Gym-Ocean training run."

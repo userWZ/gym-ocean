@@ -131,7 +131,7 @@ python algorithms/baseline/drl/evaluate.py --model algorithms/baseline/output/..
 
 | 场景组 | 说明 | 场景数 |
 |--------|------|--------|
-| `core` | 当前保留的核心任务 default 预设 | 9 |
+| `core` | 当前保留的核心任务预设；WaypointNav 使用 3-waypoint `trainability/medium` | 9 |
 | `docking` | Docking SAC smoke / terminal benchmark 预设 | 3 |
 | `terrain_following` | Terrain-following v2 main benchmark 预设 | 3 |
 

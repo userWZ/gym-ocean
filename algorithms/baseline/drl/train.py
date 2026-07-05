@@ -92,7 +92,7 @@ SCENARIO_GROUPS = {
         "terrain_following/default",
         "tidal_nav/default",
         "trajectory_tracking/default",
-        "waypoint_nav/default",
+        "waypoint_nav/trainability/medium",
     ],
     # Docking SAC smoke / terminal benchmark
     "docking": [
@@ -117,6 +117,7 @@ SCENARIO_TIMESTEPS = {
     "terrain_following/benchmarks/complex_no_obstacles": 800_000,
     "terrain_following/benchmarks/stress_rough_clearance": 1_200_000,
     "docking/default": 200_000,
+    "waypoint_nav/trainability/medium": 300_000,
     "docking/benchmarks/sac_easy_v1": 200_000,
     "docking/benchmarks/sac_terminal_v1": 150_000,
     "docking/benchmarks/sac_terminal_v2": 150_000,
@@ -1358,7 +1359,7 @@ def main():
       --pretrained results/.../best_model.zip
 
 可用场景组:
-  core              - 当前保留的核心任务 default 预设
+  core              - 当前保留的核心任务预设
   docking           - Docking SAC smoke / terminal benchmark 预设
   terrain_following - Terrain-following v2 main benchmark 预设
         """,

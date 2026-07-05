@@ -1,7 +1,7 @@
 # waypoint_nav 深度验证配置（自包含）
 # 用途：观测重构 + drl/ 重组后，对该环境做一轮端到端深度训练验证。
 # train.py 直接读取 scenario/algorithm/total_timesteps/n_envs/seed，CLI 同名参数可覆盖。
-scenario: waypoint_nav/default
+scenario: waypoint_nav/trainability/medium
 algorithm: PPO
 total_timesteps: 500000
 n_envs: 8

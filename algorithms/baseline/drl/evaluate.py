@@ -75,7 +75,7 @@ SCENARIO_GROUPS = {
         "terrain_following/default",
         "tidal_nav/default",
         "trajectory_tracking/default",
-        "waypoint_nav/default",
+        "waypoint_nav/trainability/medium",
     ],
     "docking": [
         "docking/benchmarks/sac_easy_v1",

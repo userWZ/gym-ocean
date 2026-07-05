@@ -43,7 +43,8 @@ status: published
 以 `path_following` + PPO 为例，`conda activate auv` 后：
 
 > 场景名要带层级：`<任务>/default`（如 `path_following/default`）或 `<任务>/trainability/easy`；
-> 别用裸 `path_following`，会解析失败。可用 `train.py --list-scenarios` 查全部。
+> 别用裸 `path_following`，会解析失败。查完整配置请用 `validate_env.py --list-configs`；
+> `train.py --list-scenarios` 只列预定义场景组。
 
 ```bash
 # ② 改完环境先验证（random rollout，看有没有 NaN / 崩）

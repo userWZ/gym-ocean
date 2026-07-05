@@ -6366,3 +6366,18 @@ Notes:
 - The apparent log quiet period after 90k was not a stall: run.log advanced to 100k and rollout `101845/400000`.
 - 100k regressed from the 90k best but did not return to the 80k all-timeout pattern.
 - Queue updated to `latest_train_eval=100k_reward_-1005.88_len_3606.20;latest_rollout=101845_of_400000`.
+
+### 2026-07-05 23:17 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | still running on OUC GPU0; remote status reports `exit=running`; tmux session exists | 110k train eval reward `-801.55 +/- 355.91`, length `3561.20 +/- 702.13`; 120k train eval reward `-1177.62 +/- 468.07`, length `3666.30 +/- 765.97`; best remains the 90k checkpoint | runtime clean; no Traceback/OOM/NaN/Inf evidence; no final artifacts yet; continue to full 400k before eval20 |
+
+Notes:
+
+- The run remains config-driven through `--scenario waypoint_nav/trainability/hard_reward_reliability_v4`, which resolves to the 4-waypoint hard FLS preset under `gym_ocean/config/waypoint_nav/`.
+- 110k briefly recovered from 100k, while 120k returned to timeout-like long episodes. This is a learning-quality warning but not a stop signal without final/eval20 termination evidence.
+- Do not edit reward, change environment, or launch seed12/13 before the 400k run finishes and the best checkpoint is evaluated for 20 episodes with VecNormalize loaded.
+- Queue updated to `latest_train_eval=120k_reward_-1177.62_len_3666.30;no_best_refresh_100k_110k_120k`.

@@ -45,7 +45,7 @@ TASK_CONFIGS: Dict[str, str] = {
     "data_collection": "data_collection/default",
     "terrain_following": "terrain_following/default",
     "tidal_nav": "tidal_nav/default",
-    "waypoint_nav": "waypoint_nav/default",
+    "waypoint_nav": "waypoint_nav/trainability/medium",
     "depth_tracking": "depth_tracking/default",
     "target_tracking": "target_tracking/default",
 }

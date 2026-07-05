@@ -132,6 +132,85 @@ class TestDockingRewardV4:
         assert overshoot_info["r_attitude_guard"] == pytest.approx(-80.0)
         assert overshoot_info["attitude_guard_ratio"] == pytest.approx(2.0)
 
+    @pytest.mark.unit
+    def test_v3_overspeed_contact_is_negative_failure_reward(self):
+        from gym_ocean.envs.docking.rewards import DockingReward
+
+        reward_model = DockingReward(
+            weights={
+                "distance": 0.8,
+                "alignment": -0.6,
+                "speed": -0.3,
+                "corridor": 0.2,
+                "collision": -20.0,
+                "out_of_bounds": -80.0,
+                "contact": 250.0,
+            },
+            docking_distance_threshold=1.0,
+            alignment_threshold=np.deg2rad(10.0),
+            max_distance=20.0,
+            cruise_speed=0.8,
+            max_contact_velocity=0.3,
+        )
+
+        reward, info = reward_model.compute(
+            {
+                "docking_distance": 0.8,
+                "docking_alignment": np.deg2rad(4.0),
+                "approach_speed": 0.35,
+                "cone_deviation": np.deg2rad(2.0),
+                "contact_speed": 0.36,
+                "lateral_distance": 0.05,
+                "along_distance": 0.8,
+                "entry_angle": 0.0,
+                "attitude": np.zeros(3),
+            },
+            np.zeros(3),
+        )
+
+        assert info["contact_overspeed_ratio"] == pytest.approx(0.2)
+        assert info["r_contact"] < 0.0
+        assert reward < 0.0
+
+    @pytest.mark.unit
+    def test_v3_out_of_bounds_failure_cannot_stay_positive(self):
+        from gym_ocean.envs.docking.rewards import DockingReward
+
+        reward_model = DockingReward(
+            weights={
+                "distance": 1.0,
+                "alignment": -0.3,
+                "speed": -0.1,
+                "corridor": 0.1,
+                "collision": -20.0,
+                "out_of_bounds": -80.0,
+                "contact": 200.0,
+            },
+            docking_distance_threshold=1.0,
+            alignment_threshold=np.deg2rad(10.0),
+            max_distance=30.0,
+            cruise_speed=1.2,
+            max_contact_velocity=0.3,
+        )
+
+        reward, info = reward_model.compute(
+            {
+                "docking_distance": 30.03,
+                "docking_alignment": np.deg2rad(8.0),
+                "approach_speed": 0.4,
+                "cone_deviation": np.deg2rad(5.0),
+                "contact_speed": 0.4,
+                "lateral_distance": 0.1,
+                "along_distance": 30.03,
+                "entry_angle": 0.0,
+                "attitude": np.zeros(3),
+            },
+            np.zeros(3),
+        )
+
+        assert info["r_out_of_bounds"] <= -80.0
+        assert reward < 0.0
+
 
 class TestPathFollowingReward:
     """PathFollowing 奖励计算器测试。"""

@@ -8,6 +8,7 @@ Docking task reward model.
     corridor   : 进近锥走廊奖励
     attitude_guard : roll/pitch 接近安全截断阈值时的负反馈
     collision  : 碰撞终止惩罚
+    out_of_bounds : 越过任务距离边界的失败终端惩罚
     contact    : 漏斗几何对接质量奖励（替代旧的 docked 固定奖金）
 
 漏斗几何模型参考：
@@ -143,6 +144,14 @@ class DockingReward:
         reward += r_distance
         info['r_distance'] = r_distance
 
+        if distance > self.max_distance:
+            overshoot_ratio = (distance - self.max_distance) / max(self.max_distance, 1e-6)
+            overshoot_ratio = float(np.clip(overshoot_ratio, 0.0, 1.0))
+            r_out_of_bounds = w.get('out_of_bounds', -80.0) * (1.0 + overshoot_ratio)
+            reward += r_out_of_bounds
+            info['r_out_of_bounds'] = r_out_of_bounds
+            info['out_of_bounds_ratio'] = overshoot_ratio
+
         # 2. Alignment: proximity-weighted (exponential ramp, strong when close)
         proximity_weight = np.exp(-distance / 5.0)
         r_alignment = w.get('alignment', -0.3) * proximity_weight * alignment / np.pi
@@ -214,8 +223,8 @@ class DockingReward:
                     (contact_speed - self.max_contact_velocity) / self.max_contact_velocity,
                     1.0,
                 )
-                r_contact = contact_weight * max(g, 0.0) * (1.0 - overspeed_penalty)
-                r_contact -= abs(contact_weight) * 0.3 * overspeed_penalty
+                r_contact = -abs(contact_weight) * (0.25 + overspeed_penalty)
+                info['contact_overspeed_ratio'] = overspeed_penalty
             reward += r_contact
             info['r_contact'] = r_contact
 

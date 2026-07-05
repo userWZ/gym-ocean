@@ -47,6 +47,7 @@ TASK_REWARD_COMPONENTS = {
         "corridor",
         "attitude_guard",
         "collision",
+        "out_of_bounds",
         "contact",
     },
     "hover": {

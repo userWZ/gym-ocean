@@ -71,6 +71,7 @@ class DockingEnv(BaseAUVEnv):
         "corridor": (0.5, False),
         "attitude_guard": (0.0, True),
         "collision": (20.0, True),
+        "out_of_bounds": (80.0, True),
         "contact": (200.0, False),
     }
 

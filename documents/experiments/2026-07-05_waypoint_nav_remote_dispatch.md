@@ -6310,3 +6310,17 @@ Notes:
 - 60k is worse than 40k and close to the 4000-step episode cap, so record it as an early timeout-like warning.
 - This still is not eval20 evidence and not enough to change reward; continue to full 400k, then evaluate best checkpoint with VecNormalize and inspect termination reasons.
 - Queue updated to `latest_train_eval=60k_reward_-1344.50_len_3928.70;no_best_refresh_50k_60k`.
+
+### 2026-07-05 22:52 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | still running on OUC GPU0; tmux session exists; latest readable rollout reached `72634/400000` | 70k train eval reward `-932.91 +/- 593.34`, length `3293.90 +/- 1412.59`; this recovered from 60k but did not beat the 40k best checkpoint | runtime clean after one transient SSH timeout; no Traceback/OOM/NaN/Inf/Killed/Error evidence; continue to full 400k before eval20 |
+
+Notes:
+
+- 70k reduces the timeout-like severity seen at 60k but remains high-variance and training-time only.
+- Do not change reward or launch confirmation before full training plus eval20 termination evidence.
+- Queue updated to `latest_train_eval=70k_reward_-932.91_len_3293.90;latest_rollout=72634_of_400000`.

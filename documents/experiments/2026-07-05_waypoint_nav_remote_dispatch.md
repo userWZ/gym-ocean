@@ -6983,3 +6983,17 @@ Notes:
 - 130k reward is close to but still worse than the 80k best (`-512.24`), and the mean length remains near the 4000-step cap. It does not prove task success.
 - Continue to 400k before reward/curriculum edits. The deciding evidence remains eval20 + plots from the aligned best checkpoint after the train run exits cleanly.
 - Queue updated to `latest_train_eval=130k_reward_-528.16_len_3797.20;best_refreshed_80k`.
+
+### 2026-07-06 03:46 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; process `2291180` is CPU-active; latest rollout reached `141497/400000` | 140k train eval reward `-133.92 +/- 1929.60`, length `3695.90 +/- 912.30`; best refreshed at `2026-07-06 03:44 +0800` with aligned `best_model.zip` + `vec_normalize.pkl` | runtime clean; grep found no Traceback/OOM/Killed/NaN/Inf/Error evidence; `final_model.zip` and `vec_normalize_final.pkl` not present yet |
+
+Notes:
+
+- 140k is the strongest train-time reward so far and refreshes the aligned best checkpoint/statistics pair.
+- The reward variance is very high and mean length remains near the cap, so this is still not success evidence. Continue to 400k, then run eval20 + plots from the aligned best checkpoint before seed12/13 or reward/curriculum edits.
+- Queue updated to `latest_train_eval=140k_reward_-133.92_len_3695.90;best_refreshed_140k;vecnormalize_aligned_with_140k_best`.

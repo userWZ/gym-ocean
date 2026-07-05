@@ -6785,3 +6785,17 @@ Notes:
 - Representative visual evidence: episode 15 is the sole success (`3391` steps, reward `3070.32`), episode 17 is an `attitude_exceeded` short failure (`573` steps), and the other 18 failures are max-step timeouts.
 - v5 keeps success/termination/evaluator unchanged; it only adjusts reward weights/configs to increase full-chain completion dominance and time pressure while retaining moderate control-effort regularization.
 - Queue updated: v4 marked `eval_completed_pilot_fail`; v5 pilot added as `pending` and should be submitted after this config commit is pushed.
+
+### 2026-07-06 02:26 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Evidence |
+| --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | submitted to OUC GPU0 as `go_20260706_022602_ouc-server_wpn_hard_reward_reliability_v5_s11_sac`; remote worktree synced to commit `f844c79`; python process `2291180` is CPU-active | command uses `--scenario waypoint_nav/trainability/hard_reward_reliability_v5`, SAC, seed `11`, `400000` steps, warm-start from v4 `best_model.zip`, lr `0.00005`, and env validation id `2026-07-06_hard_reward_reliability_v5_validation_pass`; startup log shows VecNormalize enabled, 45-dim FLS SAC architecture loaded, and output dir `algorithms/baseline/output/waypoint_nav/trainability/hard_reward_reliability_v5_sac_seed11_20260706_022606` |
+
+Notes:
+
+- This is a reward-only iteration after v4 eval20 failure. Scenario is still config-selected from `gym_ocean/config/waypoint_nav/` and remains a four-waypoint hard/FLS task.
+- Next monitor point: wait for first train-time eval around 10k. Do not launch confirmation seeds before eval20 success gate.
+- Queue updated to `running` with the remote run id and output directory.

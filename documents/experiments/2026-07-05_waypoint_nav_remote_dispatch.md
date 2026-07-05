@@ -7446,3 +7446,17 @@ Notes:
 - 10k is very early, but the reward/length signal is not worse than the v6 random rollout baseline and the run is making progress.
 - This is not eval20 success evidence; continue to full 400k before judging the pilot or launching confirmation.
 - Queue updated to `latest_train_eval=10k_reward_-721.04_len_1417.80;best_refreshed_10k;vecnormalize_aligned_with_10k_best;runtime_clean`.
+
+### 2026-07-06 06:38 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v6_s11` | running on OUC GPU1; python process remains CPU-active; latest visible rollout passed `21019/400000` | 20k train-time eval reward `-1338.06 +/- 1126.54`, length `2452.00 +/- 1555.55`; current best remains the 10k checkpoint/statistics pair (`best_model.zip` + `vec_normalize.pkl`) | log is still advancing; no Traceback/OOM/Killed/NaN/Inf evidence in tail; no final model or eval20 artifacts yet |
+
+Notes:
+
+- 20k is worse than the 10k best and the episode length is longer, but this is still an early volatile phase after v5 warm-start and reward reshaping.
+- Continue to full 400k; do not stop, launch confirmation, or change reward from this early train-time eval alone.
+- Queue updated to `latest_train_eval=20k_reward_-1338.06_len_2452.00;best_refreshed_10k;vecnormalize_aligned_with_10k_best;20k_below_best_early_volatility;runtime_clean`.

@@ -7383,3 +7383,20 @@ Notes:
 
 - Eval20 is the required gate before seed12/13 confirmation or reward/curriculum edits.
 - Queue updated to `eval20_running;remote_eval=go_20260706_061242_ouc-server_eval_wpn_hard_reward_reliability_v5_s11_sac;eval20_started_seed41_n20_save_plots;vecnormalize_loaded=true`.
+
+### 2026-07-06 06:20 +0800
+
+Decision: `INSPECT` / pilot fail
+
+| Job | Runtime | Eval20 result | Evidence |
+| --- | --- | --- | --- |
+| `eval_wpn_hard_reward_reliability_v5_s11_sac` | completed on OUC GPU0 with exit `0`; finished at `2026-07-06T06:17:59+08:00` | `1/20` success (`0.05`), mean reward `370.28 +/- 1258.74`, mean length `3173.15`; termination counts `max_steps_exceeded=14`, `attitude_exceeded=5`, `success=1` | `success_source=termination.success`; `vec_normalize_loaded=true` for all episodes; `evaluation.json`, `episodes.tsv`, `metrics/results_summary.json`, `evaluations/evaluation.json`, and `101` PNG plots synced locally |
+
+Notes:
+
+- v5 does not pass the `success_rate>=0.80` pilot gate, so do not launch seed12/13 confirmation.
+- The single success (episode 9, seed `49`, reward `5506.79`, length `2305`) shows the task is reachable, but reliability is poor.
+- High-reward failures still exist, including episode 20 (`attitude_exceeded`, reward `792.92`, length `2305`), so reward/success mismatch remains a real risk.
+- Visual evidence manifest: `algorithms/baseline/result/waypoint_nav/trainability/hard_reward_reliability_v5_sac_seed11_20260706_022606/evaluations/media/visual_examples/visual_manifest.json`.
+- Next action: design `hard_reward_reliability_v6` or a curriculum step from the observed failure split: reduce credit for high-reward failed trajectories, keep full-chain completion dominant, and penalize attitude-risk behavior before the hard attitude limit.
+- Queue updated to `eval_completed_pilot_fail;eval20=1_20;failures=max_steps_14_attitude_exceeded_5;success_source=termination.success;vecnormalize_loaded=true;visual_evidence_generated_101_png`.

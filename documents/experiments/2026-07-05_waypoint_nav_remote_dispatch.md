@@ -6469,3 +6469,33 @@ Notes:
 - This is a learning-quality warning, not enough to change reward or stop the run before full 400k plus eval20 termination evidence.
 - The current best checkpoint/statistics pair remains 150k.
 - Queue updated to `latest_train_eval=180k_reward_-956.44_len_4000.00;best_refreshed_150k`.
+
+### 2026-07-05 23:56 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | still running on OUC GPU0; tmux session exists | 190k train eval reward `-903.72 +/- 504.71`, length `3698.20 +/- 905.40`; best remains the 150k checkpoint with aligned `vec_normalize.pkl` | runtime clean; no Traceback/OOM/NaN/Inf evidence; no final artifacts yet; continue to full 400k before eval20 |
+
+Notes:
+
+- 190k improves over the 180k all-timeout eval but remains long-episode / timeout-like.
+- The current best checkpoint/statistics pair remains 150k.
+- This is still train-time evidence only; do not edit reward, change environment, or launch seed12/13 before full 400k training plus eval20.
+- Queue updated to `latest_train_eval=190k_reward_-903.72_len_3698.20;best_refreshed_150k`.
+
+### 2026-07-06 00:02 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | still running on OUC GPU0; process `1472971` is CPU-active at about `100%`; tmux session exists | 200k train eval reward `-784.88 +/- 646.01`, length `3565.80 +/- 623.70`; best remains the 150k checkpoint with aligned `vec_normalize.pkl`; no `final_model.zip` yet | runtime clean; no Traceback/OOM/NaN/Inf evidence; continue to full 400k before eval20 |
+
+Notes:
+
+- 200k improves over 190k but remains long-episode / timeout-like, so this is still a learning-quality warning rather than a stop or reward-edit signal.
+- The current best checkpoint/statistics pair remains 150k.
+- This is still train-time evidence only; do not edit reward, change environment, or launch seed12/13 before full 400k training plus eval20.
+- Queue updated to `latest_train_eval=200k_reward_-784.88_len_3565.80;best_refreshed_150k`.

@@ -107,3 +107,8 @@ reward_ablation_candidates:
     base_semantics: waypoint_nav/trainability/hard
     changed_surface: reward_weights_and_reward_configs_only
     hypothesis: Hard needs stronger completion/progress pull plus attitude/action regularization after max_steps and attitude-limit failures.
+  hard_reward_reliability_v2:
+    scenario: waypoint_nav/trainability/hard_reward_reliability_v2
+    base_semantics: waypoint_nav/trainability/hard
+    changed_surface: reward_weights_and_reward_configs_only
+    hypothesis: Hard_reward_stability_v1 is seed-sensitive; reduce timeout-prone dense reward by stronger completion/time alignment and stability regularization.

@@ -6856,3 +6856,17 @@ Notes:
 - 40k is a useful recovery from 30k and refreshes the best checkpoint/statistics pair, but mean length is still high and train-time eval alone cannot establish success.
 - Continue to full 400k. The required next gate remains eval20 + plots from the aligned best checkpoint/statistics pair after clean training completion.
 - Queue updated to `latest_train_eval=40k_reward_-1056.42_len_3382.70;best_refreshed_40k`.
+
+### 2026-07-06 02:54 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; no `exit_code` yet | 50k train eval reward `-670.03 +/- 392.84`, length `3449.20 +/- 1183.94`; best refreshed at `2026-07-06 02:52 +0800` with aligned `best_model.zip` + `vec_normalize.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Error evidence; `final_model.zip` and `vec_normalize_final.pkl` not present yet |
+
+Notes:
+
+- 50k improves reward again and refreshes the best checkpoint/statistics pair, so v5 is moving in the right direction compared with 30k/40k.
+- Mean episode length remains high, so this is not success evidence yet. Continue to full 400k, then run eval20 + plots from the aligned best checkpoint/statistics pair.
+- Queue updated to `latest_train_eval=50k_reward_-670.03_len_3449.20;best_refreshed_50k`.

@@ -7235,3 +7235,18 @@ Notes:
 - The aligned 270k best checkpoint/statistics pair remains the current eval20 candidate if no later checkpoint improves.
 - Continue to full 400k before eval20, seed12/13 confirmation, or reward/curriculum edits.
 - Queue updated to `latest_train_eval=300k_reward_-519.87_len_3355.60;best_refreshed_270k;vecnormalize_aligned_with_270k_best;300k_regressed_below_best_but_length_improved_vs_280k_290k`.
+
+### 2026-07-06 05:22 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; process `2291180` is CPU-active; tmux session exists; no `exit_code` yet | 310k train eval reward `-670.73 +/- 596.32`, length `4000.00 +/- 0.00`; best remains the 270k checkpoint/statistics pair (`best_model.zip` + `vec_normalize.pkl` timestamped `2026-07-06 04:58:25 +0800`) | runtime clean; no Traceback/OOM/Killed/NaN/Inf/Error evidence; `final_model.zip`, `vec_normalize_final.pkl`, `evaluations/evaluation.json`, and `episodes.tsv` not present yet |
+
+Notes:
+
+- 310k is a timeout-like regression after the 270k best: mean episode length is fully capped at `4000`.
+- The aligned 270k best checkpoint/statistics pair remains the current eval20 candidate if no later checkpoint improves.
+- Continue to full 400k before eval20, seed12/13 confirmation, or reward/curriculum edits.
+- Queue updated to `latest_train_eval=310k_reward_-670.73_len_4000.00;best_refreshed_270k;vecnormalize_aligned_with_270k_best;310k_timeout_like_regression_after_270k_best`.

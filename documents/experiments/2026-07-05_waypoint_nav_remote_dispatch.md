@@ -7649,3 +7649,18 @@ Notes:
 - Current best remains the 90k checkpoint/statistics pair, with matched `best_model.zip` and `vec_normalize.pkl` timestamps at `2026-07-06 07:07:35 +0800`.
 - Continue to full 400k before eval20, seed12/13 confirmation, or reward/curriculum edits.
 - Queue updated to `latest_train_eval=150k_reward_-680.02_len_2984.50;best_refreshed_90k;vecnormalize_aligned_with_90k_best;150k_below_90k_best_continue;runtime_clean`.
+
+### 2026-07-06 07:38 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v6_s11` | running on OUC GPU1; python process is CPU-active at about `100%`; latest visible eval at `160000/400000` | 160k train-time eval reward `-914.56 +/- 475.06`, length `3781.80 +/- 654.60`; below the 90k best and close to `max_steps=4000`, so the aligned 90k `best_model.zip` + `vec_normalize.pkl` pair remains the eval20 candidate | log mtime is fresh at `2026-07-06 07:38:17 +0800`; no Traceback/OOM/Killed/NaN/Inf/Error/Exception evidence; no final model or eval20 artifacts yet |
+
+Notes:
+
+- 160k regressed from 150k and looks timeout-like, but this is still train-time eval on a healthy run, not completed eval20 evidence.
+- Current best remains the 90k checkpoint/statistics pair, with matched `best_model.zip` and `vec_normalize.pkl` timestamps at `2026-07-06 07:07:35 +0800`.
+- Continue to full 400k before eval20, seed12/13 confirmation, or reward/curriculum edits.
+- Queue updated to `latest_train_eval=160k_reward_-914.56_len_3781.80;best_refreshed_90k;vecnormalize_aligned_with_90k_best;160k_below_90k_best_near_timeout_continue;runtime_clean`.

@@ -6529,3 +6529,18 @@ Notes:
 - The current best checkpoint/statistics pair remains 150k.
 - This is still train-time evidence only; do not edit reward, change environment, or launch seed12/13 before full 400k training plus eval20.
 - Queue updated to `latest_train_eval=220k_reward_-811.15_len_3812.40;best_refreshed_150k`.
+
+### 2026-07-06 00:20 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | still running on OUC GPU0; process `1472971` is CPU-active at about `100%`; tmux session exists | 230k train eval reward `-965.38 +/- 400.56`, length `4000.00 +/- 0.00`; best remains the 150k checkpoint with aligned `vec_normalize.pkl`; no `final_model.zip` yet | runtime clean; no Traceback/OOM/NaN/Inf evidence; continue to full 400k before eval20 |
+
+Notes:
+
+- 230k is all-timeout-like: mean episode length equals the 4000-step cap with zero variance.
+- This is a learning-quality warning, not a runtime failure or enough evidence to edit reward before full training plus eval20.
+- The current best checkpoint/statistics pair remains 150k.
+- Queue updated to `latest_train_eval=230k_reward_-965.38_len_4000.00;best_refreshed_150k`.

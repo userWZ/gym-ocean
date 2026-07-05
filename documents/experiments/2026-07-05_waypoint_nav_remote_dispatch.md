@@ -6338,3 +6338,17 @@ Notes:
 - 80k is a high-risk learning-quality signal because all eval episodes hit the 4000-step cap.
 - This still is not enough to change reward or stop the run; the decision point remains full-budget training plus eval20 termination evidence from the best checkpoint.
 - Queue updated to `latest_train_eval=80k_reward_-1358.44_len_4000.00;no_best_refresh_50k_to_80k`.
+
+### 2026-07-05 23:01 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | running on OUC GPU0; process `1472971` CPU-active at about `100%`, elapsed `00:43:59`; GPU0 uses 365 MiB | 90k train eval reward `-731.56 +/- 446.67`, length `3084.60 +/- 1196.88`; this refreshed best checkpoint and aligned `vec_normalize.pkl` at 23:00 | runtime clean; strong recovery from 80k, continue to full 400k before eval20 |
+
+Notes:
+
+- 90k is the best v4 train-time eval so far, improving over the prior 40k best `-868.42`.
+- This reduces concern from the 80k timeout-like point, but it is still not eval20 evidence; no reward edit or seed12/13 confirmation yet.
+- Queue updated to `latest_train_eval=90k_reward_-731.56_len_3084.60;best_refreshed_90k`.

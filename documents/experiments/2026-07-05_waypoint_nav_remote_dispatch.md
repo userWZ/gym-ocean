@@ -6381,3 +6381,17 @@ Notes:
 - 110k briefly recovered from 100k, while 120k returned to timeout-like long episodes. This is a learning-quality warning but not a stop signal without final/eval20 termination evidence.
 - Do not edit reward, change environment, or launch seed12/13 before the 400k run finishes and the best checkpoint is evaluated for 20 episodes with VecNormalize loaded.
 - Queue updated to `latest_train_eval=120k_reward_-1177.62_len_3666.30;no_best_refresh_100k_110k_120k`.
+
+### 2026-07-05 23:24 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | still running on OUC GPU0; remote status reports `exit=running`; tmux session exists | 130k train eval reward `-914.87 +/- 424.05`, length `3427.10 +/- 905.17`; latest rollout reached `136715/400000`; best remains the 90k checkpoint | runtime clean; no Traceback/OOM/NaN/Inf evidence; no final artifacts yet; continue to full 400k before eval20 |
+
+Notes:
+
+- 130k recovers from the 120k timeout-like point but does not beat the 90k best checkpoint.
+- This is still train-time evidence, not eval20 evidence; no reward edit, environment change, or seed12/13 confirmation yet.
+- Queue updated to `latest_train_eval=130k_reward_-914.87_len_3427.10;latest_rollout=136715_of_400000;no_best_refresh_100k_to_130k`.

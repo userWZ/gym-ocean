@@ -86,6 +86,7 @@ class DockingReward:
         approach_cone_angle: float = 30.0,
         funnel_half_length: float = 2.0,
         funnel_half_width: float = 0.5,
+        distance_reward_mode: str = "legacy",
     ):
         self.weights = weights
         self.docking_distance_threshold = docking_distance_threshold
@@ -100,6 +101,7 @@ class DockingReward:
         self.approach_cone_angle_rad = np.deg2rad(approach_cone_angle)
         self.funnel_half_length = funnel_half_length
         self.funnel_half_width = funnel_half_width
+        self.distance_reward_mode = distance_reward_mode
         self._last_distance: float | None = None
 
     def reset(self) -> None:
@@ -136,10 +138,21 @@ class DockingReward:
             r_shaping = 0.0
         self._last_distance = distance
 
-        r_proximity = w.get('distance', 1.0) * 0.1 * np.exp(-distance / 10.0)
+        dense_gate = 1.0
+        if self.distance_reward_mode == "gated":
+            dense_gate = self._compute_distance_dense_gate(
+                distance=distance,
+                alignment=alignment,
+                contact_speed=contact_speed,
+                cone_deviation=cone_deviation,
+                along_distance=along_distance,
+            )
+            info["distance_dense_gate"] = dense_gate
+
+        r_proximity = w.get('distance', 1.0) * 0.1 * np.exp(-distance / 10.0) * dense_gate
         r_close = 0.0
         if distance < 5.0:
-            r_close = w.get('distance', 1.0) * 0.5 * (1.0 - distance / 5.0)
+            r_close = w.get('distance', 1.0) * 0.5 * (1.0 - distance / 5.0) * dense_gate
         r_distance = r_shaping + r_proximity + r_close
         reward += r_distance
         info['r_distance'] = r_distance
@@ -249,6 +262,37 @@ class DockingReward:
         )
         scale = float(np.clip(scale, 0.0, 1.0))
         return -weight * float(scale**2), ratio
+
+    def _compute_distance_dense_gate(
+        self,
+        distance: float,
+        alignment: float,
+        contact_speed: float,
+        cone_deviation: float,
+        along_distance: float,
+    ) -> float:
+        """Gate dense proximity rewards on terminal docking readiness."""
+        if along_distance <= 0.0:
+            return 0.0
+
+        dock_dist = max(self.docking_distance_threshold, 1e-6)
+        near_limit = 5.0 * dock_dist
+        position_score = float(np.clip(1.0 - distance / near_limit, 0.0, 1.0))
+        alignment_score = float(
+            np.clip(1.0 - alignment / max(2.0 * self.alignment_threshold, 1e-6), 0.0, 1.0)
+        )
+        cone_score = float(
+            np.clip(1.0 - cone_deviation / max(self.approach_cone_angle_rad, 1e-6), 0.0, 1.0)
+        )
+        speed_score = float(
+            np.clip(
+                (1.5 * self.max_contact_velocity - contact_speed)
+                / max(1.5 * self.max_contact_velocity, 1e-6),
+                0.0,
+                1.0,
+            )
+        )
+        return position_score * alignment_score * cone_score * speed_score
 
 
 class DockingRewardV4(DockingReward):

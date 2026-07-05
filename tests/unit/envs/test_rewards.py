@@ -211,6 +211,88 @@ class TestDockingRewardV4:
         assert info["r_out_of_bounds"] <= -80.0
         assert reward < 0.0
 
+    @pytest.mark.unit
+    def test_v3_gated_distance_blocks_near_dock_misalignment_reward(self):
+        from gym_ocean.envs.docking.rewards import DockingReward
+
+        reward_model = DockingReward(
+            weights={
+                "distance": 0.8,
+                "alignment": -0.6,
+                "speed": -0.3,
+                "corridor": 0.2,
+                "collision": -20.0,
+                "out_of_bounds": -80.0,
+                "contact": 250.0,
+            },
+            docking_distance_threshold=1.0,
+            alignment_threshold=np.deg2rad(10.0),
+            max_distance=20.0,
+            cruise_speed=0.8,
+            max_contact_velocity=0.3,
+            distance_reward_mode="gated",
+        )
+
+        reward, info = reward_model.compute(
+            {
+                "docking_distance": 1.2,
+                "docking_alignment": np.deg2rad(55.0),
+                "approach_speed": 0.6,
+                "cone_deviation": np.deg2rad(45.0),
+                "contact_speed": 0.6,
+                "lateral_distance": 1.0,
+                "along_distance": 1.2,
+                "entry_angle": 0.6,
+                "attitude": np.zeros(3),
+            },
+            np.zeros(3),
+        )
+
+        assert info["distance_dense_gate"] == pytest.approx(0.0)
+        assert info["r_distance"] == pytest.approx(0.0)
+        assert reward < 0.0
+
+    @pytest.mark.unit
+    def test_v3_gated_distance_keeps_ready_approach_signal(self):
+        from gym_ocean.envs.docking.rewards import DockingReward
+
+        reward_model = DockingReward(
+            weights={
+                "distance": 0.8,
+                "alignment": -0.6,
+                "speed": -0.3,
+                "corridor": 0.2,
+                "collision": -20.0,
+                "out_of_bounds": -80.0,
+                "contact": 250.0,
+            },
+            docking_distance_threshold=1.0,
+            alignment_threshold=np.deg2rad(10.0),
+            max_distance=20.0,
+            cruise_speed=0.8,
+            max_contact_velocity=0.3,
+            distance_reward_mode="gated",
+        )
+
+        reward, info = reward_model.compute(
+            {
+                "docking_distance": 0.8,
+                "docking_alignment": np.deg2rad(4.0),
+                "approach_speed": 0.2,
+                "cone_deviation": np.deg2rad(2.0),
+                "contact_speed": 0.2,
+                "lateral_distance": 0.05,
+                "along_distance": 0.8,
+                "entry_angle": 0.0,
+                "attitude": np.zeros(3),
+            },
+            np.zeros(3),
+        )
+
+        assert 0.0 < info["distance_dense_gate"] <= 1.0
+        assert info["r_distance"] > 0.0
+        assert reward > 0.0
+
 
 class TestPathFollowingReward:
     """PathFollowing 奖励计算器测试。"""

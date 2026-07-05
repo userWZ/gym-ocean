@@ -48,6 +48,9 @@ fixed_semantics:
     docking_distance_m: varies_by_preset
     alignment_threshold_deg: varies_by_preset
     max_contact_velocity_mps: task_config
+  reward_shaping:
+    distance_reward_mode: legacy_by_default_configurable
+    sac_terminal_v1_distance_reward_mode: gated
   failure:
     collision: true
     attitude_guard: reward_only

@@ -93,4 +93,5 @@ reward_weights:
 
 reward_configs:
   docking:
+    distance_reward_mode: gated
     attitude_guard_soft_ratio: 0.7

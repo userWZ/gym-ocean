@@ -132,6 +132,7 @@ TASK_REWARD_CONFIG_KEYS = {
             "attitude_weight",
             "lateral_weight",
             "attitude_guard_soft_ratio",
+            "distance_reward_mode",
         },
         "energy": {"penalty_coefficient", "efficiency_coefficient", "max_efficiency_reward"},
     },

@@ -99,6 +99,7 @@ class DockingEnv(BaseAUVEnv):
         reward_version = reward_cfg.get("version", "v3")
         reward_cls = DockingRewardV4 if reward_version == "v4" else DockingReward
         reward_kwargs = {"config": reward_cfg} if reward_cls is DockingRewardV4 else {}
+        reward_kwargs["distance_reward_mode"] = reward_cfg.get("distance_reward_mode", "legacy")
 
         # v3 和 v4 共用同一组几何量。v4 只增加 terminal-readiness 和 overspeed
         # guard，不改成功判定，从而可直接对比 reward shaping 对训练的影响。

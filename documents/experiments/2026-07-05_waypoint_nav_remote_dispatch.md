@@ -6941,3 +6941,17 @@ Notes:
 - 100k reward is worse than 80k/90k, so it does not refresh best. The mean length nevertheless drops to about 2616 steps, which suggests the policy is no longer simply timing out every eval episode.
 - This is still train-time evidence only. Continue to 400k and evaluate the aligned best checkpoint with eval20 + plots before seed12/13 confirmation or reward/curriculum edits.
 - Queue updated to `latest_train_eval=100k_reward_-642.20_len_2615.70;best_refreshed_80k`.
+
+### 2026-07-06 03:26 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; process `2291180` is CPU-active; GPU0 util sampled at `86%` with `1060 MiB` used | 110k train eval reward `-838.34 +/- 753.61`, length `3653.60 +/- 1039.20`; best remains the 80k checkpoint/statistics pair (`best_model.zip` + `vec_normalize.pkl` both timestamped `2026-07-06 03:09 +0800`) | runtime clean; grep found no Traceback/OOM/Killed/NaN/Inf/Error evidence; `final_model.zip` and `vec_normalize_final.pkl` not present yet |
+
+Notes:
+
+- 110k regresses from the 100k shorter-length signal and does not refresh best. This looks like normal train-time variance on the hard FLS task, not a runtime failure.
+- Continue to 400k before changing reward/curriculum. The deciding evidence remains eval20 + plots from the aligned best checkpoint after the train run exits cleanly.
+- Queue updated to `latest_train_eval=110k_reward_-838.34_len_3653.60;best_refreshed_80k`.

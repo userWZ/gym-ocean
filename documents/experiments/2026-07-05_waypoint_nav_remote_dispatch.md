@@ -7011,3 +7011,17 @@ Notes:
 - 150k regresses from the 140k reward peak and is fully max-step capped, so v5 remains timeout-prone despite the earlier best refresh.
 - This is still train-time evidence only. Continue to 400k, then run eval20 + visual evidence from the aligned best checkpoint before launching seed12/13 or making another reward/curriculum edit.
 - Queue updated to `latest_train_eval=150k_reward_-454.75_len_4000.00;best_refreshed_140k;latest_rollout=154147_of_400000;reward_improved_but_still_timeout_prone`.
+
+### 2026-07-06 03:56 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; no `exit_code` yet | 160k train eval reward `123.39 +/- 402.70`, length `3208.40 +/- 1238.42`; `best_model.zip` and `vec_normalize.pkl` refreshed together at `2026-07-06 03:55 +0800` | runtime clean in latest check; `final_model.zip` and `vec_normalize_final.pkl` not present yet |
+
+Notes:
+
+- 160k is the first positive train-time eval reward for v5 and refreshes the aligned best checkpoint/statistics pair.
+- Mean length is still high and variance remains large, so this is a promising training signal rather than success evidence. Continue to full 400k, then run eval20 + visual evidence from the aligned 160k-or-later best checkpoint.
+- Queue updated to `latest_train_eval=160k_reward_123.39_len_3208.40;best_refreshed_160k;vecnormalize_aligned_with_160k_best`.

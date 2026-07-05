@@ -7370,3 +7370,16 @@ Notes:
 - The correct next gate is eval20 with plots from the aligned 380k `best_model.zip` + `vec_normalize.pkl`, not seed12/13 confirmation and not reward/curriculum editing.
 - The final train eval is timeout-like, so eval20 termination distribution is essential before deciding whether v5 is a usable hard/FLS pilot or another reward/curriculum iteration is needed.
 - Queue updated to `train_completed_pending_eval;train_exit=0;best_train_eval=380k_reward_1026.66_len_3615.30;final_train_eval=400k_reward_-388.24_len_3987.50;submit_eval20_with_plots`.
+
+### 2026-07-06 06:13 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Evidence |
+| --- | --- | --- |
+| `eval_wpn_hard_reward_reliability_v5_s11_sac` | submitted to OUC GPU0 as `go_20260706_061242_ouc-server_eval_wpn_hard_reward_reliability_v5_s11_sac`; remote synced to commit `ec7072e`; no `exit_code` yet | command evaluates the aligned 380k `best_model.zip` for `20` episodes with seed `41`, `--save-plots`, and run dir `algorithms/baseline/result/waypoint_nav/trainability/hard_reward_reliability_v5_sac_seed11_20260706_022606`; startup log auto-detected `vec_normalize.pkl` and saved the initial state PNG |
+
+Notes:
+
+- Eval20 is the required gate before seed12/13 confirmation or reward/curriculum edits.
+- Queue updated to `eval20_running;remote_eval=go_20260706_061242_ouc-server_eval_wpn_hard_reward_reliability_v5_s11_sac;eval20_started_seed41_n20_save_plots;vecnormalize_loaded=true`.

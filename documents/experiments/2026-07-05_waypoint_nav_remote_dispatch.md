@@ -7039,3 +7039,18 @@ Notes:
 - 170k regresses from the positive 160k checkpoint and is fully max-step capped, so timeout remains the key hard-task risk.
 - The aligned 160k best checkpoint is still the current evaluation candidate if no later checkpoint improves. Continue to full 400k; do not launch seed12/13 or edit reward before eval20 + visual evidence.
 - Queue updated to `latest_train_eval=170k_reward_-268.18_len_4000.00;best_refreshed_160k;170k_regressed_to_max_steps`.
+
+### 2026-07-06 04:07 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; process `2291180` is CPU-active; no `exit_code` yet | 180k train eval reward `264.67 +/- 1847.24`, length `3840.60 +/- 478.20`; `best_model.zip` and `vec_normalize.pkl` refreshed together at `2026-07-06 04:06 +0800` | runtime clean; grep found no Traceback/OOM/Killed/NaN/Inf/Error evidence; `final_model.zip` and `vec_normalize_final.pkl` not present yet |
+
+Notes:
+
+- 180k is the current best train-time reward and refreshes the aligned checkpoint/statistics pair.
+- The reward variance is extremely high and mean length remains near the 4000-step cap, so this is still timeout-prone training signal rather than success evidence.
+- Continue to full 400k. After clean train exit, evaluate the aligned best checkpoint with eval20 + visual evidence before launching confirmation seeds or editing reward/curriculum.
+- Queue updated to `latest_train_eval=180k_reward_264.67_len_3840.60;best_refreshed_180k;vecnormalize_aligned_with_180k_best;high_variance_timeout_prone`.

@@ -7025,3 +7025,17 @@ Notes:
 - 160k is the first positive train-time eval reward for v5 and refreshes the aligned best checkpoint/statistics pair.
 - Mean length is still high and variance remains large, so this is a promising training signal rather than success evidence. Continue to full 400k, then run eval20 + visual evidence from the aligned 160k-or-later best checkpoint.
 - Queue updated to `latest_train_eval=160k_reward_123.39_len_3208.40;best_refreshed_160k;vecnormalize_aligned_with_160k_best`.
+
+### 2026-07-06 04:02 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; process `2291180` is CPU-active; no `exit_code` yet | 170k train eval reward `-268.18 +/- 617.29`, length `4000.00 +/- 0.00`; latest rollout reached `170147/400000`; best remains the 160k checkpoint/statistics pair (`best_model.zip` + `vec_normalize.pkl` timestamped `2026-07-06 03:55 +0800`) | runtime clean; grep found no Traceback/OOM/Killed/NaN/Inf/Error evidence; `final_model.zip` and `vec_normalize_final.pkl` not present yet |
+
+Notes:
+
+- 170k regresses from the positive 160k checkpoint and is fully max-step capped, so timeout remains the key hard-task risk.
+- The aligned 160k best checkpoint is still the current evaluation candidate if no later checkpoint improves. Continue to full 400k; do not launch seed12/13 or edit reward before eval20 + visual evidence.
+- Queue updated to `latest_train_eval=170k_reward_-268.18_len_4000.00;best_refreshed_160k;170k_regressed_to_max_steps`.

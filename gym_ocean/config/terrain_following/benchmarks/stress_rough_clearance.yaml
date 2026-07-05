@@ -104,14 +104,15 @@ reward_configs:
     waypoint_bonus: 5.0
     completion_bonus: 20.0
     k_attitude: 0.1
-    k_pitch_attitude: 0.30
+    k_pitch_attitude: 0.22
     k_yaw_rate: 0.05
-    time_penalty: 0.05
+    time_penalty: 0.03
   clearance:
     k_clearance: 0.15
-    k_above: 0.65
-    k_below: 1.80
+    k_above: 0.45
+    k_below: 1.40
+    k_critical: 1.20
     critical_threshold: 4.0
-    max_reward: 0.65
-    out_of_band_penalty: 0.35
-    penalty_clip: 5.0
+    max_reward: 0.75
+    out_of_band_penalty: 0.10
+    penalty_clip: 2.50

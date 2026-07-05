@@ -6227,3 +6227,16 @@ Notes:
 - First v4 draft made random-policy reward too negative (`-1.04` mean step reward) and was tuned down before final validation; final validation mean step reward is about `-0.71` and passes.
 - v4 warm-start should use `hard_reward_stability_v1_sac_seed11_20260705_091621/best_model.zip`, not the failed v3 checkpoint.
 - Queue appended `pilot_hard_reward_reliability_v4_s11` with `pretrained_lr=0.00003` and status `validated_ready_for_git_sync`.
+
+### 2026-07-05 22:17 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Command | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | submitted to OUC GPU0 as `go_20260705_221700_ouc-server_wpn_hard_reward_reliability_v4_s11_sac`; remote worktree synced to commit `3818be2`; process `1472971` is CPU-active and GPU0 uses 365 MiB | `python algorithms/baseline/drl/train.py --scenario waypoint_nav/trainability/hard_reward_reliability_v4 --algo sac --timesteps 400000 --n-envs 1 --seed 11 --config algorithms/baseline/drl/configs/sac.yaml --pretrained algorithms/baseline/output/waypoint_nav/trainability/hard_reward_stability_v1_sac_seed11_20260705_091621/best_model.zip --pretrained-lr 0.00003 --env-validation-id 2026-07-05_hard_reward_reliability_v4_validation_pass` | startup healthy: v4 scenario loads, VecNormalize enabled, pretrained 45-dim FLS SAC model loaded, output dir `algorithms/baseline/output/waypoint_nav/trainability/hard_reward_reliability_v4_sac_seed11_20260705_221705` |
+
+Notes:
+
+- Remote command keeps environment difficulty in `--scenario waypoint_nav/trainability/hard_reward_reliability_v4`; SAC config remains algorithm-only.
+- Queue updated to `running` with `remote_head=3818be2` and output `hard_reward_reliability_v4_sac_seed11_20260705_221705`.

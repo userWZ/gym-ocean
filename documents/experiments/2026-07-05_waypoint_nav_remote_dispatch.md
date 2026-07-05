@@ -6927,3 +6927,17 @@ Notes:
 - This is still not success evidence. Continue to 400k, then run eval20 + plots from the aligned best checkpoint/statistics pair before launching confirmation seeds or editing reward/curriculum.
 - Remote `run.sh` and run snapshot confirm the experiment is config-selected via `--scenario waypoint_nav/trainability/hard_reward_reliability_v5`; `env_preset.yaml` points to `gym_ocean/config/waypoint_nav/trainability/hard_reward_reliability_v5.yaml` with `n_waypoints=4`, FLS enabled, rough current, complex terrain, sparse moving obstacles, and `max_steps=4000`.
 - Queue updated to `latest_train_eval=90k_reward_-530.59_len_3784.00;latest_rollout=95862_of_400000;best_refreshed_80k`.
+
+### 2026-07-06 03:21 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; process `2291180` is active; no `exit_code` yet | 100k train eval reward `-642.20 +/- 688.04`, length `2615.70 +/- 1601.19`; best remains the 80k checkpoint/statistics pair (`best_model.zip` + `vec_normalize.pkl` both timestamped `2026-07-06 03:09 +0800`) | runtime clean; grep found no Traceback/OOM/Killed/NaN/Inf/Error evidence; `final_model.zip` and `vec_normalize_final.pkl` not present yet |
+
+Notes:
+
+- 100k reward is worse than 80k/90k, so it does not refresh best. The mean length nevertheless drops to about 2616 steps, which suggests the policy is no longer simply timing out every eval episode.
+- This is still train-time evidence only. Continue to 400k and evaluate the aligned best checkpoint with eval20 + plots before seed12/13 confirmation or reward/curriculum edits.
+- Queue updated to `latest_train_eval=100k_reward_-642.20_len_2615.70;best_refreshed_80k`.

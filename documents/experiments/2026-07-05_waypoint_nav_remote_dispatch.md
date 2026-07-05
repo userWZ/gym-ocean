@@ -7530,3 +7530,32 @@ Notes:
 - 70k is worse than 50k/60k and still not success evidence, but this is not a runtime failure.
 - Continue to full 400k before eval20, confirmation, or reward/curriculum edits.
 - Queue updated to `latest_train_eval=70k_reward_-1222.74_len_3546.70;best_refreshed_30k;vecnormalize_aligned_with_30k_best;70k_below_best_longer_episodes;runtime_clean`.
+
+### 2026-07-06 07:07 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v6_s11` | running on OUC GPU1; python process is CPU-active; latest visible rollout passed `85118/400000` | 80k train-time eval reward `-1140.67 +/- 638.59`, length `3388.40 +/- 1283.46`; still below the 30k best, so the aligned 30k `best_model.zip` + `vec_normalize.pkl` pair remains the eval20 candidate | log mtime remains fresh; no Traceback/OOM/Killed/NaN/Inf/Error/Exception evidence; no final model or eval20 artifacts yet |
+
+Notes:
+
+- 80k remains a long-episode, below-best checkpoint. This is a quality warning to keep watching, but not a stop condition while runtime is clean and the 400k pilot is still early.
+- The active run is still config-driven through `--scenario waypoint_nav/trainability/hard_reward_reliability_v6`; its run snapshot points to `gym_ocean/config/waypoint_nav/trainability/hard_reward_reliability_v6.yaml` with `n_waypoints=4`, so it is not a two-waypoint diagnostic.
+- Continue to full 400k before eval20, confirmation, or reward/curriculum edits.
+- Queue updated to `latest_train_eval=80k_reward_-1140.67_len_3388.40;best_refreshed_30k;vecnormalize_aligned_with_30k_best;80k_below_best_long_episodes;runtime_clean`.
+
+### 2026-07-06 07:08 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v6_s11` | running on OUC GPU1; python process is CPU-active; latest visible rollout passed `91141/400000` | 90k train-time eval reward `-116.52 +/- 369.30`, length `1360.00 +/- 1138.99`; this is a new train-time best and refreshed the aligned `best_model.zip` + `vec_normalize.pkl` pair at `2026-07-06 07:07:35 +0800` | log remains fresh; no Traceback/OOM/Killed/NaN/Inf/Error/Exception evidence; no final model or eval20 artifacts yet |
+
+Notes:
+
+- 90k is a real positive training signal and materially better than the prior 30k best, but it is still train-time eval only.
+- Continue to full 400k, then run eval20 with success source, termination reasons, VecNormalize-loaded evidence, and visualization before deciding whether to launch seed12/13 confirmation.
+- Queue updated to `latest_train_eval=90k_reward_-116.52_len_1360.00;best_refreshed_90k;vecnormalize_aligned_with_90k_best;90k_new_best_still_not_eval20_success;runtime_clean`.

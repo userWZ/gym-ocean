@@ -6799,3 +6799,17 @@ Notes:
 - This is a reward-only iteration after v4 eval20 failure. Scenario is still config-selected from `gym_ocean/config/waypoint_nav/` and remains a four-waypoint hard/FLS task.
 - Next monitor point: wait for first train-time eval around 10k. Do not launch confirmation seeds before eval20 success gate.
 - Queue updated to `running` with the remote run id and output directory.
+
+### 2026-07-06 02:31 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; process `2291180` is CPU-active | 10k train eval reward `-1386.93 +/- 762.66`, length `2909.10 +/- 1597.14`; `best_model.zip` and `vec_normalize.pkl` saved at `2026-07-06 02:30:54 +0800` | runtime clean; no Traceback/OOM/NaN/Inf/Error evidence; continue |
+
+Notes:
+
+- Reward is more negative than v4 early eval by design because v5 makes timeout/time cost stronger; the useful early signal is mean length below the 4000-step cap rather than reward alone.
+- This remains train-time evidence only. Continue to full 400k, then run eval20 before deciding confirmation seeds or another reward/curriculum iteration.
+- Queue updated to `latest_train_eval=10k_reward_-1386.93_len_2909.10;best_refreshed_10k`.

@@ -28,6 +28,7 @@ python algorithms/baseline/drl/train.py --scenario waypoint_nav/trainability/med
 | hard_reward_stability_v1 | `waypoint_nav/trainability/hard_reward_stability_v1` | `trainability/hard_reward_stability_v1.yaml` | reward_ablation | hard | 9 | reward_stability | rough | complex | four_long_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | hard 语义不变，只增强完成/进度牵引与姿态/动作稳定正则。 |
 | hard_reward_reliability_v2 | `waypoint_nav/trainability/hard_reward_reliability_v2` | `trainability/hard_reward_reliability_v2.yaml` | reward_ablation | hard | 9 | reward_reliability | rough | complex | four_long_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | hard 语义不变，针对 v1 seed-sensitive timeout 失败，强化完成/时间对齐并压低未完成 dense shaping 收益。 |
 | hard_reward_reliability_v3 | `waypoint_nav/trainability/hard_reward_reliability_v3` | `trainability/hard_reward_reliability_v3.yaml` | reward_ablation | hard | 9 | reward_completion_dominant | rough | complex | four_long_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | hard 语义不变，针对 v2 仍大量 max_steps 且 partial waypoint reward 过高，压低部分完成收益并强化全链完成。 |
+| hard_reward_reliability_v4 | `waypoint_nav/trainability/hard_reward_reliability_v4` | `trainability/hard_reward_reliability_v4.yaml` | reward_ablation | hard | 9 | reward_attitude_control | rough | complex | four_long_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | hard 语义不变，针对 v3 eval20 的 19/20 姿态越界和控制面饱和，加入 control_effort 并强化稳定控制。 |
 | current_moderate | `waypoint_nav/robustness/current_moderate` | `robustness/current_moderate.yaml` | robustness | medium | 1 | current | moderate | flat | two_short_legs | none | vehicle_current | threshold_10m | 单轴测试：从 calm 到 moderate 的海流鲁棒性。 |
 | current_rough | `waypoint_nav/robustness/current_rough` | `robustness/current_rough.yaml` | robustness | hard | 2 | current | rough | flat | two_short_legs | none | vehicle_current | threshold_10m | 单轴测试：从 calm 到 rough 的海流鲁棒性。 |
 | terrain_slope | `waypoint_nav/robustness/terrain_slope` | `robustness/terrain_slope.yaml` | robustness | medium | 1 | terrain | calm | slope | two_short_legs | none | vehicle_current | threshold_10m | 保持航点链不变，仅测试坡地地形影响。 |
@@ -40,7 +41,7 @@ python algorithms/baseline/drl/train.py --scenario waypoint_nav/trainability/med
 ## 使用建议
 
 - `trainability/*`：用于展示航点导航从 easy 到 hard 的可训练性阶梯。
-- `trainability/*reward*_v1` 和 `trainability/*reward*_v2`：只做 reward ablation，不改变 success / termination / task_config 语义。
+- `trainability/*reward*_v1`、`trainability/*reward*_v2`、`trainability/*reward*_v3` 和 `trainability/*reward*_v4`：只做 reward ablation，不改变 success / termination / task_config 语义。
 - `trainability/easy`、`default` 和所有 `two_short_legs` 配置：只用于诊断，不作为主任务 evidence-bearing run。
 - `robustness/current_*`：用于海流单因素诊断；当前仍是 one-target-leg，不作为主任务鲁棒性结论。
 - `robustness/terrain_slope`：用于地形扰动诊断；当前仍是 one-target-leg，不作为主任务鲁棒性结论。

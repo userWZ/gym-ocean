@@ -520,6 +520,28 @@ class TestWaypointNavReward:
         assert info["seafloor_clearance"] == pytest.approx(4.0)
         assert components["clearance"] < 0.0
 
+    @pytest.mark.unit
+    def test_control_effort_can_ignore_thrust_channel(self):
+        from gym_ocean.envs.waypoint_nav.rewards import WaypointNavReward
+
+        reward_model = WaypointNavReward(
+            control_effort_cfg={"ignore_indices": [0], "deadband": 0.1},
+            n_waypoints=3,
+        )
+        components, info = reward_model.compute(
+            {
+                "wp_distance": 20.0,
+                "wp_direction": np.array([1.0, 0.0, 0.0]),
+                "velocity": np.zeros(3),
+                "attitude": np.zeros(3),
+            },
+            np.array([1.0, 0.6, -0.4], dtype=np.float32),
+        )
+
+        expected_effort = ((0.6 - 0.1) ** 2 + (0.4 - 0.1) ** 2) / 2.0
+        assert info["control_effort"] == pytest.approx(expected_effort)
+        assert components["control_effort"] == pytest.approx(-expected_effort)
+
 
 class TestDataCollectionReward:
     """DataCollection 奖励计算器测试。"""

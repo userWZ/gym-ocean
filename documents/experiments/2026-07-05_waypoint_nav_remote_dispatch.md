@@ -2007,7 +2007,7 @@ Notes:
 - No active run has written `exit_code`; no eval20, rsync, aggregation, or reward edit was triggered.
 - Remote log scan found no Traceback/OOM/NaN/Inf, and all three authoritative tmux sessions are alive.
 - `remote_experiment.py status` still shows stale `exit=running` rows for stopped two-waypoint FLS diagnostics, but those rows have no active tmux session and remain ignored.
-- Current active mainline uses config-selected multi-waypoint scenarios: `waypoint_nav/robustness/chain_long` (`n_waypoints=4`) and `waypoint_nav/trainability/hard` (`n_waypoints=4`). Two-waypoint configs remain diagnostic only.
+- At this checkpoint, active mainline runs used config-selected multi-waypoint scenarios: `waypoint_nav/robustness/chain_long` (`n_waypoints=4`) and `waypoint_nav/trainability/hard` (`n_waypoints=4`). Two-waypoint configs remained diagnostic only.
 
 ### 2026-07-05 06:20 +0800
 
@@ -2773,7 +2773,7 @@ Decision: `CONTINUE`
 
 Config-source audit:
 
-- Active mainline runs are config-selected multi-waypoint scenarios: `waypoint_nav/robustness/chain_long` (`n_waypoints=4`, no-FLS, `max_steps=3600`) and `waypoint_nav/trainability/hard` (`n_waypoints=4`, FLS, `max_steps=4000`).
+- At this checkpoint, active mainline runs were config-selected multi-waypoint scenarios: `waypoint_nav/robustness/chain_long` (`n_waypoints=4`, no-FLS, `max_steps=3600`) and `waypoint_nav/trainability/hard` (`n_waypoints=4`, FLS, `max_steps=4000`).
 - Training/evaluation environments are selected by `--scenario waypoint_nav/...`; `train.py` instantiates `gym_ocean.make(scenario)` and snapshots `config/env_preset.yaml` plus `config/resolved_env.yaml`.
 - `--config algorithms/baseline/drl/configs/sac.yaml` is the SAC algorithm config only. Environment difficulty is not encoded in the algorithm YAML or ad hoc remote command parameters.
 - `n_waypoints=2` configs remain diagnostic only because `WaypointNavEnv` treats `waypoints[0]` as spawn, leaving only one target leg. Do not launch, promote, or aggregate two-waypoint runs as main model evidence.
@@ -5436,3 +5436,794 @@ Notes:
 - v2 failed because partial waypoint/dense reward remained profitable: many failed episodes reached 1-2 waypoints and still earned positive reward, while `r_success=0`.
 - v3 reduces dense and partial waypoint reward, increases time cost, and makes full-chain success dominate without changing success/termination/evaluator truth.
 - Queue rows updated: v2 -> `eval_completed_pilot_fail`; v3 -> `validated_ready_for_git_sync`.
+
+### 2026-07-05 18:48 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | submitted to OUC GPU0 as `go_20260705_184822_ouc-server_wpn_hard_reward_reliability_v3_s11_sac`; remote worktree synced through Git/Gitee to commit `aba789c`; tmux session exists; GPU0 uses 365 MiB | command uses `--scenario waypoint_nav/trainability/hard_reward_reliability_v3`, SAC, seed `11`, 400k steps, warm-start from `hard_reward_reliability_v2_sac_seed11_20260705_152304/best_model.zip`, lr `0.00005`, env validation id `2026-07-05_hard_reward_reliability_v3_validation_pass`; output dir is `algorithms/baseline/output/waypoint_nav/trainability/hard_reward_reliability_v3_sac_seed11_20260705_184826` | startup healthy: scenario loads, VecNormalize is enabled with eval reward normalization disabled, pretrained 45-dim FLS SAC model loaded; wait for first 10k eval before judging learning signal |
+
+Notes:
+
+- This run obeys Git-only remote discipline; no scp/rsync code was used.
+- Queue row moved to `running`.
+
+### 2026-07-05 18:54 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active; GPU0 uses 365 MiB | first train eval at 10k: reward `-457.40 +/- 502.36`, length `1551.80 +/- 1477.42`; best checkpoint and aligned `vec_normalize.pkl` saved; latest visible rollout reached `15085/400000` with `ep_rew_mean=-587` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; negative early reward is expected after v3 made incomplete episodes costly, so continue |
+
+Notes:
+
+- Compared with v2's high positive partial-completion reward, v3 is now penalizing early incomplete behavior; this is directionally correct but not evidence of trainability yet.
+- Continue to later eval points before any reward or curriculum decision.
+
+### 2026-07-05 18:58 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `101%`, elapsed `00:10:05`; GPU0 uses 365 MiB and GPUs 1-3 are free at sampling time | train evals so far: 10k reward `-457.40 +/- 502.36`, length `1551.80 +/- 1477.42`; 20k reward `-568.55 +/- 857.99`, length `1328.30 +/- 1632.71`; 30k reward `-113.97 +/- 207.00`, length `449.70 +/- 761.48`; best checkpoint refreshed at 30k with aligned `vec_normalize.pkl`; latest visible rollout reached `28984/400000` before the 30k eval block | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; early v3 reward remains negative but the 30k jump and shorter eval length are enough to keep running |
+
+Notes:
+
+- Current command is still `--scenario waypoint_nav/trainability/hard_reward_reliability_v3`, which resolves to the four-waypoint hard preset under `gym_ocean/config/waypoint_nav/`.
+- No reward/config decision is allowed before completed training plus eval20 `episodes.tsv` termination distribution.
+
+### 2026-07-05 19:02 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `101%`, elapsed `00:13:46` | 40k train eval reward `-268.20 +/- 538.71`, length `1371.00 +/- 1732.14`; this did not refresh the 30k best; latest visible rollout reached `42064/400000` with `ep_rew_mean=-499` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; 40k regressed from 30k but not enough for STOP on this hard FLS pilot |
+
+Notes:
+
+- Keep v3 running to full 400k; the decision gate remains post-training eval20 with success source, VecNormalize load status, and termination distribution.
+
+### 2026-07-05 19:05 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:17:31` | 50k train eval reward `-163.17 +/- 292.53`, length `1380.20 +/- 1303.61`; it recovered from 40k but did not exceed the 30k best; latest visible rollout before eval reached `48300/400000` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue the full-budget hard pilot |
+
+Notes:
+
+- Current signal remains inconclusive: v3 prevents high positive partial-completion reward, but completion reliability cannot be judged without eval20 termination distribution.
+
+### 2026-07-05 19:09 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:20:56` | 60k train eval reward `-323.63 +/- 335.54`, length `1638.30 +/- 1077.69`; latest visible rollout reached `60984/400000`; best remains the 30k checkpoint | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue because there is no runtime failure and hard-task early eval is still volatile |
+
+Notes:
+
+- The v3 pilot remains below a pass-like training signal so far, but reward/environment changes remain deferred until completed training plus eval20 evidence.
+
+### 2026-07-05 19:13 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:25:27` | 70k train eval reward `-753.90 +/- 524.77`, length `2856.30 +/- 1334.27`; best remains the 30k checkpoint; no final model yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; quality signal is weak, but no STOP condition is met |
+
+Notes:
+
+- 70k is the weakest v3 eval so far and suggests many long/failed hard-task episodes, but reward/config changes remain deferred until completed training plus eval20 termination reasons.
+
+### 2026-07-05 19:16 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:28:25` | latest visible rollout after the 70k eval reached `75906/400000`; no 80k eval has been emitted yet, likely because the current hard-task episode segment is long | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the next eval point rather than changing reward mid-run |
+
+Notes:
+
+- Queue remains `running` with latest completed train eval at 70k.
+
+### 2026-07-05 19:18 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:29:31`; GPU0 uses 365 MiB | 80k train eval reward `-209.42 +/- 505.73`, length `1948.30 +/- 1390.40`; latest visible rollout reached `83293/400000`; best remains the 30k checkpoint | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full budget because the run is healthy and eval20 remains the decision gate |
+
+Notes:
+
+- 80k recovered from the weak 70k point but is still not pass-like. Do not change reward until the completed run has eval20 termination evidence.
+
+### 2026-07-05 19:21 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:33:10` | 90k train eval reward `-666.43 +/- 665.99`, length `2973.40 +/- 1571.00`; best remains the 30k checkpoint | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; quality signal is weak but no runtime STOP condition is met |
+
+Notes:
+
+- The v3 curve is not improving through 90k, but this remains a full-budget hard pilot; reward/config changes stay deferred until completed training plus eval20 termination distribution.
+
+### 2026-07-05 19:24 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:36:17` | latest visible rollout after the 90k eval reached `93806/400000`; no 100k eval has been emitted yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the next eval point |
+
+Notes:
+
+- Queue remains `running` with latest completed train eval at 90k.
+
+### 2026-07-05 19:26 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:37:46`; 100k checkpoint written | 100k train eval reward `-794.65 +/- 349.98`, length `3471.80 +/- 1010.73`; best remains the 30k checkpoint; no final model yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; learning signal is clearly weak but the run remains technically healthy |
+
+Notes:
+
+- 100k is timeout-like: long eval length and strongly negative reward. Continue only because the preset is a full-budget hard pilot and reward/config changes require completed training plus eval20 `episodes.tsv`.
+
+### 2026-07-05 19:29 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:41:03` | latest visible rollout after the 100k eval reached `106227/400000`; no 110k eval has been emitted yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the next eval point |
+
+Notes:
+
+- Queue remains `running` with latest completed train eval at 100k.
+
+### 2026-07-05 19:34 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:45:35`; GPU0 uses 365 MiB and GPUs 1-3 are free at sampling time | 110k train eval reward `-1991.43 +/- 4410.97`, length `2722.70 +/- 1504.82`; latest visible rollout reached `117263/400000`; best remains the 30k checkpoint and no final model exists yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; quality signal is poor but eval20 gate remains closed, so keep the full-budget hard pilot running |
+
+Notes:
+
+- This run remains config-driven through `--scenario waypoint_nav/trainability/hard_reward_reliability_v3`, which resolves to the 4-waypoint hard FLS preset under `gym_ocean/config/waypoint_nav/`.
+- Do not change reward from this intermediate checkpoint. Reward/curriculum decisions require completed training plus eval20 `episodes.tsv` termination reasons.
+
+### 2026-07-05 19:36 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:47:41`; GPU0 uses 365 MiB and sampled at 8% util | 120k train eval reward `-851.40 +/- 570.02`, length `3711.00 +/- 867.00`; latest visible rollout reached `121576/400000`; best remains the 30k checkpoint and no final model exists yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 120k is still timeout-like with long eval length. Keep the hard pilot running, then use eval20 success, termination reasons, VecNormalize loading, and visual evidence for the next reward/curriculum decision.
+
+### 2026-07-05 19:38 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:49:52`; GPU0 uses 365 MiB | latest visible rollout remains after the 120k eval at `121576/400000`; no 130k eval has been emitted yet; no `final_model.zip` or `vec_normalize_final.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the next eval point |
+
+Notes:
+
+- Queue remains `running` with latest completed train eval at 120k. No eval20 or reward/curriculum change until the 400k training run finishes.
+
+### 2026-07-05 19:41 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:52:28`; GPU0 uses 365 MiB and sampled at 9% util | 130k train eval reward `-683.95 +/- 512.03`, length `3572.50 +/- 1043.72`; best remains the 30k checkpoint; no `final_model.zip` or `vec_normalize_final.pkl` yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- The 130k point is slightly less negative than 120k, but the long length remains timeout-like. Do not change reward or curriculum until completed training plus eval20 termination evidence.
+
+### 2026-07-05 19:42 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:54:24`; GPU0 uses 365 MiB and sampled at 8% util | latest visible rollout after the 130k eval reached `136151/400000`; no 140k eval has been emitted yet; no `final_model.zip` or `vec_normalize_final.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the next eval point |
+
+Notes:
+
+- Queue remains `running` with latest completed train eval at 130k. Full eval20 stays closed until the 400k training run finishes.
+
+### 2026-07-05 19:44 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:56:00`; GPU0 uses 365 MiB | latest completed train eval remains 130k; latest visible rollout remains `136151/400000`; no 140k eval has been emitted yet; no `final_model.zip` or `vec_normalize_final.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the next eval point |
+
+Notes:
+
+- No new decision gate opened in this sample. Continue monitoring; do not submit eval20 or change reward until training completes.
+
+### 2026-07-05 19:46 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:57:33`; GPU0 uses 365 MiB and sampled at 7% util | 140k train eval reward `-443.22 +/- 644.81`, length `2871.10 +/- 1467.34`; best remains the 30k checkpoint; no `final_model.zip` or `vec_normalize_final.pkl` yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 140k is less negative than 130k and episode length shortened, but still not pass-like for hard FLS. Keep running; completed training plus eval20 termination reasons remain the decision gate for reward/curriculum changes.
+
+### 2026-07-05 19:48 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `00:59:21`; GPU0 uses 365 MiB; GPU1 is busy with another job at sampling time | latest completed train eval remains 140k; no 150k eval has been emitted yet; no `final_model.zip` or `vec_normalize_final.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the next eval point |
+
+Notes:
+
+- Queue remains `running` with latest completed train eval at 140k. No eval20 or reward/curriculum change until the 400k training run finishes.
+
+### 2026-07-05 19:50 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:01:15`; GPU0 uses 365 MiB; other GPUs have unrelated load at sampling time | 150k train eval reward `-423.38 +/- 622.46`, length `2625.20 +/- 1250.78`; 150k checkpoint written; best remains the 30k checkpoint; no `final_model.zip` or `vec_normalize_final.pkl` yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 150k continues the mild recovery from 130k/140k, but still does not prove hard-task success. Keep the full-budget pilot running; reward/curriculum changes require completed training plus eval20 termination evidence.
+
+### 2026-07-05 19:52 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:03:42`; GPU0 uses 365 MiB; GPU1 has unrelated load at sampling time | latest visible rollout after the 150k eval reached `151570/400000`; no 160k eval has been emitted yet; no `final_model.zip` or `vec_normalize_final.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the next eval point |
+
+Notes:
+
+- Queue remains `running` with latest completed train eval at 150k. Eval20 stays closed until the 400k training run finishes.
+
+### 2026-07-05 19:54 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:05:24`; GPU0 uses 365 MiB | latest completed train eval remains 150k; latest visible rollout remains `151570/400000`; no 160k eval has been emitted yet; no `final_model.zip` or `vec_normalize_final.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the next eval point |
+
+Notes:
+
+- No new decision gate opened in this sample. Continue monitoring the full-budget run.
+
+### 2026-07-05 19:55 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:07:05`; GPU0 uses 365 MiB; other GPU memory allocations are unrelated load at sampling time | 160k train eval reward `-292.87 +/- 563.74`, length `2268.50 +/- 1750.10`; latest visible rollout reached `162445/400000`; best remains the 30k checkpoint; no `final_model.zip` or `vec_normalize_final.pkl` yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 160k continues the recovery trend with shorter mean episode length, but it is still an intermediate training eval. Do not change reward or curriculum until completed training plus eval20 termination evidence.
+
+### 2026-07-05 20:00 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; process `861539` is CPU-active at about `100%`, elapsed `01:11:39`; GPU0 uses 365 MiB and sampled at 8% util | command is still `--scenario waypoint_nav/trainability/hard_reward_reliability_v3`; remote config snapshot resolves to `gym_ocean/config/waypoint_nav/trainability/hard_reward_reliability_v3.yaml` with `n_waypoints=4`, FLS enabled, `max_steps=4000`; 170k train eval reward `-513.82 +/- 598.86`, length `2783.80 +/- 1270.28`; latest visible rollout reached `173687/400000`; best remains the 30k checkpoint | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- The active hard pilot is config-driven and is not a two-waypoint diagnostic run. Two-waypoint presets remain diagnostic only; this run uses the four-waypoint hard FLS preset from `gym_ocean/config/waypoint_nav/`.
+- 170k regressed from 160k, but no STOP condition is met. Reward/curriculum changes stay closed until completed training plus eval20 termination evidence.
+
+### 2026-07-05 20:02 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:14:08`; GPU0 uses 365 MiB and sampled at 1% util | latest completed train eval remains 170k reward `-513.82 +/- 598.86`, length `2783.80 +/- 1270.28`; latest visible rollout remains `173687/400000`; no `final_model.zip` or `vec_normalize_final.pkl` yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the next eval point |
+
+Notes:
+
+- Queue stays at `running` with latest train eval `170k_reward_-513.82_len_2783.80`.
+- No eval20 submission yet because training has not reached the planned 400k completion and final artifacts are absent.
+
+### 2026-07-05 20:04 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:15:44`; GPU0 uses 365 MiB and sampled at 9% util | 180k train eval reward `-550.45 +/- 613.54`, length `2706.40 +/- 1711.35`; latest visible rollout reached `182089/400000`; best remains the 30k checkpoint; only `best_model.zip` and aligned `vec_normalize.pkl` are present, with no final artifacts yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 180k is still weak and below the 160k recovery point, but runtime is healthy and no STOP condition is met.
+- Do not modify reward or submit eval20 until completed training plus evaluation termination evidence are available.
+
+### 2026-07-05 20:06 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:17:29`; GPU0 uses 365 MiB and sampled at 1% util; GPUs 1/2 have unrelated heavy load | latest completed train eval remains 180k reward `-550.45 +/- 613.54`, length `2706.40 +/- 1711.35`; latest visible rollout advanced to `187102/400000`; no `final_model.zip` or `vec_normalize_final.pkl` yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the 190k eval point |
+
+Notes:
+
+- Queue row remains unchanged because no new completed eval point appeared after 180k.
+- Eval20 and reward/curriculum changes stay closed until the planned 400k training run finishes.
+
+### 2026-07-05 20:07 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:19:05`; GPU0 uses 365 MiB and sampled at 1% util | latest completed train eval remains 180k; latest log still has visible rollout `187102/400000`; no 190k eval has been emitted; no `final_model.zip` or `vec_normalize_final.pkl` yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the 190k eval point |
+
+Notes:
+
+- `.remote_runs` still reports the v3 run as `exit=running`; no eval20 submission should be made yet.
+- Queue row remains at `latest_train_eval=180k_reward_-550.45_len_2706.40`.
+
+### 2026-07-05 20:09 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:20:54`; GPU0 uses 365 MiB and sampled at 8% util | 190k train eval reward `-663.24 +/- 605.80`, length `3584.30 +/- 1103.80`; this is worse than 180k and timeout-like, but it is still an intermediate train eval; only `best_model.zip` and aligned `vec_normalize.pkl` exist, with no final artifacts yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- The 190k point strengthens the suspicion that v3 may not solve hard FLS, but reward/curriculum changes remain gated on completed training plus eval20 termination evidence.
+- Queue updated to `latest_train_eval=190k_reward_-663.24_len_3584.30`.
+
+### 2026-07-05 20:12 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:23:31`; GPU0 uses 365 MiB and sampled at 1% util | latest completed train eval remains 190k reward `-663.24 +/- 605.80`, length `3584.30 +/- 1103.80`; no 200k eval has been emitted; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no `final_model.zip` or `vec_normalize_final.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the 200k eval point |
+
+Notes:
+
+- `.remote_runs` still reports the v3 run as `exit=running`; no eval20 submission yet.
+- Queue row remains at `latest_train_eval=190k_reward_-663.24_len_3584.30`.
+
+### 2026-07-05 20:14 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:25:26`; GPU0 uses 365 MiB and sampled at 9% util; other GPUs have unrelated load | 200k train eval reward `-918.04 +/- 884.02`, length `3087.30 +/- 1290.44`; latest visible rollout reached `201753/400000`; best remains the 30k checkpoint; only `best_model.zip` and aligned `vec_normalize.pkl` exist, with no final artifacts yet | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- The 200k point is weak and does not look like hard-task progress, but it is still an intermediate train eval. Do not modify reward until completed training plus eval20 termination evidence.
+- Queue updated to `latest_train_eval=200k_reward_-918.04_len_3087.30`.
+
+### 2026-07-05 20:16 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:27:33`; GPU0 uses 365 MiB and sampled at 1% util | latest completed train eval remains 200k reward `-918.04 +/- 884.02`, length `3087.30 +/- 1290.44`; latest visible rollout remains `201753/400000`; no 210k eval has been emitted; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the 210k eval point |
+
+Notes:
+
+- `.remote_runs` still reports the v3 run as `exit=running`; no eval20 submission yet.
+- Queue row remains at `latest_train_eval=200k_reward_-918.04_len_3087.30`.
+
+### 2026-07-05 20:18 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:29:41`; GPU0 uses 365 MiB and sampled at 1% util | latest completed train eval remains 200k reward `-918.04 +/- 884.02`, length `3087.30 +/- 1290.44`; latest visible rollout remains `201753/400000`; no 210k eval has been emitted; output still lacks `final_model.zip` and `vec_normalize_final.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the 210k eval point |
+
+Notes:
+
+- `.remote_runs` still reports the v3 run as `exit=running`; no eval20 submission yet.
+- Queue row remains at `latest_train_eval=200k_reward_-918.04_len_3087.30`.
+
+### 2026-07-05 20:20 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:31:29`; GPU0 uses 365 MiB and sampled at 10% util | 210k train eval reward `-677.58 +/- 524.79`, length `3679.50 +/- 961.50`; this remains timeout-like; best remains the 30k checkpoint; output still lacks `final_model.zip` and `vec_normalize_final.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 210k is less negative than 200k but mean length is worse and still near the 4000-step horizon; this does not open a reward-edit gate.
+- Queue updated to `latest_train_eval=210k_reward_-677.58_len_3679.50`.
+
+### 2026-07-05 20:26 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:38:15`; GPU0 uses 365 MiB and sampled at 1% util | actual command uses `--scenario waypoint_nav/trainability/hard_reward_reliability_v3`; 220k train eval reward `-2117.54 +/- 4414.79`, length `3240.90 +/- 1022.97`; best remains the 30k checkpoint; output still only has `best_model.zip` and aligned `vec_normalize.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- Config audit pass: the active run is selected from `gym_ocean/config/waypoint_nav/trainability/hard_reward_reliability_v3.yaml`, which is `n_waypoints=4`, `enable_fls=true`, rough current, complex terrain and sparse moving obstacles.
+- 220k is a weak, timeout-like intermediate point. Do not edit reward or curriculum until completed training plus eval20 `episodes.tsv` termination evidence are available.
+- Queue updated to `latest_train_eval=220k_reward_-2117.54_len_3240.90`.
+
+### 2026-07-05 20:30 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:41:04`; GPU0 uses 365 MiB and sampled at 9% util | actual process command still uses `--scenario waypoint_nav/trainability/hard_reward_reliability_v3`; 230k train eval reward `-734.20 +/- 488.36`, length `3705.40 +/- 883.80`; latest visible rollout reached `230568/400000`; best remains the 30k checkpoint; output still only has `best_model.zip` and aligned `vec_normalize.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 230k is less negative than 220k but mean episode length is still near the 4000-step horizon, so the trainability signal remains weak and timeout-like.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20, seed12/13 confirmation and reward/curriculum edits remain closed.
+- Queue updated to `latest_train_eval=230k_reward_-734.20_len_3705.40`.
+
+### 2026-07-05 20:33 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` remains CPU-active at about `100%`, elapsed `01:43:19`; GPU0 uses 365 MiB and sampled at 1% util | latest completed train eval remains 230k reward `-734.20 +/- 488.36`, length `3705.40 +/- 883.80`; latest visible rollout advanced to `239429/400000`; no 240k eval has been emitted; output still only has `best_model.zip` and aligned `vec_normalize.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the 240k eval point |
+
+Notes:
+
+- Queue row remains at `latest_train_eval=230k_reward_-734.20_len_3705.40` because no new completed eval point appeared.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20 and reward/curriculum edits remain closed.
+
+### 2026-07-05 20:35 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:46:05`; GPU0 uses 365 MiB and sampled at 9% util | 240k train eval reward `-128.31 +/- 655.99`, length `2647.40 +/- 1577.68`; this improves over 230k but still does not refresh the 30k best; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 240k is a partial recovery point, not a success verdict. Full decision still requires completed 400k training plus eval20 success source, VecNormalize load status and termination distribution.
+- Queue updated to `latest_train_eval=240k_reward_-128.31_len_2647.40`.
+
+### 2026-07-05 20:38 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` remains CPU-active at about `100%`, elapsed `01:47:54`; GPU0 uses 365 MiB and sampled at 1% util | latest completed train eval remains 240k reward `-128.31 +/- 655.99`, length `2647.40 +/- 1577.68`; no 250k eval has been emitted; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the 250k eval point |
+
+Notes:
+
+- Queue row remains at `latest_train_eval=240k_reward_-128.31_len_2647.40` because no new completed eval point appeared.
+- Eval20, seed12/13 confirmation and reward/curriculum edits remain closed until the 400k training run finishes.
+
+### 2026-07-05 20:39 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:50:38`; GPU0 uses 365 MiB and sampled at 8% util | 250k train eval reward `-371.23 +/- 460.84`, length `3076.40 +/- 1238.44`; latest visible rollout reached `251768/400000`; best remains the 30k checkpoint; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 250k regressed from the 240k recovery point and remains timeout-like, but runtime is healthy and no STOP condition is met.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20 and reward/curriculum edits remain closed.
+- Queue updated to `latest_train_eval=250k_reward_-371.23_len_3076.40`.
+
+### 2026-07-05 20:42 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` remains CPU-active at about `100%`, elapsed `01:52:19`; GPU0 uses 365 MiB and sampled at 1% util | latest completed train eval remains 250k reward `-371.23 +/- 460.84`, length `3076.40 +/- 1238.44`; latest visible rollout remains `251768/400000`; no 260k eval has been emitted; output still only has `best_model.zip` and aligned `vec_normalize.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the 260k eval point |
+
+Notes:
+
+- Queue row remains at `latest_train_eval=250k_reward_-371.23_len_3076.40` because no new completed eval point appeared.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20 and reward/curriculum edits remain closed.
+
+### 2026-07-05 20:44 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:54:57`; GPU0 uses 365 MiB and sampled at 9% util | 260k train eval reward `-463.63 +/- 311.41`, length `3727.00 +/- 819.00`; this is more timeout-like than 250k; best remains the 30k checkpoint; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 260k strengthens the suspicion that v3 may still fail hard FLS by timeout, but reward/curriculum changes remain gated on completed training plus eval20 termination distribution.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20 and seed12/13 confirmation remain closed.
+- Queue updated to `latest_train_eval=260k_reward_-463.63_len_3727.00`.
+
+### 2026-07-05 20:46 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | still running on OUC GPU0; tmux session exists; process `861539` remains CPU-active at about `100%`, elapsed `01:56:51`; GPU0 uses 365 MiB and sampled at 9% util | latest completed train eval remains 260k reward `-463.63 +/- 311.41`, length `3727.00 +/- 819.00`; latest visible rollout advanced to `264144/400000`; no 270k eval has been emitted; output still only has `best_model.zip` and aligned `vec_normalize.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; wait for the 270k eval point |
+
+Notes:
+
+- Queue row remains at `latest_train_eval=260k_reward_-463.63_len_3727.00` because no new completed eval point appeared.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20 and reward/curriculum edits remain closed.
+
+### 2026-07-05 20:48 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `01:59:23`; GPU0 uses 365 MiB and sampled at 10% util | 270k train eval reward `-526.82 +/- 487.44`, length `3399.10 +/- 960.58`; best remains the 30k checkpoint; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 270k remains weak and timeout-like; this does not open the reward-edit gate because training is not complete and eval20 termination distribution is missing.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20, seed12/13 confirmation and reward/curriculum edits remain closed.
+- Queue updated to `latest_train_eval=270k_reward_-526.82_len_3399.10`.
+
+### 2026-07-05 20:55 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `02:06:37`; GPU0 uses 365 MiB and sampled at 1% util | 280k train eval reward `-617.15 +/- 695.59`, length `3445.80 +/- 1041.03`; latest visible rollout advanced to `282920/400000`; best remains the 30k checkpoint; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 280k remains weak and timeout-like, but there is no runtime failure or STOP condition.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20, seed12/13 confirmation and reward/curriculum edits remain closed.
+- Queue updated to `latest_train_eval=280k_reward_-617.15_len_3445.80`.
+
+### 2026-07-05 21:00 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `02:11:32`; GPU0 uses 365 MiB and sampled at 1% util | 290k train eval reward `-648.39 +/- 547.91`, length `3542.50 +/- 1038.54`; latest visible rollout advanced to `298920/400000`; best remains the 30k checkpoint; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- The log advanced from 280k to 290k, so this is not a stale-log failure.
+- 290k remains weak and timeout-like, but reward/curriculum edits stay closed until completed training plus eval20 termination evidence.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20 and seed12/13 confirmation remain closed.
+- Queue updated to `latest_train_eval=290k_reward_-648.39_len_3542.50;latest_rollout=298920_of_400000`.
+
+### 2026-07-05 21:04 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `02:15:50`; GPU0 uses 365 MiB and sampled at 1% util | 300k train eval reward `-647.16 +/- 401.50`, length `3929.40 +/- 211.80`; best remains the 30k checkpoint; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 300k is almost max-step length (`3929.40/4000`), so the current training signal is strongly timeout-like.
+- This still does not open the reward/curriculum edit gate: final training artifacts and eval20 termination distribution are missing.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20 and seed12/13 confirmation remain closed.
+- Queue updated to `latest_train_eval=300k_reward_-647.16_len_3929.40;latest_progress=300000_of_400000`.
+
+### 2026-07-05 21:09 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `02:20:11`; GPU0 uses 365 MiB and sampled at 1% util | 310k train eval reward `-870.55 +/- 651.96`, length `3618.80 +/- 1143.60`; latest visible rollout advanced to `310916/400000`; best remains the 30k checkpoint; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 310k is still weak and timeout-like, but the run continues to make progress.
+- Reward/curriculum edits remain closed until final training artifacts plus eval20 termination distribution are available.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20 and seed12/13 confirmation remain closed.
+- Queue updated to `latest_train_eval=310k_reward_-870.55_len_3618.80;latest_rollout=310916_of_400000`.
+
+### 2026-07-05 21:14 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `02:25:40`; GPU0 uses 365 MiB and sampled at 1% util | 320k train eval reward `-598.42 +/- 359.38`, length `3646.30 +/- 1061.10`; latest visible rollout advanced to `323709/400000`; best remains the 30k checkpoint; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 320k remains timeout-like, but the run is still progressing.
+- Reward/curriculum edits remain closed until final training artifacts plus eval20 termination distribution are available.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20 and seed12/13 confirmation remain closed.
+- Queue updated to `latest_train_eval=320k_reward_-598.42_len_3646.30;latest_rollout=323709_of_400000`.
+
+### 2026-07-05 21:18 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `02:30:01`; GPU0 uses 365 MiB and sampled at 1% util | 330k train eval reward `-691.35 +/- 202.26`, length `3376.20 +/- 970.63`; best remains the 30k checkpoint; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 330k is still weak and timeout-like; no STOP condition has appeared.
+- Reward/curriculum edits remain closed until final training artifacts plus eval20 termination distribution are available.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20 and seed12/13 confirmation remain closed.
+- Queue updated to `latest_train_eval=330k_reward_-691.35_len_3376.20;latest_progress=330000_of_400000`.
+
+### 2026-07-05 21:25 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `02:36:09`; GPU0 uses 365 MiB and sampled at 9% util | 340k train eval reward `-415.32 +/- 458.46`, length `3321.60 +/- 1114.41`; best remains the 30k checkpoint; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 340k is better than 330k but still not completion evidence; no STOP condition has appeared.
+- Reward/curriculum edits remain closed until final training artifacts plus eval20 termination distribution are available.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20 and seed12/13 confirmation remain closed.
+- Queue updated to `latest_train_eval=340k_reward_-415.32_len_3321.60;latest_progress=340000_of_400000`.
+
+### 2026-07-05 21:30 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `02:40:55`; GPU0 uses 365 MiB and sampled at 1% util | 350k train eval reward `-780.24 +/- 243.94`, length `4000.00 +/- 0.00`; best remains the 30k checkpoint; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 350k is a strong max-step/timeout signal (`4000.00 +/- 0.00`), but this is still train-time eval, not final eval20 evidence.
+- Reward/curriculum edits remain closed until final training artifacts plus eval20 termination distribution are available.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20 and seed12/13 confirmation remain closed.
+- Queue updated to `latest_train_eval=350k_reward_-780.24_len_4000.00;latest_progress=350000_of_400000;strong_timeout_signal`.
+
+### 2026-07-05 21:35 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `02:45:55`; GPU0 uses 365 MiB and sampled at 1% util | 360k train eval reward `-684.83 +/- 374.56`, length `3664.10 +/- 709.53`; best remains the 30k checkpoint; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 360k remains timeout-like; no STOP condition has appeared.
+- Reward/curriculum edits remain closed until final training artifacts plus eval20 termination distribution are available.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20 and seed12/13 confirmation remain closed.
+- Queue updated to `latest_train_eval=360k_reward_-684.83_len_3664.10;latest_progress=360000_of_400000;strong_timeout_signal`.
+
+### 2026-07-05 21:40 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `02:51:48`; GPU0 uses 365 MiB and sampled at 1% util | 370k train eval reward `-287.54 +/- 733.02`, length `2629.80 +/- 1483.69`; latest visible rollout advanced to `379268/400000`; best remains the 30k checkpoint; output still only has `best_model.zip` and aligned `vec_normalize.pkl`, with no final artifacts | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- 370k is less timeout-like than 350k/360k but still high variance; it is not final eval20 evidence.
+- Reward/curriculum edits remain closed until final training artifacts plus eval20 termination distribution are available.
+- No `final_model.zip` or `vec_normalize_final.pkl` exists yet; eval20 and seed12/13 confirmation remain closed.
+- Queue updated to `latest_train_eval=370k_reward_-287.54_len_2629.80;latest_rollout=379268_of_400000;timeout_signal_mixed`.
+
+### 2026-07-05 21:45 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `02:57:22` | remote command, `RUN_CONTEXT.json`, `config/cli_overrides.yaml`, `commands.sh` and `config/resolved_env.yaml` all confirm scenario `waypoint_nav/trainability/hard_reward_reliability_v3`; resolved env has `n_waypoints=4`, `enable_fls=true`, observations `vehicle,current,fls,energy`; 380k train eval reward `-450.12 +/- 619.43`, length `3336.60 +/- 1328.19`; latest visible rollout `389161/400000` | runtime clean; this is a config-driven 4-waypoint hard FLS task, not a 2-waypoint diagnostic run; continue to full 400k before eval20 |
+
+Notes:
+
+- The current experiment is selected from `gym_ocean/config/waypoint_nav/trainability/hard_reward_reliability_v3.yaml` via `--scenario`; difficulty is not encoded in the algorithm YAML or remote command.
+- 2-waypoint configs remain diagnostic only and are not being used as the current main evidence.
+- Reward/curriculum edits remain closed until final training artifacts plus eval20 termination distribution are available.
+- Queue updated to `latest_train_eval=380k_reward_-450.12_len_3336.60;latest_rollout=389161_of_400000;scenario_from_config=waypoint_nav/trainability/hard_reward_reliability_v3`.
+
+### 2026-07-05 21:52 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | running on OUC GPU0; tmux session exists; process `861539` is CPU-active at about `100%`, elapsed `03:04:23` | 390k train eval reward `-549.20 +/- 725.60`, length `3684.60 +/- 946.20`; no `final_model.zip` or `vec_normalize_final.pkl` yet; `best_model.zip` and `vec_normalize.pkl` remain aligned from the 30k best checkpoint | runtime clean; continue to full 400k and wait for final artifacts before eval20 |
+
+Notes:
+
+- 390k is still timeout-like, but it is not final eval20 evidence.
+- Current run remains the config-driven 4-waypoint hard FLS scenario `waypoint_nav/trainability/hard_reward_reliability_v3`.
+- Queue updated to `latest_train_eval=390k_reward_-549.20_len_3684.60`.
+
+### 2026-07-05 21:58 +0800
+
+Decision: `COMPLETED`
+
+| Job | Runtime | Evaluation evidence | Verdict |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v3_s11` | training run `go_20260705_184822_ouc-server_wpn_hard_reward_reliability_v3_s11_sac` finished exit `0` at `2026-07-05T21:53:19+08:00`; eval run `go_20260705_215651_ouc-server_eval_wpn_hard_reward_reliability_v3_s11_sac` finished exit `0` at `2026-07-05T21:58:36+08:00` | eval20 success `0/20`; mean reward `-242.10 +/- 437.86`; mean length `782.8`; termination distribution: `attitude_exceeded=19`, `max_steps_exceeded=1`; `success_source=termination.success`; `vec_normalize_loaded=true`; media plots synced under `algorithms/baseline/result/waypoint_nav/trainability/hard_reward_reliability_v3_sac_seed11_20260705_184826/evaluations/media/` | pilot failed; do not launch seed12/13; next iteration should target attitude/stability and/or curriculum, not waypoint count |
+
+Notes:
+
+- The run was selected from config with `--scenario waypoint_nav/trainability/hard_reward_reliability_v3`; remote `RUN_CONTEXT.json`, `commands.sh`, `cli_overrides.yaml`, and `resolved_env.yaml` all agree.
+- The resolved env is 4-waypoint hard FLS: `n_waypoints=4`, `enable_fls=true`, observations `vehicle,current,fls,energy`.
+- Visual evidence confirms many failures end shortly after attitude grows past the termination threshold; representative files include `episode_1/summary.png`, `episode_1/control_history.png`, and `episode_1/state_history.png`.
+- Queue updated to `eval_completed_pilot_fail;eval20=0_20;failures=attitude_exceeded_19_max_steps_1`.
+
+### 2026-07-05 22:14 +0800
+
+Decision: `INSPECT`
+
+| Item | Evidence | Decision |
+| --- | --- | --- |
+| v3 failure diagnosis | eval20 `0/20`; `attitude_exceeded=19`, `max_steps_exceeded=1`; `success_source=termination.success`; VecNormalize loaded; visual evidence shows early attitude blow-up and saturated control surfaces | do not launch v3 seed12/13; iterate reward/control stability |
+| v4 design | added `control_effort` reward component, default disabled unless a preset includes it; v4 keeps hard task semantics unchanged: `n_waypoints=4`, FLS enabled, rough current, complex terrain, sparse moving obstacles | proceed as reward ablation, not success/evaluator change |
+| v4 validation | `pytest tests/unit/envs/test_rewards.py::TestWaypointNavReward -q`: 5 passed; `pytest tests/integration/test_config_preset_contracts.py -q`: 188 passed; `pytest tests/unit/envs/ tests/integration/test_info_contract.py -m "not slow" -q`: 154 passed; `validate_env.py --config waypoint_nav/trainability/hard_reward_reliability_v4 --episodes 20 --verbose`: PASSED; local 1000-step PPO pipeline smoke completed and wrote model/result artifacts | v4 may enter remote pilot after commit/push |
+
+Notes:
+
+- First v4 draft made random-policy reward too negative (`-1.04` mean step reward) and was tuned down before final validation; final validation mean step reward is about `-0.71` and passes.
+- v4 warm-start should use `hard_reward_stability_v1_sac_seed11_20260705_091621/best_model.zip`, not the failed v3 checkpoint.
+- Queue appended `pilot_hard_reward_reliability_v4_s11` with `pretrained_lr=0.00003` and status `validated_ready_for_git_sync`.

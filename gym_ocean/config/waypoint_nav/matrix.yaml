@@ -72,6 +72,7 @@ fixed_semantics:
     - clearance
     - stability
     - smoothness
+    - control_effort
   success:
     all_waypoints_reached: true
     waypoint_threshold_m: varies_by_preset
@@ -117,3 +118,8 @@ reward_ablation_candidates:
     base_semantics: waypoint_nav/trainability/hard
     changed_surface: reward_weights_and_reward_configs_only
     hypothesis: Hard_reward_reliability_v2 still rewards partial waypoint completion too much; reduce dense/partial reward and make full-chain success dominate.
+  hard_reward_reliability_v4:
+    scenario: waypoint_nav/trainability/hard_reward_reliability_v4
+    base_semantics: waypoint_nav/trainability/hard
+    changed_surface: reward_structure_and_reward_configs_only
+    hypothesis: Hard_reward_reliability_v3 failed through attitude_exceeded and saturated rudder/elevator; add control-effort regularization and make stable control dominate before full-chain completion.

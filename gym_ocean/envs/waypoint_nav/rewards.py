@@ -11,6 +11,7 @@
     - clearance:       离底安全余量惩罚（接近海底时逐步变负）
     - stability:       姿态稳定性（roll/pitch 惩罚），防止螺旋翻滚
     - smoothness:      动作平滑度惩罚
+    - control_effort:  控制面绝对幅值惩罚，防止长期饱和打舵
     - collision:       碰撞惩罚
     - success:         全部航点到达的终极奖励
 """
@@ -31,6 +32,7 @@ class WaypointNavReward:
         time_cfg: Dict[str, Any] = None,
         waypoint_cfg: Dict[str, Any] = None,
         proximity_cfg: Dict[str, Any] = None,
+        control_effort_cfg: Dict[str, Any] = None,
         n_waypoints: int = 5,
         waypoint_threshold: float = 10.0,
         max_leg_distance: float = 150.0,
@@ -39,6 +41,7 @@ class WaypointNavReward:
         time_cfg = time_cfg or {}
         waypoint_cfg = waypoint_cfg or {}
         proximity_cfg = proximity_cfg or {}
+        control_effort_cfg = control_effort_cfg or {}
 
         # progress 是纯距离差分；时间成本拆到独立组件，避免被 progress 权重放大。
         self.progress_clip = float(progress_cfg.get("clip", 5.0))
@@ -54,6 +57,10 @@ class WaypointNavReward:
 
         self.proximity_scale_dist = proximity_cfg.get("scale_dist", 30.0)
         self.proximity_progress_scale = proximity_cfg.get("progress_scale", 0.5)
+        self.control_effort_deadband = float(control_effort_cfg.get("deadband", 0.0))
+        self.control_effort_ignore_indices = {
+            int(idx) for idx in control_effort_cfg.get("ignore_indices", [])
+        }
 
         self.n_waypoints = n_waypoints
         self.waypoint_threshold = waypoint_threshold
@@ -195,6 +202,28 @@ class WaypointNavReward:
             r_smoothness = 0.0
         reward_components["smoothness"] = r_smoothness
         info["action_change"] = action_change
+
+        # 8b. 控制面绝对幅值。smoothness 只惩罚变化量，无法约束长期饱和打舵。
+        action_arr = np.asarray(action, dtype=float).ravel()
+        if self.control_effort_ignore_indices:
+            effort_action = np.asarray(
+                [
+                    value
+                    for idx, value in enumerate(action_arr)
+                    if idx not in self.control_effort_ignore_indices
+                ],
+                dtype=float,
+            )
+        else:
+            effort_action = action_arr
+
+        if effort_action.size:
+            effort = np.maximum(np.abs(effort_action) - self.control_effort_deadband, 0.0)
+            control_effort = float(np.mean(effort**2))
+        else:
+            control_effort = 0.0
+        reward_components["control_effort"] = -control_effort
+        info["control_effort"] = control_effort
 
         # 9. 碰撞惩罚
         if state_dict.get("collided", False) or state_dict.get("seafloor_collision", False):

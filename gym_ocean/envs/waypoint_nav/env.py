@@ -76,6 +76,7 @@ class WaypointNavEnv(BaseAUVEnv):
             time_cfg=reward_configs.get("time", {}),
             waypoint_cfg=reward_configs.get("waypoint_bonus", {}),
             proximity_cfg=reward_configs.get("proximity", {}),
+            control_effort_cfg=reward_configs.get("control_effort", {}),
             n_waypoints=self._n_waypoints,
             waypoint_threshold=self._wp_threshold,
             max_leg_distance=self._max_leg_distance,

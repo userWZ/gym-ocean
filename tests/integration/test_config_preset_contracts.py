@@ -16,7 +16,6 @@ from gym_ocean.config._core.task_config import (
     TASK_CONFIG_REGISTRY,
 )
 
-
 ALLOWED_NON_CONFIG_TOP_LEVEL = {
     # Safe RL 训练脚本会读取这些字段；它们不属于 Config dataclass。
     "costs",
@@ -100,6 +99,7 @@ TASK_REWARD_COMPONENTS = {
         "clearance",
         "stability",
         "smoothness",
+        "control_effort",
         "collision",
         "success",
     },
@@ -229,6 +229,7 @@ TASK_REWARD_CONFIG_KEYS = {
         "time": {"step_penalty"},
         "waypoint_bonus": {"per_waypoint", "all_reached"},
         "proximity": {"scale_dist", "progress_scale"},
+        "control_effort": {"deadband", "ignore_indices"},
         "energy": {"penalty_coefficient", "efficiency_coefficient", "max_efficiency_reward"},
     },
 }
@@ -270,16 +271,16 @@ def test_config_preset_has_no_silently_ignored_fields(config_name):
         current_cfg = env_cfg.get("current")
         if isinstance(current_cfg, dict):
             unknown_current = set(current_cfg) - _field_names(CurrentConfig)
-            assert not unknown_current, (
-                f"{config_name} has unknown env.current keys: {sorted(unknown_current)}"
-            )
+            assert (
+                not unknown_current
+            ), f"{config_name} has unknown env.current keys: {sorted(unknown_current)}"
 
         terrain_cfg = env_cfg.get("terrain")
         if isinstance(terrain_cfg, dict):
             unknown_terrain = set(terrain_cfg) - _field_names(TerrainConfig)
-            assert not unknown_terrain, (
-                f"{config_name} has unknown env.terrain keys: {sorted(unknown_terrain)}"
-            )
+            assert (
+                not unknown_terrain
+            ), f"{config_name} has unknown env.terrain keys: {sorted(unknown_terrain)}"
 
     task_cfg = raw.get("task_config") or {}
     if isinstance(task_cfg, dict):
@@ -288,16 +289,16 @@ def test_config_preset_has_no_silently_ignored_fields(config_name):
 
         task_fields = _field_names(task_cls)
         unknown_task = set(task_cfg) - task_fields - {"path", "obstacles"}
-        assert not unknown_task, (
-            f"{config_name} has unknown task_config keys: {sorted(unknown_task)}"
-        )
+        assert (
+            not unknown_task
+        ), f"{config_name} has unknown task_config keys: {sorted(unknown_task)}"
 
         path_cfg = task_cfg.get("path")
         if isinstance(path_cfg, dict):
             unknown_path = set(path_cfg) - _field_names(PathConfig)
-            assert not unknown_path, (
-                f"{config_name} has unknown task_config.path keys: {sorted(unknown_path)}"
-            )
+            assert (
+                not unknown_path
+            ), f"{config_name} has unknown task_config.path keys: {sorted(unknown_path)}"
 
         obstacle_cfg = task_cfg.get("obstacles")
         if isinstance(obstacle_cfg, dict):
@@ -358,9 +359,9 @@ def _assert_safe_rl_schema(config_name, raw):
             f"{sorted(unknown_cost_config_groups)}"
         )
         for group_name, group_config in cost_configs.items():
-            assert isinstance(group_config, dict), (
-                f"{config_name} cost_configs.{group_name} must be a dict"
-            )
+            assert isinstance(
+                group_config, dict
+            ), f"{config_name} cost_configs.{group_name} must be a dict"
             unknown_keys = set(group_config) - SAFE_COST_CONFIG_KEYS[group_name]
             assert not unknown_keys, (
                 f"{config_name} has unknown cost_configs.{group_name} keys: "
@@ -372,17 +373,16 @@ def _assert_safe_rl_schema(config_name, raw):
         assert isinstance(constraints, dict), f"{config_name} constraints must be a dict"
         unknown_constraint_groups = set(constraints) - SAFE_CONSTRAINT_TOP_KEYS
         assert not unknown_constraint_groups, (
-            f"{config_name} has unknown constraints groups: "
-            f"{sorted(unknown_constraint_groups)}"
+            f"{config_name} has unknown constraints groups: " f"{sorted(unknown_constraint_groups)}"
         )
 
         enabled = constraints.get("enabled")
         if enabled is not None:
             assert isinstance(enabled, list), f"{config_name} constraints.enabled must be a list"
             unknown_enabled = set(enabled) - SAFE_CONSTRAINT_NAMES
-            assert not unknown_enabled, (
-                f"{config_name} enables unknown constraints: {sorted(unknown_enabled)}"
-            )
+            assert (
+                not unknown_enabled
+            ), f"{config_name} enables unknown constraints: {sorted(unknown_enabled)}"
 
         weights = constraints.get("weights")
         if weights is not None:
@@ -397,9 +397,9 @@ def _assert_safe_rl_schema(config_name, raw):
             group_config = constraints.get(group_name)
             if group_config is None:
                 continue
-            assert isinstance(group_config, dict), (
-                f"{config_name} constraints.{group_name} must be a dict"
-            )
+            assert isinstance(
+                group_config, dict
+            ), f"{config_name} constraints.{group_name} must be a dict"
             unknown_keys = set(group_config) - SAFE_COST_CONFIG_KEYS[group_name]
             assert not unknown_keys, (
                 f"{config_name} has unknown constraints.{group_name} keys: "

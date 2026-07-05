@@ -6997,3 +6997,17 @@ Notes:
 - 140k is the strongest train-time reward so far and refreshes the aligned best checkpoint/statistics pair.
 - The reward variance is very high and mean length remains near the cap, so this is still not success evidence. Continue to 400k, then run eval20 + plots from the aligned best checkpoint before seed12/13 or reward/curriculum edits.
 - Queue updated to `latest_train_eval=140k_reward_-133.92_len_3695.90;best_refreshed_140k;vecnormalize_aligned_with_140k_best`.
+
+### 2026-07-06 03:52 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; tmux session exists; python process `2291180` is CPU-active; no `exit_code` yet | 150k train eval reward `-454.75 +/- 722.87`, length `4000.00 +/- 0.00`; latest rollout reached `154147/400000`; best remains the 140k checkpoint/statistics pair (`best_model.zip` + `vec_normalize.pkl` timestamped `2026-07-06 03:44 +0800`) | runtime clean; grep found no Traceback/OOM/Killed/NaN/Inf/Error evidence; `final_model.zip` and `vec_normalize_final.pkl` not present yet |
+
+Notes:
+
+- 150k regresses from the 140k reward peak and is fully max-step capped, so v5 remains timeout-prone despite the earlier best refresh.
+- This is still train-time evidence only. Continue to 400k, then run eval20 + visual evidence from the aligned best checkpoint before launching seed12/13 or making another reward/curriculum edit.
+- Queue updated to `latest_train_eval=150k_reward_-454.75_len_4000.00;best_refreshed_140k;latest_rollout=154147_of_400000;reward_improved_but_still_timeout_prone`.

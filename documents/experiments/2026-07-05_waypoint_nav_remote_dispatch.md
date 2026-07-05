@@ -7432,3 +7432,17 @@ Notes:
 - Monitor verdict is `WAIT`: startup is healthy but no rollout/eval checkpoint has been printed yet.
 - The run is still config-selected from `gym_ocean/config/waypoint_nav/`; no two-waypoint diagnostic was launched.
 - Queue updated to `running;remote_run=go_20260706_063033_ouc-server_wpn_hard_reward_reliability_v6_s11_sac;remote_head=67fd4e3;startup_healthy;run_context_scenario_verified;vecnormalize_enabled;warmstart_from_v5_best;gpu=1`.
+
+### 2026-07-06 06:34 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v6_s11` | running on OUC GPU1; python process is CPU-active; remote run status remains `running` | first train-time eval at 10k: reward `-721.04 +/- 737.77`, episode length `1417.80 +/- 1377.18`; `best_model.zip` and `vec_normalize.pkl` refreshed together at `2026-07-06 06:33 +0800` | log mtime is fresh (`06:33:58 +0800`); no Traceback/OOM/Killed/NaN/Inf evidence; result layout and VecNormalize contract files are present |
+
+Notes:
+
+- 10k is very early, but the reward/length signal is not worse than the v6 random rollout baseline and the run is making progress.
+- This is not eval20 success evidence; continue to full 400k before judging the pilot or launching confirmation.
+- Queue updated to `latest_train_eval=10k_reward_-721.04_len_1417.80;best_refreshed_10k;vecnormalize_aligned_with_10k_best;runtime_clean`.

@@ -87,7 +87,7 @@ reward_weights:
   alignment: 0.6
   speed: 0.3
   corridor: 0.2
-  attitude_guard: 80.0
+  attitude_guard: 10.0
   collision: 20.0
   contact: 250.0
 

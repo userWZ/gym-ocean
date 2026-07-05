@@ -21,5 +21,6 @@ python algorithms/baseline/drl/train.py --scenario docking/benchmarks/sac_easy_v
 
 ## Reward Guard
 
-- v3 presets use `attitude_guard` as reward-only shaping: roll/pitch near the base safety truncation threshold becomes negative before `attitude_exceeded`.
+- v3 presets use a mild `attitude_guard` as reward-only shaping: roll/pitch near the base safety truncation threshold becomes negative before `attitude_exceeded`.
+- v3 presets use `out_of_bounds` as reward-only failure shaping; `max_distance` termination truth remains unchanged.
 - `sac_terminal_v2` keeps the stronger v4 terminal shaping/overspeed guard as a separate ablation; success thresholds and termination truth remain unchanged.

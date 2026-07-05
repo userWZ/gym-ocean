@@ -1,6 +1,6 @@
 task: docking
 version: 1.0.0
-updated: 2026-07-01
+updated: 2026-07-06
 purpose: Paper-oriented environment configuration matrix for docking.
 
 human_readable_index:
@@ -42,6 +42,7 @@ fixed_semantics:
     - corridor
     - attitude_guard
     - collision
+    - out_of_bounds
     - contact
   success:
     docking_distance_m: varies_by_preset
@@ -50,5 +51,6 @@ fixed_semantics:
   failure:
     collision: true
     attitude_guard: reward_only
+    out_of_bounds: reward_only
     max_distance_m: varies_by_preset
     max_steps: varies_by_preset

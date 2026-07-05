@@ -6898,3 +6898,32 @@ Notes:
 - 70k is the second consecutive all-timeout train eval after 60k. This strengthens the timeout-prone warning, but it is still train-time evidence rather than a final evaluation verdict.
 - Continue to full 400k and evaluate the best checkpoint with eval20 + plots. Do not edit reward or launch confirmation seeds before that eval evidence.
 - Queue updated to `latest_train_eval=70k_reward_-1060.32_len_4000.00;best_refreshed_50k;latest_rollout=79862_of_400000`.
+
+### 2026-07-06 03:12 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; no `exit_code` yet | 80k train eval reward `-512.24 +/- 502.31`, length `4000.00 +/- 0.00`; best refreshed at `2026-07-06 03:09 +0800` with aligned `best_model.zip` + `vec_normalize.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Error evidence; `final_model.zip` and `vec_normalize_final.pkl` not present yet |
+
+Notes:
+
+- 80k improves reward and refreshes the best checkpoint/statistics pair, but the mean length remains exactly the 4000-step cap. Reward improvement alone still does not mean the task is solved.
+- Continue to full 400k, then run eval20 + plots from the aligned best checkpoint. If eval20 remains timeout-dominated, use visual evidence before another reward/curriculum edit.
+- Queue updated to `latest_train_eval=80k_reward_-512.24_len_4000.00;best_refreshed_80k`.
+
+### 2026-07-06 03:18 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; process `2291180` is active; latest rollout reached `95862/400000` | 90k train eval reward `-530.59 +/- 488.03`, length `3784.00 +/- 648.00`; best remains the 80k checkpoint/statistics pair (`best_model.zip` + `vec_normalize.pkl` both timestamped `2026-07-06 03:09 +0800`) | runtime clean; grep found no Traceback/OOM/Killed/NaN/Inf/Error evidence; `final_model.zip` and `vec_normalize_final.pkl` not present yet |
+
+Notes:
+
+- 90k does not refresh best reward, but mean episode length is no longer exactly capped at 4000, which is a better train-time signal than the 60k-80k all-timeout pattern.
+- This is still not success evidence. Continue to 400k, then run eval20 + plots from the aligned best checkpoint/statistics pair before launching confirmation seeds or editing reward/curriculum.
+- Remote `run.sh` and run snapshot confirm the experiment is config-selected via `--scenario waypoint_nav/trainability/hard_reward_reliability_v5`; `env_preset.yaml` points to `gym_ocean/config/waypoint_nav/trainability/hard_reward_reliability_v5.yaml` with `n_waypoints=4`, FLS enabled, rough current, complex terrain, sparse moving obstacles, and `max_steps=4000`.
+- Queue updated to `latest_train_eval=90k_reward_-530.59_len_3784.00;latest_rollout=95862_of_400000;best_refreshed_80k`.

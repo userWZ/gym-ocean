@@ -6769,3 +6769,19 @@ Notes:
 - Because `WaypointNavEnv` treats `waypoints[0]` as the spawn point, the active v4 run is a three-target-leg task (`n_waypoints=4`), not a two-waypoint diagnostic.
 - 380k is the first late-window eval after 370k to refresh best, and mean length dropped below the 4000-step cap, but this is still train-time evidence. Wait for clean 400k completion plus eval20 termination distribution before launching seed12/13 or editing reward/curriculum.
 - Queue updated to `latest_train_eval=380k_reward_164.49_len_3759.00;latest_rollout=380000_of_400000;best_refreshed_380k`.
+
+### 2026-07-06 02:24 +0800
+
+Decision: `INSPECT -> ITERATE_REWARD`
+
+| Job | Evidence | Verdict |
+| --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | training completed with exit `0`; best train-time eval refreshed at 380k (`164.49 +/- 1032.14`, length `3759.00 +/- 723.00`) and final 400k train-time eval was `-854.49 +/- 498.13`, length `3652.90 +/- 1041.30`; eval20 run `go_20260706_015740_ouc-server_eval_wpn_hard_reward_reliability_v4_s11_sac` completed with exit `0`, seed `41`, `best_model.zip`, aligned `vec_normalize.pkl`, and `--save-plots` | pilot fails: eval20 success `1/20 = 0.05`, mean reward `-329.48 +/- 885.09`, mean length `3798.2`; termination counts `max_steps_exceeded=18`, `success=1`, `attitude_exceeded=1`; `success_source=termination.success`; `vec_normalize_loaded=true`; 101 PNG visual evidence files synced locally |
+| `hard_reward_reliability_v5` | added as reward-only config under `gym_ocean/config/waypoint_nav/trainability/`; same hard semantics (`n_waypoints=4`, FLS, rough current, complex terrain, sparse moving obstacles, `max_steps=4000`); hypothesis: v4 suppressed attitude failures but made timeout too cheap/strategy too conservative | local config contract tests passed (`190 passed`), config loads as a listed scenario, and random rollout 20 episodes passed with stable negative rewards and no NaN/instant termination; env validation id `2026-07-06_hard_reward_reliability_v5_validation_pass` |
+
+Notes:
+
+- v4 failure type is `rl_evaluation` + `training`: evaluation is internally consistent, but the policy rarely completes the full waypoint chain.
+- Representative visual evidence: episode 15 is the sole success (`3391` steps, reward `3070.32`), episode 17 is an `attitude_exceeded` short failure (`573` steps), and the other 18 failures are max-step timeouts.
+- v5 keeps success/termination/evaluator unchanged; it only adjusts reward weights/configs to increase full-chain completion dominance and time pressure while retaining moderate control-effort regularization.
+- Queue updated: v4 marked `eval_completed_pilot_fail`; v5 pilot added as `pending` and should be submitted after this config commit is pushed.

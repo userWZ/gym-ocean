@@ -123,3 +123,8 @@ reward_ablation_candidates:
     base_semantics: waypoint_nav/trainability/hard
     changed_surface: reward_structure_and_reward_configs_only
     hypothesis: Hard_reward_reliability_v3 failed through attitude_exceeded and saturated rudder/elevator; add control-effort regularization and make stable control dominate before full-chain completion.
+  hard_reward_reliability_v5:
+    scenario: waypoint_nav/trainability/hard_reward_reliability_v5
+    base_semantics: waypoint_nav/trainability/hard
+    changed_surface: reward_weights_and_reward_configs_only
+    hypothesis: Hard_reward_reliability_v4 suppressed attitude failures but timed out in 18/20 eval episodes; restore decisive progress/speed/time pressure while keeping moderate control-effort regularization and stronger full-chain completion dominance.

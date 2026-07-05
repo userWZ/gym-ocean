@@ -6969,3 +6969,17 @@ Notes:
 - 120k remains timeout-prone and does not refresh best. The 100k shorter-length signal did not persist at 110k/120k, so do not infer success from train-time reward or length alone.
 - Continue to 400k before reward/curriculum edits. After clean train exit, run eval20 + plots from the aligned best checkpoint/statistics pair.
 - Queue updated to `latest_train_eval=120k_reward_-830.29_len_3604.40;latest_rollout=125497_of_400000;best_refreshed_80k`.
+
+### 2026-07-06 03:41 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; process `2291180` is CPU-active; no `exit_code` yet | 130k train eval reward `-528.16 +/- 673.11`, length `3797.20 +/- 575.52`; best remains the 80k checkpoint/statistics pair (`best_model.zip` + `vec_normalize.pkl` both timestamped `2026-07-06 03:09 +0800`) | runtime clean; grep found no Traceback/OOM/Killed/NaN/Inf/Error evidence; `final_model.zip` and `vec_normalize_final.pkl` not present yet |
+
+Notes:
+
+- 130k reward is close to but still worse than the 80k best (`-512.24`), and the mean length remains near the 4000-step cap. It does not prove task success.
+- Continue to 400k before reward/curriculum edits. The deciding evidence remains eval20 + plots from the aligned best checkpoint after the train run exits cleanly.
+- Queue updated to `latest_train_eval=130k_reward_-528.16_len_3797.20;best_refreshed_80k`.

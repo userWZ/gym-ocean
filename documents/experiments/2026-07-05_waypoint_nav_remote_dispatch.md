@@ -6884,3 +6884,17 @@ Notes:
 - 60k regresses from 50k and is fully max-step capped, so the timeout-prone failure mode is still present.
 - This is still train-time evidence only and not a stop condition by itself. Continue to full 400k, then run eval20 + plots from the aligned best checkpoint/statistics pair before deciding confirmation seeds or another reward/curriculum iteration.
 - Queue updated to `latest_train_eval=60k_reward_-840.97_len_4000.00;best_refreshed_50k`.
+
+### 2026-07-06 03:07 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; no `exit_code` yet; latest rollout reached `79862/400000` | 70k train eval reward `-1060.32 +/- 431.28`, length `4000.00 +/- 0.00`; best remains the 50k checkpoint/statistics pair (`best_model.zip` + `vec_normalize.pkl` timestamped `2026-07-06 02:52 +0800`) | runtime clean; no Traceback/OOM/NaN/Inf/Error evidence; `final_model.zip` and `vec_normalize_final.pkl` not present yet |
+
+Notes:
+
+- 70k is the second consecutive all-timeout train eval after 60k. This strengthens the timeout-prone warning, but it is still train-time evidence rather than a final evaluation verdict.
+- Continue to full 400k and evaluate the best checkpoint with eval20 + plots. Do not edit reward or launch confirmation seeds before that eval evidence.
+- Queue updated to `latest_train_eval=70k_reward_-1060.32_len_4000.00;best_refreshed_50k;latest_rollout=79862_of_400000`.

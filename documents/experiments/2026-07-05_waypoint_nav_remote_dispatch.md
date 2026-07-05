@@ -6324,3 +6324,17 @@ Notes:
 - 70k reduces the timeout-like severity seen at 60k but remains high-variance and training-time only.
 - Do not change reward or launch confirmation before full training plus eval20 termination evidence.
 - Queue updated to `latest_train_eval=70k_reward_-932.91_len_3293.90;latest_rollout=72634_of_400000`.
+
+### 2026-07-05 22:57 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | running on OUC GPU0; process `1472971` CPU-active at about `100%`, elapsed `00:40:13`; GPU0 uses 365 MiB | 80k train eval reward `-1358.44 +/- 246.01`, length `4000.00 +/- 0.00`; best remains the 40k checkpoint and no final artifacts exist yet | runtime clean; 80k is timeout-like but still training-time evidence, so continue to full 400k before eval20 |
+
+Notes:
+
+- 80k is a high-risk learning-quality signal because all eval episodes hit the 4000-step cap.
+- This still is not enough to change reward or stop the run; the decision point remains full-budget training plus eval20 termination evidence from the best checkpoint.
+- Queue updated to `latest_train_eval=80k_reward_-1358.44_len_4000.00;no_best_refresh_50k_to_80k`.

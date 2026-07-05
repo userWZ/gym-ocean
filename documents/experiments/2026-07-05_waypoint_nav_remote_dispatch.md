@@ -6296,3 +6296,17 @@ Notes:
 - 40k train-time eval is the best v4 checkpoint so far, improving over 20k `-949.97` and 30k `-1063.27`.
 - This remains training-time evidence, not eval20 success evidence; do not launch seed12/13 or edit reward yet.
 - Queue updated to `latest_train_eval=40k_reward_-868.42_len_2337.20;best_refreshed_40k`.
+
+### 2026-07-05 22:45 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | running on OUC GPU0; process `1472971` CPU-active at about `100%`, elapsed `00:28:28`; GPU0 uses 365 MiB and sampled at 8% util | 50k train eval reward `-1173.10 +/- 454.71`, length `3353.10 +/- 947.14`; 60k train eval reward `-1344.50 +/- 233.63`, length `3928.70 +/- 213.90`; best remains the 40k checkpoint | runtime clean; later early evals are timeout-like, but no NaN/OOM/crash and no final artifacts yet |
+
+Notes:
+
+- 60k is worse than 40k and close to the 4000-step episode cap, so record it as an early timeout-like warning.
+- This still is not eval20 evidence and not enough to change reward; continue to full 400k, then evaluate best checkpoint with VecNormalize and inspect termination reasons.
+- Queue updated to `latest_train_eval=60k_reward_-1344.50_len_3928.70;no_best_refresh_50k_60k`.

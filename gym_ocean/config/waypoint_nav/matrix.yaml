@@ -23,9 +23,9 @@ difficulty_axes:
     hard: complex
     stress: complex_with_low_clearance
   waypoint_chain:
-    easy: two_short_legs
-    medium: three_medium_legs
-    hard: four_long_legs
+    easy: two_points_one_target_leg
+    medium: three_points_two_target_legs
+    hard: four_points_three_target_legs
     stress: long_chain_tight_thresholds
   obstacles:
     easy: none
@@ -58,6 +58,9 @@ difficulty_score:
 
 fixed_semantics:
   main_evidence_min_waypoints: 3
+  waypoint_count_policy: >
+    n_waypoints counts the spawn/start point plus target waypoints. Target legs
+    are therefore n_waypoints - 1.
   two_waypoint_policy: >
     WaypointNavEnv treats waypoints[0] as spawn, so n_waypoints=2 leaves only
     one target leg. These scenarios are diagnostic only and must not be promoted

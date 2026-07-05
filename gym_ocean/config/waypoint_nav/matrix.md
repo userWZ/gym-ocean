@@ -10,40 +10,41 @@ python algorithms/baseline/drl/train.py --scenario waypoint_nav/trainability/med
 `matrix.yaml` 维护难度轴、打分规则和固定语义；本文件只负责让所有 config 一眼可查。
 
 当前训练主线只把 `n_waypoints >= 3` 的 scenario 作为有效 WaypointNav 模型证据。
-`WaypointNavEnv` 使用 `waypoints[0]` 作为出生点，因此 `n_waypoints=2` 实际只有一个目标腿段；
-这些配置只用于配置加载、渲染、终止条件、传感器或单轴扰动诊断，不能升级为主任务训练结论。
+`WaypointNavEnv` 使用 `waypoints[0]` 作为出生点，因此目标腿段数是 `n_waypoints - 1`：
+`n_waypoints=2` 实际只有一个目标腿段，只用于配置加载、渲染、终止条件、传感器或单轴扰动诊断，
+不能升级为主任务训练结论。
 
 ## Config 总览
 
 | ID | Scenario | 文件 | 类型 | 难度 | 分数 | 测试轴 | 海流 | 地形 | 航点链 | 障碍物 | 传感器 | 精度 | 用途 |
 | --- | --- | --- | --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- |
-| default | `waypoint_nav/default` | `default.yaml` | default | easy | - | baseline | calm | flat | two_short_legs | none | vehicle_current | threshold_10m | 保守可启动默认配置。 |
-| trainability_easy | `waypoint_nav/trainability/easy` | `trainability/easy.yaml` | trainability | easy | 0 | combined | calm | flat | two_short_legs | none | vehicle_current | threshold_10m | 航点导航第一道可训练性门槛。 |
-| trainability_medium | `waypoint_nav/trainability/medium` | `trainability/medium.yaml` | trainability | medium | 4 | combined | moderate | slope | three_medium_legs | none | vehicle_current | threshold_8m | 无障碍物的主论文 benchmark。 |
-| medium_reward_terminal_v1 | `waypoint_nav/trainability/medium_reward_terminal_v1` | `trainability/medium_reward_terminal_v1.yaml` | reward_ablation | medium | 4 | reward_terminal | moderate | slope | three_medium_legs | none | vehicle_current | threshold_8m | medium 语义不变，只增强航点/终局奖励。 |
-| medium_reward_dense_v1 | `waypoint_nav/trainability/medium_reward_dense_v1` | `trainability/medium_reward_dense_v1.yaml` | reward_ablation | medium | 4 | reward_dense | moderate | slope | three_medium_legs | none | vehicle_current | threshold_8m | medium 语义不变，只增强连续接近/航向梯度。 |
-| medium_reward_fast_v1 | `waypoint_nav/trainability/medium_reward_fast_v1` | `trainability/medium_reward_fast_v1.yaml` | reward_ablation | medium | 4 | reward_speed | moderate | slope | three_medium_legs | none | vehicle_current | threshold_8m | medium 语义不变，只增强接近速度并保留稳定惩罚。 |
-| medium_reward_success_aligned_v2 | `waypoint_nav/trainability/medium_reward_success_aligned_v2` | `trainability/medium_reward_success_aligned_v2.yaml` | reward_ablation | medium | 4 | reward_success_aligned | moderate | slope | three_medium_legs | none | vehicle_current | threshold_8m | medium 语义不变，压低长 episode shaping 收益并强化完成奖励。 |
-| trainability_hard | `waypoint_nav/trainability/hard` | `trainability/hard.yaml` | trainability | hard | 9 | combined | rough | complex | four_long_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | 困难综合 benchmark，含地形、海流、动态障碍物和 FLS。 |
-| hard_reward_stability_v1 | `waypoint_nav/trainability/hard_reward_stability_v1` | `trainability/hard_reward_stability_v1.yaml` | reward_ablation | hard | 9 | reward_stability | rough | complex | four_long_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | hard 语义不变，只增强完成/进度牵引与姿态/动作稳定正则。 |
-| hard_reward_reliability_v2 | `waypoint_nav/trainability/hard_reward_reliability_v2` | `trainability/hard_reward_reliability_v2.yaml` | reward_ablation | hard | 9 | reward_reliability | rough | complex | four_long_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | hard 语义不变，针对 v1 seed-sensitive timeout 失败，强化完成/时间对齐并压低未完成 dense shaping 收益。 |
-| hard_reward_reliability_v3 | `waypoint_nav/trainability/hard_reward_reliability_v3` | `trainability/hard_reward_reliability_v3.yaml` | reward_ablation | hard | 9 | reward_completion_dominant | rough | complex | four_long_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | hard 语义不变，针对 v2 仍大量 max_steps 且 partial waypoint reward 过高，压低部分完成收益并强化全链完成。 |
-| hard_reward_reliability_v4 | `waypoint_nav/trainability/hard_reward_reliability_v4` | `trainability/hard_reward_reliability_v4.yaml` | reward_ablation | hard | 9 | reward_attitude_control | rough | complex | four_long_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | hard 语义不变，针对 v3 eval20 的 19/20 姿态越界和控制面饱和，加入 control_effort 并强化稳定控制。 |
-| hard_reward_reliability_v5 | `waypoint_nav/trainability/hard_reward_reliability_v5` | `trainability/hard_reward_reliability_v5.yaml` | reward_ablation | hard | 9 | reward_time_to_completion | rough | complex | four_long_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | hard 语义不变，针对 v4 eval20 的 18/20 max_steps 失败，恢复进度/速度/时间压力并保留中等控制正则。 |
-| current_moderate | `waypoint_nav/robustness/current_moderate` | `robustness/current_moderate.yaml` | robustness | medium | 1 | current | moderate | flat | two_short_legs | none | vehicle_current | threshold_10m | 单轴测试：从 calm 到 moderate 的海流鲁棒性。 |
-| current_rough | `waypoint_nav/robustness/current_rough` | `robustness/current_rough.yaml` | robustness | hard | 2 | current | rough | flat | two_short_legs | none | vehicle_current | threshold_10m | 单轴测试：从 calm 到 rough 的海流鲁棒性。 |
-| terrain_slope | `waypoint_nav/robustness/terrain_slope` | `robustness/terrain_slope.yaml` | robustness | medium | 1 | terrain | calm | slope | two_short_legs | none | vehicle_current | threshold_10m | 保持航点链不变，仅测试坡地地形影响。 |
-| chain_long | `waypoint_nav/robustness/chain_long` | `robustness/chain_long.yaml` | robustness | hard | 2 | waypoint_chain | calm | flat | four_long_legs | none | vehicle_current | threshold_8m | 测试更长航点链和更长单段距离。 |
-| precision_tight | `waypoint_nav/robustness/precision_tight` | `robustness/precision_tight.yaml` | robustness | hard | 2 | precision | calm | flat | two_short_legs | none | vehicle_current | threshold_6m | 测试更紧航点到达阈值下的稳定穿越能力。 |
-| obstacle_sparse_static | `waypoint_nav/robustness/obstacle_sparse_static` | `robustness/obstacle_sparse_static.yaml` | robustness | medium | 2 | obstacles | calm | flat | two_short_legs | sparse_static | vehicle_current_fls_clean | threshold_10m | 可见静态障碍物下的航点导航。 |
-| obstacle_dynamic | `waypoint_nav/robustness/obstacle_dynamic` | `robustness/obstacle_dynamic.yaml` | robustness | hard | 4 | obstacles | calm | flat | two_short_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_10m | 同一基础航点链下测试动态障碍物。 |
-| sensor_fls_noisy | `waypoint_nav/robustness/sensor_fls_noisy` | `robustness/sensor_fls_noisy.yaml` | robustness | hard | 5 | sensors | calm | flat | two_short_legs | sparse_static | vehicle_current_fls_noisy | threshold_10m | 避障分支中的 FLS 噪声退化测试。 |
+| default | `waypoint_nav/default` | `default.yaml` | default | easy | - | baseline | calm | flat | two_points_one_target_leg | none | vehicle_current | threshold_10m | 保守可启动默认配置。 |
+| trainability_easy | `waypoint_nav/trainability/easy` | `trainability/easy.yaml` | trainability | easy | 0 | combined | calm | flat | two_points_one_target_leg | none | vehicle_current | threshold_10m | 航点导航第一道可训练性门槛。 |
+| trainability_medium | `waypoint_nav/trainability/medium` | `trainability/medium.yaml` | trainability | medium | 4 | combined | moderate | slope | three_points_two_target_legs | none | vehicle_current | threshold_8m | 无障碍物的主论文 benchmark。 |
+| medium_reward_terminal_v1 | `waypoint_nav/trainability/medium_reward_terminal_v1` | `trainability/medium_reward_terminal_v1.yaml` | reward_ablation | medium | 4 | reward_terminal | moderate | slope | three_points_two_target_legs | none | vehicle_current | threshold_8m | medium 语义不变，只增强航点/终局奖励。 |
+| medium_reward_dense_v1 | `waypoint_nav/trainability/medium_reward_dense_v1` | `trainability/medium_reward_dense_v1.yaml` | reward_ablation | medium | 4 | reward_dense | moderate | slope | three_points_two_target_legs | none | vehicle_current | threshold_8m | medium 语义不变，只增强连续接近/航向梯度。 |
+| medium_reward_fast_v1 | `waypoint_nav/trainability/medium_reward_fast_v1` | `trainability/medium_reward_fast_v1.yaml` | reward_ablation | medium | 4 | reward_speed | moderate | slope | three_points_two_target_legs | none | vehicle_current | threshold_8m | medium 语义不变，只增强接近速度并保留稳定惩罚。 |
+| medium_reward_success_aligned_v2 | `waypoint_nav/trainability/medium_reward_success_aligned_v2` | `trainability/medium_reward_success_aligned_v2.yaml` | reward_ablation | medium | 4 | reward_success_aligned | moderate | slope | three_points_two_target_legs | none | vehicle_current | threshold_8m | medium 语义不变，压低长 episode shaping 收益并强化完成奖励。 |
+| trainability_hard | `waypoint_nav/trainability/hard` | `trainability/hard.yaml` | trainability | hard | 9 | combined | rough | complex | four_points_three_target_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | 困难综合 benchmark，含地形、海流、动态障碍物和 FLS。 |
+| hard_reward_stability_v1 | `waypoint_nav/trainability/hard_reward_stability_v1` | `trainability/hard_reward_stability_v1.yaml` | reward_ablation | hard | 9 | reward_stability | rough | complex | four_points_three_target_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | hard 语义不变，只增强完成/进度牵引与姿态/动作稳定正则。 |
+| hard_reward_reliability_v2 | `waypoint_nav/trainability/hard_reward_reliability_v2` | `trainability/hard_reward_reliability_v2.yaml` | reward_ablation | hard | 9 | reward_reliability | rough | complex | four_points_three_target_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | hard 语义不变，针对 v1 seed-sensitive timeout 失败，强化完成/时间对齐并压低未完成 dense shaping 收益。 |
+| hard_reward_reliability_v3 | `waypoint_nav/trainability/hard_reward_reliability_v3` | `trainability/hard_reward_reliability_v3.yaml` | reward_ablation | hard | 9 | reward_completion_dominant | rough | complex | four_points_three_target_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | hard 语义不变，针对 v2 仍大量 max_steps 且 partial waypoint reward 过高，压低部分完成收益并强化全链完成。 |
+| hard_reward_reliability_v4 | `waypoint_nav/trainability/hard_reward_reliability_v4` | `trainability/hard_reward_reliability_v4.yaml` | reward_ablation | hard | 9 | reward_attitude_control | rough | complex | four_points_three_target_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | hard 语义不变，针对 v3 eval20 的 19/20 姿态越界和控制面饱和，加入 control_effort 并强化稳定控制。 |
+| hard_reward_reliability_v5 | `waypoint_nav/trainability/hard_reward_reliability_v5` | `trainability/hard_reward_reliability_v5.yaml` | reward_ablation | hard | 9 | reward_time_to_completion | rough | complex | four_points_three_target_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | hard 语义不变，针对 v4 eval20 的 18/20 max_steps 失败，恢复进度/速度/时间压力并保留中等控制正则。 |
+| current_moderate | `waypoint_nav/robustness/current_moderate` | `robustness/current_moderate.yaml` | robustness | medium | 1 | current | moderate | flat | two_points_one_target_leg | none | vehicle_current | threshold_10m | 单轴测试：从 calm 到 moderate 的海流鲁棒性。 |
+| current_rough | `waypoint_nav/robustness/current_rough` | `robustness/current_rough.yaml` | robustness | hard | 2 | current | rough | flat | two_points_one_target_leg | none | vehicle_current | threshold_10m | 单轴测试：从 calm 到 rough 的海流鲁棒性。 |
+| terrain_slope | `waypoint_nav/robustness/terrain_slope` | `robustness/terrain_slope.yaml` | robustness | medium | 1 | terrain | calm | slope | two_points_one_target_leg | none | vehicle_current | threshold_10m | 保持航点链不变，仅测试坡地地形影响。 |
+| chain_long | `waypoint_nav/robustness/chain_long` | `robustness/chain_long.yaml` | robustness | hard | 2 | waypoint_chain | calm | flat | four_points_three_target_legs | none | vehicle_current | threshold_8m | 测试更长航点链和更长单段距离。 |
+| precision_tight | `waypoint_nav/robustness/precision_tight` | `robustness/precision_tight.yaml` | robustness | hard | 2 | precision | calm | flat | two_points_one_target_leg | none | vehicle_current | threshold_6m | 测试更紧航点到达阈值下的稳定穿越能力。 |
+| obstacle_sparse_static | `waypoint_nav/robustness/obstacle_sparse_static` | `robustness/obstacle_sparse_static.yaml` | robustness | medium | 2 | obstacles | calm | flat | two_points_one_target_leg | sparse_static | vehicle_current_fls_clean | threshold_10m | 可见静态障碍物下的航点导航。 |
+| obstacle_dynamic | `waypoint_nav/robustness/obstacle_dynamic` | `robustness/obstacle_dynamic.yaml` | robustness | hard | 4 | obstacles | calm | flat | two_points_one_target_leg | sparse_dynamic | vehicle_current_fls_clean | threshold_10m | 同一基础航点链下测试动态障碍物。 |
+| sensor_fls_noisy | `waypoint_nav/robustness/sensor_fls_noisy` | `robustness/sensor_fls_noisy.yaml` | robustness | hard | 5 | sensors | calm | flat | two_points_one_target_leg | sparse_static | vehicle_current_fls_noisy | threshold_10m | 避障分支中的 FLS 噪声退化测试。 |
 
 ## 使用建议
 
 - `trainability/*`：用于展示航点导航从 easy 到 hard 的可训练性阶梯。
 - `trainability/*reward*_v1`、`trainability/*reward*_v2`、`trainability/*reward*_v3`、`trainability/*reward*_v4` 和 `trainability/*reward*_v5`：只做 reward ablation，不改变 success / termination / task_config 语义。
-- `trainability/easy`、`default` 和所有 `two_short_legs` 配置：只用于诊断，不作为主任务 evidence-bearing run。
+- `trainability/easy`、`default` 和所有 `two_points_one_target_leg` 配置：只用于诊断，不作为主任务 evidence-bearing run。
 - `robustness/current_*`：用于海流单因素诊断；当前仍是 one-target-leg，不作为主任务鲁棒性结论。
 - `robustness/terrain_slope`：用于地形扰动诊断；当前仍是 one-target-leg，不作为主任务鲁棒性结论。
 - `robustness/chain_long`：用于航点链长度和长距离导航实验。

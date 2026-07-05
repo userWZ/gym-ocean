@@ -6813,3 +6813,18 @@ Notes:
 - Reward is more negative than v4 early eval by design because v5 makes timeout/time cost stronger; the useful early signal is mean length below the 4000-step cap rather than reward alone.
 - This remains train-time evidence only. Continue to full 400k, then run eval20 before deciding confirmation seeds or another reward/curriculum iteration.
 - Queue updated to `latest_train_eval=10k_reward_-1386.93_len_2909.10;best_refreshed_10k`.
+
+### 2026-07-06 02:39 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Config source |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; process `2291180` is CPU-active; tmux session exists | 20k train eval reward `-1395.86 +/- 686.42`, length `3539.70 +/- 924.41`; best remains the 10k checkpoint/statistics pair; no final artifacts observed yet | remote `.remote_runs/.../run.sh` and live process both use `--scenario waypoint_nav/trainability/hard_reward_reliability_v5`; run `config/env_preset.yaml` source path is `gym_ocean/config/waypoint_nav/trainability/hard_reward_reliability_v5.yaml`, with `task_config.n_waypoints: 4`, `waypoint_threshold: 7.0`, `enable_fls: true`, rough current, complex terrain, sparse moving obstacles, and `max_steps: 4000` |
+
+Notes:
+
+- This confirms the active v5 experiment is selected from `gym_ocean/config/waypoint_nav/` by `--scenario`, not from ad hoc environment settings in the remote command or algorithm YAML.
+- Because `WaypointNavEnv` treats `waypoints[0]` as the spawn point, the active v5 run is a three-target-leg task (`n_waypoints=4`), not a two-waypoint diagnostic.
+- 20k is worse than 10k in mean length, so there is no reason to promote yet; it is still early train-time evidence. Continue to full 400k and then run eval20 + visual evidence before deciding seed12/13 or another reward/curriculum iteration.
+- Queue updated to `latest_train_eval=20k_reward_-1395.86_len_3539.70;best_refreshed_10k`.

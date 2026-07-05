@@ -7400,3 +7400,21 @@ Notes:
 - Visual evidence manifest: `algorithms/baseline/result/waypoint_nav/trainability/hard_reward_reliability_v5_sac_seed11_20260706_022606/evaluations/media/visual_examples/visual_manifest.json`.
 - Next action: design `hard_reward_reliability_v6` or a curriculum step from the observed failure split: reduce credit for high-reward failed trajectories, keep full-chain completion dominant, and penalize attitude-risk behavior before the hard attitude limit.
 - Queue updated to `eval_completed_pilot_fail;eval20=1_20;failures=max_steps_14_attitude_exceeded_5;success_source=termination.success;vecnormalize_loaded=true;visual_evidence_generated_101_png`.
+
+### 2026-07-06 06:28 +0800
+
+Decision: `CONTINUE` / submit v6 pilot after commit
+
+| Item | Evidence |
+| --- | --- |
+| Config source | `waypoint_nav/trainability/hard_reward_reliability_v6` is loadable from `gym_ocean/config/waypoint_nav/trainability/hard_reward_reliability_v6.yaml`; training must use `--scenario waypoint_nav/trainability/hard_reward_reliability_v6`. |
+| Waypoint count | `n_waypoints=4`, so `WaypointNavEnv` uses one spawn point plus three target legs. This remains a hard/FLS mainline scenario, not a two-waypoint diagnostic. |
+| Task semantics | Same hard semantics as `waypoint_nav/trainability/hard`: rough current, complex terrain, sparse moving obstacles, FLS enabled, `max_steps=4000`, `waypoint_threshold=7m`. |
+| Change surface | Reward weights/configs only: reduce partial/high-reward failed-trajectory credit, keep full-chain completion dominant, and restore stronger stability/control regularization after v5 failed with `14/20` max-step and `5/20` attitude failures. |
+| Local validation | `tests/integration/test_config_preset_contracts.py -m "not slow"` passed `192` tests; `validate_env.py --config waypoint_nav/trainability/hard_reward_reliability_v6 --episodes 20 --verbose` passed with mean random reward `-3460.53 +/- 483.21`, all episodes stable to `4000` steps, and no NaN/crash. |
+
+Notes:
+
+- Two-waypoint presets remain diagnostic only; no new `n_waypoints=2` job should be launched or promoted as model evidence.
+- The next remote command should warm-start SAC from the v5 best checkpoint and keep environment selection entirely in the config scenario.
+- Queue appended `pilot_hard_reward_reliability_v6_s11` with env validation id `2026-07-06_hard_reward_reliability_v6_validation_pass`.

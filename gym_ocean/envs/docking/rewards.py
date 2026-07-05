@@ -238,6 +238,7 @@ class DockingReward:
         scale = (ratio - self.attitude_guard_soft_ratio) / (
             1.0 - self.attitude_guard_soft_ratio
         )
+        scale = float(np.clip(scale, 0.0, 1.0))
         return -weight * float(scale**2), ratio
 
 

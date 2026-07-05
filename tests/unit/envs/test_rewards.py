@@ -125,6 +125,13 @@ class TestDockingRewardV4:
         assert info["attitude_guard_ratio"] == pytest.approx(1.0)
         assert reward < 0.0
 
+        reward_model.reset()
+        state["attitude"] = np.array([0.0, 2.44, 0.0])
+        _, overshoot_info = reward_model.compute(state, np.zeros(3))
+
+        assert overshoot_info["r_attitude_guard"] == pytest.approx(-80.0)
+        assert overshoot_info["attitude_guard_ratio"] == pytest.approx(2.0)
+
 
 class TestPathFollowingReward:
     """PathFollowing 奖励计算器测试。"""

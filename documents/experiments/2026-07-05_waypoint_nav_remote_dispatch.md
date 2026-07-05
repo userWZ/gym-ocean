@@ -7516,3 +7516,17 @@ Notes:
 - 60k does not improve on the current best, but runtime remains clean and this is still an early portion of the 400k pilot.
 - Continue to full 400k before eval20, confirmation, or reward/curriculum edits.
 - Queue updated to `latest_train_eval=60k_reward_-1073.56_len_2549.60;best_refreshed_30k;vecnormalize_aligned_with_30k_best;60k_below_best_similar_to_50k;runtime_clean`.
+
+### 2026-07-06 07:01 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v6_s11` | running on OUC GPU1; latest visible rollout passed `72194/400000` | 70k train-time eval reward `-1222.74 +/- 197.55`, length `3546.70 +/- 928.43`; below 30k best and longer than 50k/60k, so the aligned 30k `best_model.zip` + `vec_normalize.pkl` pair remains the eval20 candidate | python process is CPU-active; log continues to advance; no Traceback/OOM/Killed/NaN/Inf evidence; no final model or eval20 artifacts yet |
+
+Notes:
+
+- 70k is worse than 50k/60k and still not success evidence, but this is not a runtime failure.
+- Continue to full 400k before eval20, confirmation, or reward/curriculum edits.
+- Queue updated to `latest_train_eval=70k_reward_-1222.74_len_3546.70;best_refreshed_30k;vecnormalize_aligned_with_30k_best;70k_below_best_longer_episodes;runtime_clean`.

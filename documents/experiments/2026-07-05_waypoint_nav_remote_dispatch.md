@@ -6739,3 +6739,33 @@ Notes:
 - The 330k, 350k, and 360k eval points are now all max-step capped; this strengthens the timeout-prone diagnosis, but reward/environment edits still wait for clean 400k completion plus eval20 termination evidence.
 - The current best checkpoint/statistics pair remains the 150k `best_model.zip` + `vec_normalize.pkl` pair generated at the same timestamp.
 - Queue updated to `latest_train_eval=360k_reward_-583.94_len_4000.00;latest_rollout=361068_of_400000;best_refreshed_150k`.
+
+### 2026-07-06 01:43 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | still running on OUC GPU0; process `1472971` is CPU-active; tmux session exists | 370k train eval reward `-418.36 +/- 390.70`, length `4000.00 +/- 0.00`; latest visible rollout reached `377068/400000`; `logs/evaluations.npz` updated at `2026-07-06 01:40:49 +0800`; best remains the 150k checkpoint with aligned `vec_normalize.pkl`; no `final_model.zip` or `vec_normalize_final.pkl` yet | runtime clean; no Traceback/OOM/NaN/Inf/Error evidence; continue to full 400k before eval20 |
+
+Notes:
+
+- 370k has the best recent train-time reward since 320k, but mean episode length is still exactly the 4000-step cap, so it remains all-timeout-like.
+- The late-window pattern is now reward variation without completion evidence; wait for clean 400k completion and eval20 termination distribution before reward or curriculum edits.
+- The current best checkpoint/statistics pair remains the 150k `best_model.zip` + `vec_normalize.pkl` pair generated at the same timestamp.
+- Queue updated to `latest_train_eval=370k_reward_-418.36_len_4000.00;latest_rollout=377068_of_400000;best_refreshed_150k`.
+
+### 2026-07-06 01:46 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Config source |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | still running on OUC GPU0; process `1472971` is CPU-active; tmux session exists | 380k train eval reward `164.49 +/- 1032.14`, length `3759.00 +/- 723.00`; best refreshed at `2026-07-06 01:45:55 +0800` with aligned `best_model.zip` + `vec_normalize.pkl`; no final artifacts observed yet | remote `commands.sh` and live process both use `--scenario waypoint_nav/trainability/hard_reward_reliability_v4`; run `config/env_preset.yaml` source path is `gym_ocean/config/waypoint_nav/trainability/hard_reward_reliability_v4.yaml`, with `task_config.n_waypoints: 4`, `waypoint_threshold: 7.0`, `enable_fls: true`, rough current, complex terrain, sparse moving obstacles, and `max_steps: 4000` |
+
+Notes:
+
+- This confirms the active experiment is selected from `gym_ocean/config/waypoint_nav/` by `--scenario`, not from ad hoc environment settings in the remote command or algorithm YAML.
+- Because `WaypointNavEnv` treats `waypoints[0]` as the spawn point, the active v4 run is a three-target-leg task (`n_waypoints=4`), not a two-waypoint diagnostic.
+- 380k is the first late-window eval after 370k to refresh best, and mean length dropped below the 4000-step cap, but this is still train-time evidence. Wait for clean 400k completion plus eval20 termination distribution before launching seed12/13 or editing reward/curriculum.
+- Queue updated to `latest_train_eval=380k_reward_164.49_len_3759.00;latest_rollout=380000_of_400000;best_refreshed_380k`.

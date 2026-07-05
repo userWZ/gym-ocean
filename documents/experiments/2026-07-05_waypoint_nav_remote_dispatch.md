@@ -6395,3 +6395,17 @@ Notes:
 - 130k recovers from the 120k timeout-like point but does not beat the 90k best checkpoint.
 - This is still train-time evidence, not eval20 evidence; no reward edit, environment change, or seed12/13 confirmation yet.
 - Queue updated to `latest_train_eval=130k_reward_-914.87_len_3427.10;latest_rollout=136715_of_400000;no_best_refresh_100k_to_130k`.
+
+### 2026-07-05 23:29 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | still running on OUC GPU0; tmux session exists | 140k train eval reward `-1118.55 +/- 430.99`, length `3828.00 +/- 380.19`; best remains the 90k checkpoint | runtime clean; no Traceback/OOM/NaN/Inf evidence; no final artifacts yet; continue to full 400k before eval20 |
+
+Notes:
+
+- 140k regresses from 130k and is timeout-like because mean episode length is close to the 4000-step cap.
+- This is a learning-quality warning, not a runtime stop signal. The decision gate remains full 400k training plus eval20 termination evidence from the best checkpoint.
+- Queue updated to `latest_train_eval=140k_reward_-1118.55_len_3828.00;no_best_refresh_100k_to_140k`.

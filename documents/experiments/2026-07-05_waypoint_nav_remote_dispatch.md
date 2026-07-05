@@ -6409,3 +6409,18 @@ Notes:
 - 140k regresses from 130k and is timeout-like because mean episode length is close to the 4000-step cap.
 - This is a learning-quality warning, not a runtime stop signal. The decision gate remains full 400k training plus eval20 termination evidence from the best checkpoint.
 - Queue updated to `latest_train_eval=140k_reward_-1118.55_len_3828.00;no_best_refresh_100k_to_140k`.
+
+### 2026-07-05 23:33 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | still running on OUC GPU0; tmux session exists | 150k train eval reward `-388.45 +/- 637.37`, length `2372.50 +/- 1425.69`; latest rollout reached `155504/400000`; new best checkpoint saved and `vec_normalize.pkl` refreshed with it | runtime clean; no Traceback/OOM/NaN/Inf evidence; no final artifacts yet; continue to full 400k before eval20 |
+
+Notes:
+
+- 150k is a strong recovery from the 140k timeout-like eval and is the new best train-time checkpoint.
+- VecNormalize was saved alongside `best_model.zip`, so the current best checkpoint/statistics pair is aligned at 150k.
+- This is still train-time evidence, not eval20 success evidence; no reward edit, environment change, or seed12/13 confirmation before full training plus eval20.
+- Queue updated to `latest_train_eval=150k_reward_-388.45_len_2372.50;best_refreshed_150k;vecnormalize_aligned_with_150k_best`.

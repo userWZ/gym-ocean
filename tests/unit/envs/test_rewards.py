@@ -589,6 +589,56 @@ class TestTerrainFollowingReward:
         assert "clearance" in components
 
     @pytest.mark.unit
+    def test_clearance_out_of_band_penalty_is_explicit(self):
+        """离开 clearance band 时应有固定负项，避免贴边刷分。"""
+        from gym_ocean.envs.terrain_following.rewards import TerrainFollowingReward
+
+        reward_model = TerrainFollowingReward(
+            tracking_cfg={},
+            clearance_cfg={
+                "clearance_range": (6.0, 10.0),
+                "k_clearance": 0.1,
+                "k_above": 0.4,
+                "out_of_band_penalty": 0.5,
+            },
+            obstacle_cfg={},
+            target_clearance=8.0,
+            accept_rad=1.0,
+        )
+
+        assert reward_model._compute_clearance(8.0) > 0.0
+        assert reward_model._compute_clearance(10.1) < -0.5
+
+    @pytest.mark.unit
+    def test_time_penalty_and_pitch_attitude_are_optional_components(self):
+        """时间成本与实际 pitch 惩罚默认可选，由 terrain preset 显式启用。"""
+        from gym_ocean.envs.terrain_following.rewards import TerrainFollowingReward
+
+        reward_model = TerrainFollowingReward(
+            tracking_cfg={
+                "k_progress": 0.0,
+                "k_pitch_attitude": 0.5,
+                "time_penalty": 0.2,
+            },
+            clearance_cfg={"max_reward": 0.0},
+            obstacle_cfg={},
+            target_clearance=8.0,
+            accept_rad=1.0,
+        )
+
+        components = reward_model.compute(
+            {
+                "progress": 0.0,
+                "clearance": 8.0,
+                "attitude": np.array([0.0, 1.0, 0.0]),
+            },
+            np.zeros(3, dtype=np.float32),
+        )
+
+        assert components["time_penalty"] == pytest.approx(-0.2)
+        assert components["roll_stability"] == pytest.approx(-0.5)
+
+    @pytest.mark.unit
     def test_progress_reward_uses_arc_length_meters(self, reward_model):
         """地形进度奖励使用米制弧长，由配置权重控制量级。"""
         action = np.array([0.5, 0.0, 0.0])

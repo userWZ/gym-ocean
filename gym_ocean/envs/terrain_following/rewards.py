@@ -31,6 +31,7 @@ class TerrainFollowingReward:
         self.k_pitch = tracking_cfg.get("k_pitch", 1.0)
         self.k_progress = tracking_cfg.get("k_progress", 5.0)
         self.max_cross_track = tracking_cfg.get("max_cross_track", 15.0)
+        self.time_penalty = max(0.0, float(tracking_cfg.get("time_penalty", 0.0)))
         self.accept_rad = accept_rad
 
         self.k_clearance = clearance_cfg.get("k_clearance", 0.1)
@@ -49,12 +50,16 @@ class TerrainFollowingReward:
         self.k_critical = clearance_cfg.get("k_critical", 3.0)
         self.critical_threshold = clearance_cfg.get("critical_threshold", 2.0)
         self.clearance_max_reward = clearance_cfg.get("max_reward", 1.0)
+        self.out_of_band_penalty = max(
+            0.0, float(clearance_cfg.get("out_of_band_penalty", 0.0))
+        )
         self.clearance_penalty_clip = clearance_cfg.get("penalty_clip", 3.0)
 
         self.waypoint_base_bonus = tracking_cfg.get("waypoint_bonus", 5.0)
         self.completion_bonus = tracking_cfg.get("completion_bonus", 20.0)
 
         self.k_attitude = tracking_cfg.get("k_attitude", 0.1)
+        self.k_pitch_attitude = tracking_cfg.get("k_pitch_attitude", 0.0)
         self.k_yaw_rate = tracking_cfg.get("k_yaw_rate", 0.05)
 
         self.collision_penalty = obstacle_cfg.get("collision_penalty", -20.0)
@@ -89,6 +94,7 @@ class TerrainFollowingReward:
         reward_components["clearance"] = self._compute_clearance(clearance, target_clearance)
         reward_components["waypoint_bonus"] = self._compute_waypoint_bonus(state_dict)
         reward_components["roll_stability"] = self._compute_attitude(state_dict)
+        reward_components["time_penalty"] = -self.time_penalty
 
         collided = state_dict.get("collided", False) or state_dict.get("seafloor_collision", False)
         reward_components["collision"] = self.collision_penalty if collided else 0.0
@@ -131,10 +137,10 @@ class TerrainFollowingReward:
 
         if clearance > upper:
             band_gap = (clearance - upper) / half_band
-            reward = -self.k_clearance * self.k_above * band_gap**2
+            reward = -self.out_of_band_penalty - self.k_clearance * self.k_above * band_gap**2
         else:
             band_gap = (lower - clearance) / half_band
-            reward = -self.k_clearance * self.k_below * band_gap**2
+            reward = -self.out_of_band_penalty - self.k_clearance * self.k_below * band_gap**2
             if clearance < self.critical_threshold:
                 reward -= self.k_critical * (self.critical_threshold - clearance)
 
@@ -158,8 +164,17 @@ class TerrainFollowingReward:
 
     def _compute_attitude(self, state_dict: Dict[str, Any]) -> float:
         roll = state_dict.get("roll", 0.0)
+        pitch = state_dict.get("pitch", 0.0)
         attitude = state_dict.get("attitude")
-        if attitude is not None and isinstance(attitude, np.ndarray) and attitude.size >= 1:
-            roll = attitude[0]
+        if attitude is not None:
+            attitude_arr = np.asarray(attitude)
+            if attitude_arr.size >= 1:
+                roll = attitude_arr[0]
+            if attitude_arr.size >= 2:
+                pitch = attitude_arr[1]
         yaw_rate = state_dict.get("yaw_rate", 0.0)
-        return -(roll**2) * self.k_attitude - (yaw_rate**2) * self.k_yaw_rate
+        return (
+            -(roll**2) * self.k_attitude
+            - (pitch**2) * self.k_pitch_attitude
+            - (yaw_rate**2) * self.k_yaw_rate
+        )

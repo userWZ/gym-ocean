@@ -17,3 +17,5 @@ python algorithms/baseline/drl/train.py --scenario terrain_following/trainabilit
 | trainability_hard | `terrain_following/trainability/hard` | `trainability/hard.yaml` | trainability | hard | combined | rough | complex | tight_band | long_complex | terrain_fls | 困难综合 benchmark。 |
 | complex_no_obstacles | `terrain_following/benchmarks/complex_no_obstacles` | `benchmarks/complex_no_obstacles.yaml` | benchmark | hard | benchmark | eddy_rich | complex | tight_band | long_complex | terrain_fls | 复杂地形无障碍历史 benchmark。 |
 | stress_rough_clearance | `terrain_following/benchmarks/stress_rough_clearance` | `benchmarks/stress_rough_clearance.yaml` | benchmark | stress | stress | rough_dynamic | custom_multi_feature | tight_band_low_margin | long_complex_high_amplitude | terrain_fls | 粗糙地形和低 clearance 压力测试。 |
+
+备注：trainability/benchmark preset 可启用 `time_penalty` 与 clearance `out_of_band_penalty` 作为 reward shaping；success 仍只由终点、终端 clearance band 和 band occupancy 决定。

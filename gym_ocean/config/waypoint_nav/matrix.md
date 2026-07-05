@@ -9,6 +9,10 @@ python algorithms/baseline/drl/train.py --scenario waypoint_nav/trainability/med
 
 `matrix.yaml` 维护难度轴、打分规则和固定语义；本文件只负责让所有 config 一眼可查。
 
+当前训练主线只把 `n_waypoints >= 3` 的 scenario 作为有效 WaypointNav 模型证据。
+`WaypointNavEnv` 使用 `waypoints[0]` 作为出生点，因此 `n_waypoints=2` 实际只有一个目标腿段；
+这些配置只用于配置加载、渲染、终止条件、传感器或单轴扰动诊断，不能升级为主任务训练结论。
+
 ## Config 总览
 
 | ID | Scenario | 文件 | 类型 | 难度 | 分数 | 测试轴 | 海流 | 地形 | 航点链 | 障碍物 | 传感器 | 精度 | 用途 |
@@ -21,6 +25,7 @@ python algorithms/baseline/drl/train.py --scenario waypoint_nav/trainability/med
 | medium_reward_fast_v1 | `waypoint_nav/trainability/medium_reward_fast_v1` | `trainability/medium_reward_fast_v1.yaml` | reward_ablation | medium | 4 | reward_speed | moderate | slope | three_medium_legs | none | vehicle_current | threshold_8m | medium 语义不变，只增强接近速度并保留稳定惩罚。 |
 | medium_reward_success_aligned_v2 | `waypoint_nav/trainability/medium_reward_success_aligned_v2` | `trainability/medium_reward_success_aligned_v2.yaml` | reward_ablation | medium | 4 | reward_success_aligned | moderate | slope | three_medium_legs | none | vehicle_current | threshold_8m | medium 语义不变，压低长 episode shaping 收益并强化完成奖励。 |
 | trainability_hard | `waypoint_nav/trainability/hard` | `trainability/hard.yaml` | trainability | hard | 9 | combined | rough | complex | four_long_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | 困难综合 benchmark，含地形、海流、动态障碍物和 FLS。 |
+| hard_reward_stability_v1 | `waypoint_nav/trainability/hard_reward_stability_v1` | `trainability/hard_reward_stability_v1.yaml` | reward_ablation | hard | 9 | reward_stability | rough | complex | four_long_legs | sparse_dynamic | vehicle_current_fls_clean | threshold_7m | hard 语义不变，只增强完成/进度牵引与姿态/动作稳定正则。 |
 | current_moderate | `waypoint_nav/robustness/current_moderate` | `robustness/current_moderate.yaml` | robustness | medium | 1 | current | moderate | flat | two_short_legs | none | vehicle_current | threshold_10m | 单轴测试：从 calm 到 moderate 的海流鲁棒性。 |
 | current_rough | `waypoint_nav/robustness/current_rough` | `robustness/current_rough.yaml` | robustness | hard | 2 | current | rough | flat | two_short_legs | none | vehicle_current | threshold_10m | 单轴测试：从 calm 到 rough 的海流鲁棒性。 |
 | terrain_slope | `waypoint_nav/robustness/terrain_slope` | `robustness/terrain_slope.yaml` | robustness | medium | 1 | terrain | calm | slope | two_short_legs | none | vehicle_current | threshold_10m | 保持航点链不变，仅测试坡地地形影响。 |
@@ -34,8 +39,9 @@ python algorithms/baseline/drl/train.py --scenario waypoint_nav/trainability/med
 
 - `trainability/*`：用于展示航点导航从 easy 到 hard 的可训练性阶梯。
 - `trainability/*reward*_v1` 和 `trainability/*reward*_v2`：只做 reward ablation，不改变 success / termination / task_config 语义。
-- `robustness/current_*`：用于海流单因素鲁棒性实验。
-- `robustness/terrain_slope`：用于地形扰动单因素实验。
+- `trainability/easy`、`default` 和所有 `two_short_legs` 配置：只用于诊断，不作为主任务 evidence-bearing run。
+- `robustness/current_*`：用于海流单因素诊断；当前仍是 one-target-leg，不作为主任务鲁棒性结论。
+- `robustness/terrain_slope`：用于地形扰动诊断；当前仍是 one-target-leg，不作为主任务鲁棒性结论。
 - `robustness/chain_long`：用于航点链长度和长距离导航实验。
-- `robustness/precision_tight`：用于航点到达精度实验。
-- `robustness/obstacle_*` 和 `sensor_fls_noisy`：用于避障感知分支和传感器退化实验。
+- `robustness/precision_tight`：用于航点到达精度诊断；当前仍是 one-target-leg。
+- `robustness/obstacle_*` 和 `sensor_fls_noisy`：当前 one-target-leg 配置只作为 FLS / 避障 / 传感器诊断或 warm-start 来源；主任务仍需 3/4 waypoint 版本。

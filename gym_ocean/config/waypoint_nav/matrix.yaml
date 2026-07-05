@@ -1,6 +1,6 @@
 task: waypoint_nav
 version: 1.0.0
-updated: 2026-07-04
+updated: 2026-07-05
 purpose: Paper-oriented environment configuration matrix for waypoint navigation.
 
 human_readable_index:
@@ -57,6 +57,11 @@ difficulty_score:
     stress: [11, 18]
 
 fixed_semantics:
+  main_evidence_min_waypoints: 3
+  two_waypoint_policy: >
+    WaypointNavEnv treats waypoints[0] as spawn, so n_waypoints=2 leaves only
+    one target leg. These scenarios are diagnostic only and must not be promoted
+    to main WaypointNav model evidence.
   reward_components:
     - progress
     - time
@@ -97,3 +102,8 @@ reward_ablation_candidates:
     base_semantics: waypoint_nav/trainability/medium
     changed_surface: reward_weights_and_reward_configs_only
     hypothesis: Align reward-best with success-best by making long non-completing episodes costly.
+  hard_reward_stability_v1:
+    scenario: waypoint_nav/trainability/hard_reward_stability_v1
+    base_semantics: waypoint_nav/trainability/hard
+    changed_surface: reward_weights_and_reward_configs_only
+    hypothesis: Hard needs stronger completion/progress pull plus attitude/action regularization after max_steps and attitude-limit failures.

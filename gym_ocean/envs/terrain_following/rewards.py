@@ -32,6 +32,16 @@ class TerrainFollowingReward:
         self.k_progress = tracking_cfg.get("k_progress", 5.0)
         self.max_cross_track = tracking_cfg.get("max_cross_track", 15.0)
         self.time_penalty = max(0.0, float(tracking_cfg.get("time_penalty", 0.0)))
+        self.cross_track_soft_limit_ratio = float(
+            tracking_cfg.get("cross_track_soft_limit_ratio", 1.0)
+        )
+        self.cross_track_boundary_penalty = max(
+            0.0, float(tracking_cfg.get("cross_track_boundary_penalty", 0.0))
+        )
+        self.heading_soft_limit = tracking_cfg.get("heading_soft_limit")
+        self.heading_boundary_penalty = max(
+            0.0, float(tracking_cfg.get("heading_boundary_penalty", 0.0))
+        )
         self.accept_rad = accept_rad
 
         self.k_clearance = clearance_cfg.get("k_clearance", 0.1)
@@ -112,8 +122,20 @@ class TerrainFollowingReward:
     ) -> float:
         cross_track_ratio = min(abs(e) / self.max_cross_track, 1.0)
         cross_track_reward = -(cross_track_ratio**2) * self.k_cross_track
+        if self.cross_track_boundary_penalty > 0.0 and self.cross_track_soft_limit_ratio < 1.0:
+            soft_limit = max(0.0, self.max_cross_track * self.cross_track_soft_limit_ratio)
+            if abs(e) > soft_limit:
+                guard_denominator = max(self.max_cross_track - soft_limit, 1e-6)
+                guard_ratio = min((abs(e) - soft_limit) / guard_denominator, 1.0)
+                cross_track_reward -= self.cross_track_boundary_penalty * guard_ratio**2
 
         heading_reward = -(chi_error**2) * self.k_heading
+        if self.heading_soft_limit is not None and self.heading_boundary_penalty > 0.0:
+            heading_limit = max(0.0, float(self.heading_soft_limit))
+            if abs(chi_error) > heading_limit:
+                guard_denominator = max(np.pi - heading_limit, 1e-6)
+                guard_ratio = min((abs(chi_error) - heading_limit) / guard_denominator, 1.0)
+                heading_reward -= self.heading_boundary_penalty * guard_ratio**2
         pitch_reward = -(upsilon_error**2) * self.k_pitch
 
         progress = max(0.0, prog - self.prev_prog)

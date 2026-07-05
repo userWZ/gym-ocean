@@ -639,6 +639,50 @@ class TestTerrainFollowingReward:
         assert components["roll_stability"] == pytest.approx(-0.5)
 
     @pytest.mark.unit
+    def test_tracking_soft_boundary_penalty_discourages_near_failure_states(self):
+        """接近 cross-track / heading 失败边界时，应额外压低 tracking reward。"""
+        from gym_ocean.envs.terrain_following.rewards import TerrainFollowingReward
+
+        reward_model = TerrainFollowingReward(
+            tracking_cfg={
+                "k_cross_track": 0.0,
+                "k_heading": 0.0,
+                "k_progress": 0.0,
+                "max_cross_track": 10.0,
+                "cross_track_soft_limit_ratio": 0.5,
+                "cross_track_boundary_penalty": 4.0,
+                "heading_soft_limit": 1.0,
+                "heading_boundary_penalty": 3.0,
+            },
+            clearance_cfg={"max_reward": 0.0},
+            obstacle_cfg={},
+            target_clearance=8.0,
+            accept_rad=1.0,
+        )
+
+        safe = reward_model.compute(
+            {
+                "cross_track_error": 4.0,
+                "chi_error": 0.5,
+                "progress": 0.0,
+                "clearance": 8.0,
+            },
+            np.zeros(3, dtype=np.float32),
+        )
+        near_failure = reward_model.compute(
+            {
+                "cross_track_error": 10.0,
+                "chi_error": 2.0,
+                "progress": 0.0,
+                "clearance": 8.0,
+            },
+            np.zeros(3, dtype=np.float32),
+        )
+
+        assert safe["tracking"] == pytest.approx(0.0)
+        assert near_failure["tracking"] < -4.0
+
+    @pytest.mark.unit
     def test_progress_reward_uses_arc_length_meters(self, reward_model):
         """地形进度奖励使用米制弧长，由配置权重控制量级。"""
         action = np.array([0.5, 0.0, 0.0])

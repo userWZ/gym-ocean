@@ -195,6 +195,10 @@ TASK_REWARD_CONFIG_KEYS = {
             "k_pitch_attitude",
             "k_yaw_rate",
             "time_penalty",
+            "cross_track_soft_limit_ratio",
+            "cross_track_boundary_penalty",
+            "heading_soft_limit",
+            "heading_boundary_penalty",
         },
         "clearance": {
             "k_clearance",

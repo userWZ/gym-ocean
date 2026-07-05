@@ -112,3 +112,8 @@ reward_ablation_candidates:
     base_semantics: waypoint_nav/trainability/hard
     changed_surface: reward_weights_and_reward_configs_only
     hypothesis: Hard_reward_stability_v1 is seed-sensitive; reduce timeout-prone dense reward by stronger completion/time alignment and stability regularization.
+  hard_reward_reliability_v3:
+    scenario: waypoint_nav/trainability/hard_reward_reliability_v3
+    base_semantics: waypoint_nav/trainability/hard
+    changed_surface: reward_weights_and_reward_configs_only
+    hypothesis: Hard_reward_reliability_v2 still rewards partial waypoint completion too much; reduce dense/partial reward and make full-chain success dominate.

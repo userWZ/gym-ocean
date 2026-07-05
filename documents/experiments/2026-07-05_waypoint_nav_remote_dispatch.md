@@ -7460,3 +7460,17 @@ Notes:
 - 20k is worse than the 10k best and the episode length is longer, but this is still an early volatile phase after v5 warm-start and reward reshaping.
 - Continue to full 400k; do not stop, launch confirmation, or change reward from this early train-time eval alone.
 - Queue updated to `latest_train_eval=20k_reward_-1338.06_len_2452.00;best_refreshed_10k;vecnormalize_aligned_with_10k_best;20k_below_best_early_volatility;runtime_clean`.
+
+### 2026-07-06 06:42 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v6_s11` | running on OUC GPU1; latest visible rollout passed `33664/400000` | 30k train-time eval reward `-397.18 +/- 435.26`, length `1189.50 +/- 1205.36`; this is a new train-time best and refreshed the aligned `best_model.zip` + `vec_normalize.pkl` checkpoint/statistics pair | log continues to advance; no Traceback/OOM/Killed/NaN/Inf evidence; no final model or eval20 artifacts yet |
+
+Notes:
+
+- 30k is a positive early signal relative to 10k/20k and much better than random rollout, but it is still not success evidence.
+- Continue to full 400k and run eval20 with success-source/termination evidence before judging the pilot or launching seed12/13 confirmation.
+- Queue updated to `latest_train_eval=30k_reward_-397.18_len_1189.50;best_refreshed_30k;vecnormalize_aligned_with_30k_best;30k_new_best_still_not_eval20_success;runtime_clean`.

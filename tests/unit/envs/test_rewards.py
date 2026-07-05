@@ -29,6 +29,8 @@ class TestDockingRewardV4:
             max_distance=20.0,
             cruise_speed=0.7,
             max_contact_velocity=0.3,
+            max_roll=1.05,
+            max_pitch=1.22,
             approach_cone_angle=30.0,
             funnel_half_length=2.0,
             funnel_half_width=0.5,
@@ -80,6 +82,48 @@ class TestDockingRewardV4:
 
         assert "r_contact_overspeed_guard" in info_v4
         assert reward_v4 < reward_v3
+
+    @pytest.mark.unit
+    def test_v3_attitude_guard_penalizes_near_limit_failures(self):
+        from gym_ocean.envs.docking.rewards import DockingReward
+
+        reward_model = DockingReward(
+            weights={
+                "distance": 1.0,
+                "alignment": -0.3,
+                "speed": -0.1,
+                "corridor": 0.1,
+                "attitude_guard": -80.0,
+                "collision": -20.0,
+                "contact": 200.0,
+            },
+            docking_distance_threshold=1.0,
+            alignment_threshold=np.deg2rad(10.0),
+            max_distance=30.0,
+            cruise_speed=1.2,
+            max_contact_velocity=0.3,
+            max_roll=1.05,
+            max_pitch=1.22,
+            attitude_guard_soft_ratio=0.7,
+        )
+
+        state = {
+            "docking_distance": 3.0,
+            "docking_alignment": np.deg2rad(8.0),
+            "approach_speed": 0.4,
+            "cone_deviation": np.deg2rad(5.0),
+            "contact_speed": 0.4,
+            "lateral_distance": 0.1,
+            "along_distance": 3.0,
+            "entry_angle": 0.0,
+            "attitude": np.array([0.0, 1.22, 0.0]),
+        }
+
+        reward, info = reward_model.compute(state, np.zeros(3))
+
+        assert info["r_attitude_guard"] == pytest.approx(-80.0)
+        assert info["attitude_guard_ratio"] == pytest.approx(1.0)
+        assert reward < 0.0
 
 
 class TestPathFollowingReward:

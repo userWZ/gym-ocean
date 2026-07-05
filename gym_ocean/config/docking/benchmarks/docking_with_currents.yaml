@@ -8,6 +8,7 @@ rewards:
   - alignment
   - speed
   - corridor
+  - attitude_guard
   - collision
   - contact
 
@@ -16,8 +17,13 @@ reward_weights:
   alignment: 0.3
   speed: 0.1
   corridor: 0.1
+  attitude_guard: 80.0
   collision: 20.0
   contact: 200.0
+
+reward_configs:
+  docking:
+    attitude_guard_soft_ratio: 0.7
 
 task_config:
   docking_position: [40, 40, -15]

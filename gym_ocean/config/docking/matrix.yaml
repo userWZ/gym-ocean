@@ -40,6 +40,7 @@ fixed_semantics:
     - alignment
     - speed
     - corridor
+    - attitude_guard
     - collision
     - contact
   success:
@@ -48,5 +49,6 @@ fixed_semantics:
     max_contact_velocity_mps: task_config
   failure:
     collision: true
+    attitude_guard: reward_only
     max_distance_m: varies_by_preset
     max_steps: varies_by_preset

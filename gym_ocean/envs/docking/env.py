@@ -69,6 +69,7 @@ class DockingEnv(BaseAUVEnv):
         "alignment": (1.0, True),
         "speed": (0.3, True),
         "corridor": (0.5, False),
+        "attitude_guard": (0.0, True),
         "collision": (20.0, True),
         "contact": (200.0, False),
     }
@@ -107,6 +108,9 @@ class DockingEnv(BaseAUVEnv):
             max_distance=self._max_distance,
             cruise_speed=self._cruise_speed,
             max_contact_velocity=self._max_contact_velocity,
+            max_roll=self.max_roll,
+            max_pitch=self.max_pitch,
+            attitude_guard_soft_ratio=reward_cfg.get("attitude_guard_soft_ratio", 0.7),
             approach_cone_angle=cone_angle,
             funnel_half_length=funnel_half_length,
             funnel_half_width=funnel_half_width,

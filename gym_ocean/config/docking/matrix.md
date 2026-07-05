@@ -10,11 +10,16 @@ python algorithms/baseline/drl/train.py --scenario docking/benchmarks/sac_easy_v
 
 | ID | Scenario | 文件 | 类型 | 难度 | 测试轴 | 进近 | 精度 | 海流 | 障碍物 | 传感器 | 用途 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| default | `docking/default` | `default.yaml` | default | medium | baseline | standard | standard | calm | none | fls_usbl_no_noise | 保守可启动默认配置。 |
-| sac_easy_v1 | `docking/benchmarks/sac_easy_v1` | `benchmarks/sac_easy_v1.yaml` | benchmark | easy | trainability | short_approach | standard | calm | none | current_only | SAC easy baseline。 |
-| sac_terminal_v1 | `docking/benchmarks/sac_terminal_v1` | `benchmarks/sac_terminal_v1.yaml` | benchmark | easy | terminal | terminal | standard | calm | none | current_only | 终端对接学习门槛 v1。 |
+| default | `docking/default` | `default.yaml` | default | medium | baseline | standard | standard+attitude_guard | calm | none | fls_usbl_no_noise | 保守可启动默认配置，success 语义不变。 |
+| sac_easy_v1 | `docking/benchmarks/sac_easy_v1` | `benchmarks/sac_easy_v1.yaml` | benchmark | easy | trainability | short_approach | standard+attitude_guard | calm | none | current_only | SAC easy baseline，success 语义不变。 |
+| sac_terminal_v1 | `docking/benchmarks/sac_terminal_v1` | `benchmarks/sac_terminal_v1.yaml` | benchmark | easy | terminal | terminal | standard+attitude_guard | calm | none | current_only | 终端对接学习门槛 v1，success 语义不变。 |
 | sac_terminal_v2 | `docking/benchmarks/sac_terminal_v2` | `benchmarks/sac_terminal_v2.yaml` | benchmark | easy | terminal | terminal | speed_guard | calm | none | current_only | 终端对接学习门槛 v2，含 overspeed guard。 |
-| docking_accuracy | `docking/benchmarks/docking_accuracy` | `benchmarks/docking_accuracy.yaml` | benchmark | medium | accuracy | standard | standard | moderate | none | default | 标准对接精度 benchmark。 |
-| docking_precision | `docking/benchmarks/docking_precision` | `benchmarks/docking_precision.yaml` | benchmark | hard | precision | standard | tight | calm | none | default | 高精度对接 benchmark。 |
-| docking_with_currents | `docking/benchmarks/docking_with_currents` | `benchmarks/docking_with_currents.yaml` | benchmark | hard | current | long | relaxed | rough | none | default | 强海流对接 benchmark。 |
-| docking_with_obstacles | `docking/benchmarks/docking_with_obstacles` | `benchmarks/docking_with_obstacles.yaml` | benchmark | hard | obstacles | standard | standard | moderate | sparse | default | 障碍物对接 benchmark。 |
+| docking_accuracy | `docking/benchmarks/docking_accuracy` | `benchmarks/docking_accuracy.yaml` | benchmark | medium | accuracy | standard | standard+attitude_guard | moderate | none | default | 标准对接精度 benchmark。 |
+| docking_precision | `docking/benchmarks/docking_precision` | `benchmarks/docking_precision.yaml` | benchmark | hard | precision | standard | tight+attitude_guard | calm | none | default | 高精度对接 benchmark。 |
+| docking_with_currents | `docking/benchmarks/docking_with_currents` | `benchmarks/docking_with_currents.yaml` | benchmark | hard | current | long | relaxed+attitude_guard | rough | none | default | 强海流对接 benchmark。 |
+| docking_with_obstacles | `docking/benchmarks/docking_with_obstacles` | `benchmarks/docking_with_obstacles.yaml` | benchmark | hard | obstacles | standard | standard+attitude_guard | moderate | sparse | default | 障碍物对接 benchmark。 |
+
+## Reward Guard
+
+- v3 presets use `attitude_guard` as reward-only shaping: roll/pitch near the base safety truncation threshold becomes negative before `attitude_exceeded`.
+- `sac_terminal_v2` keeps the stronger v4 terminal shaping/overspeed guard as a separate ablation; success thresholds and termination truth remain unchanged.

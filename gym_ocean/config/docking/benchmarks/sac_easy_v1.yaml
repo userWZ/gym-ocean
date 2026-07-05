@@ -1,7 +1,8 @@
 # Docking SAC baseline easy preset v1.
 #
 # Purpose:
-# - Keep DockingEnv-v3 reward and success semantics unchanged.
+# - Keep DockingEnv-v3 success semantics unchanged.
+# - Add a light attitude guard so near-limit pitch/roll cannot be a high-reward failure.
 # - Reduce exploration difficulty enough to test whether vanilla SAC can learn
 #   the final approach and soft-contact behavior.
 task: docking
@@ -78,6 +79,7 @@ rewards:
   - alignment
   - speed
   - corridor
+  - attitude_guard
   - collision
   - contact
 
@@ -86,5 +88,10 @@ reward_weights:
   alignment: 0.3
   speed: 0.1
   corridor: 0.1
+  attitude_guard: 80.0
   collision: 20.0
   contact: 200.0
+
+reward_configs:
+  docking:
+    attitude_guard_soft_ratio: 0.7

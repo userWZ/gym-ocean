@@ -6,6 +6,7 @@ Docking task reward model.
     alignment  : 近距加权的对准惩罚
     speed      : 接近速度管理（近距减速至 max_contact_velocity）
     corridor   : 进近锥走廊奖励
+    attitude_guard : roll/pitch 接近安全截断阈值时的负反馈
     collision  : 碰撞终止惩罚
     contact    : 漏斗几何对接质量奖励（替代旧的 docked 固定奖金）
 
@@ -77,6 +78,9 @@ class DockingReward:
         max_distance: float,
         cruise_speed: float = 1.5,
         max_contact_velocity: float = 0.3,
+        max_roll: float = 1.05,
+        max_pitch: float = 1.22,
+        attitude_guard_soft_ratio: float = 0.7,
         gamma: float = 0.99,
         approach_cone_angle: float = 30.0,
         funnel_half_length: float = 2.0,
@@ -88,6 +92,9 @@ class DockingReward:
         self.max_distance = max_distance
         self.cruise_speed = cruise_speed
         self.max_contact_velocity = max_contact_velocity
+        self.max_roll = max_roll
+        self.max_pitch = max_pitch
+        self.attitude_guard_soft_ratio = float(np.clip(attitude_guard_soft_ratio, 0.0, 0.99))
         self.gamma = gamma
         self.approach_cone_angle_rad = np.deg2rad(approach_cone_angle)
         self.funnel_half_length = funnel_half_length
@@ -112,6 +119,7 @@ class DockingReward:
         lateral_offset = state_dict.get('lateral_distance', 0.0)
         along_distance = state_dict.get('along_distance', distance)
         entry_angle = state_dict.get('entry_angle', 0.0)
+        attitude = state_dict.get('attitude', np.zeros(3))
         collided = (
             state_dict.get('collided', False)
             or state_dict.get('seafloor_collision', False)
@@ -168,13 +176,20 @@ class DockingReward:
         reward += r_corridor
         info['r_corridor'] = r_corridor
 
-        # 5. Collision penalty (terminal)
+        # 5. Attitude guard: approaching the base attitude truncation limit is unsafe.
+        r_attitude_guard, attitude_guard_ratio = self._compute_attitude_guard(attitude)
+        if r_attitude_guard != 0.0:
+            reward += r_attitude_guard
+            info['r_attitude_guard'] = r_attitude_guard
+            info['attitude_guard_ratio'] = attitude_guard_ratio
+
+        # 6. Collision penalty (terminal)
         if collided:
             r_collision = w.get('collision', -20.0)
             reward += r_collision
             info['r_collision'] = r_collision
 
-        # 6. Contact reward: 漏斗几何质量（替代旧的固定 docked 奖金）
+        # 7. Contact reward: 漏斗几何质量（替代旧的固定 docked 奖金）
         is_in_dock_zone = (
             distance <= self.docking_distance_threshold
             and alignment <= self.alignment_threshold
@@ -206,6 +221,24 @@ class DockingReward:
 
         info['total'] = reward
         return reward, info
+
+    def _compute_attitude_guard(self, attitude: Any) -> tuple[float, float]:
+        weight = abs(self.weights.get('attitude_guard', 0.0))
+        if weight <= 0.0 or not hasattr(attitude, "__len__") or len(attitude) < 2:
+            return 0.0, 0.0
+
+        roll = abs(float(attitude[0]))
+        pitch = abs(float(attitude[1]))
+        roll_ratio = roll / max(self.max_roll, 1e-6)
+        pitch_ratio = pitch / max(self.max_pitch, 1e-6)
+        ratio = float(max(roll_ratio, pitch_ratio))
+        if ratio <= self.attitude_guard_soft_ratio:
+            return 0.0, ratio
+
+        scale = (ratio - self.attitude_guard_soft_ratio) / (
+            1.0 - self.attitude_guard_soft_ratio
+        )
+        return -weight * float(scale**2), ratio
 
 
 class DockingRewardV4(DockingReward):

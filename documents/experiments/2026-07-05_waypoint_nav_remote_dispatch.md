@@ -7159,3 +7159,18 @@ Notes:
 - The aligned 210k best checkpoint/statistics pair remains the current eval20 candidate if no later checkpoint improves.
 - Continue to full 400k. Do not launch seed12/13 or edit reward/curriculum before clean train completion plus eval20 + visual evidence.
 - Queue updated to `latest_train_eval=250k_reward_-42.28_len_4000.00;best_refreshed_210k;vecnormalize_aligned_with_210k_best;250k_reward_recovered_but_max_steps`.
+
+### 2026-07-06 04:54 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; process `2291180` is CPU-active; no `exit_code` yet | 260k train eval reward `386.00 +/- 1787.02`, length `3824.60 +/- 526.20`; best remains the 210k checkpoint/statistics pair (`best_model.zip` + `vec_normalize.pkl` timestamped `2026-07-06 04:22 +0800`) | runtime clean; grep found no Traceback/OOM/Killed/NaN/Inf/Error evidence; `final_model.zip` and `vec_normalize_final.pkl` not present yet |
+
+Notes:
+
+- 260k returns to positive reward and is closer to the 210k best, but variance remains very high and episodes are still long.
+- The aligned 210k best checkpoint/statistics pair remains the current eval20 candidate if no later checkpoint improves.
+- Continue to full 400k. Do not launch seed12/13 or edit reward/curriculum before clean train completion plus eval20 + visual evidence.
+- Queue updated to `latest_train_eval=260k_reward_386.00_len_3824.60;best_refreshed_210k;vecnormalize_aligned_with_210k_best;260k_positive_but_high_variance_long_episode`.

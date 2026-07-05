@@ -6267,3 +6267,32 @@ Notes:
 - Early v4 signal is still negative, but direction from 10k to 20k is favorable under the stronger control/stability reward.
 - Do not change reward or launch confirmation before full training plus eval20 termination evidence.
 - Queue updated to `latest_train_eval=20k_reward_-949.97_len_2151.00;best_refreshed_20k`.
+
+### 2026-07-05 22:33 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | running on OUC GPU0; tmux session exists; process `1472971` is CPU-active; output dir has `best_model.zip` and aligned `vec_normalize.pkl`, but no `final_model.zip` or `vec_normalize_final.pkl` yet | 30k train eval reward `-1063.27 +/- 755.85`, length `2603.70 +/- 1712.92`; latest visible rollout before eval was `29104/400000`; best remains the 20k checkpoint | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue to full 400k before eval20 |
+
+Notes:
+
+- The active command, `cli_overrides.yaml`, `env_preset.yaml`, and `resolved_env.yaml` all confirm `--scenario waypoint_nav/trainability/hard_reward_reliability_v4`.
+- The resolved config is still the intended 4-waypoint hard FLS task: `n_waypoints=4`, `enable_fls=true`, rough current, complex terrain, sparse moving obstacles.
+- 30k is not a stop signal and not evaluation evidence; do not modify reward or launch seed12/13 before full training and eval20 termination evidence.
+- Queue updated to `latest_train_eval=30k_reward_-1063.27_len_2603.70;no_best_refresh_30k`.
+
+### 2026-07-05 22:35 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | running on OUC GPU0; process `1472971` CPU-active at about `101%`, elapsed `00:18:12`; GPU0 uses 365 MiB and sampled at 8% util | 40k train eval reward `-868.42 +/- 631.11`, length `2337.20 +/- 1688.87`; best checkpoint and aligned `vec_normalize.pkl` refreshed at 40k; no final artifacts yet | runtime clean; early signal improved again, but still wait for full 400k plus eval20 termination evidence |
+
+Notes:
+
+- 40k train-time eval is the best v4 checkpoint so far, improving over 20k `-949.97` and 30k `-1063.27`.
+- This remains training-time evidence, not eval20 success evidence; do not launch seed12/13 or edit reward yet.
+- Queue updated to `latest_train_eval=40k_reward_-868.42_len_2337.20;best_refreshed_40k`.

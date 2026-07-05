@@ -6253,3 +6253,17 @@ Notes:
 
 - Continue to full 400k before eval20; do not modify reward from a single early train-time eval.
 - Queue updated to `latest_train_eval=10k_reward_-1215.82_len_2836.60;best_refreshed_10k`.
+
+### 2026-07-05 22:26 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | running on OUC GPU0; process `1472971` is CPU-active at about `101%`, elapsed `00:09:35` | 20k train eval reward `-949.97 +/- 714.15`, length `2151.00 +/- 1610.93`; this improves from 10k reward `-1215.82` and length `2836.60`; best checkpoint and aligned `vec_normalize.pkl` refreshed at 20k | runtime clean; no Traceback/OOM/NaN/Inf/Killed/Error hits; continue |
+
+Notes:
+
+- Early v4 signal is still negative, but direction from 10k to 20k is favorable under the stronger control/stability reward.
+- Do not change reward or launch confirmation before full training plus eval20 termination evidence.
+- Queue updated to `latest_train_eval=20k_reward_-949.97_len_2151.00;best_refreshed_20k`.

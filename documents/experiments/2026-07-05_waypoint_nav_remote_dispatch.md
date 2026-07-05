@@ -6828,3 +6828,17 @@ Notes:
 - Because `WaypointNavEnv` treats `waypoints[0]` as the spawn point, the active v5 run is a three-target-leg task (`n_waypoints=4`), not a two-waypoint diagnostic.
 - 20k is worse than 10k in mean length, so there is no reason to promote yet; it is still early train-time evidence. Continue to full 400k and then run eval20 + visual evidence before deciding seed12/13 or another reward/curriculum iteration.
 - Queue updated to `latest_train_eval=20k_reward_-1395.86_len_3539.70;best_refreshed_10k`.
+
+### 2026-07-06 02:42 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; process/session alive; no `exit_code` yet | 30k train eval reward `-1418.87 +/- 886.15`, length `3289.80 +/- 1421.54`; best remains the 10k checkpoint/statistics pair (`best_model.zip` and `vec_normalize.pkl` both timestamped `2026-07-06 02:30`) | runtime clean; no Traceback/OOM/NaN/Inf/Error evidence; `final_model.zip` and `vec_normalize_final.pkl` not present yet |
+
+Notes:
+
+- 30k length improves relative to 20k, but reward is slightly worse and variance remains high; this is still too early to infer trainability.
+- The only valid next action is to continue to 400k, then run eval20 with plots from the aligned best checkpoint/statistics pair.
+- Queue updated to `latest_train_eval=30k_reward_-1418.87_len_3289.80;best_refreshed_10k`.

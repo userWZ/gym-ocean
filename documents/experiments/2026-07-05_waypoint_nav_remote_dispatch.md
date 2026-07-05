@@ -6842,3 +6842,17 @@ Notes:
 - 30k length improves relative to 20k, but reward is slightly worse and variance remains high; this is still too early to infer trainability.
 - The only valid next action is to continue to 400k, then run eval20 with plots from the aligned best checkpoint/statistics pair.
 - Queue updated to `latest_train_eval=30k_reward_-1418.87_len_3289.80;best_refreshed_10k`.
+
+### 2026-07-06 02:47 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | still running on OUC GPU0; process `2291180` is CPU-active; no `exit_code` yet | 40k train eval reward `-1056.42 +/- 602.52`, length `3382.70 +/- 987.98`; best refreshed at `2026-07-06 02:46 +0800` with aligned `best_model.zip` + `vec_normalize.pkl` | runtime clean; no Traceback/OOM/NaN/Inf/Error evidence; `final_model.zip` and `vec_normalize_final.pkl` not present yet |
+
+Notes:
+
+- 40k is a useful recovery from 30k and refreshes the best checkpoint/statistics pair, but mean length is still high and train-time eval alone cannot establish success.
+- Continue to full 400k. The required next gate remains eval20 + plots from the aligned best checkpoint/statistics pair after clean training completion.
+- Queue updated to `latest_train_eval=40k_reward_-1056.42_len_3382.70;best_refreshed_40k`.

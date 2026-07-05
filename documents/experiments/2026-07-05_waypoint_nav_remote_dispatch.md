@@ -7356,3 +7356,17 @@ Notes:
 - 390k is below the 380k best reward, so the aligned 380k checkpoint/statistics pair remains the current eval20 candidate.
 - The final 10k should run to completion before evaluation; no seed12/13 confirmation or reward/curriculum edits before eval20.
 - Queue updated to `latest_train_eval=390k_reward_500.70_len_3548.60;best_refreshed_380k;vecnormalize_aligned_with_380k_best;390k_below_best_high_variance`.
+
+### 2026-07-06 06:10 +0800
+
+Decision: `COMPLETED` for training, `INSPECT` pending eval20
+
+| Job | Runtime | Train result | Artifact gate |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v5_s11` | training completed on OUC GPU0 with exit `0`; remote `finished_at=2026-07-06T06:09:53+08:00` | best train-time eval was 380k reward `1026.66 +/- 2507.58`, length `3615.30 +/- 811.38`; final 400k train eval regressed to `-388.24 +/- 501.86`, length `3987.50 +/- 37.50` | `best_model.zip` + `vec_normalize.pkl` are aligned at `2026-07-06 05:58:58 +0800`; `final_model.zip` + `vec_normalize_final.pkl` are aligned at `2026-07-06 06:09:52 +0800`; no evaluation JSON or `episodes.tsv` yet |
+
+Notes:
+
+- The correct next gate is eval20 with plots from the aligned 380k `best_model.zip` + `vec_normalize.pkl`, not seed12/13 confirmation and not reward/curriculum editing.
+- The final train eval is timeout-like, so eval20 termination distribution is essential before deciding whether v5 is a usable hard/FLS pilot or another reward/curriculum iteration is needed.
+- Queue updated to `train_completed_pending_eval;train_exit=0;best_train_eval=380k_reward_1026.66_len_3615.30;final_train_eval=400k_reward_-388.24_len_3987.50;submit_eval20_with_plots`.

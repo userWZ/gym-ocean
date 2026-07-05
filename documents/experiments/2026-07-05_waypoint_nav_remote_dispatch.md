@@ -6724,3 +6724,18 @@ Notes:
 - This remains train-time evidence only; do not edit reward, change environment, or launch seed12/13 before clean 400k completion plus eval20 termination evidence.
 - The current best checkpoint/statistics pair remains the 150k `best_model.zip` + `vec_normalize.pkl` pair generated at the same timestamp.
 - Queue updated to `latest_train_eval=350k_reward_-553.16_len_4000.00;latest_rollout=350000_of_400000;best_refreshed_150k`.
+
+### 2026-07-06 01:36 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | still running on OUC GPU0; process `1472971` is CPU-active; tmux session exists | 360k train eval reward `-583.94 +/- 477.34`, length `4000.00 +/- 0.00`; latest visible rollout reached `361068/400000`; `logs/evaluations.npz` updated at `2026-07-06 01:35:31 +0800`; best remains the 150k checkpoint with aligned `vec_normalize.pkl`; no `final_model.zip` or `vec_normalize_final.pkl` yet | runtime clean; no Traceback/OOM/NaN/Inf/Error evidence; continue to full 400k before eval20 |
+
+Notes:
+
+- 360k is again all-timeout-like: mean episode length equals the 4000-step cap with zero variance.
+- The 330k, 350k, and 360k eval points are now all max-step capped; this strengthens the timeout-prone diagnosis, but reward/environment edits still wait for clean 400k completion plus eval20 termination evidence.
+- The current best checkpoint/statistics pair remains the 150k `best_model.zip` + `vec_normalize.pkl` pair generated at the same timestamp.
+- Queue updated to `latest_train_eval=360k_reward_-583.94_len_4000.00;latest_rollout=361068_of_400000;best_refreshed_150k`.

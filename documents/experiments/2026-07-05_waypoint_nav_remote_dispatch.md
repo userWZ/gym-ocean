@@ -7418,3 +7418,17 @@ Notes:
 - Two-waypoint presets remain diagnostic only; no new `n_waypoints=2` job should be launched or promoted as model evidence.
 - The next remote command should warm-start SAC from the v5 best checkpoint and keep environment selection entirely in the config scenario.
 - Queue appended `pilot_hard_reward_reliability_v6_s11` with env validation id `2026-07-06_hard_reward_reliability_v6_validation_pass`.
+
+### 2026-07-06 06:31 +0800
+
+Decision: `WAIT`
+
+| Job | Runtime | Startup evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v6_s11` | submitted to OUC GPU1 as `go_20260706_063033_ouc-server_wpn_hard_reward_reliability_v6_s11_sac`; remote synced to commit `67fd4e3`; status is `running` | command uses `--scenario waypoint_nav/trainability/hard_reward_reliability_v6`; startup log shows SAC with 45-dim observations and 3-dim actions, `VecNormalize normalize_obs=True normalize_reward=False`, warm-start from v5 `best_model.zip`, and result output `algorithms/baseline/output/waypoint_nav/trainability/hard_reward_reliability_v6_sac_seed11_20260706_063038` | python process is alive and CPU-active; result layout has `RUN_CONTEXT.json`, `RUN_NOTE.md`, `commands.sh`, `config/env_preset.yaml`, and `config/resolved_env.yaml`; no Traceback/OOM/Killed/NaN/Inf evidence in startup tail |
+
+Notes:
+
+- Monitor verdict is `WAIT`: startup is healthy but no rollout/eval checkpoint has been printed yet.
+- The run is still config-selected from `gym_ocean/config/waypoint_nav/`; no two-waypoint diagnostic was launched.
+- Queue updated to `running;remote_run=go_20260706_063033_ouc-server_wpn_hard_reward_reliability_v6_s11_sac;remote_head=67fd4e3;startup_healthy;run_context_scenario_verified;vecnormalize_enabled;warmstart_from_v5_best;gpu=1`.

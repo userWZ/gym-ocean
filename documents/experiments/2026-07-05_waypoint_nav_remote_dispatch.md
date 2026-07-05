@@ -6604,3 +6604,18 @@ Notes:
 - This is still train-time evidence only; do not edit reward, change environment, or launch seed12/13 before full 400k training plus eval20.
 - The current best checkpoint/statistics pair remains 150k.
 - Queue updated to `latest_train_eval=270k_reward_-2186.42_len_4000.00;best_refreshed_150k`.
+
+### 2026-07-06 00:54 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | still running on OUC GPU0; process `1472971` is CPU-active at about `100%`, elapsed `02:37:06`; tmux session exists | 280k train eval reward `-667.91 +/- 459.16`, length `3651.30 +/- 1046.10`; latest visible rollout reached `283460/400000`; best remains the 150k checkpoint with aligned `vec_normalize.pkl`; no `final_model.zip` or `vec_normalize_final.pkl` yet | runtime clean; no Traceback/OOM/NaN/Inf/Error evidence; continue to full 400k before eval20 |
+
+Notes:
+
+- 280k partially recovers from the 270k reward collapse, but episode length remains high and timeout-prone.
+- The current experiment is still selected by `--scenario waypoint_nav/trainability/hard_reward_reliability_v4`, resolving to the 4-waypoint hard FLS config under `gym_ocean/config/waypoint_nav/`.
+- This is train-time evidence only; do not edit reward, change environment, or launch seed12/13 before full 400k completion plus eval20 termination evidence.
+- Queue updated to `latest_train_eval=280k_reward_-667.91_len_3651.30;latest_rollout=283460_of_400000;best_refreshed_150k`.

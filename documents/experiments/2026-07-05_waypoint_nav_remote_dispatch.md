@@ -6240,3 +6240,16 @@ Notes:
 
 - Remote command keeps environment difficulty in `--scenario waypoint_nav/trainability/hard_reward_reliability_v4`; SAC config remains algorithm-only.
 - Queue updated to `running` with `remote_head=3818be2` and output `hard_reward_reliability_v4_sac_seed11_20260705_221705`.
+
+### 2026-07-05 22:22 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | running on OUC GPU0; process `1472971` is CPU-active at about `103%`, elapsed `00:05:06` | 10k train eval reward `-1215.82 +/- 774.86`, length `2836.60 +/- 1777.96`; rollout `9950/400000`; best checkpoint and aligned `vec_normalize.pkl` saved at 10k | runtime clean; early reward is heavily negative as expected under stronger control/stability regularization, but this is not final eval20 evidence |
+
+Notes:
+
+- Continue to full 400k before eval20; do not modify reward from a single early train-time eval.
+- Queue updated to `latest_train_eval=10k_reward_-1215.82_len_2836.60;best_refreshed_10k`.

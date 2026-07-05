@@ -6352,3 +6352,17 @@ Notes:
 - 90k is the best v4 train-time eval so far, improving over the prior 40k best `-868.42`.
 - This reduces concern from the 80k timeout-like point, but it is still not eval20 evidence; no reward edit or seed12/13 confirmation yet.
 - Queue updated to `latest_train_eval=90k_reward_-731.56_len_3084.60;best_refreshed_90k`.
+
+### 2026-07-05 23:08 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v4_s11` | running on OUC GPU0; process `1472971` CPU-active at about `100%`, elapsed `00:51:31`; run.log advanced after a brief quiet interval | 100k train eval reward `-1005.88 +/- 428.78`, length `3606.20 +/- 804.98`; latest rollout reached `101845/400000`; best remains the 90k checkpoint | runtime clean; no NaN/OOM/crash evidence; continue to full 400k before eval20 |
+
+Notes:
+
+- The apparent log quiet period after 90k was not a stall: run.log advanced to 100k and rollout `101845/400000`.
+- 100k regressed from the 90k best but did not return to the 80k all-timeout pattern.
+- Queue updated to `latest_train_eval=100k_reward_-1005.88_len_3606.20;latest_rollout=101845_of_400000`.

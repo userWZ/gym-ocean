@@ -8578,3 +8578,19 @@ Notes:
 
 - v9 remains a 4-waypoint / 3 target-leg hard FLS config selected from `gym_ocean/config/waypoint_nav`; it is not a two-waypoint diagnostic.
 - The new `attitude_guard` is reward shaping only. It does not change the roll/pitch truncation thresholds, waypoint threshold, success source, evaluator or task semantics.
+
+### 2026-07-06 12:26 +0800
+
+Decision: `CONTINUE` / `WAIT`; v7 and v8 remain running but weak, while v9 is healthy and waiting for the first train-time eval.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v7 | Latest visible eval reached 270k: reward `-1160.48 +/- 419.31`, length `3992.10 +/- 23.70`; no new best after the high-variance 190k spike. | Keep running to planned 400k; do not eval or confirm from 270k. |
+| v8 | Latest visible eval reached 100k: reward `-1375.07 +/- 232.77`, length `4000.00 +/- 0.00`; 20k best was already disproven by eval20. | Keep running for later evidence, but do not launch seed12/13. |
+| v9 | Process `3861974` is CPU-active around `104%`; GPU3 uses about `365 MiB`; tmux/session and metrics status are `running`. No 10k eval has been emitted yet. | Wait for 10k/20k/50k train-time eval before any eval20 or reward change. |
+| Runtime | v7/v8/v9 all have active `train.py` processes; no visible Traceback/OOM/NaN/Killed in logs. | No STOP. No code/config edits. |
+
+Notes:
+
+- Current evidence does not justify stopping healthy runs or making another reward edit before v9 produces a real learning signal.
+- The next actionable branch is: if v9 creates a low-length/high-reward best, freeze best model + matching `vec_normalize.pkl` and run eval20 with visual media; if v9 repeats attitude failure or full-length timeout, use that failure split for v10/curriculum design.

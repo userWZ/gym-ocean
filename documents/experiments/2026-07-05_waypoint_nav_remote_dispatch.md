@@ -7829,3 +7829,19 @@ Notes:
 - Runtime remains healthy and should continue to the planned 400k budget before eval20, seed12/13 confirmation, or reward/curriculum edits.
 - Current best remains the 90k checkpoint/statistics pair, with matched `best_model.zip` and `vec_normalize.pkl` timestamps at `2026-07-06 07:07:35 +0800`.
 - Queue updated to `latest_train_eval=270k_reward_-557.39_len_4000.00;best_refreshed_90k;vecnormalize_aligned_with_90k_best;270k_below_90k_best_timeout_continue;runtime_clean`.
+
+### 2026-07-06 08:35 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v6_s11` | running on OUC GPU1; python process is CPU-active at about `100%`; latest visible eval at `280000/400000` | 280k train-time eval reward `-856.36 +/- 486.08`, length `3912.10 +/- 263.70`; this regresses from 270k and remains near timeout, so the aligned 90k `best_model.zip` + `vec_normalize.pkl` pair remains the eval20 candidate | log mtime is fresh at `2026-07-06 08:35:03 +0800`; no Traceback/OOM/Killed/NaN/Inf/Error/Exception evidence; no final model or eval20 artifacts yet |
+
+Notes:
+
+- 280k confirms the post-90k policy is still dominated by long/timeout-like eval episodes; this remains training-quality evidence only.
+- The transient `Connection closed` during the long wait was not persistent: a short retry immediately succeeded, the Python process was active, and the log had advanced to 280k.
+- Continue to full 400k before eval20, seed12/13 confirmation, or reward/curriculum edits.
+- Current best remains the 90k checkpoint/statistics pair, with matched `best_model.zip` and `vec_normalize.pkl` timestamps at `2026-07-06 07:07:35 +0800`.
+- Queue updated to `latest_train_eval=280k_reward_-856.36_len_3912.10;best_refreshed_90k;vecnormalize_aligned_with_90k_best;280k_below_90k_best_near_timeout_continue;runtime_clean`.

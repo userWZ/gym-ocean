@@ -8894,3 +8894,15 @@ Validation:
 - `pytest tests/integration/test_config_preset_contracts.py -q`: `202 passed, 1 warning`.
 - `validate_env.py --config waypoint_nav/robustness/chain_long_fls_bridge_v2 --episodes 20 --verbose`: `PASSED`; mean reward `-2441.74 +/- 265.80`; mean step reward `-0.6783 +/- 1.1478`; all 20 random episodes reached `3600` steps, as expected for random policy.
 - Config sanity: observation dimension `45`, `n_waypoints=4`, threshold `8.0`, FLS enabled, components `vehicle,current,fls,energy`.
+
+### 2026-07-06 15:20 +0800
+
+Decision: `CONTINUE` v1; hold v2 despite validation pass.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| 140k eval | Reward `172.15 +/- 236.94`; episode length still `3600.00 +/- 0.00`; new best emitted. | Still reward-length mismatch. |
+| 150k eval | Reward `862.34 +/- 1058.72`; episode length improved to `3362.90 +/- 711.30`; new best emitted. | First strong behavioral signal from v1; wait for repeat at 160k/170k or fuller-budget evidence before eval20/fine-tune. |
+| VecNormalize gate | `best_model.zip` and `vec_normalize.pkl` both timestamp `2026-07-06 15:16:02.587456426 +0800`. | The 150k checkpoint pair is aligned. |
+| Error scan | No `Traceback` / `OOM` / `Killed` / `NaN` / `Inf` patterns in `run.log`; tmux session remains alive. | `CONTINUE`; do not stop/restart. |
+| v2 status | `chain_long_fls_bridge_v2` is committed and validation-passed, but not launched. | Hold v2 while v1 is improving; launch v2 only if v1 regresses to full-length mismatch or aligned best fails later eval20. |

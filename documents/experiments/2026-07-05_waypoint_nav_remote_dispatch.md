@@ -8445,3 +8445,19 @@ Notes:
 
 - v7's best remains 190k but needs eval20 later because high reward variance can hide a mix of success and failure episodes.
 - v8 should not be judged before the 30k eval, but it is now the branch most worth watching for usable hard WaypointNav behavior.
+
+### 2026-07-06 11:47 +0800
+
+Decision: `CONTINUE`; v8 30k regressed, so keep watching 40k before judging the reward branch.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v8 train-time eval | 30k eval reward `-1272.16 +/- 606.03`, length `2521.00 +/- 1194.34`; no new best was emitted. | Keep v8 running; current best remains 20k. |
+| v8 best/VecNormalize | Current best remains 20k reward `-728.82 +/- 752.66`, length `1102.70 +/- 1195.86`, aligned with `vec_normalize.pkl` at `2026-07-06 11:41:50 +0800`. | Do not run eval20 from 30k; wait for 40k/50k or final. |
+| v7 status | No newer v7 best beyond 190k in this check; v7 remains running after 200k. | Keep v7 running; 190k remains the current v7 eval candidate. |
+| Runtime | v7/v8 tmux sessions still exist; no visible Traceback/OOM/NaN. | No STOP, no new reward edit. |
+
+Notes:
+
+- v8's 20k point remains promising, but the 30k regression means it is too early to call v8 the fix.
+- Next useful evidence: v8 40k/50k stability and v7 210k/220k whether the 190k high-reward spike repeats.

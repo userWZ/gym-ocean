@@ -8396,3 +8396,20 @@ Notes:
 
 - v7's 180k reward recovery is encouraging numerically, but max-length eval means it may still be accumulating dense reward without completing the waypoint chain.
 - v8 should be compared first on 10k/20k train-time eval length and reward, then later on eval20 success source.
+
+### 2026-07-06 11:38 +0800
+
+Decision: `CONTINUE` for v7 and v8; v7 has a new aligned best at 190k, v8 has first eval evidence.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v7 train-time eval | 190k eval reward `-347.25 +/- 2974.20`, length `3749.30 +/- 752.10`; `New best mean reward!` was emitted. | Keep v7 running; treat the large std and long length as quality warning, not success proof. |
+| v7 best/VecNormalize | `best_model.zip` and `vec_normalize.pkl` both timestamp `2026-07-06 11:37:57 +0800`. | Current eval20 candidate becomes the 190k-aligned best unless later best appears. |
+| v8 first eval | 10k eval reward `-1706.88 +/- 1053.52`, length `2574.20 +/- 1402.66`; `New best mean reward!` was emitted. | Continue to 20k/30k before judging branch quality. |
+| v8 best/VecNormalize | `best_model.zip` and `vec_normalize.pkl` both timestamp `2026-07-06 11:38:27 +0800`. | Stats/model gate is aligned for the 10k best. |
+| Runtime | Both v7 and v8 remain `exit=running` with tmux sessions. | No eval20 or STOP yet. |
+
+Notes:
+
+- v7's 190k reward jump may indicate some successful or near-success episodes mixed with failures; high variance means eval20 success-source evidence is still required before calling it usable.
+- v8's shorter 10k episode length is useful early signal, but its reward is not yet competitive with v7's current best; continue monitoring the next eval windows.

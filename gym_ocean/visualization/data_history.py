@@ -74,8 +74,10 @@ class DataHistory:
                     self.path_waypoints = np.asarray(env.path.waypoints).copy()
 
         if task_name == 'waypoint_nav' and self.path_waypoints is None:
-            wps = getattr(env, '_waypoints', None)
-            if wps:
+            wps = getattr(env, 'waypoints', None)
+            if wps is None or len(wps) == 0:
+                wps = getattr(env, '_waypoints', None)
+            if wps is not None and len(wps) > 0:
                 self.path_waypoints = np.asarray(wps).copy()
 
         # 记录环境信息（仅第一次）

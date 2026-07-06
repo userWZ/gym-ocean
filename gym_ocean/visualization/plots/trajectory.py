@@ -60,10 +60,23 @@ def plot_trajectory_3d(
     ax.set_zlabel('Depth [m]')
     ax.legend()
 
+    frame_points = [pos]
+    path_waypoints = data.get('path_waypoints')
+    if path_waypoints is not None:
+        path_waypoints = np.asarray(path_waypoints)
+        if path_waypoints.ndim == 2 and path_waypoints.shape[1] >= 3:
+            finite_waypoints = path_waypoints[:, :3][np.isfinite(path_waypoints[:, :3]).all(axis=1)]
+            if len(finite_waypoints) > 0:
+                frame_points.append(finite_waypoints)
+
+    frame_points = np.vstack(frame_points)
     max_range = max(
-        np.ptp(pos[:, 0]), np.ptp(pos[:, 1]), np.ptp(pos[:, 2]), 1.0
+        np.ptp(frame_points[:, 0]),
+        np.ptp(frame_points[:, 1]),
+        np.ptp(frame_points[:, 2]),
+        1.0,
     ) / 2.0 * 1.1
-    mid = pos.mean(axis=0)
+    mid = (frame_points.min(axis=0) + frame_points.max(axis=0)) / 2.0
 
     ax.set_xlim(mid[0] - max_range, mid[0] + max_range)
     ax.set_ylim(mid[1] - max_range, mid[1] + max_range)

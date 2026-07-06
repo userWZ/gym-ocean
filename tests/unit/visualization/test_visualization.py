@@ -53,6 +53,18 @@ class _DummyFLSEnv:
         self.task_name = None
 
 
+class _DummyWaypointEnv:
+    def __init__(self):
+        self.vehicle = _DummyVehicle()
+        self.task_name = 'waypoint_nav'
+        self.waypoints = [
+            np.array([0.0, 0.0, -10.0]),
+            np.array([120.0, 80.0, -35.0]),
+            np.array([160.0, 110.0, -30.0]),
+        ]
+        self._current_wp_idx = 1
+
+
 class TestVisualizationConfig:
     """VisualizationConfig 测试。"""
 
@@ -226,6 +238,56 @@ class TestVisualizationRegressions:
 
         assert not any('No artists with labels found' in str(w.message) for w in caught)
         plt.close(fig)
+
+    @pytest.mark.unit
+    def test_trajectory_frame_includes_path_waypoints(self):
+        """3D 轨迹图取景应包含 waypoint，不只按实际轨迹缩放。"""
+        import matplotlib.pyplot as plt
+        from gym_ocean.visualization.plots.trajectory import plot_trajectory_3d
+
+        data = {
+            'position': np.array(
+                [
+                    [0.0, 0.0, -10.0],
+                    [1.0, 1.0, -10.5],
+                ]
+            ),
+            'path_waypoints': np.array(
+                [
+                    [0.0, 0.0, -10.0],
+                    [120.0, 80.0, -35.0],
+                ]
+            ),
+        }
+
+        fig = plot_trajectory_3d(data)
+        ax = fig.axes[0]
+
+        assert ax.get_xlim()[1] >= 120.0
+        assert ax.get_ylim()[1] >= 80.0
+        zlim = ax.get_zlim()
+        assert min(zlim) <= -35.0 <= max(zlim)
+        plt.close(fig)
+
+    @pytest.mark.unit
+    def test_waypoint_nav_visualizer_uses_public_waypoints(self):
+        """WaypointNavEnv 当前使用 waypoints 字段，可视化不能只查旧私有名。"""
+        from gym_ocean.visualization.data_history import DataHistory
+        from gym_ocean.visualization.tasks.waypoint_nav import WaypointNavVisualizer
+
+        env = _DummyWaypointEnv()
+        visualizer = WaypointNavVisualizer()
+        history = DataHistory()
+        history.set_task_visualizer(visualizer)
+        history.update(env, np.zeros(3))
+
+        assert history.path_waypoints is not None
+        assert history.path_waypoints.shape == (3, 3)
+        assert visualizer.collect_step_data(env, np.zeros(3)) == {
+            'current_wp_idx': 1,
+            'total_wps': 3,
+        }
+        assert visualizer.get_info_lines(env) == ['Waypoints: 3', 'Current WP: 1/3']
 
     @pytest.mark.unit
     def test_pyvista_dynamic_actors_are_reused(self):

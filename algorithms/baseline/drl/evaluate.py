@@ -267,7 +267,13 @@ def evaluate_model(
         if episode == 0 and save_plots and media_dir:
             scenario_name = scenario.replace("/", "_")
             initial_path = output_path / f"{scenario_name}_initial_state.png"
-            viz.plot_initial_state(env, save_path=str(initial_path))
+            initial_fig = viz.plot_initial_state(env, save_path=str(initial_path))
+            try:
+                import matplotlib.pyplot as plt
+
+                plt.close(initial_fig)
+            except Exception:
+                pass
             print(f"  保存初始状态: {initial_path.name}")
 
         # 启动视频录制
@@ -347,13 +353,20 @@ def evaluate_model(
             scenario_name = scenario.replace("/", "_")
             episode_dir = output_path / f"{scenario_name}_episode_{episode + 1}"
             episode_dir.mkdir(exist_ok=True)
-            viz.plot_rollout_results(
+            figures = viz.plot_rollout_results(
                 save_dir=str(episode_dir),
                 show=False,
                 termination_reason=termination_reason,
                 termination_details=termination_details,
                 is_success=is_success,
             )
+            try:
+                import matplotlib.pyplot as plt
+
+                for fig in figures.values():
+                    plt.close(fig)
+            except Exception:
+                pass
 
         # 保存 3D 截图（最后一帧）
         if save_screenshot and media_dir and render_mode == "pyvista":

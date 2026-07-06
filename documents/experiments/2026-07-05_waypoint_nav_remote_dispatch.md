@@ -8010,3 +8010,37 @@ Notes:
 - Runtime remains healthy and is close to the planned `400000` budget; wait for final model / `vec_normalize_final.pkl`, then run eval20 with visual evidence.
 - Current best remains the 90k checkpoint/statistics pair, with matched `best_model.zip` and `vec_normalize.pkl` timestamps at `2026-07-06 07:07:35 +0800`.
 - Queue updated to `latest_train_eval=390k_reward_-1041.31_len_3759.90;best_refreshed_90k;vecnormalize_aligned_with_90k_best;390k_below_90k_best_long_episode_continue;runtime_clean`.
+
+### 2026-07-06 09:45 +0800
+
+Decision: `INSPECT` / `eval_completed_pilot_fail`
+
+| Job | Runtime | Evaluation evidence | Verdict |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v6_s11` | training completed on OUC GPU1 with `exit_code=0`; `final_model.zip` and `vec_normalize_final.pkl` were written together at `2026-07-06 09:37:29 +0800`; eval20 completed as `go_20260706_093907_ouc-server_eval_wpn_hard_reward_reliability_v6_s11_sac` | eval used `best_model.zip` from the 90k checkpoint with aligned `vec_normalize.pkl`; `success_rate=0.0` over 20 episodes, mean reward `-297.26 +/- 627.44`, mean length `1470.85`; failures split `attitude_exceeded=17`, `max_steps_exceeded=3`; success source is `termination.success` for all episodes; `vec_normalize_loaded=true` for all episodes | pilot failed the `success_rate>=0.80_eval20_then_confirm_s12_s13` gate; do not launch seed12/seed13 confirmation from v6 |
+
+Notes:
+
+- The active scenario was config-driven through `--scenario waypoint_nav/trainability/hard_reward_reliability_v6`, with run snapshots pointing to `gym_ocean/config/waypoint_nav/trainability/hard_reward_reliability_v6.yaml`; `n_waypoints=4`, target legs `3`, FLS enabled. This remains valid hard-setting evidence, not a two-waypoint diagnostic.
+- Train-time best was still the 90k checkpoint (`-116.52 +/- 369.30`, length `1360.00 +/- 1138.99`); late training regressed toward long episodes (`400k` train-time eval `-867.34 +/- 478.64`, length `3999.20 +/- 2.40`).
+- Visual evidence was synchronized locally under `algorithms/baseline/result/waypoint_nav/trainability/hard_reward_reliability_v6_sac_seed11_20260706_063038/evaluations/media/`; representative examples are indexed by `visual_examples/visual_manifest.json` and summarized in `visual_examples/VISUAL_EVIDENCE.md`.
+- Representative visual examples were re-rendered after fixing the Matplotlib waypoint overlay path (`WaypointNavEnv.waypoints` + waypoint-aware 3D axis framing), so the 3D trajectory plots show the green waypoint chain as well as the policy trajectory.
+- Failure type: `rl_evaluation` + `training`. v6 reduced the v5 timeout dominance but shifted the dominant failure to attitude instability. The next aligned action is a v7 reward/curriculum iteration focused on startup attitude stability and depth/control regularization, not simplifying to two waypoints.
+- Queue updated to `eval_completed_pilot_fail;eval20=0_20;failures=attitude_exceeded_17_max_steps_3;success_source=termination.success;vecnormalize_loaded=true;visual_evidence_generated_101_png_plus_manifest;waypoint_overlay_verified_after_visualization_fix;do_not_confirm_s12_s13;next_iterate_stability_reward_or_curriculum_v7`.
+
+### 2026-07-06 09:55 +0800
+
+Decision: `CONTINUE` / prepare v7 pilot
+
+| Item | Evidence |
+| --- | --- |
+| New scenario | Added `waypoint_nav/trainability/hard_reward_reliability_v7`, backed by `gym_ocean/config/waypoint_nav/trainability/hard_reward_reliability_v7.yaml`; matrix files list it as a hard 4-waypoint reward ablation with unchanged task semantics. |
+| Reward hypothesis | v7 keeps the hard scenario but lowers partial/dense credit and makes stability/control more important than v6. The first v7 draft was too punitive in random rollout, so penalty scale was reduced before declaring it train-ready. |
+| Validation | `conda run -n auv pytest tests/integration/test_config_preset_contracts.py -m "not slow"` passed `194` tests. `conda run -n auv python algorithms/baseline/validate_env.py --config waypoint_nav/trainability/hard_reward_reliability_v7 --episodes 20 --verbose` passed: mean reward `-3743.34 +/- 476.81`, mean step reward `-0.9358`, 20/20 episodes stable to `4000`, no NaN/crash, validator verdict `PASSED`. |
+| Queue | Added `pilot_hard_reward_reliability_v7_s11` with env validation id `2026-07-06_hard_reward_reliability_v7_validation_pass`; planned warm-start is v5 best, not v6 best, because v6's eval failure is attitude-dominated. |
+
+Next action:
+
+- Commit/push the v7 config + queue/docs update, then submit the v7 pilot to `ouc-server` using Git-only remote sync.
+- Command shape after commit:
+  `python algorithms/baseline/drl/train.py --scenario waypoint_nav/trainability/hard_reward_reliability_v7 --algo sac --timesteps 400000 --n-envs 1 --seed 11 --config algorithms/baseline/drl/configs/sac.yaml --pretrained algorithms/baseline/output/waypoint_nav/trainability/hard_reward_reliability_v5_sac_seed11_20260706_022606/best_model.zip --pretrained-lr 0.00003 --env-validation-id 2026-07-06_hard_reward_reliability_v7_validation_pass`

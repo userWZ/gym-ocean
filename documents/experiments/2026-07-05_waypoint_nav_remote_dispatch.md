@@ -8930,3 +8930,15 @@ Decision: v1 partial success but `eval20` failed; launch v2 reward curriculum, k
 | Eval result | `6/20` success, success rate `0.30`, mean reward `1655.85 +/- 1474.30`, mean length `3184.95`; all 14 failures were `max_steps_exceeded`; no collisions or attitude failures in the split. | v1 has real partial arrival ability but is not usable enough for hard-FLS fine-tune or seed confirmation. |
 | Eval consistency | `success_source=termination.success`; `vec_normalize_loaded=true`; 101 PNG visual evidence files generated. | Failure is an RL/trainability timeout issue, not evaluator/wrapper mismatch. |
 | Next branch | `chain_long_fls_bridge_v2` is already committed and validation-passed. | Submit v2 as the next reward-curriculum pilot; keep v1 alive to full budget for later-best comparison. |
+
+### 2026-07-06 15:52 +0800
+
+Decision: v2 reward-only bridge pilot submitted; monitor v1 and v2 in parallel.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Git sync | Submit used `--sync`; remote HEAD is `e6cef68` (`docs: record waypoint bridge eval20 failure`). | v2 runs from committed main, no remote-only code edits. |
+| Launch | `go_20260706_155112_ouc-server_wpn_chain_long_fls_bridge_v2_s11_sac` on OUC GPU0; scenario `waypoint_nav/robustness/chain_long_fls_bridge_v2`; output `algorithms/baseline/output/waypoint_nav/robustness/chain_long_fls_bridge_v2_sac_seed11_20260706_155116`. | Treat as the next reward-curriculum pilot after v1 eval20 partial failure. |
+| Command | `python algorithms/baseline/drl/train.py --scenario waypoint_nav/robustness/chain_long_fls_bridge_v2 --algo sac --timesteps 600000 --n-envs 1 --seed 11 --config algorithms/baseline/drl/configs/sac.yaml --env-validation-id 2026-07-06_chain_long_fls_bridge_v2_validation_pass`. | Scenario is config-driven; no environment difficulty is embedded in algorithm YAML or ad hoc command text. |
+| Startup | Log confirms `VecNormalize: normalize_obs=True, normalize_reward=False`, SAC on CUDA, actor input dimension `45`, action output dimension `3`, and the expected output directory. Error scan is clean at startup. | `CONTINUE`; wait for train-time eval windows before deciding eval20 or another reward edit. |
+| Monitoring rule | Compare early v2 windows against v1: reward alone is not enough; shorter episode length and later eval20 success are required. | Do not start hard-FLS fine-tune, seed confirmation, v3, or eval20 automatically. |

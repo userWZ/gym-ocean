@@ -8293,3 +8293,20 @@ Notes:
 
 - 130k alone is not enough to abandon v7 because 120k refreshed best immediately before it.
 - Continue the config-driven hard 4-waypoint run to planned budget unless clear STOP evidence appears.
+
+### 2026-07-06 11:13 +0800
+
+Decision: `CONTINUE` for v7; 140k is a timeout-quality warning, not a runtime STOP.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Runtime | `pilot_hard_reward_reliability_v7_s11` is still running on OUC; the tmux session exists and `exit_code` is not written. | Continue monitoring; no runtime STOP condition. |
+| Train-time eval | 140k eval reward `-1344.34 +/- 214.84`, length `4000.00 +/- 0.00`; reward partially recovers from 130k but all eval episodes hit the max length. | Mark as `training` quality warning; do not claim success from reward alone. |
+| Best/VecNormalize | Current best remains 120k reward `-1205.58 +/- 531.92`, length `3403.90 +/- 1050.77`; `best_model.zip` and `vec_normalize.pkl` remain aligned at `2026-07-06 11:00:01 +0800`. | Keep the 120k best pair as current eval candidate if no later best appears. |
+| Config evidence | The run command remains `--scenario waypoint_nav/trainability/hard_reward_reliability_v7`; loader-confirmed scenario semantics are `n_waypoints=4`, `target_legs=3`, rough current, complex terrain, FLS, and sparse moving obstacles. | Continue treating this as hard 4-waypoint evidence, not two-waypoint diagnostic evidence. |
+| v8 decision | v8 is validated, but v7 has not completed and still has an aligned 120k best. | Hold v8 until v7 final eval20 fails or later checkpoints show stronger persistent timeout/attitude degradation. |
+
+Notes:
+
+- 130k and 140k together increase the timeout warning after the 120k best, but the run is not dead, unstable, or invalid.
+- If v7 finishes without a later best refresh, run eval20 on the 120k-aligned `best_model.zip` + `vec_normalize.pkl` pair before deciding whether to launch v8.

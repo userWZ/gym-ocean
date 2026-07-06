@@ -1,8 +1,8 @@
 ---
 title: WaypointNav 配置盘点与多航点主线训练计划
-version: 1.0.0
+version: 1.1.0
 created: 2026-07-05
-updated: 2026-07-05
+updated: 2026-07-06
 author: Wang Zihao
 status: draft
 ---
@@ -20,15 +20,16 @@ status: draft
 高难度任务如果无法训练出有效策略，只在有评估证据后新增 reward preset，不反推
 success 阈值，不改 evaluator 包装。
 
-当前配置矩阵包含 18 个可加载 scenario：原始 16 个 preset，加上基于 hard eval20 失败证据新增的
-`hard_reward_stability_v1`，以及基于 v1 三 seed confirmation 失败证据新增的
-`hard_reward_reliability_v2`。
+当前配置矩阵包含 28 个可加载 scenario：1 个 default、16 个 trainability preset、
+11 个 robustness / curriculum preset。新增项主要来自 hard FLS reward 迭代
+(`hard_reward_reliability_v2` 到 `v9`)和 4-waypoint FLS bridge curriculum
+(`chain_long_fls_bridge` 到 `v3`)。
 
 | 分支 | Scenario 数 | 说明 |
 | --- | ---: | --- |
 | default | 1 | 保守默认配置；`n_waypoints=2` 即起点 + 1 个目标腿段 |
-| trainability | 9 | easy/medium/hard、4 个 medium reward ablation 与 2 个 hard reward iteration candidates |
-| robustness | 8 | 海流、地形、长链、精度、障碍物、FLS 噪声 |
+| trainability | 16 | easy/medium/hard、4 个 medium reward ablation 与 hard reward stability/reliability v1-v9 |
+| robustness | 11 | 海流、地形、长链、FLS bridge curriculum、精度、障碍物、FLS 噪声 |
 
 ## Skills 调度
 
@@ -56,18 +57,27 @@ success 阈值，不改 evaluator 包装。
 | `waypoint_nav/trainability/medium_reward_dense_v1` | 3 | 8m | 3000 | 否 | vehicle,current,energy | no-FLS |
 | `waypoint_nav/trainability/medium_reward_fast_v1` | 3 | 8m | 3000 | 否 | vehicle,current,energy | no-FLS |
 | `waypoint_nav/trainability/medium_reward_success_aligned_v2` | 3 | 8m | 3000 | 否 | vehicle,current,energy | no-FLS |
+| `waypoint_nav/trainability/hard` | 4 | 7m | 4000 | 是 | vehicle,current,fls,energy | FLS |
 | `waypoint_nav/trainability/hard_reward_stability_v1` | 4 | 7m | 4000 | 是 | vehicle,current,fls,energy | FLS reward iteration |
 | `waypoint_nav/trainability/hard_reward_reliability_v2` | 4 | 7m | 4000 | 是 | vehicle,current,fls,energy | FLS reward iteration |
 | `waypoint_nav/trainability/hard_reward_reliability_v3` | 4 | 7m | 4000 | 是 | vehicle,current,fls,energy | FLS reward iteration |
+| `waypoint_nav/trainability/hard_reward_reliability_v4` | 4 | 7m | 4000 | 是 | vehicle,current,fls,energy | FLS reward iteration |
+| `waypoint_nav/trainability/hard_reward_reliability_v5` | 4 | 7m | 4000 | 是 | vehicle,current,fls,energy | FLS reward iteration |
+| `waypoint_nav/trainability/hard_reward_reliability_v6` | 4 | 7m | 4000 | 是 | vehicle,current,fls,energy | FLS reward iteration |
+| `waypoint_nav/trainability/hard_reward_reliability_v7` | 4 | 7m | 4000 | 是 | vehicle,current,fls,energy | FLS reward iteration |
+| `waypoint_nav/trainability/hard_reward_reliability_v8` | 4 | 7m | 4000 | 是 | vehicle,current,fls,energy | FLS reward iteration |
+| `waypoint_nav/trainability/hard_reward_reliability_v9` | 4 | 7m | 4000 | 是 | vehicle,current,fls,energy | FLS reward iteration |
 | `waypoint_nav/robustness/current_moderate` | 2 | 10m | 2000 | 否 | vehicle,current,energy | no-FLS |
 | `waypoint_nav/robustness/current_rough` | 2 | 10m | 2200 | 否 | vehicle,current,energy | no-FLS |
 | `waypoint_nav/robustness/terrain_slope` | 2 | 10m | 2200 | 否 | vehicle,current,energy | no-FLS |
 | `waypoint_nav/robustness/precision_tight` | 2 | 6m | 2200 | 否 | vehicle,current,energy | no-FLS |
 | `waypoint_nav/robustness/chain_long` | 4 | 8m | 3600 | 否 | vehicle,current,energy | no-FLS |
+| `waypoint_nav/robustness/chain_long_fls_bridge` | 4 | 8m | 3600 | 是 | vehicle,current,fls,energy | FLS bridge curriculum |
+| `waypoint_nav/robustness/chain_long_fls_bridge_v2` | 4 | 8m | 3600 | 是 | vehicle,current,fls,energy | FLS bridge reward curriculum |
+| `waypoint_nav/robustness/chain_long_fls_bridge_v3` | 4 | 8m | 3600 | 是 | vehicle,current,fls,energy | FLS bridge reward curriculum |
 | `waypoint_nav/robustness/obstacle_sparse_static` | 2 | 10m | 2400 | 是 | vehicle,current,fls,energy | FLS |
 | `waypoint_nav/robustness/sensor_fls_noisy` | 2 | 10m | 2600 | 是 | vehicle,current,fls,energy | FLS |
 | `waypoint_nav/robustness/obstacle_dynamic` | 2 | 10m | 2600 | 是 | vehicle,current,fls,energy | FLS |
-| `waypoint_nav/trainability/hard` | 4 | 7m | 4000 | 是 | vehicle,current,fls,energy | FLS |
 
 关键判断：
 
@@ -76,8 +86,8 @@ success 阈值，不改 evaluator 包装。
   `precision_tight`、`sensor_fls_noisy`、`obstacle_dynamic` 诊断 run 已停止，把 GPU 槽位让给
   `medium_fast` 与 `chain_long` 的多 seed 确认。这类配置只在定位配置加载、渲染、终止条件、
   传感器或单轴环境 bug 时临时启用。
-- 主训练目标是 `n_waypoints >= 3` 的配置：`medium`、4 个 medium reward ablation、`chain_long`、`hard`、
-  `hard_reward_stability_v1` 和 `hard_reward_reliability_v2`。
+- 主训练目标是 `n_waypoints >= 3` 的配置：`medium`、4 个 medium reward ablation、`chain_long`、
+  `chain_long_fls_bridge*`、`hard`、`hard_reward_stability_v1` 和 `hard_reward_reliability_v2` 到 `v9`。
 - `medium_reward_dense_v1` 不是两航点，它是三航点 `three_medium_legs`，此前 3 seed SAC confirmation 可作为 no-FLS 分支的强参考。
 - 预训练只能在相同观测结构内迁移。no-FLS 模型不能直接 warm-start FLS 任务。
 - FLS 分支应先训练 `obstacle_sparse_static`，再迁移到 `sensor_fls_noisy`、`obstacle_dynamic` 和 `hard`。
@@ -87,7 +97,7 @@ success 阈值，不改 evaluator 包装。
 执行条件：
 
 1. 工作区提交或明确允许远程只使用当前 committed HEAD。
-2. 本地能列出当前 18 个 `waypoint_nav/*` scenario。
+2. 本地能列出当前 28 个 `waypoint_nav/*` scenario。
 3. 每个 scenario 跑一次 random rollout 20 episodes，记录 `env_validation_id`。
 4. 训练前确认目标 host 上若要使用预训练模型，该模型文件和对应 VecNormalize 统计都存在。
 
@@ -237,10 +247,34 @@ reward 改动纪律：
 
 当前注意事项：
 
-- 当前 worktree 有未提交变更，远程 `--sync` 会只同步 committed HEAD。正式发起前要么提交，要么接受远程不包含这些文档/skill 修改。
-- `waypoint_nav/trainability/hard_reward_reliability_v2` 是当前待跑的新配置；在 Git-only 远程纪律下，提交并推送该 preset 前不能发起远程训练。
+- 当前 main 已推送到 `fa09514`，包含 FLS bridge v3 和最新调度判断。
+- `ouc-server` 是当前 4-waypoint/FLS bridge 主训练节点；如果 SSH 仍返回
+  `Connection closed by 111.228.32.202 port 6000` 或 banner timeout，只能判定为 monitor-chain
+  `INSPECT/BLOCKED`，不能把训练判成失败。
+- `5090` 当前也关闭 SSH；恢复前不承接 hard 或 bridge 长训练。
+- `2080ti` 可检查环境但只适合 sanity，且远程 worktree 可能落后；不要把当前 FLS bridge 主线迁到 2080ti。
 - 预训练模型属于大产物，不随 Git 同步。跨 host 使用前必须确认模型和 VecNormalize 统计已经存在。
 - 如果远程训练依赖上一阶段产物，下一阶段命令中的 `--pretrained` 必须使用远程 host 上的真实路径。
+
+## 2026-07-06 恢复后调度顺序
+
+本节覆盖当前 FLS bridge / hard-FLS 主线的下一轮动作。恢复远程后先补证据，再做决策，不抢跑新实验。
+
+| 优先级 | 动作 | 触发条件 | 目标 / 禁区 |
+| ---: | --- | --- | --- |
+| 1 | 读取 `v1_350k_cpu_eval20` 最终文件 | OUC SSH 恢复后，先读 `evaluation.json`、`episodes.tsv`、`metrics/results_summary.json` | 只补完整记录。已知 18/20 时为 5 成功，最高只能 7/20，不能超过 270k/280k 的 11/20，因此不触发 confirmation / hard-FLS fine-tune。 |
+| 2 | 继续监控 v3_flsbase 到至少 100k | `go_20260706_165228_ouc-server_wpn_chain_long_fls_bridge_v3_flsbase_s11_sac` 仍正常运行 | v3 40k 前 reward 从 `-2108` 改善到 `-882`，但 episode 仍长且高方差。100k 前不下结论。 |
+| 3 | v3 小诊断评估 | v3 到 100k 后仍持续改善，并且没有明显 attitude early-stop 主导 | 先做 eval5 或 eval10 诊断，确认短 episode 不是姿态早停，再决定 eval20。 |
+| 4 | v3 失败后的 v4 reward 设计 | v3 到 100k 后仍由 attitude_exceeded 主导 | 只新增 `chain_long_fls_bridge_v4`，不改 success/termination/evaluator。方向是进一步降低控制饱和 / pitch drive，或检查车辆控制动力学。 |
+| 5 | hard-FLS fine-tune | FLS bridge eval20 达到 `success_rate >= 0.8` 且 failure split 不被 max_steps/attitude 主导 | 从 bridge best model 和匹配 VecNormalize stats warm-start hard reward candidate；否则禁止 fine-tune。 |
+| 6 | 多 seed confirmation | 任一 pilot eval20 达到 gate | 追加 seed 12/13，汇总 mean±std，不报 best seed。 |
+
+当前已知候选判断：
+
+- `v1 chain_long_fls_bridge`: 有部分完成能力，270k/280k snapshot eval20 为 `11/20`，但仍低于 gate；350k snapshot 已确定不会更好。
+- `v2 chain_long_fls_bridge_v2`: reward-only 完成/时间对齐候选，早期长期满长，需等远程恢复后读后续 100k/150k 行为。
+- `v2_flsbase`: 70k eval5 为 `0/5`，3 个 attitude_exceeded，短 episode 不是好信号。
+- `v3_flsbase`: stability-first 候选，40k 前持续改善但仍未产生成功证据；继续观察到至少 100k。
 
 ## 完成定义
 

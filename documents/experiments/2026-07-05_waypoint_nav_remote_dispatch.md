@@ -8277,3 +8277,19 @@ Notes:
 
 - The 120k best reduces confidence that v7 is over-regularized; continue to planned 400k unless a clear STOP condition appears.
 - The run remains a config-driven hard 4-waypoint / 3 target-leg scenario from `gym_ocean/config/waypoint_nav/trainability/hard_reward_reliability_v7.yaml`.
+
+### 2026-07-06 11:06 +0800
+
+Decision: `CONTINUE` for v7; 130k regression is a quality warning, not STOP.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Runtime | `pilot_hard_reward_reliability_v7_s11` is still running and CPU-active; `exit_code` is not written. | Continue monitoring; no runtime STOP condition. |
+| Train-time eval | 130k eval reward `-1465.74 +/- 339.73`, length `3932.60 +/- 202.20`; this regresses from the 120k best and is near full episode length. | Mark as training-quality warning, not failure. |
+| Best/VecNormalize | Current best remains 120k reward `-1205.58 +/- 531.92`, length `3403.90 +/- 1050.77`; `best_model.zip` and `vec_normalize.pkl` remain aligned at `2026-07-06 11:00:01 +0800`. | Keep the 120k best pair as current eval candidate if no later best appears. |
+| v8 decision | v8 remains validated, but v7 has not completed and still has a newer 120k best than the earlier plateau window. | Do not launch v8 yet; wait for final eval20 or stronger persistent degradation. |
+
+Notes:
+
+- 130k alone is not enough to abandon v7 because 120k refreshed best immediately before it.
+- Continue the config-driven hard 4-waypoint run to planned budget unless clear STOP evidence appears.

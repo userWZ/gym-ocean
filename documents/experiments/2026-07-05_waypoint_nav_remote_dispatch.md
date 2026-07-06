@@ -8942,3 +8942,14 @@ Decision: v2 reward-only bridge pilot submitted; monitor v1 and v2 in parallel.
 | Command | `python algorithms/baseline/drl/train.py --scenario waypoint_nav/robustness/chain_long_fls_bridge_v2 --algo sac --timesteps 600000 --n-envs 1 --seed 11 --config algorithms/baseline/drl/configs/sac.yaml --env-validation-id 2026-07-06_chain_long_fls_bridge_v2_validation_pass`. | Scenario is config-driven; no environment difficulty is embedded in algorithm YAML or ad hoc command text. |
 | Startup | Log confirms `VecNormalize: normalize_obs=True, normalize_reward=False`, SAC on CUDA, actor input dimension `45`, action output dimension `3`, and the expected output directory. Error scan is clean at startup. | `CONTINUE`; wait for train-time eval windows before deciding eval20 or another reward edit. |
 | Monitoring rule | Compare early v2 windows against v1: reward alone is not enough; shorter episode length and later eval20 success are required. | Do not start hard-FLS fine-tune, seed confirmation, v3, or eval20 automatically. |
+
+### 2026-07-06 15:56 +0800
+
+Decision: `WAIT` for more v2 evidence; both bridge runs are healthy.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v1 latest | v1 reached 230k. Recent windows: 220k reward `583.91 +/- 246.99`, length `3600.00`; 230k reward `612.93 +/- 1002.97`, length `3355.90 +/- 732.30`. | Still a high-variance partial signal after the 170k eval20 failure; keep running for later-best evidence, but do not fine-tune or confirm. |
+| v1 gate | `best_model.zip` and `vec_normalize.pkl` remain aligned at `2026-07-06 15:25:13.523099527 +0800`, matching the 170k best snapshot. Error keyword scan is clean. | No runtime/evaluation mismatch; current failure mode remains trainability timeout/partial success. |
+| v2 first eval | 10k eval reward `-748.49 +/- 155.73`, episode length `3600.00`; first best saved with aligned `best_model.zip` and `vec_normalize.pkl` timestamp `2026-07-06 15:55:51.825305300 +0800`. | Too early to judge. Use later 50k-150k length trend, not 10k reward alone. |
+| v2 gate | Error keyword scan is clean; scenario, VecNormalize, CUDA, and 45-dim FLS observation were already confirmed at startup. | `WAIT`; automation will notify only if v2 produces a clear shorter-length trend, crashes, or completes. |

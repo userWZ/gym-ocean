@@ -8154,3 +8154,19 @@ Notes:
 - Continue to planned budget for now, but treat 40k/50k/60k as a persistent long-episode warning rather than isolated noise.
 - If 70k also remains near full length with no best refresh, prepare reward/curriculum diagnosis while still preserving the run for final eval evidence.
 - Queue updated to `latest_train_eval=60k_reward_-1744.03_len_3929.80;best_still_30k_reward_-1502.24_len_3505.60;vecnormalize_aligned_with_30k_best;plateau_warning_40k_50k_60k_near_full_length_continue`.
+
+### 2026-07-06 10:35 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v7_s11` | still running on OUC GPU1; python process remains CPU-active | 70k train-time eval reward `-1702.92 +/- 350.23`, length `3740.00 +/- 780.00`; this is slightly shorter than 40k/50k/60k but still long-episode dominated and does not refresh best; current best model/statistics remain the aligned 30k pair from `2026-07-06 10:11:58 +0800` | no Traceback/OOM/Killed/NaN/Inf evidence; plateau risk is now persistent enough to prepare the next reward/curriculum candidate while keeping this run alive |
+
+Notes:
+
+- The reward implementation is healthy at the structural level: `progress` is distance-delta, `time` is separate, `waypoint_bonus` and `success` are terminal events, and `reward_terms` expose weighted/raw components.
+- Diagnosis from v5/v6/v7 comparison: v7 reduced progress, proximity, speed and partial waypoint credit while increasing stability/control effort pressure; the 40k-70k near-timeout pattern suggests arrival drive is now too weak, not that runtime or evaluator failed.
+- Next candidate direction if v7 does not recover: restore moderate progress/waypoint/speed pressure, keep stability above v5 but below v7's effective dominance, and consider a staged curriculum from the same 4-waypoint hard semantics rather than loosening success/evaluator thresholds.
+- Any v8 reward preset must get a fresh `env_validation_id` with random rollout 20 episodes before remote training.
+- Queue updated to `latest_train_eval=70k_reward_-1702.92_len_3740.00;best_still_30k_reward_-1502.24_len_3505.60;vecnormalize_aligned_with_30k_best;plateau_warning_40k_50k_60k_70k_prepare_v8_reward_or_curriculum`.

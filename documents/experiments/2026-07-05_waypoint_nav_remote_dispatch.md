@@ -8965,3 +8965,15 @@ Decision: `WAIT` / `CONTINUE`; no eval20, fine-tune, or v3 trigger yet.
 | v1 gate | `best_model.zip` and `vec_normalize.pkl` are still aligned at `2026-07-06 15:25:13.523099527 +0800`; no error keywords in `run.log`. | Runtime healthy; continue to gather later-best evidence. |
 | v2 latest | 20k eval reward `-893.36 +/- 114.14`, length `3600.00`; no new best after the 10k save. | Early v2 is still full-length. Wait for at least 50k-100k before judging reward design. |
 | v2 gate | First best/model stats remain aligned at `2026-07-06 15:55:51.825305300 +0800`; error scan clean. | Continue; do not alter reward again until v2 has enough evidence. |
+
+### 2026-07-06 16:11 +0800
+
+Decision: launch one training-side warm-start candidate; still no eval20 or reward edit.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v1 latest | v1 reached 250k: reward `761.97 +/- 1094.75`, length `3569.90 +/- 90.30`; best/stat pair still the 170k checkpoint from `2026-07-06 15:25:13 +0800`. | Continue v1 as later-best evidence only; no new eval20 candidate. |
+| v2 latest | v2 reached 30k: reward `-798.13 +/- 214.31`, length `3600.00`; no new best after 10k. | Continue v2; still too early and full-length. |
+| Warm-start preflight | `obstacle_sparse_static` FLS base has aligned `best_model.zip` and `vec_normalize.pkl` from `2026-07-05 01:26:31 +0800`; dry-load into `chain_long_fls_bridge_v2` succeeded with obs dim `45` and action dim `3`. | Use it as a training-side candidate, not as a claim or environment change. |
+| Launch | Submitted `go_20260706_161037_ouc-server_wpn_chain_long_fls_bridge_v2_flsbase_s11_sac` on OUC GPU3 from main `f22c44e`. Command uses the same v2 scenario, SAC seed `11`, 600k steps, `--pretrained .../obstacle_sparse_static.../best_model.zip`, and `--pretrained-lr 0.00003`. | Compare warm-start against non-pretrained v2 on route-completion length and later eval20 success. |
+| Startup gate | Tail confirms v2 scenario, pretrained model loaded, pretrained VecNormalize loaded, SAC 45-dim observation / 3-dim action architecture, and output `algorithms/baseline/output/waypoint_nav/robustness/chain_long_fls_bridge_v2_sac_seed11_20260706_161044`; error scan clean. | `CONTINUE`; automation should monitor this third bridge candidate. |

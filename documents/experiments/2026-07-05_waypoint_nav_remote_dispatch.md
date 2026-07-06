@@ -8099,3 +8099,16 @@ Notes:
 - The 10k -> 20k -> 30k reward trend is monotonic (`-2249.95` -> `-1664.25` -> `-1502.24`), but the long episodes mean this is not yet useful-model evidence.
 - Keep v7 running to planned budget unless a clear runtime failure, NaN/Inf, stale log, or repeated no-progress plateau appears.
 - Queue updated to `latest_train_eval=30k_reward_-1502.24_len_3505.60;best_refreshed_30k;vecnormalize_aligned_with_30k_best;early_signal_improving_but_still_long_episode_continue`.
+
+### 2026-07-06 10:16 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v7_s11` | still running on OUC GPU1; python process remains CPU-active at about `100%`; latest visible eval remains `30000/400000` | no new eval beyond the 30k checkpoint; `run.log` mtime is `2026-07-06 10:11:59 +0800`; best model and `vec_normalize.pkl` remain the aligned 30k pair from `2026-07-06 10:11:58 +0800` | no Traceback/OOM/Killed/NaN/Inf evidence; this is a wait window between eval points, not a stop condition |
+
+Notes:
+
+- Continue waiting for the next scheduled train-time eval before changing reward or launching confirmation.
+- Current best remains the 30k checkpoint/statistics pair; keep that pair aligned for later eval20 if no better checkpoint appears.

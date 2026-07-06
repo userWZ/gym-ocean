@@ -8140,3 +8140,17 @@ Notes:
 - Continue to planned budget while watching whether later evals escape the near-full-length regime or refresh best.
 - If 60k/70k remain near full length with no new best, classify as `training` plateau risk and prepare reward/curriculum diagnosis after the pilot finishes or a stronger stop signal appears.
 - Queue updated to `latest_train_eval=50k_reward_-1684.91_len_3956.90;best_still_30k_reward_-1502.24_len_3505.60;vecnormalize_aligned_with_30k_best;early_warning_40k_50k_full_length_plateau_continue`.
+
+### 2026-07-06 10:29 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v7_s11` | still running on OUC GPU1; python process remains CPU-active and rollout has advanced beyond `62071` steps | 60k train-time eval reward `-1744.03 +/- 442.54`, length `3929.80 +/- 210.60`; 40k/50k/60k are all near full length and none refresh best; current best model/statistics remain the aligned 30k pair from `2026-07-06 10:11:58 +0800` | no Traceback/OOM/Killed/NaN/Inf evidence; this is now an early `training` plateau warning, not a runtime stop condition |
+
+Notes:
+
+- Continue to planned budget for now, but treat 40k/50k/60k as a persistent long-episode warning rather than isolated noise.
+- If 70k also remains near full length with no best refresh, prepare reward/curriculum diagnosis while still preserving the run for final eval evidence.
+- Queue updated to `latest_train_eval=60k_reward_-1744.03_len_3929.80;best_still_30k_reward_-1502.24_len_3505.60;vecnormalize_aligned_with_30k_best;plateau_warning_40k_50k_60k_near_full_length_continue`.

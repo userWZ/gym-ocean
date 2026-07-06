@@ -8953,3 +8953,15 @@ Decision: `WAIT` for more v2 evidence; both bridge runs are healthy.
 | v1 gate | `best_model.zip` and `vec_normalize.pkl` remain aligned at `2026-07-06 15:25:13.523099527 +0800`, matching the 170k best snapshot. Error keyword scan is clean. | No runtime/evaluation mismatch; current failure mode remains trainability timeout/partial success. |
 | v2 first eval | 10k eval reward `-748.49 +/- 155.73`, episode length `3600.00`; first best saved with aligned `best_model.zip` and `vec_normalize.pkl` timestamp `2026-07-06 15:55:51.825305300 +0800`. | Too early to judge. Use later 50k-150k length trend, not 10k reward alone. |
 | v2 gate | Error keyword scan is clean; scenario, VecNormalize, CUDA, and 45-dim FLS observation were already confirmed at startup. | `WAIT`; automation will notify only if v2 produces a clear shorter-length trend, crashes, or completes. |
+
+### 2026-07-06 16:03 +0800
+
+Decision: `WAIT` / `CONTINUE`; no eval20, fine-tune, or v3 trigger yet.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Resource state | OUC is busy: GPU0/1/2 have light Python training load and GPU3 is saturated by a large Python process; 5090/2080ti status checks closed the SSH connection. | Do not start another long run in this window; keep monitoring the two active bridge candidates. |
+| v1 latest | v1 reached 240k. 220k reward `583.91 +/- 246.99`, length `3600.00`; 230k reward `612.93 +/- 1002.97`, length `3355.90`; 240k reward `485.49 +/- 549.56`, length `3600.00`. | The 170k eval20 failure still dominates; later train-time evals remain partial/unstable and are not a new eval20 candidate. |
+| v1 gate | `best_model.zip` and `vec_normalize.pkl` are still aligned at `2026-07-06 15:25:13.523099527 +0800`; no error keywords in `run.log`. | Runtime healthy; continue to gather later-best evidence. |
+| v2 latest | 20k eval reward `-893.36 +/- 114.14`, length `3600.00`; no new best after the 10k save. | Early v2 is still full-length. Wait for at least 50k-100k before judging reward design. |
+| v2 gate | First best/model stats remain aligned at `2026-07-06 15:55:51.825305300 +0800`; error scan clean. | Continue; do not alter reward again until v2 has enough evidence. |

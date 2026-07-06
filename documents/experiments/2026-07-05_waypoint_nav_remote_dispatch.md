@@ -8044,3 +8044,58 @@ Next action:
 - Commit/push the v7 config + queue/docs update, then submit the v7 pilot to `ouc-server` using Git-only remote sync.
 - Command shape after commit:
   `python algorithms/baseline/drl/train.py --scenario waypoint_nav/trainability/hard_reward_reliability_v7 --algo sac --timesteps 400000 --n-envs 1 --seed 11 --config algorithms/baseline/drl/configs/sac.yaml --pretrained algorithms/baseline/output/waypoint_nav/trainability/hard_reward_reliability_v5_sac_seed11_20260706_022606/best_model.zip --pretrained-lr 0.00003 --env-validation-id 2026-07-06_hard_reward_reliability_v7_validation_pass`
+
+### 2026-07-06 09:58 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Startup evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v7_s11` | submitted to OUC GPU1 as `go_20260706_095636_ouc-server_wpn_hard_reward_reliability_v7_s11_sac`; remote synced to commit `25a0615` | command uses `--scenario waypoint_nav/trainability/hard_reward_reliability_v7`; startup log shows SAC with 45-dim observations and 3-dim actions, `VecNormalize normalize_obs=True normalize_reward=False`, warm-start from v5 `best_model.zip`, LR `0.00003`, and output `algorithms/baseline/output/waypoint_nav/trainability/hard_reward_reliability_v7_sac_seed11_20260706_095640` | tmux session exists; no Traceback/OOM/Killed/NaN/Inf evidence in startup tail; wait for first train-time eval |
+
+Notes:
+
+- This run remains a 4-waypoint hard configuration selected from `gym_ocean/config/waypoint_nav`, not a two-waypoint diagnostic.
+- Queue updated to `running;remote_run=go_20260706_095636_ouc-server_wpn_hard_reward_reliability_v7_s11_sac;output=algorithms/baseline/output/waypoint_nav/trainability/hard_reward_reliability_v7_sac_seed11_20260706_095640;remote_head=25a0615;startup_healthy;vecnormalize_enabled;gpu=1;monitor_first_eval`.
+
+### 2026-07-06 10:02 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v7_s11` | running on OUC GPU1; python process is CPU-active; first train-time eval completed at `10000/400000` | 10k train-time eval reward `-2249.95 +/- 872.19`, length `3582.70 +/- 728.90`; `best_model.zip` and `vec_normalize.pkl` were saved together at `2026-07-06 10:01:33 +0800` | no Traceback/OOM/Killed/NaN/Inf evidence; early signal is conservative/long-episode, but this is expected for a stability-first reward draft and not a stop condition |
+
+Notes:
+
+- 10k v7 is weaker than v6's 10k reward, but v7 intentionally lowers dense/partial credit. Do not compare early reward directly without eval20 termination distribution.
+- Continue to planned budget; next useful check is whether later evals reduce attitude failures or recover progress without returning to high-reward failed trajectories.
+- Queue updated to `latest_train_eval=10k_reward_-2249.95_len_3582.70;best_refreshed_10k;vecnormalize_aligned_with_10k_best;early_signal_conservative_long_episode_continue`.
+
+### 2026-07-06 10:08 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v7_s11` | running on OUC GPU1; python process is CPU-active at about `100%`; latest visible eval at `20000/400000` | 20k train-time eval reward `-1664.25 +/- 670.01`, length `3314.90 +/- 1210.32`; this improves from 10k and refreshes `best_model.zip` + `vec_normalize.pkl` together at `2026-07-06 10:06:35 +0800` | no Traceback/OOM/Killed/NaN/Inf evidence; still long-episode dominated, so keep running rather than changing reward early |
+
+Notes:
+
+- The command is config-driven: `--scenario waypoint_nav/trainability/hard_reward_reliability_v7`; the local scenario file is `gym_ocean/config/waypoint_nav/trainability/hard_reward_reliability_v7.yaml`.
+- This scenario has `task_config.n_waypoints=4`, i.e. three target legs after the spawn waypoint, with FLS enabled, rough current and complex terrain. It is not a two-waypoint diagnostic.
+- Queue updated to `latest_train_eval=20k_reward_-1664.25_len_3314.90;best_refreshed_20k;vecnormalize_aligned_with_20k_best;early_signal_improving_but_still_long_episode_continue`.
+
+### 2026-07-06 10:12 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v7_s11` | running on OUC GPU1; python process remains CPU-active at about `100%`; latest eval at `30000/400000` | 30k train-time eval reward `-1502.24 +/- 679.86`, length `3505.60 +/- 1190.13`; reward improved again, but episode length is still long; `best_model.zip` and `vec_normalize.pkl` were saved together at `2026-07-06 10:11:58 +0800` | no Traceback/OOM/Killed/NaN/Inf evidence; continue to collect later eval points before deciding whether the reward still over-penalizes progress |
+
+Notes:
+
+- The 10k -> 20k -> 30k reward trend is monotonic (`-2249.95` -> `-1664.25` -> `-1502.24`), but the long episodes mean this is not yet useful-model evidence.
+- Keep v7 running to planned budget unless a clear runtime failure, NaN/Inf, stale log, or repeated no-progress plateau appears.
+- Queue updated to `latest_train_eval=30k_reward_-1502.24_len_3505.60;best_refreshed_30k;vecnormalize_aligned_with_30k_best;early_signal_improving_but_still_long_episode_continue`.

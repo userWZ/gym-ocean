@@ -8642,3 +8642,19 @@ Notes:
 
 - All three active runs are selected by `--scenario waypoint_nav/trainability/hard_reward_reliability_v{7,8,9}` from `gym_ocean/config/waypoint_nav/`; none is a two-waypoint main experiment.
 - Current evidence points to mixed attitude instability, timeout, and occasional vertical/terrain failure. If v9 final or a later best still fails eval20, the next branch should be a v10 curriculum or first-leg stability design, not lowering waypoint count or relaxing success semantics.
+
+### 2026-07-06 13:10 +0800
+
+Decision: `WAIT` / `CONTINUE`; no new eval20 candidate yet.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v7 | Latest visible eval reached 350k: reward `-1535.13 +/- 471.89`, length `4000.00 +/- 0.00`; best model and `vec_normalize.pkl` are still the aligned 190k pair from `2026-07-06 11:37:57 +0800`. | Continue to 400k; do not confirm or run eval20 from current checkpoint. |
+| v8 | Latest visible eval reached 180k: reward `-1331.95 +/- 303.04`, length `4000.00 +/- 0.00`; best remains the 20k pair already failed by eval20. | Continue as comparison evidence; no confirmation branch. |
+| v9 | Latest visible eval reached 90k: reward `-1417.71 +/- 921.24`, length `2297.10 +/- 1716.06`; no `New best` after 40k, and the 30k diagnostic eval failed `0/20`. | Continue v9; wait for a later best or full-budget completion before deciding eval20 or v10. |
+| Runtime | Run logs are fresh: v7 mtime `13:09:37`, v8 `13:06:29`, v9 `13:10:47`; all three remote runs have no `exit_code` and no visible Traceback/OOM/NaN/Inf/Killed/Error hits. | No `STOP`; no code/config edit. |
+
+Notes:
+
+- v9's 90k shorter mean length is not enough by itself because reward did not refresh best and the variance remains huge.
+- The next hard action is either final/later-best eval20, or v10/curriculum design if the completed failure split still shows attitude/timeouts/seafloor mix.

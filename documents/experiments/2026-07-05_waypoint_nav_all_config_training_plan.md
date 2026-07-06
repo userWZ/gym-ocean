@@ -1,8 +1,8 @@
 ---
 title: WaypointNav 配置盘点与多航点主线训练计划
-version: 1.1.0
+version: 1.2.0
 created: 2026-07-05
-updated: 2026-07-06
+updated: 2026-07-07
 author: Wang Zihao
 status: draft
 ---
@@ -20,16 +20,16 @@ status: draft
 高难度任务如果无法训练出有效策略，只在有评估证据后新增 reward preset，不反推
 success 阈值，不改 evaluator 包装。
 
-当前配置矩阵包含 28 个可加载 scenario：1 个 default、16 个 trainability preset、
-11 个 robustness / curriculum preset。新增项主要来自 hard FLS reward 迭代
+当前配置矩阵包含 29 个可加载 scenario：1 个 default、16 个 trainability preset、
+12 个 robustness / curriculum preset。新增项主要来自 hard FLS reward 迭代
 (`hard_reward_reliability_v2` 到 `v9`)和 4-waypoint FLS bridge curriculum
-(`chain_long_fls_bridge` 到 `v3`)。
+(`chain_long_fls_bridge` 到 `v4`)。
 
 | 分支 | Scenario 数 | 说明 |
 | --- | ---: | --- |
 | default | 1 | 保守默认配置；`n_waypoints=2` 即起点 + 1 个目标腿段 |
 | trainability | 16 | easy/medium/hard、4 个 medium reward ablation 与 hard reward stability/reliability v1-v9 |
-| robustness | 11 | 海流、地形、长链、FLS bridge curriculum、精度、障碍物、FLS 噪声 |
+| robustness | 12 | 海流、地形、长链、FLS bridge curriculum、精度、障碍物、FLS 噪声 |
 
 ## Skills 调度
 
@@ -75,6 +75,7 @@ success 阈值，不改 evaluator 包装。
 | `waypoint_nav/robustness/chain_long_fls_bridge` | 4 | 8m | 3600 | 是 | vehicle,current,fls,energy | FLS bridge curriculum |
 | `waypoint_nav/robustness/chain_long_fls_bridge_v2` | 4 | 8m | 3600 | 是 | vehicle,current,fls,energy | FLS bridge reward curriculum |
 | `waypoint_nav/robustness/chain_long_fls_bridge_v3` | 4 | 8m | 3600 | 是 | vehicle,current,fls,energy | FLS bridge reward curriculum |
+| `waypoint_nav/robustness/chain_long_fls_bridge_v4` | 4 | 8m | 3600 | 是 | vehicle,current,fls,energy | FLS bridge reward curriculum |
 | `waypoint_nav/robustness/obstacle_sparse_static` | 2 | 10m | 2400 | 是 | vehicle,current,fls,energy | FLS |
 | `waypoint_nav/robustness/sensor_fls_noisy` | 2 | 10m | 2600 | 是 | vehicle,current,fls,energy | FLS |
 | `waypoint_nav/robustness/obstacle_dynamic` | 2 | 10m | 2600 | 是 | vehicle,current,fls,energy | FLS |
@@ -97,7 +98,7 @@ success 阈值，不改 evaluator 包装。
 执行条件：
 
 1. 工作区提交或明确允许远程只使用当前 committed HEAD。
-2. 本地能列出当前 28 个 `waypoint_nav/*` scenario。
+2. 本地能列出当前 29 个 `waypoint_nav/*` scenario。
 3. 每个 scenario 跑一次 random rollout 20 episodes，记录 `env_validation_id`。
 4. 训练前确认目标 host 上若要使用预训练模型，该模型文件和对应 VecNormalize 统计都存在。
 
@@ -269,8 +270,8 @@ reward 改动纪律：
 | 1 | 读取 `v1_350k_cpu_eval20` 最终文件 | OUC SSH 恢复后，先读 `evaluation.json`、`episodes.tsv`、`metrics/results_summary.json` | 只补完整记录。已知 18/20 时为 5 成功，最高只能 7/20，不能超过 270k/280k 的 11/20，因此不触发 confirmation / hard-FLS fine-tune。 |
 | 2 | 继续监控 v3_flsbase 到至少 100k | `go_20260706_165228_ouc-server_wpn_chain_long_fls_bridge_v3_flsbase_s11_sac` 仍正常运行 | v3 40k 前 reward 从 `-2108` 改善到 `-882`，但 episode 仍长且高方差。100k 前不下结论。 |
 | 3 | v3 小诊断评估 | v3 到 100k 后仍持续改善，并且没有明显 attitude early-stop 主导 | 先做 eval5 或 eval10 诊断，确认短 episode 不是姿态早停，再决定 eval20。 |
-| 4 | v3 失败后的 v4 reward 设计 | v3 到 100k 后仍由 attitude_exceeded 主导 | 只新增 `chain_long_fls_bridge_v4`，不改 success/termination/evaluator。方向是进一步降低控制饱和 / pitch drive，或检查车辆控制动力学。 |
-| 5 | hard-FLS fine-tune | FLS bridge eval20 达到 `success_rate >= 0.8` 且 failure split 不被 max_steps/attitude 主导 | 从 bridge best model 和匹配 VecNormalize stats warm-start hard reward candidate；否则禁止 fine-tune。 |
+| 4 | v4 reward-only bridge pilot | `chain_long_fls_bridge` seed11/12/13 confirmation failed，success_rate = 0.80 / 0.55 / 0.45，failure split 为 20 个 max_steps + 4 个 attitude | `chain_long_fls_bridge_v4` 已新增；只改 reward_weights / reward_configs，不改 success/termination/evaluator。先跑 seed11 600k，eval20 >= 14/20 后才追加 seed12/13 confirmation。 |
+| 5 | hard-FLS fine-tune | FLS bridge 先通过 seed11 pilot，再通过 seed12/13 confirmation，且 failure split 不被 max_steps/attitude 主导 | 从 bridge best model 和匹配 VecNormalize stats warm-start hard reward candidate；否则禁止 fine-tune。 |
 | 6 | 多 seed confirmation | 任一 pilot eval20 达到 gate | 追加 seed 12/13，汇总 mean±std，不报 best seed。 |
 
 当前已知候选判断：

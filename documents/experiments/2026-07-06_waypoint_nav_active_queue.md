@@ -1,8 +1,8 @@
 ---
 title: WaypointNav Active Queue Snapshot
-version: 1.0.0
+version: 1.1.0
 created: 2026-07-06
-updated: 2026-07-06
+updated: 2026-07-07
 author: Wang Zihao
 status: draft
 ---
@@ -14,14 +14,15 @@ TSV 仍是完整队列来源；这里只记录当前恢复远程后最容易误�
 
 ## Monitor Verdict
 
-当前 verdict: `INSPECT/BLOCKED` for monitor chain, not for training.
+当前 verdict: `READY_FOR_V4_PILOT` for experiment planning.
 
 证据:
 
-- `ouc-server` 连续返回 `Connection closed by 111.228.32.202 port 6000`。
-- `5090` 也关闭 SSH。
-- `2080ti` 可检查环境，但只适合 sanity，不承接当前 4-waypoint/FLS bridge 长训练。
-- 因此不能确认远程训练是否完成、崩溃或继续；禁止据此启动新实验或修改 reward。
+- `chain_long_fls_bridge` 已完成 seed11/12/13 eval20 confirmation。
+- 三 seed success_rate = `0.80 / 0.55 / 0.45`，mean = `0.600`，std = `0.180`。
+- failure split 为 20 个 `max_steps_exceeded` + 4 个 `attitude_exceeded`。
+- 因此 v1 bridge 不能升级为 hard-FLS fine-tune 起点；允许创建 reward-only v4 candidate。
+- v4 已通过 config contract 和 random rollout 20，但远程 pilot 只能在该配置提交并同步到 main 后启动。
 
 ## Active Runs
 
@@ -32,6 +33,7 @@ TSV 仍是完整队列来源；这里只记录当前恢复远程后最容易误�
 | `go_20260706_161037_ouc-server_wpn_chain_long_fls_bridge_v2_flsbase_s11_sac` | `waypoint_nav/robustness/chain_long_fls_bridge_v2` | FLS-base warm-start. 70k eval5 was `0/5`, with `3 attitude_exceeded` and `2 max_steps`; short episodes were instability, not success. | `WAIT/CONTINUE` if still running | Read latest windows only; do not evaluate from short-length signals unless failure reasons prove they are not attitude early-stops. |
 | `go_20260706_165228_ouc-server_wpn_chain_long_fls_bridge_v3_flsbase_s11_sac` | `waypoint_nav/robustness/chain_long_fls_bridge_v3` | Stability-first reward-only candidate. Visible 10k-40k eval reward improved `-2108 -> -882`, but length stayed long/high-variance. | `WAIT/CONTINUE` | Continue to at least 100k. If 100k shows stable improvement and fewer attitude failures, freeze eval5/eval10 before eval20. |
 | `go_20260706_170331_ouc-server_eval_wpn_chain_long_fls_bridge_350k_s11_cpu` | v1 350k snapshot eval20 | CPU eval20 visible at `18/20`, `5/18` success, VecNormalize loaded from frozen snapshot. | `INSPECT` | Read `evaluation.json`, `episodes.tsv`, `metrics/results_summary.json`, media count, and failure split; result cannot exceed 270k/280k snapshot, so it is not a promotion trigger. |
+| planned `wpn_chain_long_fls_bridge_v4_s11_sac` | `waypoint_nav/robustness/chain_long_fls_bridge_v4` | Reward-only candidate after full v1 confirmation failed; config contract passed, random rollout 20 passed. | `READY` after committed HEAD | Submit seed11 600k on `ouc-server`, then eval20 best snapshot. Gate is `>=14/20`; no hard-FLS fine-tune before seed12/13 confirmation. |
 
 ## Recovery Order
 
@@ -43,12 +45,9 @@ TSV 仍是完整队列来源；这里只记录当前恢复远程后最容易误�
 
 ## Reward Decision Guard
 
-Do not create `chain_long_fls_bridge_v4` from the current partial evidence alone.
+`chain_long_fls_bridge_v4` is now allowed because the evidence is no longer partial: v1 failed full
+seed11/12/13 confirmation and the dominant failure was max-step timeout with a smaller attitude tail.
 
-Create v4 only if readable v3 evidence shows one of these:
-
-- attitude failures still dominate after 100k: reduce control saturation / pitch drive further or inspect vehicle-control dynamics;
-- stable but long/full-length episodes dominate: restore arrival pressure while preserving early attitude guard;
-- reward improves but success remains zero with high dense credit: reduce non-completing dense reward and strengthen later-leg completion.
-
-All reward changes must stay in `reward_weights` / `reward_configs` unless a separate environment bug is proven. Do not relax success, termination, or evaluator.
+v4 changes must stay in `reward_weights` / `reward_configs`; do not relax success, termination, evaluator,
+observation, or action space. If v4 seed11 fails, inspect eval20 visual evidence and failure split before
+creating any v5 or starting hard-FLS fine-tune.

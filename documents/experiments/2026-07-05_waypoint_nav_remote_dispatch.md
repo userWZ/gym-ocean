@@ -8543,3 +8543,20 @@ Notes:
 
 - The partial diagnostic pattern mixes early failures with max-step timeout, which points toward instability/termination behavior rather than a solved waypoint chain.
 - If the full eval remains 0/20, the next reward/config iteration should target failure reason distribution, not only train-time reward magnitude.
+
+### 2026-07-06 12:08 +0800
+
+Decision: `INSPECT` / `FAIL` for v8 20k diagnostic eval; `CONTINUE` for running v7/v8 training until their planned budgets or a later stable best.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v8 20k diagnostic eval | `go_20260706_115935_ouc-server_eval_wpn_hard_reward_reliability_v8_s11_sac_20k_` finished with `exit=0`; eval20 success rate `0/20`, mean reward `-765.59 +/- 705.58`, mean length `1460.6`. | Do not confirm v8 seed12/seed13 from the 20k checkpoint. |
+| Eval consistency | `success_source=termination.success` for all 20 episodes; `vec_normalize_loaded=true`; model and VecNormalize were evaluated from the frozen snapshot under `..._eval20_20k_diag_20260706_1158/model_snapshot/`. | Treat the diagnostic failure as comparable and actionable. |
+| Failure split | `attitude_exceeded=18`, `max_steps_exceeded=2`; no successes; 101 evaluation media files were generated. | Next reward/config iteration should target attitude stability first, while preserving arrival/progress signal. |
+| v7 train-time eval | 240k eval reward `-1098.49 +/- 233.73`, length `4000.00 +/- 0.00`; no new best was emitted. | v7 remains timeout-heavy; keep running but do not eval from 240k. |
+| v8 train-time eval | 70k eval reward `-1255.33 +/- 831.45`, length `2874.50 +/- 1432.21`; no new best was emitted. | v8 remains unstable; current best is still 20k, now proven not usable by eval20. |
+
+Notes:
+
+- The v8 20k short-episode signal was mostly early attitude failure, not waypoint-chain success.
+- If no later v8 best passes eval20, the next branch should be a stability-first v9/curriculum variant based on this failure split.

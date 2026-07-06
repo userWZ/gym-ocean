@@ -8745,3 +8745,18 @@ Notes:
 
 - The bridge is deliberately not a two-waypoint diagnostic and not a final hard-FLS claim.
 - It is also deliberately trained from scratch so the old two-waypoint FLS shortcut policy is not injected into the 4-waypoint bridge.
+
+### 2026-07-06 14:15 +0800
+
+Decision: `CONTINUE` / early bridge training is healthy.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Runtime | `go_20260706_140900_ouc-server_wpn_chain_long_fls_bridge_s11_sac` remains in tmux and recent metadata reports `exit=running`; `run.log` mtime `2026-07-06 14:14:39 +0800`. | Keep running; no restart or intervention. |
+| First eval | 10k eval: reward `-1559.29 +/- 364.77`, length `3600.00 +/- 0.00`; rollout at 14.4k has mean reward about `-1.82e3`. | Treat as early learning only; not a failure or success gate. |
+| VecNormalize gate | `best_model.zip` and `vec_normalize.pkl` both exist and have identical timestamp `2026-07-06 14:13:31.180767279 +0800`. | Transfer/eval evidence remains VecNormalize-consistent. |
+| Error scan | No `Traceback` / `OOM` / `Killed` / `NaN` / `Inf` / CUDA OOM patterns in `run.log`. | `CONTINUE`. |
+
+Notes:
+
+- The first checkpoint is expected to be timeout-heavy; bridge success should be judged by later train-time eval and a separate eval20 after training or a clearly strong checkpoint.

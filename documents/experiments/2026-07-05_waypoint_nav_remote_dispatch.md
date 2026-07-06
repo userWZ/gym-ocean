@@ -8494,3 +8494,19 @@ Notes:
 
 - v7 is increasingly unlikely to become the reliable hard-policy branch unless it produces a later stable best, but stopping now is not justified because the planned budget is 400k and runtime is healthy.
 - v8 remains the branch with the more useful episode-length signal; the next real decision point is v8 50k/60k.
+
+### 2026-07-06 11:56 +0800
+
+Decision: `CONTINUE`; v8 50k regressed strongly, so the 20k best is not yet a stable learning signal.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v8 train-time eval | 50k eval reward `-1935.68 +/- 1167.32`, length `3218.90 +/- 1255.03`; no new best was emitted. | Keep v8 running, but downgrade confidence in the 20k best as a stable branch. |
+| v8 best/VecNormalize | Current v8 best remains 20k reward `-728.82 +/- 752.66`, length `1102.70 +/- 1195.86`, with aligned `vec_normalize.pkl` from `2026-07-06 11:41:50 +0800`. | Do not run eval20 from 50k; only consider the 20k best later if no better stable point appears. |
+| v7 status | v7 remains running after the 220k timeout-heavy eval; no later visible best in this check. | Continue v7 to planned budget unless runtime fails. |
+| Runtime | v7/v8 status remains `running`; no visible Traceback/OOM/NaN. | No STOP, no reward v9 until eval evidence or repeated later train-time failure clarifies the failure mode. |
+
+Notes:
+
+- v8 no longer looks like a clear fix from train-time reward alone; it still needs later 60k/70k evidence or final eval.
+- If both v7 and v8 finish without an eval20 pass, the next reward iteration should be based on failure categories from full evaluation, not another train-time-only guess.

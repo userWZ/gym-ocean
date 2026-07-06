@@ -8361,3 +8361,21 @@ Notes:
 
 - The 130k-170k window strengthens the hypothesis that v7 may be over-regularized after the 120k best.
 - Because the current run is config-driven hard WaypointNav, the next visual/eval evidence should instantiate the same scenario from config, not a two-waypoint toy/default preset.
+
+### 2026-07-06 11:34 +0800
+
+Decision: launch v8 pilot in parallel on OUC GPU2; keep v7 running for its aligned-best evidence.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Trigger | v7 remains runtime-healthy but 130k/140k/150k/160k/170k train-time evals are near/full-length after the 120k best. | Treat this as persistent timeout-quality warning, not a v7 STOP. |
+| Resource | `ouc-server` showed GPU2 idle before launch. | Use GPU2 for the next reward candidate without stealing v7's GPU1 slot. |
+| v8 semantics | `waypoint_nav/trainability/hard_reward_reliability_v8` is config-driven hard WaypointNav: `n_waypoints=4`, 3 target legs, rough current, complex terrain, FLS, sparse moving obstacles. | Continue rejecting two-waypoint configs as main evidence. |
+| Command | `python algorithms/baseline/drl/train.py --scenario waypoint_nav/trainability/hard_reward_reliability_v8 --algo sac --timesteps 400000 --n-envs 1 --seed 11 --config algorithms/baseline/drl/configs/sac.yaml --pretrained algorithms/baseline/output/waypoint_nav/trainability/hard_reward_reliability_v5_sac_seed11_20260706_022606/best_model.zip --pretrained-lr 0.00003 --env-validation-id 2026-07-06_hard_reward_reliability_v8_validation_pass` | Submitted with `remote_experiment.py submit ouc-server --sync --gpus 2`. |
+| Remote run | `go_20260706_113359_ouc-server_wpn_hard_reward_reliability_v8_s11_sac`; remote head `6405b40`; output `algorithms/baseline/output/waypoint_nav/trainability/hard_reward_reliability_v8_sac_seed11_20260706_113404`. | Monitor first eval at 10k; compare early episode length/reward against v7's 10k-120k window. |
+| Startup | Log confirms `cuda_visible_devices: 2`, SAC seed 11, `VecNormalize normalize_obs=True, normalize_reward=False`, warm-start from v5 best, and result context exists. | Mark `startup_healthy`; no code/config intervention needed. |
+
+Notes:
+
+- v8 is not a new task or evaluator change; it is the planned reward-shaping branch for the same hard config semantics.
+- Continue v7 to completion unless it hits a clear STOP condition; if v7 finishes first, evaluate its 120k-aligned best before deciding whether v8 supersedes it.

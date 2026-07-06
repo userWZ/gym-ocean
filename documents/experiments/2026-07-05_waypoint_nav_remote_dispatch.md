@@ -8379,3 +8379,20 @@ Notes:
 
 - v8 is not a new task or evaluator change; it is the planned reward-shaping branch for the same hard config semantics.
 - Continue v7 to completion unless it hits a clear STOP condition; if v7 finishes first, evaluate its 120k-aligned best before deciding whether v8 supersedes it.
+
+### 2026-07-06 11:36 +0800
+
+Decision: `CONTINUE` for both v7 and v8; no eval20 yet.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v7 runtime | `go_20260706_095636_ouc-server_wpn_hard_reward_reliability_v7_s11_sac` still has a tmux session and `exit=running`. | Continue to planned 400k; no STOP condition. |
+| v7 train-time eval | 180k eval reward `-1227.02 +/- 305.58`, length `4000.00 +/- 0.00`; reward nearly returns to the 120k best, but all eval episodes still hit max length. | Keep warning as `training` timeout-quality issue; do not call success from reward alone. |
+| v7 best/VecNormalize | Best remains the 120k pair unless a later `New best mean reward!` appears; 120k `best_model.zip` and `vec_normalize.pkl` were aligned at `2026-07-06 11:00:01 +0800`. | If v7 finishes without later best, evaluate the aligned 120k best first. |
+| v8 runtime | `go_20260706_113359_ouc-server_wpn_hard_reward_reliability_v8_s11_sac` is running on GPU2. | Wait for the first 10k eval before judging v8. |
+| v8 early rollout | At 9,361 steps: rollout `ep_len_mean=2.34e3`, `ep_rew_mean=-1.49e3`; no Traceback/OOM/NaN visible. | Treat as startup/early rollout only; not enough for pass/fail. |
+
+Notes:
+
+- v7's 180k reward recovery is encouraging numerically, but max-length eval means it may still be accumulating dense reward without completing the waypoint chain.
+- v8 should be compared first on 10k/20k train-time eval length and reward, then later on eval20 success source.

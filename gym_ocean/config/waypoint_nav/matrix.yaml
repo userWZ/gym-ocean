@@ -160,3 +160,9 @@ curriculum_candidates:
     changed_surface: observation_components_and_reward_configs_only
     role: Bridge curriculum for hard FLS fine-tuning; not final hard evidence.
     hypothesis: Chain_long proves 4-waypoint navigation but lacks FLS observation dimensions, while hard FLS reward iterations fail through attitude, timeout and occasional seafloor events. Train a 4-waypoint calm/flat/no-obstacle bridge with FLS observations and hard-like stability/control shaping before fine-tuning on hard FLS.
+  chain_long_fls_bridge_v2:
+    scenario: waypoint_nav/robustness/chain_long_fls_bridge_v2
+    base_semantics: waypoint_nav/robustness/chain_long_fls_bridge
+    changed_surface: reward_weights_and_reward_configs_only
+    role: Bridge reward iteration for hard FLS fine-tuning; not final hard evidence.
+    hypothesis: Chain_long_fls_bridge v1 produced positive train-time reward at 70k/100k while eval length stayed at max_steps. Keep the same 4-waypoint FLS bridge task, but reduce dense cruising credit and make waypoint/full-chain completion dominate before hard-FLS fine-tuning.

@@ -8877,3 +8877,20 @@ Notes:
 
 - The run is healthy, so it is worth letting it continue toward 150k/full budget for evidence.
 - The repeated full-length evals from 70k to 120k are enough to start preparing bridge v2: reward/curriculum should tighten progress-to-next-waypoint and completion coupling, rather than relaxing success/evaluator semantics.
+
+### 2026-07-06 15:10 +0800
+
+Decision: `CONTINUE` v1, create bridge v2 reward-only candidate.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Runtime | `go_20260706_140900_ouc-server_wpn_chain_long_fls_bridge_s11_sac` remains in tmux; latest visible train-time eval is 130k. | Keep v1 running for evidence; no stop/restart/eval20. |
+| 130k eval | Reward `-140.34 +/- 242.60`; episode length stayed `3600.00 +/- 0.00`. | Sustained reward-length mismatch remains unresolved. |
+| v2 config | Added `waypoint_nav/robustness/chain_long_fls_bridge_v2`: same 4 waypoint / 3 target-leg FLS bridge task, reward weights/configs only. | Validate locally, then submit as a parallel remote candidate if validation passes and a GPU slot is available. |
+| Reward hypothesis | Increase time/completion pressure, lower far-distance speed/heading/proximity credit, keep success/termination/evaluator unchanged. | Use v2 to test whether reward-best can be pulled back toward route completion before hard-FLS fine-tuning. |
+
+Validation:
+
+- `pytest tests/integration/test_config_preset_contracts.py -q`: `202 passed, 1 warning`.
+- `validate_env.py --config waypoint_nav/robustness/chain_long_fls_bridge_v2 --episodes 20 --verbose`: `PASSED`; mean reward `-2441.74 +/- 265.80`; mean step reward `-0.6783 +/- 1.1478`; all 20 random episodes reached `3600` steps, as expected for random policy.
+- Config sanity: observation dimension `45`, `n_waypoints=4`, threshold `8.0`, FLS enabled, components `vehicle,current,fls,energy`.

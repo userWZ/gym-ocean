@@ -8977,3 +8977,13 @@ Decision: launch one training-side warm-start candidate; still no eval20 or rewa
 | Warm-start preflight | `obstacle_sparse_static` FLS base has aligned `best_model.zip` and `vec_normalize.pkl` from `2026-07-05 01:26:31 +0800`; dry-load into `chain_long_fls_bridge_v2` succeeded with obs dim `45` and action dim `3`. | Use it as a training-side candidate, not as a claim or environment change. |
 | Launch | Submitted `go_20260706_161037_ouc-server_wpn_chain_long_fls_bridge_v2_flsbase_s11_sac` on OUC GPU3 from main `f22c44e`. Command uses the same v2 scenario, SAC seed `11`, 600k steps, `--pretrained .../obstacle_sparse_static.../best_model.zip`, and `--pretrained-lr 0.00003`. | Compare warm-start against non-pretrained v2 on route-completion length and later eval20 success. |
 | Startup gate | Tail confirms v2 scenario, pretrained model loaded, pretrained VecNormalize loaded, SAC 45-dim observation / 3-dim action architecture, and output `algorithms/baseline/output/waypoint_nav/robustness/chain_long_fls_bridge_v2_sac_seed11_20260706_161044`; error scan clean. | `CONTINUE`; automation should monitor this third bridge candidate. |
+
+### 2026-07-06 16:16 +0800
+
+Decision: `CONTINUE` warm-start candidate; promising length signal, not an eval20 candidate.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v2_flsbase 10k | First eval reward `-1611.50 +/- 2299.61`, episode length `2409.60 +/- 1511.61`; rollout mean length around `1530` at 6k steps. | This is much shorter than non-pretrained v2's full-length 10k/20k/30k evals, but variance is too high and reward is worse. Keep running. |
+| VecNormalize gate | `best_model.zip` and `vec_normalize.pkl` saved together at `2026-07-06 16:15:51.354053801 +0800`; error scan is clean. | Candidate is valid for later comparison if it repeats shorter lengths and improves reward. |
+| Next decision | Need repeated shorter eval windows plus later eval20 success before hard-FLS fine-tune. | No eval20, v3, seed confirmation, or reward edit from this first checkpoint. |

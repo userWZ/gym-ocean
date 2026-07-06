@@ -8245,3 +8245,19 @@ Notes:
 
 - This is still a config-driven hard 4-waypoint run, not a two-waypoint diagnostic.
 - No Traceback/OOM/Killed/NaN/Inf evidence was found in the monitored log excerpt.
+
+### 2026-07-06 10:57 +0800
+
+Decision: `CONTINUE` for v7; keep v8 as validated backup.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Runtime | `pilot_hard_reward_reliability_v7_s11` is still running and CPU-active; `exit_code` is not written. | Continue monitoring; no runtime STOP condition. |
+| Train-time eval | 110k eval reward `-1611.85 +/- 661.22`, length `3676.80 +/- 674.02`; reward is better than 100k but still does not refresh the 80k best and episode length remains long. | Keep as quality warning, not failure. |
+| Best/VecNormalize | Best remains 80k reward `-1349.58 +/- 695.64`, length `3002.90 +/- 1596.52`; `best_model.zip` and `vec_normalize.pkl` timestamps remain aligned at `2026-07-06 10:39:09 +0800`. | Use the 80k best pair for eval20 if no later best appears. |
+| v8 decision | v8 is already validated but v7 has not completed and still has a usable 80k best. | Do not launch v8 until v7 final eval20 fails or later checkpoints show stronger persistent degradation. |
+
+Notes:
+
+- 90k/100k/110k after the 80k best show no new best refresh; this is a training-quality warning.
+- The run remains a valid config-driven hard 4-waypoint task from `waypoint_nav/trainability/hard_reward_reliability_v7`.

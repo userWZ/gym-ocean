@@ -8461,3 +8461,20 @@ Notes:
 
 - v8's 20k point remains promising, but the 30k regression means it is too early to call v8 the fix.
 - Next useful evidence: v8 40k/50k stability and v7 210k/220k whether the 190k high-reward spike repeats.
+
+### 2026-07-06 11:51 +0800
+
+Decision: `CONTINUE`; v7 returned to max-length timeout at 210k, and v8 40k still has not repeated the 20k best.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v7 train-time eval | 210k eval reward `-1285.41 +/- 299.54`, length `4000.00 +/- 0.00`; no new best was emitted. | Keep v7 running to the planned 400k; current best remains the high-variance 190k checkpoint. |
+| v7 quality | 210k is again full-length timeout, so the 190k spike has not yet repeated. | Do not run eval20 yet; wait for either a later stable best or final completion. |
+| v8 train-time eval | 40k eval reward `-1228.05 +/- 933.77`, length `2164.40 +/- 1286.76`; no new best was emitted. | Keep v8 running; current best remains the 20k-aligned checkpoint. |
+| v8 quality | Episode length remains shorter than v7 but reward/variance do not yet prove waypoint-chain success. | Continue to 50k/60k; require eval20 with `success_source=termination.success` before any usable-model claim. |
+| Runtime | Both tmux sessions still exist and status reports both remote runs as `running`; no visible Traceback/OOM/NaN. | No STOP, no reward v9 yet. |
+
+Notes:
+
+- Current verdict is still monitor `CONTINUE`, not evidence `PASS`.
+- The next decision point is whether v8's shorter-episode signal becomes stable; if it does not, the next reward iteration should be based on eval20 failure categories, not train-time reward alone.

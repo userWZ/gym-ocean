@@ -8999,3 +8999,26 @@ Decision: `INSPECT` v1 270k with frozen eval20; `CONTINUE` v2/v2_flsbase.
 | v1 eval20 launch | Submitted `go_20260706_162017_ouc-server_eval_wpn_chain_long_fls_bridge_270k_s11` on GPU2 with explicit snapshot model and snapshot VecNormalize; startup tail confirms VecNormalize loaded and initial-state plot saved. | Wait for final `evaluation.json` / `episodes.tsv`; do not hard-FLS fine-tune or confirm until eval20 result. |
 | v2 latest | v2 reached 40k reward `-663.30 +/- 470.49`, length `2665.20`; 50k reward `-529.28 +/- 249.35`, length `3380.80`; best/stat pair aligned at `2026-07-06 16:15:01 +0800`. | v2 is starting to shorten episodes but reward remains negative; continue, no eval20. |
 | v2_flsbase latest | 10k remains the only eval; rollout lengths stay around `1.5k` through 17.8k steps. | Continue to 20k/30k; early length signal is promising but not stable evidence. |
+
+### 2026-07-06 16:36 +0800
+
+Decision: `INSPECT` v1 latest-best eval20 failed; `CONTINUE` v2/v2_flsbase, no hard-FLS fine-tune.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v1 eval20 completion | `go_20260706_162017_ouc-server_eval_wpn_chain_long_fls_bridge_270k_s11` finished exit `0`; result dir `algorithms/baseline/result/waypoint_nav/robustness/chain_long_fls_bridge_sac_seed11_20260706_140905_eval20_270k_diag_20260706_1619`. | Treat as diagnostic evidence only. Do not promote to confirmation, hard-FLS fine-tune, or multi-seed. |
+| Snapshot note | Directory name says `270k`, but source snapshot mtime `2026-07-06 16:18:38 +0800` matches the later v1 `280k` train-time `New best` window (`2128.98 +/- 1582.43`, length `3045.90`). | Record by snapshot hash/path, not by the approximate step label. Do not duplicate another 280k eval20. |
+| Eval result | `11/20` success, success rate `0.55`, mean reward `2367.57 +/- 1543.89`, mean length `3109.2`. Failure split: `11 success`, `9 max_steps_exceeded`; no collision/attitude failure in this eval20. | v1 has real partial route-completion ability, but is far below the `>=0.80` gate. |
+| Eval consistency | `success_source=termination.success`; `vec_normalize_loaded=true`; `evaluation.json`, `episodes.tsv`, and `metrics/results_summary.json` are present; 101 PNG visual evidence files generated. Snapshot sha256: model `b5e8d8914f42046233da78fd42f854868b4a4b713bf94c37d988ae37c74911fe`, VecNormalize `7469fd535120fd95b1507339dcb945dcd8774a68cdd55f70e6c3c8f88a76cea7`. | Evaluation is trustworthy enough for a training-monitor verdict; failure is trainability/timeout, not evaluator mismatch. |
+| Reward term read | Successful episodes have `r_waypoint_bonus=324` and `r_success=2560`; failed episodes average `r_waypoint_bonus=180`, `r_success=0`, `r_time=-180`, and much higher control penalty. | Failures usually reach some waypoints but time out before full-chain completion. Next reward/curriculum should strengthen later-leg completion and reduce non-completing dense credit, not relax success. |
+| v1 later train-time windows | After the snapshot, v1 showed 290k reward `1351.55` length `3181.20`, 300k reward `-126.08` length `3247.10`, and 310k reward `1514.41` length `3112.20`. | Continue v1 to full budget for evidence, but do not start another eval20 until a substantially stronger aligned best appears. |
+| v2 latest | v2 reached 80k with improving reward (`-479.53` at 60k, `-396.58` at 70k, `-288.13` at 80k) but length is still full at those windows; best/stat pair aligned at `2026-07-06 16:29:33 +0800`. | Keep running; wait for 100k-150k behavioral signal before eval20 or another reward edit. |
+| v2_flsbase latest | Warm-start candidate reached 40k: 20k reward `-992.55`, length `3004.00`; 30k reward `-835.34`, length `2565.70`; 40k reward `-779.53`, length `2992.10`; best/stat pair aligned at `2026-07-06 16:28:56 +0800`. | Shorter-length signal is present but reward remains negative and high variance. Continue; do not evaluate yet. |
+| Automation | `gym-ocean-fls-bridge-monitor` updated to remove the completed eval run and monitor only v1/v2/v2_flsbase. | Heartbeat should notify only on new best/clear judgment evidence, completion, runtime fault, or VecNormalize mismatch. |
+
+Current verdict:
+
+- `v1`: `INSPECT` for latest-best eval20 failure; continue only as a source of later evidence.
+- `v2`: `WAIT/CONTINUE`; reward trend improves, but behavioral completion is not established.
+- `v2_flsbase`: `WAIT/CONTINUE`; training-side warm-start has shorter episodes, but is not yet a usable policy.
+- Next intervention, if all three plateau, should be a reward/curriculum v3 focused on later waypoint legs and non-completion dense-credit leakage.

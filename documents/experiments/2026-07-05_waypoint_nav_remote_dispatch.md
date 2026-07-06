@@ -8413,3 +8413,19 @@ Notes:
 
 - v7's 190k reward jump may indicate some successful or near-success episodes mixed with failures; high variance means eval20 success-source evidence is still required before calling it usable.
 - v8's shorter 10k episode length is useful early signal, but its reward is not yet competitive with v7's current best; continue monitoring the next eval windows.
+
+### 2026-07-06 11:42 +0800
+
+Decision: `CONTINUE` for v8; 20k is a promising train-time signal, not eval20 proof.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v8 train-time eval | 20k eval reward `-728.82 +/- 752.66`, length `1102.70 +/- 1195.86`; `New best mean reward!` was emitted. | Continue v8; compare 30k/40k to see whether short episodes persist. |
+| v8 best/VecNormalize | `best_model.zip` and `vec_normalize.pkl` both timestamp `2026-07-06 11:41:50 +0800`. | Current v8 eval candidate is the 20k-aligned best unless a later best appears. |
+| Comparison | v8's 20k length is much shorter than v7's 190k length `3749.30 +/- 752.10`, while reward is still worse than v7's high-variance `-347.25`. | Treat v8 as a promising branch; do not stop v7 or declare success. |
+| Runtime | v7/v8 processes are CPU-active; GPU1/GPU2 both show utilization; no Traceback/OOM/NaN visible. | No STOP; no eval20 until a run finishes or a clearly superior stable best emerges. |
+
+Notes:
+
+- The shorter v8 eval length may indicate earlier waypoint completion or earlier failure; only full eval evidence with `success_source=termination.success` can distinguish that.
+- Keep the next monitoring focus on v8 30k and v7 200k.

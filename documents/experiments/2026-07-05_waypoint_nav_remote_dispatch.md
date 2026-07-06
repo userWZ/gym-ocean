@@ -8560,3 +8560,21 @@ Notes:
 
 - The v8 20k short-episode signal was mostly early attitude failure, not waypoint-chain success.
 - If no later v8 best passes eval20, the next branch should be a stability-first v9/curriculum variant based on this failure split.
+
+### 2026-07-06 12:24 +0800
+
+Decision: `CONTINUE`; launched v9 hard reward pilot with an explicit attitude-guard reward structure.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Why v9 | v8 frozen 20k diagnostic eval failed `0/20` with `attitude_exceeded=18`, `max_steps=2`; v7 remains timeout-heavy after the 190k high-variance best spike. | Add a reward-side soft attitude guard while leaving success, termination, waypoint count and evaluator semantics unchanged. |
+| Code/config commit | Local tests passed, then commit `d896026` (`feat: add waypoint nav attitude guard reward`) was pushed to `main`. | Remote run syncs only this committed HEAD via Git/Gitee. |
+| Validation | `pytest tests/unit/envs/test_rewards.py::TestWaypointNavReward -q` passed `6`; `pytest tests/integration/test_config_preset_contracts.py -m "not slow" -q` passed `198`; `pytest tests/unit/envs/ tests/integration/test_info_contract.py -m "not slow" -q` passed `164`. | v9 reward structure and info/schema contracts are valid. |
+| Random rollout | `validate_env.py --config waypoint_nav/trainability/hard_reward_reliability_v9 --episodes 20 --verbose` passed; mean reward `-3725.41 +/- 496.44`, mean step reward `-0.9314`, no crash/NaN. | Use env validation id `2026-07-06_hard_reward_reliability_v9_validation_pass`. |
+| Remote launch | Submitted `go_20260706_122131_ouc-server_wpn_hard_reward_reliability_v9_s11_sac` on OUC GPU3. Command uses `--scenario waypoint_nav/trainability/hard_reward_reliability_v9`, SAC seed 11, 400k steps, v5 best warm-start, lr `0.00003`. | Monitor first 10k/20k/50k train-time eval; no seed12/13 until eval20 passes. |
+| Startup health | Tail shows scenario loaded, output `algorithms/baseline/output/waypoint_nav/trainability/hard_reward_reliability_v9_sac_seed11_20260706_122135`, 45-dim FLS SAC model, pretrained model loaded, VecNormalize enabled, remote head `d896026`. | Runtime healthy; keep v7/v8/v9 running and compare failure modes. |
+
+Notes:
+
+- v9 remains a 4-waypoint / 3 target-leg hard FLS config selected from `gym_ocean/config/waypoint_nav`; it is not a two-waypoint diagnostic.
+- The new `attitude_guard` is reward shaping only. It does not change the roll/pitch truncation thresholds, waypoint threshold, success source, evaluator or task semantics.

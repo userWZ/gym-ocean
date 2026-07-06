@@ -8860,3 +8860,20 @@ Notes:
 
 - 70k and 100k both produced positive train-time reward while episode length stayed full, so eval20 would mostly test a known mismatch rather than a candidate policy.
 - If 120k/150k remain positive-reward/full-length, prepare a bridge reward/curriculum redesign that tightens completion/progress coupling instead of relaxing success or evaluator semantics.
+
+### 2026-07-06 15:05 +0800
+
+Decision: `CONTINUE` current run, but prepare bridge reward/curriculum v2.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Runtime | `go_20260706_140900_ouc-server_wpn_chain_long_fls_bridge_s11_sac` remains in tmux; 120k log mtime `2026-07-06 15:04:16 +0800`. | Keep current run alive for more evidence; no restart or eval20. |
+| 110k eval | Reward `-245.42 +/- 255.03`; episode length stayed `3600.00 +/- 0.00`; no new best emitted. | Confirms 100k positive reward was not stable. |
+| 120k eval | Reward `-141.26 +/- 328.55`; episode length stayed `3600.00 +/- 0.00`; rollout length around `3520` but eval still full-length. | Behavioral gate remains unmet; no eval20 and no hard-FLS fine-tune. |
+| VecNormalize gate | Current best remains 100k: `best_model.zip` and `vec_normalize.pkl` timestamp `2026-07-06 14:53:36.017766711 +0800`. | Aligned best exists, but should not be used for transfer/eval until behavior improves. |
+| Error scan | No `Traceback` / `OOM` / `Killed` / `NaN` / `Inf` / CUDA OOM patterns in `run.log`. | `CONTINUE`. |
+
+Notes:
+
+- The run is healthy, so it is worth letting it continue toward 150k/full budget for evidence.
+- The repeated full-length evals from 70k to 120k are enough to start preparing bridge v2: reward/curriculum should tighten progress-to-next-waypoint and completion coupling, rather than relaxing success/evaluator semantics.

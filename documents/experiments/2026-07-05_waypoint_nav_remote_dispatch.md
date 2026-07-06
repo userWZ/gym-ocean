@@ -8810,3 +8810,19 @@ Notes:
 
 - 40k shows the bridge can sometimes shorten episodes; 50k shows that this has not stabilized yet.
 - The next strong signal would be repeated shorter episode lengths, clear success-like rollouts, or a completed run whose aligned best passes eval20.
+
+### 2026-07-06 14:36 +0800
+
+Decision: `CONTINUE` / 60k is reward-only improvement; still not an eval20 or transfer checkpoint.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Runtime | `go_20260706_140900_ouc-server_wpn_chain_long_fls_bridge_s11_sac` remains in tmux; 60k log mtime `2026-07-06 14:36:09 +0800`. | Keep running; no restart, no new experiment, no code/config edit. |
+| 60k eval | Reward improved to `-249.82 +/- 222.29`; episode length remains `3600.00 +/- 0.00`; `New best mean reward!` emitted. | Treat as reward learning without stable route-completion evidence. Do not run eval20 or hard-FLS fine-tune. |
+| VecNormalize gate | Current best `best_model.zip` and `vec_normalize.pkl` both have timestamp `2026-07-06 14:36:09.449667145 +0800`. | The 60k model/stat pair is aligned, but the behavioral gate is still unmet. |
+| Error scan | No `Traceback` / `OOM` / `Killed` / `NaN` / `Inf` / CUDA OOM patterns in `run.log`. | `CONTINUE`. |
+
+Notes:
+
+- Reward is monotonically improving from 30k to 60k, but 50k and 60k returning to full length means the policy is not yet reliably finishing the bridge task.
+- Continue monitoring for repeated shorter lengths or a later best that is strong enough to justify eval20.

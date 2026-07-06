@@ -8906,3 +8906,14 @@ Decision: `CONTINUE` v1; hold v2 despite validation pass.
 | VecNormalize gate | `best_model.zip` and `vec_normalize.pkl` both timestamp `2026-07-06 15:16:02.587456426 +0800`. | The 150k checkpoint pair is aligned. |
 | Error scan | No `Traceback` / `OOM` / `Killed` / `NaN` / `Inf` patterns in `run.log`; tmux session remains alive. | `CONTINUE`; do not stop/restart. |
 | v2 status | `chain_long_fls_bridge_v2` is committed and validation-passed, but not launched. | Hold v2 while v1 is improving; launch v2 only if v1 regresses to full-length mismatch or aligned best fails later eval20. |
+
+### 2026-07-06 15:22 +0800
+
+Decision: `CONTINUE` v1; keep v2 on standby.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| 160k eval | Reward `1006.01 +/- 1018.28`; episode length `3454.60 +/- 436.20`; new best emitted. | This repeats the shorter-episode signal from 150k, though variance is still high. |
+| VecNormalize gate | `best_model.zip` and `vec_normalize.pkl` both timestamp `2026-07-06 15:20:39.785261077 +0800`. | The 160k checkpoint pair is aligned. |
+| Error scan | No `Traceback` / `OOM` / `Killed` / `NaN` / `Inf` patterns in `run.log`. | `CONTINUE`; do not stop/restart or launch v2 yet. |
+| Next decision | Need either repeated stable shorter lengths at 170k/180k, a fuller-budget aligned best, or a controlled eval20 snapshot before hard-FLS fine-tune. | Hold reward changes while the current reward is starting to work. |

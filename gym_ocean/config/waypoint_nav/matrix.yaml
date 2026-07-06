@@ -166,3 +166,9 @@ curriculum_candidates:
     changed_surface: reward_weights_and_reward_configs_only
     role: Bridge reward iteration for hard FLS fine-tuning; not final hard evidence.
     hypothesis: Chain_long_fls_bridge v1 produced positive train-time reward at 70k/100k while eval length stayed at max_steps. Keep the same 4-waypoint FLS bridge task, but reduce dense cruising credit and make waypoint/full-chain completion dominate before hard-FLS fine-tuning.
+  chain_long_fls_bridge_v3:
+    scenario: waypoint_nav/robustness/chain_long_fls_bridge_v3
+    base_semantics: waypoint_nav/robustness/chain_long_fls_bridge_v2
+    changed_surface: reward_weights_and_reward_configs_only
+    role: Stability-first bridge reward iteration for hard FLS fine-tuning; not final hard evidence.
+    hypothesis: Chain_long_fls_bridge_v2_flsbase 70k shortened episodes but eval5 showed 3/5 attitude_exceeded and 0/5 success; keep full-chain completion dominance but reduce speed/heading drive, start attitude guard earlier, and strengthen stability/control regularization.

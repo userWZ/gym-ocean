@@ -41,6 +41,7 @@ python algorithms/baseline/drl/train.py --scenario waypoint_nav/trainability/med
 | chain_long | `waypoint_nav/robustness/chain_long` | `robustness/chain_long.yaml` | robustness | hard | 2 | waypoint_chain | calm | flat | four_points_three_target_legs | none | vehicle_current | threshold_8m | 测试更长航点链和更长单段距离。 |
 | chain_long_fls_bridge | `waypoint_nav/robustness/chain_long_fls_bridge` | `robustness/chain_long_fls_bridge.yaml` | curriculum | hard | 3 | waypoint_chain+sensors | calm | flat | four_points_three_target_legs | none | vehicle_current_fls_clean | threshold_8m | 保持 chain_long 的 4 航点语义并启用 FLS，作为 hard FLS fine-tune 桥接模型。 |
 | chain_long_fls_bridge_v2 | `waypoint_nav/robustness/chain_long_fls_bridge_v2` | `robustness/chain_long_fls_bridge_v2.yaml` | reward_curriculum | hard | 3 | waypoint_chain+sensors+reward | calm | flat | four_points_three_target_legs | none | vehicle_current_fls_clean | threshold_8m | v1 出现正 reward 但满长 episode 后的 reward-only 迭代，强化完成/时间对齐并压低 dense cruising credit。 |
+| chain_long_fls_bridge_v3 | `waypoint_nav/robustness/chain_long_fls_bridge_v3` | `robustness/chain_long_fls_bridge_v3.yaml` | reward_curriculum | hard | 3 | waypoint_chain+sensors+reward | calm | flat | four_points_three_target_legs | none | vehicle_current_fls_clean | threshold_8m | v2_flsbase 70k eval5 出现 3/5 姿态越界后的 stability-first reward-only 迭代，降低速度/航向激励并提前姿态 guard。 |
 | precision_tight | `waypoint_nav/robustness/precision_tight` | `robustness/precision_tight.yaml` | robustness | hard | 2 | precision | calm | flat | two_points_one_target_leg | none | vehicle_current | threshold_6m | 测试更紧航点到达阈值下的稳定穿越能力。 |
 | obstacle_sparse_static | `waypoint_nav/robustness/obstacle_sparse_static` | `robustness/obstacle_sparse_static.yaml` | robustness | medium | 2 | obstacles | calm | flat | two_points_one_target_leg | sparse_static | vehicle_current_fls_clean | threshold_10m | 可见静态障碍物下的航点导航。 |
 | obstacle_dynamic | `waypoint_nav/robustness/obstacle_dynamic` | `robustness/obstacle_dynamic.yaml` | robustness | hard | 4 | obstacles | calm | flat | two_points_one_target_leg | sparse_dynamic | vehicle_current_fls_clean | threshold_10m | 同一基础航点链下测试动态障碍物。 |
@@ -54,6 +55,6 @@ python algorithms/baseline/drl/train.py --scenario waypoint_nav/trainability/med
 - `robustness/current_*`：用于海流单因素诊断；当前仍是 one-target-leg，不作为主任务鲁棒性结论。
 - `robustness/terrain_slope`：用于地形扰动诊断；当前仍是 one-target-leg，不作为主任务鲁棒性结论。
 - `robustness/chain_long`：用于航点链长度和长距离导航实验。
-- `robustness/chain_long_fls_bridge*`：4 航点、3 target legs、FLS 观测的桥接 curriculum；只在 eval evidence 达标后用于 hard FLS fine-tune，不作为最终 hard 场景证据。
+- `robustness/chain_long_fls_bridge*`：4 航点、3 target legs、FLS 观测的桥接 curriculum；只在 eval evidence 达标后用于 hard FLS fine-tune，不作为最终 hard 场景证据。v2/v3 均只改 reward 权重 / reward configs，不改 success、termination 或 waypoint 语义。
 - `robustness/precision_tight`：用于航点到达精度诊断；当前仍是 one-target-leg。
 - `robustness/obstacle_*` 和 `sensor_fls_noisy`：当前 one-target-leg 配置只作为 FLS / 避障 / 传感器诊断或 warm-start 来源；主任务仍需 3/4 waypoint 版本。

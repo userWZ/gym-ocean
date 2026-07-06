@@ -8658,3 +8658,90 @@ Notes:
 
 - v9's 90k shorter mean length is not enough by itself because reward did not refresh best and the variance remains huge.
 - The next hard action is either final/later-best eval20, or v10/curriculum design if the completed failure split still shows attitude/timeouts/seafloor mix.
+
+### 2026-07-06 13:23 +0800
+
+Decision: `CONTINUE` for v7/v8/v9 training; `INSPECT/WAIT` for v9 100k diagnostic eval, with confirmation already ruled out for that snapshot.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Scenario/config audit | Active WaypointNav runs still use `--scenario waypoint_nav/trainability/hard_reward_reliability_v7`, `v8`, and `v9` from `gym_ocean/config/waypoint_nav/trainability/`; loaded config check gives `n_waypoints=4`, i.e. 3 target legs, `threshold=7.0`, `fls=True`, `max_steps=4000`. | Keep treating these as main hard multi-waypoint runs; do not promote or relaunch two-waypoint diagnostics. |
+| v7 | Latest visible eval reached 370k: reward `-1671.23 +/- 534.41`, length `3798.60 +/- 604.20`; best remains the high-variance 190k pair aligned at `2026-07-06T11:37:57+08:00`. | Continue to 400k only; no eval20/confirmation from the current checkpoint. |
+| v8 | Latest visible eval reached 200k: reward `-1331.58 +/- 494.79`, length `3653.10 +/- 1040.70`; best remains the 20k pair already failed by eval20. | Continue as comparison evidence; no current eval candidate. |
+| v9 train-time eval | v9 refreshed best at 100k (`-1106.85 +/- 528.80`, length `3054.10 +/- 1241.57`) and again at 110k (`-1069.14 +/- 478.87`, length `3325.70 +/- 1252.73`). The 110k `best_model.zip` and `vec_normalize.pkl` mtimes match exactly at `2026-07-06 13:19:40 +0800`; sha256s are `b1c35390...86e84e` and `f9ec7a3a...b20487`. | Keep v9 running; 110k is a later-best candidate, but do not evaluate it until the already-running 100k diagnostic finishes or the training curve gives a clearer checkpoint. |
+| v9 100k diagnostic eval | Run `go_20260706_131613_ouc-server_eval_wpn_hard_reward_reliability_v9_s11_sac_100k` is still running; current tail has 9 completed episodes, all failed. No final `episodes.tsv` or `evaluation.json` yet. | Let the eval finish for complete failure split and visuals, but do not launch seed12/seed13: after 9/9 failures, this 20-episode eval cannot reach the `success_rate>=0.80` confirmation gate. |
+| Eval consistency | The 100k eval command loads the frozen `model_snapshot/best_model.zip` plus explicit matching `model_snapshot/vec_normalize.pkl`, and evaluates the same `waypoint_nav/trainability/hard_reward_reliability_v9` scenario. | Treat partial evidence as comparable for gating, but wait for final files before recording full metrics or failure counts. |
+| Runtime | `remote_experiment status` shows v7/v8/v9 and the v9 100k eval tmux sessions still active; tails show no Traceback/OOM/NaN/Killed. | No `STOP`; no reward/config edit from partial eval alone. |
+
+Notes:
+
+- The current evidence keeps the hard task honest: all active waypoint runs are 4-waypoint configs, while two-waypoint configs remain diagnostic only.
+- v9 is improving train-time reward, but the independent eval is still failing early/timeout episodes. If final v9 evidence remains `0/20`, the next branch should be a curriculum or reward redesign based on the completed termination split, not a success-threshold relaxation.
+
+### 2026-07-06 13:33 +0800
+
+Decision: `FAIL` for the v9 100k diagnostic snapshot; `CONTINUE` for v9 training, `WAIT` for later/full-budget evidence; no seed12/seed13 confirmation.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v9 100k eval20 | `go_20260706_131613_ouc-server_eval_wpn_hard_reward_reliability_v9_s11_sac_100k` finished `exit=0` at `2026-07-06T13:30:22+08:00`. Result dir: `algorithms/baseline/result/waypoint_nav/trainability/hard_reward_reliability_v9_sac_seed11_20260706_122135_eval20_100k_diag_20260706_1314`. | Mark the 100k snapshot failed; do not confirm seed12/seed13. |
+| Metrics | `episodes.tsv` has 20 episodes, success `0/20`, mean reward `-1079.64`, mean length `2560.8`. Failure split: `attitude_exceeded=11`, `max_steps_exceeded=8`, `collision_seafloor=1`. | Treat as mixed attitude/time-to-completion/terrain-safety failure. |
+| Eval consistency | `success_source=termination.success`; `vec_normalize_loaded=true`; explicit snapshot model and matching `vec_normalize.pkl` were used. `evaluation.json`, `episodes.tsv`, `metrics/results_summary.json`, and 101 PNG media files were pulled locally. | Result is comparable and actionable; failure is not from eval wrapper mismatch. |
+| Visual read | Initial-state figure confirms `Waypoints: 4`; episode 13 shows path progress followed by `collision_seafloor`; episode 20 shows local looping/over-correction near early waypoints before failure. | Next design should target vertical/attitude stability and safer waypoint approach, not reduce waypoint count or relax success thresholds. |
+| v7/v8/v9 training context | v7 reached 380k with reward `-1323.10 +/- 196.65`, length `3979.30 +/- 62.10`; v8 last visible checkpoint remains 200k without new best; v9 120k regressed from the 110k best (`-1172.72 +/- 483.64`, length `3537.10 +/- 1103.47`). | Let active training finish planned budgets unless a later v9 checkpoint clearly improves; use final/later best for the next eval decision. |
+
+Notes:
+
+- The v9 attitude guard improved train-time reward relative to v7/v8 plateaus, but it has not solved the hard FLS 4-waypoint task.
+- If the completed v9 run or later best still fails eval20, the next intervention should be a v10/curriculum branch that preserves hard-task semantics while improving first-leg approach, vertical safety, and attitude margin.
+
+### 2026-07-06 13:38 +0800
+
+Decision: `COMPLETED` / no eval20 candidate for v7; `CONTINUE` for v8/v9; launched v9 130k diagnostic eval20.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v7 completion | `go_20260706_095636_ouc-server_wpn_hard_reward_reliability_v7_s11_sac` finished `exit=0` at `2026-07-06T13:35:43+08:00`. Final train-time eval at 400k is reward `-1540.30 +/- 331.48`, length `4000.00 +/- 0.00`; 310k-400k stayed timeout-heavy, and the best pair remains the high-variance 190k snapshot. | Close v7 as `train_completed_no_eval_candidate`; do not run eval20 or seed confirmation. |
+| v8 monitor | Latest visible train-time eval reached 230k: reward `-1885.76 +/- 749.23`, length `3941.10 +/- 176.70`; best remains the 20k pair that already failed eval20. | Continue to planned budget as comparison evidence only. |
+| v9 monitor | 130k train-time eval refreshed best: reward `-903.22 +/- 499.97`, length `3055.30 +/- 1539.21`; 140k regressed to `-1061.90 +/- 309.70`, length `3691.90 +/- 924.30`. The 130k `best_model.zip` and `vec_normalize.pkl` mtimes match at `2026-07-06 13:30:17 +0800`, sha256s `47775248...04e06` and `05654b13...3c061`. | Freeze 130k snapshot for diagnostic eval20, but do not treat it as confirmation unless eval20 passes. |
+| v9 130k eval launch | Snapshot created under `..._eval20_130k_diag_20260706_1337/model_snapshot`; submitted `go_20260706_133755_ouc-server_eval_wpn_hard_reward_reliability_v9_s11_sac_130k` on OUC GPU1 without `--sync`. Startup tail shows same v9 scenario and explicit VecNormalize loaded. | Wait for eval20 result and compare failure split against 100k (`attitude=11`, `max_steps=8`, `seafloor=1`). |
+| Runtime | Active WaypointNav tmux sessions are now v8, v9, and the v9 130k eval. No Traceback/OOM/NaN/Killed visible in tails. | No code/config edit yet; next edit depends on v9 130k/full-budget failure split. |
+
+Notes:
+
+- v9 130k is being evaluated because it is a new aligned best and GPU1 is free, not because it already looks solved.
+- If 130k still fails `0/20` with the same termination mix, the evidence for a v10 curriculum/reward redesign becomes much stronger than waiting for v7/v8.
+
+### 2026-07-06 13:52 +0800
+
+Decision: `PAUSED_BY_USER`; stopped current WaypointNav mainline sessions.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Stop scope | Stopped v8 train `go_20260706_113359_ouc-server_wpn_hard_reward_reliability_v8_s11_sac`, v9 train `go_20260706_122131_ouc-server_wpn_hard_reward_reliability_v9_s11_sac`, and v9 130k eval `go_20260706_133755_ouc-server_eval_wpn_hard_reward_reliability_v9_s11_sac_130k`. Post-stop tmux list contains only unrelated `tf_*` sessions. | WaypointNav experiments are paused; no new training/eval running. |
+| v8 at pause | Latest visible eval reached 260k: reward `-1657.53 +/- 483.76`, length `4000.00 +/- 0.00`; best still 20k, already failed eval20 `0/20`. | No confirmation; treat as timeout-heavy failed candidate. |
+| v9 at pause | Latest visible eval reached 160k: reward `-1832.77 +/- 1039.92`, length `3540.80 +/- 937.68`; best remains 130k train-time best `-903.22 +/- 499.97`, length `3055.30 +/- 1539.21`. | No confirmation; evidence still unstable. |
+| v9 130k eval at pause | Stopped by user after 13 completed episodes, all failed; no final `episodes.tsv`/`evaluation.json`. | Partial result is enough to rule out confirmation gate, but not enough for final failure split. |
+| Unrelated sessions | `tf_formal_guard_*` sessions remain running and were not touched. | This pause only applies to current WaypointNav mainline. |
+
+Notes:
+
+- Remote metadata may still show some stopped sessions with `exit=running`, because `remote_experiment.py stop` kills the tmux session but does not rewrite historical run metadata.
+- No v8/v9 seed12/seed13 confirmation is justified from the current evidence.
+
+### 2026-07-06 14:09 +0800
+
+Decision: resume mainline through a 4-waypoint FLS bridge curriculum, not by restarting v8/v9.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Diagnosis | `chain_long` already confirms 4-waypoint no-FLS navigation (`20/20`, `20/20`, `19/20` across seeds), while hard FLS v5-v9 fail through attitude, timeout and occasional seafloor collision. Directly using `chain_long` as hard warm start is unsafe because it lacks FLS observation dimensions. | Add a bridge scenario with 4 waypoints and FLS observation dimensions before hard FLS fine-tuning. |
+| Code/config change | Commit `3128405` adds `waypoint_nav/robustness/chain_long_fls_bridge` and makes `train.py --pretrained` load matching `vec_normalize.pkl` by default, with `--pretrained-vecnormalize` as an explicit override. | Remote runs must use committed HEAD `3128405` or later for VecNormalize-correct transfer. |
+| Validation | `test_config_preset_contracts.py` passed `200/200`; random rollout 20 episodes passed for bridge config with mean reward `-1996.73 +/- 478.57`, mean step reward `-0.5546`, no NaN/Inf. Loaded config is `n_waypoints=4`, `target_legs=3`, `enable_fls=true`, components `vehicle/current/fls/energy`. | Treat bridge as validated pilot input, not final hard evidence. |
+| Launch | Submitted `go_20260706_140900_ouc-server_wpn_chain_long_fls_bridge_s11_sac` on OUC GPU1 with `--sync`; remote HEAD reset to `3128405`. Command uses `--scenario waypoint_nav/robustness/chain_long_fls_bridge`, SAC, seed 11, `600000` timesteps, no pretrained model. | Monitor train-time eval; if bridge eval20 passes, fine-tune hard FLS from bridge with model and matching VecNormalize stats. |
+| Startup | Tail shows `VecNormalize normalize_obs=True normalize_reward=False`, CUDA enabled, actor input dimension `45`, output dir `algorithms/baseline/output/waypoint_nav/robustness/chain_long_fls_bridge_sac_seed11_20260706_140905`. | `CONTINUE`; heartbeat `gym-ocean-fls-bridge-monitor` created for read-only monitoring. |
+
+Notes:
+
+- The bridge is deliberately not a two-waypoint diagnostic and not a final hard-FLS claim.
+- It is also deliberately trained from scratch so the old two-waypoint FLS shortcut policy is not injected into the 4-waypoint bridge.

@@ -8527,3 +8527,19 @@ Notes:
 
 - This is diagnostic evidence, not confirmation. Passing eval20 would still need seed12/seed13 confirmation.
 - If eval20 fails, use failure categories from `episodes.tsv` to design v9 or a curriculum step.
+
+### 2026-07-06 12:03 +0800
+
+Decision: `CONTINUE` for running training, `INSPECT` for v8 diagnostic eval; early eval evidence is already negative.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v7 train-time eval | 230k eval reward `-1325.97 +/- 526.26`, length `4000.00 +/- 0.00`; no new best was emitted. | Keep v7 running, but v7 remains timeout-heavy and 190k is still the only best spike. |
+| v8 train-time eval | 60k eval reward `-875.68 +/- 1126.29`, length `1657.20 +/- 1760.58`; no new best was emitted. | Keep v8 running to see 70k/80k, but do not treat 60k as stable. |
+| v8 diagnostic eval partial | Frozen 20k eval20 has completed episodes 1-6, all failed: lengths `1735, 1558, 48, 52, 223, 4000`, rewards `-628.85, -579.97, -25.91, 1.41, -241.69, -1770.73`. | Early evidence suggests 20k's short episodes are not reliable success; wait for full `episodes.tsv` before final failure classification. |
+| Runtime | v7/v8 training and v8 diagnostic eval are still running; diagnostic eval process is CPU-active and has saved 31 media files. | No STOP, no new reward edit yet. |
+
+Notes:
+
+- The partial diagnostic pattern mixes early failures with max-step timeout, which points toward instability/termination behavior rather than a solved waypoint chain.
+- If the full eval remains 0/20, the next reward/config iteration should target failure reason distribution, not only train-time reward magnitude.

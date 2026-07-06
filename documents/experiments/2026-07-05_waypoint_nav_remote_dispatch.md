@@ -8777,3 +8777,19 @@ Notes:
 - The reward jump says the bridge curriculum is not dead-on-arrival.
 - The unchanged full-length episodes mean there is still no evidence that the policy can reliably finish the 4-waypoint FLS bridge task.
 - Next decision remains: wait for later train-time eval or full completion, then run eval20 only from a clearly meaningful aligned best/final checkpoint.
+
+### 2026-07-06 14:23 +0800
+
+Decision: `CONTINUE` / bridge keeps improving in reward, but remains full-length and not eval20-ready.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Runtime | `go_20260706_140900_ouc-server_wpn_chain_long_fls_bridge_s11_sac` remains in tmux; `run.log` mtime `2026-07-06 14:22:42 +0800`. | Keep running; no restart, no new experiment, no code/config edit. |
+| 30k eval | Reward improved again to `-637.15 +/- 185.80`; episode length is still `3600.00 +/- 0.00`; `New best mean reward!` emitted. | Treat as incremental learning only. Do not run eval20 or hard-FLS fine-tune from this checkpoint. |
+| VecNormalize gate | `best_model.zip` and `vec_normalize.pkl` both have timestamp `2026-07-06 14:22:42.444140798 +0800`. | The current best pair is aligned and can remain a candidate for later evidence, but not for immediate transfer. |
+| Error scan | No `Traceback` / `OOM` / `Killed` / `NaN` / `Inf` / CUDA OOM patterns in `run.log`. | `CONTINUE`. |
+
+Notes:
+
+- The bridge is moving in the right reward direction from 10k to 30k, but the policy has not yet shown reliable route completion.
+- Next meaningful gate is a later checkpoint with shorter mean length / stronger reward, or full-budget completion followed by eval20 only if the best checkpoint is behaviorally plausible.

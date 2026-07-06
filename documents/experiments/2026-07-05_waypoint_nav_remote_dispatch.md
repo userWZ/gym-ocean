@@ -8478,3 +8478,19 @@ Notes:
 
 - Current verdict is still monitor `CONTINUE`, not evidence `PASS`.
 - The next decision point is whether v8's shorter-episode signal becomes stable; if it does not, the next reward iteration should be based on eval20 failure categories, not train-time reward alone.
+
+### 2026-07-06 11:54 +0800
+
+Decision: `CONTINUE`; v7 220k still looks like timeout-heavy training, and v8 has no new train-time eval yet.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v7 train-time eval | 220k eval reward `-1221.68 +/- 323.06`, length `3961.50 +/- 115.50`; no new best was emitted. | Keep v7 running; 190k remains the current aligned best/eval candidate. |
+| v7 quality | 220k is not a repeat of the 190k high-reward spike and remains near max episode length. | No eval20 from 220k; wait for later best or final completion. |
+| v8 status | Latest visible v8 rollout is 45,764 steps with `ep_len_mean=2.29e3`, `ep_rew_mean=-1.36e3`; latest eval remains 40k. | Wait for 50k eval before changing the v8 judgment. |
+| Runtime | v7/v8 tmux sessions remain running; node check is readable; no visible Traceback/OOM/NaN. | No STOP, no reward change, no new launch. |
+
+Notes:
+
+- v7 is increasingly unlikely to become the reliable hard-policy branch unless it produces a later stable best, but stopping now is not justified because the planned budget is 400k and runtime is healthy.
+- v8 remains the branch with the more useful episode-length signal; the next real decision point is v8 50k/60k.

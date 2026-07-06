@@ -8344,3 +8344,20 @@ Notes:
 
 - The 130k-160k window suggests v7 is likely still too stability/penalty dominated after the 120k best.
 - Do not discard v7 before eval20: if no later best appears, evaluate the aligned 120k best first, then use v8 as the next reward candidate if success remains poor.
+
+### 2026-07-06 11:29 +0800
+
+Decision: `CONTINUE` for v7; 170k remains a timeout-quality warning, not STOP.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Runtime | `pilot_hard_reward_reliability_v7_s11` is still running on OUC; the tmux session exists and `exit_code` is not written. | Continue monitoring; no runtime STOP condition. |
+| Train-time eval | 170k eval reward `-1451.88 +/- 424.26`, length `4000.00 +/- 0.00`; the post-120k window remains near/full length. | Mark persistent `training` timeout warning; do not infer success from reward alone. |
+| Best/VecNormalize | Current best remains 120k reward `-1205.58 +/- 531.92`, length `3403.90 +/- 1050.77`; `best_model.zip` and `vec_normalize.pkl` remain aligned at `2026-07-06 11:00:01 +0800`. | Keep the 120k best pair as current eval20 candidate if no later best appears. |
+| Config evidence | The active run is `--scenario waypoint_nav/trainability/hard_reward_reliability_v7`, selected from `gym_ocean/config/waypoint_nav/trainability/hard_reward_reliability_v7.yaml`; it is `n_waypoints=4`, i.e. 3 target legs, with rough current, complex terrain, FLS, and sparse moving obstacles. | Continue treating this as hard 4-waypoint evidence; 2-waypoint configs remain diagnostic only. |
+| v8 decision | v8 is validated and targets the arrival-drive vs stability balance, but v7 has not completed. | Hold v8 until v7 final eval20 fails, or until a deliberate stop/branch decision is made. |
+
+Notes:
+
+- The 130k-170k window strengthens the hypothesis that v7 may be over-regularized after the 120k best.
+- Because the current run is config-driven hard WaypointNav, the next visual/eval evidence should instantiate the same scenario from config, not a two-waypoint toy/default preset.

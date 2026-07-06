@@ -8213,3 +8213,19 @@ Notes:
 
 - The 80k recovery changes the decision from "prepare v8 because v7 is probably over-regularized" to "keep v8 ready, but let v7 finish."
 - v8 remains useful because it is already config-validated and keeps the same hard 4-waypoint semantics, but launching it now would split evidence before v7's actual post-training eval.
+
+### 2026-07-06 10:46 +0800
+
+Decision: `CONTINUE` for v7; keep v8 validated but not launched.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Runtime | `pilot_hard_reward_reliability_v7_s11` is still running on OUC GPU1; process is CPU-active, `run.log` mtime is fresh, and `exit_code` is not written. | Continue monitoring; no STOP condition. |
+| Train-time eval | Latest eval is 90k reward `-1746.03 +/- 1377.36`, length `3173.70 +/- 1303.57`; this regressed from the 80k best but remains shorter than the 40k-70k near-timeout band. | Treat as noisy continuation after 80k recovery, not a fresh failure. |
+| Best/VecNormalize | Current best remains the 80k pair: reward `-1349.58 +/- 695.64`, length `3002.90 +/- 1596.52`; `best_model.zip` and `vec_normalize.pkl` were refreshed together at `2026-07-06 10:39:09 +0800`. | Best/statistics gate remains aligned. |
+| Remote slots | OUC GPUs 0 and 3 look mostly idle, but `5090` and `2080ti` both close SSH; v7 has not reached post-training eval yet. | Do not launch v8 merely because an OUC slot is free; wait for v7 completion/eval20 or renewed persistent plateau. |
+
+Notes:
+
+- v7 is still a valid config-driven hard 4-waypoint run from `waypoint_nav/trainability/hard_reward_reliability_v7`.
+- v8 remains the next reward candidate if v7 final eval20 fails or later training returns to long-episode plateau, but it should not replace the current run before v7 produces evaluable evidence.

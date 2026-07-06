@@ -61,7 +61,13 @@ TASK_REWARD_COMPONENTS = {
         "collision",
         "success",
     },
-    "path_following": {"tracking", "waypoint_bonus", "attitude", "collision"},
+    "path_following": {
+        "tracking",
+        "waypoint_bonus",
+        "control_quality",
+        "motion_stability",
+        "collision",
+    },
     "target_tracking": {
         "range_tracking",
         "bearing_alignment",
@@ -161,7 +167,15 @@ TASK_REWARD_CONFIG_KEYS = {
             "k_progress",
             "max_cross_track",
             "waypoint_bonus",
-            "completion_bonus",
+        },
+        "control_quality": {
+            "k_smoothness",
+            "k_control_efficiency",
+            "energy_penalty_coeff",
+            "efficiency_reward_coeff",
+            "power_scale",
+        },
+        "motion_stability": {
             "k_attitude",
             "k_yaw_rate",
         },

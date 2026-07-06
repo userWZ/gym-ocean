@@ -5,36 +5,46 @@
 # curriculum/ 或 benchmarks/ 配置，并通过 env_validation_id 固化证据。
 #
 # 观测设计原则（default）：
+# - 不把 current 加入 observe_components：海流是环境扰动，不作为默认 oracle 输入。
 # - 不启用 FLS：default 是纯路径跟踪，sparse 障碍下 FLS 24 维几乎全是常数 max_range，
 #   只会污染策略输入。需要避障的 preset 应在自身 yaml 中显式 enable_fls: true。
 # - 不把 energy 加入 observe_components：累积能量是非平稳特征，不适合作为 policy
 #   默认输入；energy_enabled 仍保留用于 EnergyMonitor / reward 计算。
 task: path_following
 max_steps: 2000
-observe_current: true
+observe_current: false
 energy_enabled: true
 
 # 奖励组件必须与 PathFollowingReward.compute() 返回的组件名称一致。
 rewards:
   - tracking
   - waypoint_bonus
-  - attitude
+  - control_quality
+  - motion_stability
   - collision
 
 reward_weights:
   tracking: 1.0
   waypoint_bonus: 1.0
-  attitude: 1.0
+  control_quality: 1.0
+  motion_stability: 1.0
   collision: 1.0
 
 reward_configs:
   tracking:
-    k_cross_track: 0.5
+    k_cross_track: 1.0
     k_heading: 2.0
-    k_progress: 0.15
+    k_pitch: 2.0
+    k_progress: 5.0
     max_cross_track: 15.0
     waypoint_bonus: 15.0
-    completion_bonus: 50.0
+  control_quality:
+    k_smoothness: 0.1
+    k_control_efficiency: 0.05
+    energy_penalty_coeff: 0.0
+    efficiency_reward_coeff: 0.0
+    power_scale: 100.0
+  motion_stability:
     k_attitude: 0.1
     k_yaw_rate: 0.05
   # 当前 PathFollowingReward 仍从 obstacle_avoidance 读取 collision_penalty。
@@ -79,4 +89,3 @@ task_config:
   enable_usbl: false
   observe_components:
     - vehicle
-    - current

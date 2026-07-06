@@ -2,7 +2,7 @@
 路径跟踪环境 v2。
 
 目标：跟踪预定义的 QPMI 路径并到达终点。
-成功：到达最后一个航路点 / 距离终点 < goal_threshold。
+成功：路径进度到达末端且距离终点 <= goal_threshold。
 失败：碰撞或路径偏离过大。
 
 v2 改进（以 TerrainFollowingEnv 为基准）：
@@ -14,24 +14,20 @@ v2 改进（以 TerrainFollowingEnv 为基准）：
 1. _task_reset() 生成 QPMI 路径并创建 PathProgressTracker。
 2. _initialize_vehicle_state() 把 AUV 放在路径起点附近，并朝向第一个路径段。
 3. _update_task() 每步刷新 tracker/FLS，返回 reward、termination 和 info 共用的任务状态。
-4. _build_task_observation() 只暴露航向/俯仰误差；通用观测由 BaseAUVEnv 拼接。
+4. _build_task_observation() 暴露路径横向/垂向/航向/俯仰/进度/终点距离；
+   通用观测由 BaseAUVEnv 拼接。
 """
 
 from __future__ import annotations
 
 from typing import Any, Dict, Optional, Tuple
 
-import gymnasium as gym
 import numpy as np
 
 from ..base_env import BaseAUVEnv
 from ..components.navigation import PathProgressTracker
 from ..components.generation import PathGenerator
-from ..components.observation import (
-    build_heading_errors,
-    ObsBounds,
-)
-from ..components import TerminationReason
+from ..components.observation import ObsBounds
 from .rewards import PathFollowingReward
 
 
@@ -39,16 +35,16 @@ class PathFollowingEnv(BaseAUVEnv):
     """
     路径跟踪环境 v2。
 
-    观测空间 (~38 维):
+    观测空间:
         - 载具状态 (9维): 线速度 + 姿态 + 角速度
         - 海流速度 (3维, 可选)
-        - 航向/俯仰误差 (2维)
+        - 路径任务状态 (6维): cross_track / altitude / heading / pitch /
+          progress_ratio / goal_distance
         - FLS 距离 (默认 24 维)
 
     奖励组件 (v2):
         - tracking: 路径跟踪（cross_track + heading + progress）
         - waypoint_bonus: 航点通过即时奖励
-        - completion: 到达终点奖励
         - collision: 碰撞惩罚
     """
 
@@ -83,17 +79,19 @@ class PathFollowingEnv(BaseAUVEnv):
             tracking_cfg=reward_configs.get("tracking", {}),
             obstacle_cfg=reward_configs.get("obstacle_avoidance", {}),
             accept_rad=self._acceptance_radius,
+            control_cfg=reward_configs.get("control_quality", {}),
+            stability_cfg=reward_configs.get("motion_stability", {}),
         )
 
         self._init_fls()
         self._init_dvl()
 
         _PI = float(np.pi)
-        # 任务观测只有 heading/pitch 两个角误差；vehicle/current/FLS/DVL 等通用段
-        # 由 BaseAUVEnv._build_obs_space() 按 observe_components 追加。
+        # 任务观测包含路径相对几何状态；vehicle/current/FLS/DVL 等通用段由
+        # BaseAUVEnv._build_obs_space() 按 observe_components 追加。
         task_bounds = ObsBounds(
-            low=np.array([-_PI, -_PI], dtype=np.float32),
-            high=np.array([_PI, _PI], dtype=np.float32),
+            low=np.array([-np.inf, -np.inf, -_PI, -_PI, 0.0, 0.0], dtype=np.float32),
+            high=np.array([np.inf, np.inf, _PI, _PI, 1.0, np.inf], dtype=np.float32),
         )
         self.observation_space = self._build_obs_space(task_bounds)
 
@@ -218,27 +216,48 @@ class PathFollowingEnv(BaseAUVEnv):
             "all_reached": self.tracker.all_waypoints_reached,
             "goal_distance": self.tracker.get_distance_to_goal(self.vehicle.position),
         }
+        progress_ratio = float(
+            np.clip(self.tracker.progress / max(self.path.length, 1e-9), 0.0, 1.0)
+        )
+        progress_complete = waypoint_info["all_reached"]
 
         return {
             # progress 是沿路径弧长（米），比例值应显式用 progress/path_length 计算。
             "progress": self.tracker.progress,
+            "progress_ratio": progress_ratio,
             "path_length": self.path.length,
             "cross_track_error": self.tracker.cross_track_error,
+            "altitude_error": self.tracker.altitude_error,
             "heading_error": self.tracker.heading_error,
             "pitch_error": self.tracker.pitch_error,
             # reward 使用归一化误差，termination/info 保留 raw rad。这样既能稳定
             # 奖励量级，也不会丢失真实角度阈值语义。
             "chi_error": float(np.clip(self.tracker.heading_error / np.pi, -1.0, 1.0)),
             "upsilon_error": float(np.clip(self.tracker.pitch_error / np.pi, -1.0, 1.0)),
-            "reached_goal": waypoint_info["all_reached"],
+            "progress_complete": progress_complete,
             "goal_distance": waypoint_info["goal_distance"],
             "waypoints": waypoint_info,
         }
 
     def _build_task_observation(self) -> list:
-        # 这里返回的是 raw rad 误差；训练侧可用 VecNormalize / FixedScaleWrapper
-        # 做归一化，避免环境内部同时维护 raw 和 normalized 两套观测。
-        return [build_heading_errors(self.tracker.heading_error, self.tracker.pitch_error)]
+        # 这里返回 raw 物理量 + 天然 [0, 1] 进度比例；缩放/归一化交给训练侧。
+        progress_ratio = float(
+            np.clip(self.tracker.progress / max(self.path.length, 1e-9), 0.0, 1.0)
+        )
+        goal_distance = self.tracker.get_distance_to_goal(self.vehicle.position)
+        return [
+            np.array(
+                [
+                    self.tracker.cross_track_error,
+                    self.tracker.altitude_error,
+                    self.tracker.heading_error,
+                    self.tracker.pitch_error,
+                    progress_ratio,
+                    goal_distance,
+                ],
+                dtype=np.float32,
+            )
+        ]
 
     def _compute_reward(
         self,
@@ -287,45 +306,55 @@ class PathFollowingEnv(BaseAUVEnv):
         }
 
     def _is_terminated(self, state_dict: Dict[str, Any]) -> bool:
-        """成功：到达终点。"""
-        if state_dict.get("reached_goal", False):
-            self.termination_tracker.set_success(
-                progress=state_dict.get("progress", 0),
-                path_length=state_dict.get("path_length", 0),
-                goal_distance=state_dict.get("goal_distance", 0),
-            )
-            return True
-
+        """成功：路径进度完成且真实接近终点。"""
         goal_distance = state_dict.get("goal_distance", float("inf"))
-        if goal_distance < self._goal_threshold:
+        progress_complete = bool(state_dict.get("progress_complete", False))
+        if (
+            progress_complete
+            and goal_distance <= self._goal_threshold
+            and not self._has_hard_safety_failure(state_dict)
+        ):
             self.termination_tracker.set_success(
                 progress=state_dict.get("progress", 0),
                 path_length=state_dict.get("path_length", 0),
+                progress_ratio=state_dict.get("progress_ratio", 0),
                 goal_distance=goal_distance,
+                cross_track_error=state_dict.get("cross_track_error", 0),
+                altitude_error=state_dict.get("altitude_error", 0),
             )
             return True
 
         return False
 
     def _is_truncated(self, state_dict: Dict[str, Any]) -> bool:
-        """失败：路径偏离 / 航向异常 / 碰撞 / 步数用尽。"""
+        """失败：路径偏离 / 碰撞 / 姿态超限 / 步数用尽。"""
         if self.termination_tracker.check_path_deviation(
             state_dict,
             max_cross_track_error=self._max_cross_track_error,
         ):
             return True
 
-        heading_error = abs(state_dict.get("heading_error", 0.0))
-        if self.step_count > 200 and heading_error > np.pi * 0.75:
-            self.termination_tracker.set_truncated(
-                TerminationReason.HEADING_DEVIATION,
-                heading_error=np.degrees(heading_error),
-            )
-            return True
-
         return self._check_base_truncation(state_dict)
 
-    def get_termination_reason(self) -> "TerminationReason":
+    def _has_hard_safety_failure(self, state_dict: Dict[str, Any]) -> bool:
+        """Success gate: hard safety failures must not be labeled successful."""
+        if state_dict.get("collided", False) or state_dict.get("seafloor_collision", False):
+            return True
+
+        cross_track_error = abs(state_dict.get("cross_track_error", 0.0))
+        if cross_track_error > self._max_cross_track_error:
+            return True
+
+        attitude = state_dict.get("attitude", self.vehicle.attitude)
+        attitude = np.asarray(attitude, dtype=float)
+        if attitude.size >= 2 and (
+            abs(attitude[0]) > self.max_roll or abs(attitude[1]) > self.max_pitch
+        ):
+            return True
+
+        return False
+
+    def get_termination_reason(self):
         return self.termination_tracker.reason
 
     def _validate_task_setup(self) -> None:

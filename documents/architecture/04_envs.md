@@ -181,20 +181,20 @@ seed，避免组件内部随机数消耗互相影响。环境不应通过全局 
 
 跟踪预设的 3D 路径到达目标点。使用 `PathProgressTracker` 统一管理进度和 LOS 制导，`FLS`（obstacle_avoidance 预设）提供障碍物感知。
 
-**观测** (~38 维):
+**观测**:
 
 | 部分 | 维度 | 说明 |
 |------|------|------|
 | 载具状态 | 9 | 归一化的位姿与速度 |
 | 洋流速度 | 3 | 当前位置的洋流 (若 `observe_current`) |
-| 航向/俯仰误差 | 2 | LOS 制导后的 `heading_error`, `pitch_error` |
+| 路径任务状态 | 6 | `cross_track_error`, `altitude_error`, `heading_error`, `pitch_error`, `progress_ratio`, `goal_distance` |
 | FLS 距离 | 24 | FLS 归一化距离读数 |
 
-**奖励组件** (4 个): `tracking`, `waypoint_bonus`, `attitude`, `collision`
+**奖励组件**: `tracking`, `waypoint_bonus`, `control_quality`, `motion_stability`, `collision`
 
 **终止条件**:
-- 成功：PathProgressTracker 判定 `reached_goal`
-- 失败：路径偏离 `|e_ct| > e_max`、航向偏离 > 135°、通用截断
+- 成功：`progress_complete` 且 `goal_distance <= goal_threshold`，并且没有碰撞、hard cross-track 或姿态硬失败。
+- 失败：路径偏离 `|e_ct| > e_max`、碰撞、步数上限、姿态超限或数值异常等通用截断。
 
 ---
 

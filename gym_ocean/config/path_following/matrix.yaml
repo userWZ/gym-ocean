@@ -28,9 +28,9 @@ difficulty_axes:
     hard: sparse_dynamic_on_path
     stress: dense_dynamic_on_path
   sensors:
-    easy: vehicle_current
-    medium: vehicle_current_fls_clean
-    hard: vehicle_current_fls_noisy
+    easy: vehicle
+    medium: vehicle_fls_clean
+    hard: vehicle_fls_noisy
     stress: degraded_or_partial
   geometry:
     easy: simple_curved_short
@@ -60,7 +60,8 @@ fixed_semantics:
   reward_components:
     - tracking
     - waypoint_bonus
-    - attitude
+    - control_quality
+    - motion_stability
     - collision
   success:
     goal_threshold_m: 5.0

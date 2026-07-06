@@ -91,6 +91,29 @@ class TestPathFollowingEnvExtended:
         assert env.observation_space.contains(obs)
 
     @pytest.mark.unit
+    def test_task_observation_exposes_path_tracking_state(self, env):
+        """path policy 观测应直接包含路径横向/垂向误差与进度信息。"""
+        env.reset(seed=42)
+        env.tracker.cross_track_error = 2.5
+        env.tracker.altitude_error = -1.25
+        env.tracker.heading_error = np.pi / 4
+        env.tracker.pitch_error = -np.pi / 6
+        env.tracker.progress = env.path.length * 0.5
+
+        obs = env._get_observation()
+        task_obs = obs[-6:]
+
+        assert task_obs[0] == pytest.approx(2.5)
+        assert task_obs[1] == pytest.approx(-1.25)
+        assert task_obs[2] == pytest.approx(np.pi / 4)
+        assert task_obs[3] == pytest.approx(-np.pi / 6)
+        assert task_obs[4] == pytest.approx(0.5)
+        assert task_obs[5] == pytest.approx(
+            env.tracker.get_distance_to_goal(env.vehicle.position)
+        )
+        assert env.observation_space.contains(obs)
+
+    @pytest.mark.unit
     def test_multiple_resets(self, env):
         """测试多次重置。"""
         for i in range(3):

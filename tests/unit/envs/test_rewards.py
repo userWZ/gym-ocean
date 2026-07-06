@@ -307,7 +307,6 @@ class TestPathFollowingReward:
             "k_heading": 2.0,
             "k_pitch": 2.0,
             "k_progress": 5.0,
-            "completion_bonus": 100.0,
         }
         obstacle_cfg = {
             "sonar_range": 25.0,
@@ -322,17 +321,18 @@ class TestPathFollowingReward:
         assert reward_model is not None
         assert reward_model.k_cross_track == 1.0
         assert reward_model.k_heading == 2.0
-        assert reward_model.completion_bonus == 100.0
+        assert reward_model.k_pitch == 2.0
 
     @pytest.mark.unit
     def test_reward_reset(self, reward_model):
         """测试奖励模型重置。"""
         reward_model.prev_prog = 50.0
-        reward_model._last_action = np.array([1, 0, 0])
+        reward_model.prev_action = np.array([1, 0, 0])
 
         reward_model.reset()
 
         assert reward_model.prev_prog == 0.0
+        assert reward_model.prev_action is None
 
     @pytest.mark.unit
     def test_reward_compute_basic(self, reward_model):
@@ -407,6 +407,88 @@ class TestPathFollowingReward:
         assert comp2["tracking"] > 0
         assert comp1["tracking"] == pytest.approx(50.0)
         assert comp2["tracking"] == pytest.approx(25.0)
+
+    @pytest.mark.unit
+    def test_tracking_reward_penalizes_pitch_error(self, reward_model):
+        """3D path reward 应惩罚垂向/俯仰跟踪误差。"""
+        action = np.array([0.0, 0.0, 0.0])
+        reward_model.reset()
+        flat = reward_model.compute(
+            {
+                "cross_track_error": 0.0,
+                "chi_error": 0.0,
+                "upsilon_error": 0.0,
+                "progress": 0.0,
+            },
+            action,
+        )
+
+        reward_model.reset()
+        pitched = reward_model.compute(
+            {
+                "cross_track_error": 0.0,
+                "chi_error": 0.0,
+                "upsilon_error": 0.5,
+                "progress": 0.0,
+            },
+            action,
+        )
+
+        assert pitched["tracking"] < flat["tracking"]
+        assert pitched["tracking"] == pytest.approx(-0.5)
+
+    @pytest.mark.unit
+    def test_control_quality_penalizes_action_change_and_effort(self, reward_model):
+        """参照 PathColav3d，动作变化和控制幅值都应有弱惩罚。"""
+        reward_model.reset()
+        state = {
+            "cross_track_error": 0.0,
+            "chi_error": 0.0,
+            "upsilon_error": 0.0,
+            "progress": 0.0,
+            "power": 0.0,
+        }
+
+        first = reward_model.compute(state, np.array([0.0, 0.0, 0.0]))
+        second = reward_model.compute(state, np.array([1.0, 0.0, 0.0]))
+
+        assert first["control_quality"] == pytest.approx(0.0)
+        assert second["control_quality"] == pytest.approx(-0.15)
+
+    @pytest.mark.unit
+    def test_motion_stability_penalizes_pitch_attitude(self, reward_model):
+        """运动稳定性应同时惩罚 roll 和 pitch，而不是只看 roll。"""
+        components = reward_model.compute(
+            {
+                "cross_track_error": 0.0,
+                "chi_error": 0.0,
+                "upsilon_error": 0.0,
+                "progress": 0.0,
+                "attitude": np.array([0.0, 1.0, 0.0]),
+                "yaw_rate": 0.0,
+            },
+            np.array([0.0, 0.0, 0.0]),
+        )
+
+        assert components["motion_stability"] == pytest.approx(-0.1)
+
+    @pytest.mark.unit
+    def test_reached_goal_does_not_add_terminal_reward(self, reward_model):
+        """path_following 的 success 事件不参与 dense reward。"""
+        action = np.array([0.5, 0.0, 0.0])
+        state = {
+            "cross_track_error": 0.0,
+            "chi_error": 0.0,
+            "progress": 10.0,
+            "reached_goal": True,
+            "waypoint_just_passed": False,
+        }
+
+        reward_model.reset()
+        components = reward_model.compute(state, action)
+
+        assert components["waypoint_bonus"] == 0.0
+        assert components["tracking"] == pytest.approx(50.0)
 
 
 class TestTrajectoryTrackingReward:

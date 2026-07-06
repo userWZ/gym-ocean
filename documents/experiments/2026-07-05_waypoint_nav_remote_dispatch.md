@@ -9042,3 +9042,21 @@ Monitoring rule:
 - v3 success signal requires fewer attitude failures plus improving reward and shorter length; short length alone is now known to be unsafe.
 - If v3 still attitude-fails, next change should reduce control saturation / pitch drive further or inspect vehicle-control dynamics.
 - If v3 stays stable but full-length, next change should restore arrival pressure while keeping the earlier attitude guard.
+
+### 2026-07-06 17:25 +0800
+
+Decision: `INSPECT` v1 350k snapshot underperforms the 270k/280k snapshot; `WAIT/CONTINUE` v3.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v1 350k train-time best | v1 reached 350k with train-time eval reward `2421.96 +/- 1964.57`, length `2807.30 +/- 586.57`; `best_model.zip` and `vec_normalize.pkl` were aligned at `2026-07-06 16:49:08 +0800`. | Freeze as diagnostic evidence because it looked stronger than the previous evaluated snapshot. |
+| v1 350k snapshot | Frozen result dir `algorithms/baseline/result/waypoint_nav/robustness/chain_long_fls_bridge_sac_seed11_20260706_140905_eval20_350k_diag_20260706_1705`; model sha `34acda0aef17afae9cdf750d85b59dfa181ff74f80d95370acba652460da11a1`; VecNormalize sha `819d0d4d5226396140b232f61a1c5635cded04a52e3e4b5b39245897d212574e`. | Snapshot is valid and VecNormalize-matched; compare by snapshot hash, not just step label. |
+| v1 350k eval20 partial | CPU eval20 had reached `18/20` episodes before SSH monitoring failed; visible result was `5/18` successes. Even if episodes 19 and 20 both succeed, the best possible final result is `7/20`, below the earlier evaluated `11/20` snapshot. | Do not promote 350k to confirmation or hard-FLS fine-tune. Wait for SSH recovery only to read final `evaluation.json` / `episodes.tsv`, not to change this decision. |
+| v1 later train-time windows | 360k reward `33.18`, length `3600`; 370k reward `827.63`, length `3405`; 380k reward `998.87`, length `3258`. None exceeded the aligned 350k best. | Keep v1 running only for completion evidence; do not launch another eval20 without a substantially stronger aligned best. |
+| v3 early trend | v3_flsbase train-time eval improved monotonically through the visible windows: 10k `-2108.42`, 20k `-1276.15`, 30k `-1111.72`, 40k `-882.13`; all refreshed aligned best/model stats. Episode length remained long/high-variance: 3091.90, 2411.40, 2857.40, 3008.10. | Continue v3 to at least 100k before deciding eval5/eval20 or another reward edit. This is an improving stability-first signal, not a usable model. |
+| Runtime monitor | After the 18/20 eval read, repeated SSH checks to OUC failed with `Connection closed by 111.228.32.202 port 6000` or banner timeout. 5090 also closed SSH; 2080ti check succeeded but remote main was only at `881d571` and the node is unsuitable for the current long FLS bridge run. | Treat as monitor-chain `BLOCKED/INSPECT`, not training failure. Do not submit new remote work until OUC or another suitable host is reliably reachable. |
+
+Next decision rule:
+
+- If OUC SSH recovers, first read the 350k final `evaluation.json` / `episodes.tsv` for completeness, then resume normal monitor.
+- If v3 reaches 100k with improving reward and fewer attitude failures, freeze a small diagnostic eval first; if it stays long/full-length, keep training; if it attitude-fails like v2_flsbase, design v4 by further reducing control saturation / pitch drive rather than relaxing termination.

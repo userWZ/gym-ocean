@@ -683,6 +683,73 @@ class TestTerrainFollowingReward:
         assert near_failure["tracking"] < -4.0
 
     @pytest.mark.unit
+    def test_failure_guard_penalizes_hard_failure_boundaries(self):
+        """触碰硬失败边界时，应显式给出失败负反馈。"""
+        from gym_ocean.envs.terrain_following.rewards import TerrainFollowingReward
+
+        reward_model = TerrainFollowingReward(
+            tracking_cfg={
+                "k_cross_track": 0.0,
+                "k_heading": 0.0,
+                "k_progress": 0.0,
+                "max_cross_track": 10.0,
+                "heading_failure_limit": 2.0,
+                "failure_guard_penalty": 2500.0,
+            },
+            clearance_cfg={
+                "clearance_range": (6.0, 10.0),
+                "critical_threshold": 2.0,
+                "max_reward": 0.0,
+            },
+            obstacle_cfg={},
+            target_clearance=8.0,
+            accept_rad=1.0,
+        )
+
+        action = np.zeros(3, dtype=np.float32)
+        safe = reward_model.compute(
+            {
+                "cross_track_error": 5.0,
+                "chi_error": 1.0,
+                "progress": 0.0,
+                "clearance": 8.0,
+            },
+            action,
+        )
+        cross_track_failed = reward_model.compute(
+            {
+                "cross_track_error": 10.0,
+                "chi_error": 1.0,
+                "progress": 0.0,
+                "clearance": 8.0,
+            },
+            action,
+        )
+        heading_failed = reward_model.compute(
+            {
+                "cross_track_error": 5.0,
+                "chi_error": 2.0,
+                "progress": 0.0,
+                "clearance": 8.0,
+            },
+            action,
+        )
+        clearance_failed = reward_model.compute(
+            {
+                "cross_track_error": 5.0,
+                "chi_error": 1.0,
+                "progress": 0.0,
+                "clearance": 2.0,
+            },
+            action,
+        )
+
+        assert safe["failure_guard"] == pytest.approx(0.0)
+        assert cross_track_failed["failure_guard"] == pytest.approx(-2500.0)
+        assert heading_failed["failure_guard"] == pytest.approx(-2500.0)
+        assert clearance_failed["failure_guard"] == pytest.approx(-2500.0)
+
+    @pytest.mark.unit
     def test_progress_reward_uses_arc_length_meters(self, reward_model):
         """地形进度奖励使用米制弧长，由配置权重控制量级。"""
         action = np.array([0.5, 0.0, 0.0])

@@ -41,12 +41,14 @@ fixed_semantics:
     - roll_stability
     - waypoint_bonus
     - collision
+    - failure_guard
   optional_shaping_components:
     - time_penalty
   shaping_notes:
     clearance: trainability/benchmark presets may use out_of_band_penalty to align reward with band occupancy.
     time_penalty: trainability/benchmark presets may use a small per-step cost to discourage max_steps loitering.
     tracking_soft_boundaries: trainability/benchmark presets may use cross_track/heading soft-boundary penalties to align reward with failure limits.
+    failure_guard: hard/benchmark presets may add a terminal-scale reward guard when hard failure boundaries are crossed; success and termination semantics remain unchanged.
   success:
     progress_ratio: task_config.success_progress_ratio
     clearance_band_occupancy: task_config.min_clearance_band_occupancy

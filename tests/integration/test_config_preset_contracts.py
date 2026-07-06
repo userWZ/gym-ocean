@@ -78,6 +78,7 @@ TASK_REWARD_COMPONENTS = {
         "waypoint_bonus",
         "roll_stability",
         "time_penalty",
+        "failure_guard",
         "collision",
         "smoothness",
         "energy",
@@ -199,6 +200,8 @@ TASK_REWARD_CONFIG_KEYS = {
             "cross_track_boundary_penalty",
             "heading_soft_limit",
             "heading_boundary_penalty",
+            "heading_failure_limit",
+            "failure_guard_penalty",
         },
         "clearance": {
             "k_clearance",

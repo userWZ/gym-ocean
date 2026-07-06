@@ -55,6 +55,7 @@ rewards:
   - roll_stability
   - waypoint_bonus
   - time_penalty
+  - failure_guard
   - collision
 
 reward_weights:
@@ -63,6 +64,7 @@ reward_weights:
   roll_stability: 0.35
   waypoint_bonus: 1.0
   time_penalty: 1.0
+  failure_guard: 1.0
   collision: 1.0
 
 reward_configs:
@@ -76,6 +78,8 @@ reward_configs:
     cross_track_boundary_penalty: 4.0
     heading_soft_limit: 1.15
     heading_boundary_penalty: 3.0
+    heading_failure_limit: 2.35619449
+    failure_guard_penalty: 2500.0
     waypoint_bonus: 5.0
     completion_bonus: 20.0
     k_attitude: 0.1

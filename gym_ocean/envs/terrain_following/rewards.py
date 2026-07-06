@@ -15,6 +15,7 @@ class TerrainFollowingReward:
     - clearance: band-aware 离底高度奖励
     - waypoint_bonus: 航点通过即时奖励
     - roll_stability: 姿态稳定
+    - failure_guard: 触碰硬失败边界时的终端负反馈
     - collision: 碰撞惩罚
     """
 
@@ -42,6 +43,10 @@ class TerrainFollowingReward:
         self.heading_boundary_penalty = max(
             0.0, float(tracking_cfg.get("heading_boundary_penalty", 0.0))
         )
+        self.failure_guard_penalty = max(
+            0.0, float(tracking_cfg.get("failure_guard_penalty", 0.0))
+        )
+        self.heading_failure_limit = tracking_cfg.get("heading_failure_limit")
         self.accept_rad = accept_rad
 
         self.k_clearance = clearance_cfg.get("k_clearance", 0.1)
@@ -105,6 +110,11 @@ class TerrainFollowingReward:
         reward_components["waypoint_bonus"] = self._compute_waypoint_bonus(state_dict)
         reward_components["roll_stability"] = self._compute_attitude(state_dict)
         reward_components["time_penalty"] = -self.time_penalty
+        reward_components["failure_guard"] = self._compute_failure_guard(
+            e,
+            chi_error,
+            clearance,
+        )
 
         collided = state_dict.get("collided", False) or state_dict.get("seafloor_collision", False)
         reward_components["collision"] = self.collision_penalty if collided else 0.0
@@ -142,6 +152,27 @@ class TerrainFollowingReward:
         progress_reward = progress * self.k_progress
 
         return cross_track_reward + heading_reward + pitch_reward + progress_reward
+
+    def _compute_failure_guard(
+        self,
+        cross_track_error: float,
+        chi_error: float,
+        clearance: float,
+    ) -> float:
+        """对齐硬失败边界，避免失败回合靠 dense shaping 保持高正分。"""
+        if self.failure_guard_penalty <= 0.0:
+            return 0.0
+
+        penalty = 0.0
+        if abs(cross_track_error) >= self.max_cross_track:
+            penalty -= self.failure_guard_penalty
+        if clearance <= self.critical_threshold:
+            penalty -= self.failure_guard_penalty
+        if self.heading_failure_limit is not None:
+            heading_limit = max(0.0, float(self.heading_failure_limit))
+            if abs(chi_error) >= heading_limit:
+                penalty -= self.failure_guard_penalty
+        return float(penalty)
 
     def _compute_clearance(
         self,

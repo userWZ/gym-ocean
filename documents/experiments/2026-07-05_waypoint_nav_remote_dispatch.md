@@ -8826,3 +8826,20 @@ Notes:
 
 - Reward is monotonically improving from 30k to 60k, but 50k and 60k returning to full length means the policy is not yet reliably finishing the bridge task.
 - Continue monitoring for repeated shorter lengths or a later best that is strong enough to justify eval20.
+
+### 2026-07-06 14:45 +0800
+
+Decision: `CONTINUE` / reward-length mismatch warning; no eval20.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Runtime | `go_20260706_140900_ouc-server_wpn_chain_long_fls_bridge_s11_sac` remains in tmux; 80k log mtime `2026-07-06 14:44:46 +0800`. | Keep running; no restart, no new experiment, no code/config edit. |
+| 70k eval | Reward reached `9.76 +/- 243.59`; episode length stayed `3600.00 +/- 0.00`; `New best mean reward!` emitted. | Mark as reward/length mismatch risk: positive reward without route-completion evidence. |
+| 80k eval | Reward regressed to `-227.49 +/- 429.33`; episode length stayed `3600.00 +/- 0.00`; no new best emitted. | Do not run eval20 or hard-FLS fine-tune; continue waiting for behaviorally plausible checkpoints. |
+| VecNormalize gate | Current best remains the 70k save event; `best_model.zip` and `vec_normalize.pkl` are both from `2026-07-06 14:40:31 +0800` within milliseconds. | Treat the pair as checkpoint-aligned for future inspection, but the behavioral gate is unmet. |
+| Error scan | No `Traceback` / `OOM` / `Killed` / `NaN` / `Inf` / CUDA OOM patterns in `run.log`. | `CONTINUE`. |
+
+Notes:
+
+- A positive train-time reward at full episode length is not a success signal for this task.
+- The bridge should continue to 600k unless repeated later checkpoints confirm that reward improvement is detached from success/length, in which case the next intervention should be reward/curriculum redesign rather than evaluator relaxation.

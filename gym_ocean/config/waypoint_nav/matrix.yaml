@@ -1,6 +1,6 @@
 task: waypoint_nav
 version: 1.0.0
-updated: 2026-07-05
+updated: 2026-07-06
 purpose: Paper-oriented environment configuration matrix for waypoint navigation.
 
 human_readable_index:
@@ -141,3 +141,8 @@ reward_ablation_candidates:
     base_semantics: waypoint_nav/trainability/hard
     changed_surface: reward_weights_and_reward_configs_only
     hypothesis: Hard_reward_reliability_v6 failed eval20 with 17 attitude failures and positive-reward failed trajectories; lower partial/dense credit and make stable attitude/control a stronger prerequisite for useful progress.
+  hard_reward_reliability_v8:
+    scenario: waypoint_nav/trainability/hard_reward_reliability_v8
+    base_semantics: waypoint_nav/trainability/hard
+    changed_surface: reward_weights_and_reward_configs_only
+    hypothesis: Hard_reward_reliability_v7 shows a persistent 40k-70k near-full-length plateau while running; restore moderate arrival drive while keeping stronger-than-v5 stability/control regularization and unchanged success semantics.

@@ -8170,3 +8170,46 @@ Notes:
 - Next candidate direction if v7 does not recover: restore moderate progress/waypoint/speed pressure, keep stability above v5 but below v7's effective dominance, and consider a staged curriculum from the same 4-waypoint hard semantics rather than loosening success/evaluator thresholds.
 - Any v8 reward preset must get a fresh `env_validation_id` with random rollout 20 episodes before remote training.
 - Queue updated to `latest_train_eval=70k_reward_-1702.92_len_3740.00;best_still_30k_reward_-1502.24_len_3505.60;vecnormalize_aligned_with_30k_best;plateau_warning_40k_50k_60k_70k_prepare_v8_reward_or_curriculum`.
+
+### 2026-07-06 10:40 +0800
+
+Decision: `CONTINUE` for v7, `READY_TO_QUEUE` for v8 after validation.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| `pilot_hard_reward_reliability_v7_s11` | Still running from `--scenario waypoint_nav/trainability/hard_reward_reliability_v7`; 40k/50k/60k/70k evals remain long-episode dominated with no best refresh after 30k. | Keep v7 alive to preserve evidence; do not stop without runtime failure or stronger quality evidence. |
+| `hard_reward_reliability_v8` config | New config is selected by `--scenario waypoint_nav/trainability/hard_reward_reliability_v8`; task semantics stay hard 4-waypoint / 3 target legs / rough current / complex terrain / FLS / sparse dynamic obstacles. | Queue as next reward-ablation pilot, not as a success/evaluator change. |
+| Validation | `pytest tests/integration/test_config_preset_contracts.py -m "not slow"` passed `196`; random rollout 20 passed with mean reward `-3434.46 +/- 850.79` and mean step reward `-0.8586`. | Use env validation id `2026-07-06_hard_reward_reliability_v8_validation_pass` before any remote launch. |
+
+Notes:
+
+- v8 addresses the v7 plateau hypothesis by restoring moderate progress, waypoint, speed and proximity pressure while keeping stability/control regularization stronger than v5 and below v7's effective dominance.
+- The launch command should continue to use config-driven environment selection only:
+
+```bash
+python algorithms/baseline/drl/train.py \
+  --scenario waypoint_nav/trainability/hard_reward_reliability_v8 \
+  --algo sac \
+  --timesteps 400000 \
+  --n-envs 1 \
+  --seed 11 \
+  --config algorithms/baseline/drl/configs/sac.yaml \
+  --pretrained algorithms/baseline/output/waypoint_nav/trainability/hard_reward_reliability_v5_sac_seed11_20260706_022606/best_model.zip \
+  --pretrained-lr 0.00003 \
+  --env-validation-id 2026-07-06_hard_reward_reliability_v8_validation_pass
+```
+
+### 2026-07-06 10:42 +0800
+
+Decision: `CONTINUE` for v7; hold v8 as a validated backup candidate.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| `pilot_hard_reward_reliability_v7_s11` | 80k train-time eval improved to reward `-1349.58 +/- 695.64`, length `3002.90 +/- 1596.52`; `best_model.zip` and `vec_normalize.pkl` were refreshed together at `2026-07-06 10:39:09 +0800`. | Continue v7; do not launch v8 over it yet. |
+| `hard_reward_reliability_v8` | Config and validation are ready, but its original trigger was the 40k-70k plateau warning. | Keep queued as `validated_pending_v7_decision_and_remote_slot`; launch only if v7's final eval20 fails or later evals return to persistent near-timeout. |
+| Remote slots | `5090` still closes SSH; `2080ti` is free but not appropriate for a hard FLS 400k pilot; OUC has active jobs including v7 and terrain-following runs. | Wait for a suitable OUC/5090 slot before hard FLS training. |
+
+Notes:
+
+- The 80k recovery changes the decision from "prepare v8 because v7 is probably over-regularized" to "keep v8 ready, but let v7 finish."
+- v8 remains useful because it is already config-validated and keeps the same hard 4-waypoint semantics, but launching it now would split evidence before v7's actual post-training eval.

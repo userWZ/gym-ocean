@@ -8917,3 +8917,16 @@ Decision: `CONTINUE` v1; keep v2 on standby.
 | VecNormalize gate | `best_model.zip` and `vec_normalize.pkl` both timestamp `2026-07-06 15:20:39.785261077 +0800`. | The 160k checkpoint pair is aligned. |
 | Error scan | No `Traceback` / `OOM` / `Killed` / `NaN` / `Inf` patterns in `run.log`. | `CONTINUE`; do not stop/restart or launch v2 yet. |
 | Next decision | Need either repeated stable shorter lengths at 170k/180k, a fuller-budget aligned best, or a controlled eval20 snapshot before hard-FLS fine-tune. | Hold reward changes while the current reward is starting to work. |
+
+### 2026-07-06 15:50 +0800
+
+Decision: v1 partial success but `eval20` failed; launch v2 reward curriculum, keep v1 running as evidence.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v1 train-time eval | 170k refreshed best: reward `1401.96 +/- 1428.62`, length `3303.40 +/- 598.00`; 180k stayed shorter at reward `361.20`, length `3275.10`; 190k/210k regressed to full-length windows. | Freeze 170k best for diagnostic eval20; do not hard-FLS fine-tune directly from train-time eval. |
+| Snapshot | `model_snapshot/best_model.zip` and `vec_normalize.pkl` copied from the v1 output; source mtime for both was `2026-07-06 15:25:13.523099527 +0800`; sha256 recorded in `SNAPSHOT_MANIFEST.txt`. | Evaluation uses frozen snapshot paths, avoiding ambiguity if training later refreshes best. |
+| Eval run | `go_20260706_153155_ouc-server_eval_wpn_chain_long_fls_bridge_170k_s11` finished exit `0`; result dir `algorithms/baseline/result/waypoint_nav/robustness/chain_long_fls_bridge_sac_seed11_20260706_140905_eval20_170k_diag_20260706_1530`. | Treat as diagnostic evidence, not confirmation. |
+| Eval result | `6/20` success, success rate `0.30`, mean reward `1655.85 +/- 1474.30`, mean length `3184.95`; all 14 failures were `max_steps_exceeded`; no collisions or attitude failures in the split. | v1 has real partial arrival ability but is not usable enough for hard-FLS fine-tune or seed confirmation. |
+| Eval consistency | `success_source=termination.success`; `vec_normalize_loaded=true`; 101 PNG visual evidence files generated. | Failure is an RL/trainability timeout issue, not evaluator/wrapper mismatch. |
+| Next branch | `chain_long_fls_bridge_v2` is already committed and validation-passed. | Submit v2 as the next reward-curriculum pilot; keep v1 alive to full budget for later-best comparison. |

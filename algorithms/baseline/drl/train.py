@@ -237,7 +237,13 @@ def create_vec_env(scenario: str, n_envs: int = 1, seed: int = 0):
         return SubprocVecEnv([make_env(scenario, seed=seed, rank=i) for i in range(n_envs)])
 
 
-def maybe_wrap_vec_normalize(train_env, eval_env, config: Optional[Dict], gamma: float):
+def maybe_wrap_vec_normalize(
+    train_env,
+    eval_env,
+    config: Optional[Dict],
+    gamma: float,
+    pretrained_vecnormalize_path: Optional[Path] = None,
+):
     """Wrap VecNormalize 以归一化原始物理观测/奖励。
 
     自 6ff343e (2026-04-14) 起 gym_ocean 环境只输出 raw 物理量
@@ -257,6 +263,24 @@ def maybe_wrap_vec_normalize(train_env, eval_env, config: Optional[Dict], gamma:
 
     clip_obs = contract["clip_obs"]
     clip_reward = contract["clip_reward"]
+    if pretrained_vecnormalize_path is not None:
+        print(f"[VecNormalize] loading pretrained stats: {pretrained_vecnormalize_path}")
+        train_env = VecNormalize.load(str(pretrained_vecnormalize_path), train_env)
+        train_env.training = True
+        train_env.norm_obs = normalize_obs
+        train_env.norm_reward = normalize_reward
+        train_env.clip_obs = clip_obs
+        train_env.clip_reward = clip_reward
+        train_env.gamma = gamma
+
+        eval_env = VecNormalize.load(str(pretrained_vecnormalize_path), eval_env)
+        eval_env.training = False
+        eval_env.norm_obs = normalize_obs
+        eval_env.norm_reward = False
+        eval_env.clip_obs = clip_obs
+        eval_env.gamma = gamma
+        return train_env, eval_env
+
     train_env = VecNormalize(
         train_env,
         norm_obs=normalize_obs,
@@ -380,6 +404,7 @@ def build_training_command(
     seed: int,
     config_path: Optional[str],
     pretrained_model: Optional[str],
+    pretrained_vecnormalize: Optional[str],
     pretrained_lr: Optional[float],
     progress_bar: bool,
 ) -> str:
@@ -401,11 +426,44 @@ def build_training_command(
         cmd.extend(["--config", config_path])
     if pretrained_model:
         cmd.extend(["--pretrained", pretrained_model])
+    if pretrained_vecnormalize:
+        cmd.extend(["--pretrained-vecnormalize", pretrained_vecnormalize])
     if pretrained_lr is not None:
         cmd.extend(["--pretrained-lr", str(pretrained_lr)])
     if progress_bar:
         cmd.append("--progress-bar")
     return shlex.join(cmd)
+
+
+def resolve_pretrained_vecnormalize_path(
+    pretrained_model: Optional[str],
+    pretrained_vecnormalize: Optional[str],
+    *,
+    vec_enabled: bool,
+) -> Optional[Path]:
+    """Resolve the VecNormalize snapshot that must travel with a pretrained model."""
+    if not pretrained_model:
+        return None
+
+    model_path = Path(pretrained_model)
+    if not model_path.exists():
+        raise FileNotFoundError(f"Pretrained model does not exist: {model_path}")
+
+    if not vec_enabled:
+        return None
+
+    stats_path = (
+        Path(pretrained_vecnormalize)
+        if pretrained_vecnormalize
+        else model_path.parent / "vec_normalize.pkl"
+    )
+    if not stats_path.exists():
+        raise FileNotFoundError(
+            "VecNormalize stats are required with --pretrained when normalize_obs/"
+            f"normalize_reward is enabled. Missing: {stats_path}. Use "
+            "--pretrained-vecnormalize to point at the matching stats file."
+        )
+    return stats_path
 
 
 def infer_run_mode(total_timesteps: int) -> str:
@@ -516,6 +574,7 @@ def initialize_run_artifacts(
     config: Optional[Dict[str, Any]],
     config_path: Optional[str],
     pretrained_model: Optional[str],
+    pretrained_vecnormalize: Optional[str],
     pretrained_lr: Optional[float],
     progress_bar: bool,
     vec_contract: Dict[str, Any],
@@ -544,6 +603,7 @@ def initialize_run_artifacts(
         seed,
         config_path,
         pretrained_model,
+        pretrained_vecnormalize,
         pretrained_lr,
         progress_bar,
     )
@@ -562,6 +622,7 @@ def initialize_run_artifacts(
             "n_envs": n_envs,
             "seed": seed,
             "pretrained_model": pretrained_model,
+            "pretrained_vecnormalize": pretrained_vecnormalize,
             "pretrained_lr": pretrained_lr,
             "progress_bar": progress_bar,
             "vec_normalize": vec_contract,
@@ -597,6 +658,7 @@ def initialize_run_artifacts(
         "n_envs": n_envs,
         "seed": seed,
         "pretrained_model": pretrained_model,
+        "pretrained_vecnormalize": pretrained_vecnormalize,
         "pretrained_lr": pretrained_lr,
         "progress_bar": progress_bar,
     }
@@ -951,6 +1013,7 @@ def train_single_scenario(
     n_envs: int = 8,
     seed: int = 42,
     pretrained_model: Optional[str] = None,
+    pretrained_vecnormalize: Optional[str] = None,
     config: Optional[Dict] = None,
     config_path: Optional[str] = None,
     pretrained_lr: Optional[float] = None,
@@ -968,6 +1031,7 @@ def train_single_scenario(
         n_envs: Number of parallel environments
         seed: Random seed
         pretrained_model: Path to pretrained model for transfer learning
+        pretrained_vecnormalize: Path to matching VecNormalize stats for transfer learning
         config: Custom hyperparameter config
         config_path: Optional source YAML path for artifact snapshots
         pretrained_lr: Optional learning rate used when loading a pretrained model
@@ -987,6 +1051,12 @@ def train_single_scenario(
     # Optionally adjust learning rate when continuing from a pretrained model.
     if pretrained_model and pretrained_lr is not None:
         algo_kwargs["learning_rate"] = pretrained_lr
+
+    pretrained_vecnormalize_path = resolve_pretrained_vecnormalize_path(
+        pretrained_model,
+        pretrained_vecnormalize,
+        vec_enabled=bool(vec_contract.get("enabled")),
+    )
 
     # Create results directory with hierarchical structure
     # e.g., docking/benchmarks/sac_terminal_v2
@@ -1016,6 +1086,9 @@ def train_single_scenario(
                 "n_envs": n_envs,
                 "seed": seed,
                 "pretrained_model": pretrained_model,
+                "pretrained_vecnormalize": (
+                    str(pretrained_vecnormalize_path) if pretrained_vecnormalize_path else None
+                ),
                 "vec_normalize": vec_contract,
             },
             f,
@@ -1034,6 +1107,9 @@ def train_single_scenario(
         config=config,
         config_path=config_path,
         pretrained_model=pretrained_model,
+        pretrained_vecnormalize=(
+            str(pretrained_vecnormalize_path) if pretrained_vecnormalize_path else None
+        ),
         pretrained_lr=pretrained_lr,
         progress_bar=progress_bar,
         vec_contract=vec_contract,
@@ -1050,6 +1126,7 @@ def train_single_scenario(
         print(f"结果目录: {results_dir}")
         if pretrained_model:
             print(f"🔄 迁移学习: 从 {pretrained_model} 加载")
+            print(f"   VecNormalize: {pretrained_vecnormalize_path}")
             print(f"   学习率: {algo_kwargs['learning_rate']}")
         print("=" * 70)
 
@@ -1061,12 +1138,13 @@ def train_single_scenario(
         eval_env,
         config,
         gamma=float(algo_kwargs.get("gamma", 0.99)),
+        pretrained_vecnormalize_path=pretrained_vecnormalize_path,
     )
 
     # Create or load model
     algo_class = ALGORITHMS[algo]
 
-    if pretrained_model and Path(pretrained_model).exists():
+    if pretrained_model:
         if verbose:
             print(f"\n🔄 加载预训练模型: {pretrained_model}")
         model = algo_class.load(
@@ -1414,6 +1492,12 @@ def main():
     # 迁移学习参数
     parser.add_argument("--pretrained", type=str, help="预训练模型路径")
     parser.add_argument(
+        "--pretrained-vecnormalize",
+        type=str,
+        default=None,
+        help="与 --pretrained 模型匹配的 VecNormalize 统计路径；默认使用模型同目录 vec_normalize.pkl",
+    )
+    parser.add_argument(
         "--pretrained-lr", type=float, default=None, help="从预训练模型继续训练时使用的学习率"
     )
 
@@ -1488,6 +1572,7 @@ def main():
             n_envs=n_envs,
             seed=seed,
             pretrained_model=args.pretrained,
+            pretrained_vecnormalize=args.pretrained_vecnormalize,
             config=config,
             config_path=args.config,
             pretrained_lr=args.pretrained_lr,

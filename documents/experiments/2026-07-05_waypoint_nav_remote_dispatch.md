@@ -8987,3 +8987,15 @@ Decision: `CONTINUE` warm-start candidate; promising length signal, not an eval2
 | v2_flsbase 10k | First eval reward `-1611.50 +/- 2299.61`, episode length `2409.60 +/- 1511.61`; rollout mean length around `1530` at 6k steps. | This is much shorter than non-pretrained v2's full-length 10k/20k/30k evals, but variance is too high and reward is worse. Keep running. |
 | VecNormalize gate | `best_model.zip` and `vec_normalize.pkl` saved together at `2026-07-06 16:15:51.354053801 +0800`; error scan is clean. | Candidate is valid for later comparison if it repeats shorter lengths and improves reward. |
 | Next decision | Need repeated shorter eval windows plus later eval20 success before hard-FLS fine-tune. | No eval20, v3, seed confirmation, or reward edit from this first checkpoint. |
+
+### 2026-07-06 16:20 +0800
+
+Decision: `INSPECT` v1 270k with frozen eval20; `CONTINUE` v2/v2_flsbase.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v1 new best | v1 reached 270k: reward `1703.68 +/- 1424.52`, episode length `2980.30 +/- 905.20`; `best_model.zip` and `vec_normalize.pkl` refreshed together at `2026-07-06 16:18:38.330262403 +0800`. | Freeze and run diagnostic eval20, because this is stronger than the failed 170k snapshot. |
+| v1 snapshot | Copied 270k `best_model.zip` and `vec_normalize.pkl` into `algorithms/baseline/result/waypoint_nav/robustness/chain_long_fls_bridge_sac_seed11_20260706_140905_eval20_270k_diag_20260706_1619/model_snapshot/`; sha256 `b5e8d891...911fe` and `7469fd53...6cea7`. | Snapshot prevents ongoing training from changing the evaluated checkpoint. |
+| v1 eval20 launch | Submitted `go_20260706_162017_ouc-server_eval_wpn_chain_long_fls_bridge_270k_s11` on GPU2 with explicit snapshot model and snapshot VecNormalize; startup tail confirms VecNormalize loaded and initial-state plot saved. | Wait for final `evaluation.json` / `episodes.tsv`; do not hard-FLS fine-tune or confirm until eval20 result. |
+| v2 latest | v2 reached 40k reward `-663.30 +/- 470.49`, length `2665.20`; 50k reward `-529.28 +/- 249.35`, length `3380.80`; best/stat pair aligned at `2026-07-06 16:15:01 +0800`. | v2 is starting to shorten episodes but reward remains negative; continue, no eval20. |
+| v2_flsbase latest | 10k remains the only eval; rollout lengths stay around `1.5k` through 17.8k steps. | Continue to 20k/30k; early length signal is promising but not stable evidence. |

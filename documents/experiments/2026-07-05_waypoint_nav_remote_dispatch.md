@@ -8429,3 +8429,19 @@ Notes:
 
 - The shorter v8 eval length may indicate earlier waypoint completion or earlier failure; only full eval evidence with `success_source=termination.success` can distinguish that.
 - Keep the next monitoring focus on v8 30k and v7 200k.
+
+### 2026-07-06 11:44 +0800
+
+Decision: `CONTINUE`; v7 regressed at 200k, v8 continues to show shorter early episodes.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v7 train-time eval | 200k eval reward `-1112.38 +/- 231.37`, length `3754.30 +/- 737.10`; no new best was emitted. | Keep v7 running, but keep 190k as current best/eval candidate. |
+| v7 quality | 200k length remains long and reward regresses from the high-variance 190k best. | Do not trigger eval20 yet; wait for later best or final completion. |
+| v8 rollout | At 25,294 steps, rollout `ep_len_mean=2.11e3`, `ep_rew_mean=-1.27e3`; this continues the shorter-episode pattern after the 20k best. | Continue to 30k eval; v8 remains the more promising reward branch by episode-length signal. |
+| Runtime | v7 and v8 are still `running`; no Traceback/OOM/NaN visible. | No STOP or new launch. |
+
+Notes:
+
+- v7's best remains 190k but needs eval20 later because high reward variance can hide a mix of success and failure episodes.
+- v8 should not be judged before the 30k eval, but it is now the branch most worth watching for usable hard WaypointNav behavior.

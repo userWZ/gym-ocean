@@ -8623,3 +8623,22 @@ Notes:
 
 - v9's direction is mildly better than 10k, but the checkpoint still looks like incomplete navigation rather than solved waypoint-chain behavior.
 - Next meaningful gate remains 50k or any later best with much shorter mean length.
+
+### 2026-07-06 13:05 +0800
+
+Decision: `CONTINUE` for running v7/v8/v9, `INSPECT/FAIL` for v9 30k diagnostic eval.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v7 train-time eval | Latest visible eval reached 340k: reward `-1378.24 +/- 350.90`, length `3947.10 +/- 158.70`; 310k-340k remain timeout-heavy and no new best was emitted after the 190k high-variance spike. | Continue v7 to planned 400k; do not launch seed12/seed13 or eval20 from the current checkpoint. |
+| v8 train-time eval | Latest visible eval reached 170k: reward `-1529.42 +/- 354.07`, length `4000.00 +/- 0.00`; 20k best was already disproven by eval20. | Continue v8 to planned 400k as comparison evidence only; no confirmation branch. |
+| v9 train-time eval | v9 refreshed best at 40k with reward `-1211.95 +/- 1043.04`, length `2519.10 +/- 1824.76`, then regressed to 80k reward `-1624.97 +/- 616.94`, length `3858.20 +/- 425.40`. | Continue v9; wait for later best or full-budget evidence before starting v10. |
+| v9 30k diagnostic eval | Frozen 30k eval20 finished `exit=0`: success `0/20`, mean reward `-1408.55`, mean length `2473.5`; failures are `attitude_exceeded=11`, `max_steps_exceeded=8`, `collision_seafloor=1`. | Treat the 30k checkpoint as failed diagnostic evidence; do not confirm v9 seed12/seed13. |
+| Eval consistency | `success_source=termination.success` for all episodes, `vec_normalize_loaded=true`, and the model/stat snapshot is frozen under `..._eval20_30k_diag_20260706_1238/model_snapshot/`. | Failure is actionable, not an evaluation wrapper mismatch. |
+| Visual evidence | Pulled 101 media files locally and wrote `evaluations/media/visual_examples/VISUAL_EVIDENCE.md` plus `visual_manifest.json`; initial scene confirms `Waypoints: 4`, i.e. 3 target legs. | Use these figures to diagnose behavior, not as metric source. |
+| Runtime | `remote_experiment status` still shows v7/v8/v9 tmux sessions active; no Traceback/OOM/NaN/Killed in tails. | No `STOP`; no code/config edit until later checkpoint or full-budget failure evidence. |
+
+Notes:
+
+- All three active runs are selected by `--scenario waypoint_nav/trainability/hard_reward_reliability_v{7,8,9}` from `gym_ocean/config/waypoint_nav/`; none is a two-waypoint main experiment.
+- Current evidence points to mixed attitude instability, timeout, and occasional vertical/terrain failure. If v9 final or a later best still fails eval20, the next branch should be a v10 curriculum or first-leg stability design, not lowering waypoint count or relaxing success semantics.

@@ -8510,3 +8510,20 @@ Notes:
 
 - v8 no longer looks like a clear fix from train-time reward alone; it still needs later 60k/70k evidence or final eval.
 - If both v7 and v8 finish without an eval20 pass, the next reward iteration should be based on failure categories from full evaluation, not another train-time-only guess.
+
+### 2026-07-06 12:01 +0800
+
+Decision: `INSPECT` via diagnostic eval; launched eval20 on v8's frozen 20k best while v8 training continues.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Why eval now | v8 20k had the only short-episode best, but 30k/40k/50k did not repeat it and 50k regressed to `-1935.68`, length `3218.90`. | Run a diagnostic eval20 to distinguish real waypoint-chain success from early failure/attitude termination. |
+| Remote eval | Submitted `go_20260706_115935_ouc-server_eval_wpn_hard_reward_reliability_v8_s11_sac_20k_` on OUC GPU3 without `--sync`, so running v7/v8 worktrees are not reset. | Monitor this eval run until `evaluation.json`/`episodes.tsv` appear. |
+| Frozen snapshot | Before evaluation, copied `best_model.zip` and `vec_normalize.pkl` from `algorithms/baseline/output/waypoint_nav/trainability/hard_reward_reliability_v8_sac_seed11_20260706_113404` into `algorithms/baseline/result/waypoint_nav/trainability/hard_reward_reliability_v8_sac_seed11_20260706_113404_eval20_20k_diag_20260706_1158/model_snapshot/`. | Use the snapshot paths as the eval evidence source; avoid ambiguity if training later refreshes `best_model.zip`. |
+| Eval command | `evaluate.py --scenario waypoint_nav/trainability/hard_reward_reliability_v8 --n-episodes 20 --seed 11 --render matplotlib --save-plots --vec-normalize-path <snapshot>/vec_normalize.pkl`. | Require `success_source=termination.success` and `vecnormalize_loaded=true` before interpreting the result. |
+| Startup | Log shows the frozen model and specified VecNormalize loaded; initial-state plot was saved. | Current status is running; no numeric verdict yet. |
+
+Notes:
+
+- This is diagnostic evidence, not confirmation. Passing eval20 would still need seed12/seed13 confirmation.
+- If eval20 fails, use failure categories from `episodes.tsv` to design v9 or a curriculum step.

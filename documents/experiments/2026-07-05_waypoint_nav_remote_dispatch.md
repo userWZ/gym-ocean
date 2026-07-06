@@ -8310,3 +8310,20 @@ Notes:
 
 - 130k and 140k together increase the timeout warning after the 120k best, but the run is not dead, unstable, or invalid.
 - If v7 finishes without a later best refresh, run eval20 on the 120k-aligned `best_model.zip` + `vec_normalize.pkl` pair before deciding whether to launch v8.
+
+### 2026-07-06 11:17 +0800
+
+Decision: `CONTINUE` for v7; 150k confirms a persistent timeout-quality warning, but not a runtime STOP.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Runtime | `pilot_hard_reward_reliability_v7_s11` is still running on OUC; the tmux session exists and `exit_code` is not written. | Continue monitoring; no runtime STOP condition. |
+| Train-time eval | 150k eval reward `-1411.81 +/- 479.21`, length `4000.00 +/- 0.00`; 140k and 150k are both full-length evals after the 120k best. | Mark as stronger `training` timeout warning; do not infer success from reward alone. |
+| Best/VecNormalize | Current best remains 120k reward `-1205.58 +/- 531.92`, length `3403.90 +/- 1050.77`; `best_model.zip` and `vec_normalize.pkl` remain aligned at `2026-07-06 11:00:01 +0800`. | Keep the 120k best pair as current eval20 candidate if no later best appears. |
+| Config evidence | The run remains `--scenario waypoint_nav/trainability/hard_reward_reliability_v7`, hard 4-waypoint / 3 target-leg semantics. | Continue treating the evidence as hard WaypointNav, not two-waypoint diagnostic evidence. |
+| v8 decision | v8 is already validated and addresses the arrival-drive hypothesis, but v7 is still running and has an aligned best model. | Hold v8 until v7 final eval20 fails, or until later checkpoints show no recovery and a slot is intentionally assigned. |
+
+Notes:
+
+- 130k/140k/150k form a persistent timeout warning after the 120k best; this is useful evidence for the next reward iteration, not a reason to silently discard v7.
+- If the timeout pattern persists through completion, evaluate the 120k best first; then v8 is the next reward candidate.

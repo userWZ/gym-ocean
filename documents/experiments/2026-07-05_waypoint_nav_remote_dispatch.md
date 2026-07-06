@@ -8608,3 +8608,18 @@ Notes:
 
 - This does not invalidate v9 yet; it only says the first checkpoint is not useful evidence.
 - The right comparison remains v9 later checkpoints vs v7/v8 timeout/attitude-failure patterns.
+
+### 2026-07-06 12:33 +0800
+
+Decision: `CONTINUE`; v9 20k improved over 10k and refreshed best, but still has long episodes and is not ready for eval20.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v9 20k eval | Reward `-1759.10 +/- 807.63`, length `3308.70 +/- 1287.05`; `New best mean reward!` emitted. | Keep v9 running; do not eval20 from 20k. |
+| v7/v8 context | v7 latest visible eval remains 280k reward `-1052.39 +/- 194.75`, length `4000.00 +/- 0.00`; v8 reached 120k reward `-1613.56 +/- 479.79`, length `3642.90 +/- 821.68`. | No confirmation branch from v7/v8. |
+| Runtime | All three waypoint_nav hard runs remain `exit=running`; no visible Traceback/OOM/NaN/Killed. | No STOP and no new reward edit before v9 later checkpoints. |
+
+Notes:
+
+- v9's direction is mildly better than 10k, but the checkpoint still looks like incomplete navigation rather than solved waypoint-chain behavior.
+- Next meaningful gate remains 50k or any later best with much shorter mean length.

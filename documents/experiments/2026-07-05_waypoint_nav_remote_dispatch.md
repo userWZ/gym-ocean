@@ -9022,3 +9022,23 @@ Current verdict:
 - `v2`: `WAIT/CONTINUE`; reward trend improves, but behavioral completion is not established.
 - `v2_flsbase`: `WAIT/CONTINUE`; training-side warm-start has shorter episodes, but is not yet a usable policy.
 - Next intervention, if all three plateau, should be a reward/curriculum v3 focused on later waypoint legs and non-completion dense-credit leakage.
+
+### 2026-07-06 16:52 +0800
+
+Decision: v2_flsbase short-length signal is attitude early-stop; launch v3 stability-first reward curriculum.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v2_flsbase train-time signal | v2_flsbase reached 70k with reward `-573.78 +/- 921.02`, episode length `1274.80 +/- 1556.66`, and an aligned best/stat pair from `2026-07-06 16:42:00 +0800`. | The short length needed diagnosis before treating it as progress. |
+| Snapshot eval5 | Frozen snapshot result dir `algorithms/baseline/result/waypoint_nav/robustness/chain_long_fls_bridge_v2_sac_seed11_20260706_161044_eval5_70k_diag_20260706_1644`; model sha `6ed41be581147c4464225cc5f015aa5ba246f8cb64906c7125eef148091ee492`, VecNormalize sha `24717ecb101dace43035d2b8b0697e760373902920d2714b9c405cd79b1082b6`. | Snapshot protects the diagnosis from ongoing best refreshes. |
+| Eval5 result | `0/5` success, success rate `0.0`, mean reward `-720.50 +/- 624.42`, mean length `1665.4`. Failure split: `3 attitude_exceeded`, `2 max_steps_exceeded`; `success_source=termination.success`, `vec_normalize_loaded=true`, 26 PNG visual evidence files. | Do not run eval20 or hard-FLS fine-tune from v2_flsbase 70k; short episodes are mostly instability. |
+| Failure detail | The attitude failures hit pitch around `70.2-70.4 deg` against max pitch `69.9 deg`. Reward excerpts show no waypoint/success bonus in the early-stop episodes and high stability/control penalties. | Next reward iteration should start attitude guard earlier and lower speed/heading drive, not relax termination. |
+| v3 config | Added `waypoint_nav/robustness/chain_long_fls_bridge_v3`; same 4 waypoint / 3 target-leg / FLS bridge task, reward weights/configs only. Validation: `test_config_preset_contracts.py` passed `204/204`; random rollout 20 passed with mean reward `-2647.39 +/- 332.71`, mean step reward `-0.7354`, all random episodes `3600` steps, reward signal normal. | v3 is valid as a reward-curriculum pilot input. |
+| v3 launch | Submitted `go_20260706_165228_ouc-server_wpn_chain_long_fls_bridge_v3_flsbase_s11_sac` on OUC GPU2 from main `a2d7168`; scenario `waypoint_nav/robustness/chain_long_fls_bridge_v3`; output `algorithms/baseline/output/waypoint_nav/robustness/chain_long_fls_bridge_v3_sac_seed11_20260706_165235`. Command uses FLS base warm-start and lower `--pretrained-lr 0.00002`. | Monitor 10k-100k windows; freeze eval only if stability improves and completion-like evidence appears. |
+| Startup gate | Tail confirms pretrained model and pretrained VecNormalize loaded, `normalize_obs=True`, `normalize_reward=False`, SAC actor input dim `45`, action dim `3`, and CUDA active. | `CONTINUE`; no eval20, confirmation, or hard-FLS fine-tune yet. |
+
+Monitoring rule:
+
+- v3 success signal requires fewer attitude failures plus improving reward and shorter length; short length alone is now known to be unsafe.
+- If v3 still attitude-fails, next change should reduce control saturation / pitch drive further or inspect vehicle-control dynamics.
+- If v3 stays stable but full-length, next change should restore arrival pressure while keeping the earlier attitude guard.

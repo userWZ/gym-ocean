@@ -136,3 +136,8 @@ reward_ablation_candidates:
     base_semantics: waypoint_nav/trainability/hard
     changed_surface: reward_weights_and_reward_configs_only
     hypothesis: Hard_reward_reliability_v5 made full-chain completion reachable but failed eval20 with 14 max-step and 5 attitude failures; reduce partial/high-reward failed-trajectory credit, make full-chain completion dominate, and restore stronger stability/control regularization.
+  hard_reward_reliability_v7:
+    scenario: waypoint_nav/trainability/hard_reward_reliability_v7
+    base_semantics: waypoint_nav/trainability/hard
+    changed_surface: reward_weights_and_reward_configs_only
+    hypothesis: Hard_reward_reliability_v6 failed eval20 with 17 attitude failures and positive-reward failed trajectories; lower partial/dense credit and make stable attitude/control a stronger prerequisite for useful progress.

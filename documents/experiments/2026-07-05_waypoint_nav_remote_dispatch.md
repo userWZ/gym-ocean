@@ -7799,3 +7799,18 @@ Notes:
 - This is a training-quality warning, not a runtime stop condition; the run remains healthy and the 400k pilot budget should finish before eval20 or reward/curriculum edits.
 - Current best remains the 90k checkpoint/statistics pair, with matched `best_model.zip` and `vec_normalize.pkl` timestamps at `2026-07-06 07:07:35 +0800`.
 - Queue updated to `latest_train_eval=250k_reward_-838.88_len_4000.00;best_refreshed_90k;vecnormalize_aligned_with_90k_best;250k_below_90k_best_timeout_continue;runtime_clean`.
+
+### 2026-07-06 08:26 +0800
+
+Decision: `CONTINUE`
+
+| Job | Runtime | Latest evidence | Health |
+| --- | --- | --- | --- |
+| `pilot_hard_reward_reliability_v6_s11` | running on OUC GPU1; python process is CPU-active at about `100%`; latest visible eval at `260000/400000` | 260k train-time eval reward `-763.18 +/- 524.68`, length `3724.00 +/- 828.00`; this recovers slightly from the 250k timeout point but remains below the 90k best, so the aligned 90k `best_model.zip` + `vec_normalize.pkl` pair remains the eval20 candidate | log mtime is fresh at `2026-07-06 08:24:22 +0800`; no Traceback/OOM/Killed/NaN/Inf/Error/Exception evidence; no final model or eval20 artifacts yet |
+
+Notes:
+
+- 260k is still a long-episode train-time eval and does not change the candidate checkpoint.
+- Runtime is healthy; continue to the planned 400k budget before eval20, seed12/13 confirmation, or reward/curriculum edits.
+- Current best remains the 90k checkpoint/statistics pair, with matched `best_model.zip` and `vec_normalize.pkl` timestamps at `2026-07-06 07:07:35 +0800`.
+- Queue updated to `latest_train_eval=260k_reward_-763.18_len_3724.00;best_refreshed_90k;vecnormalize_aligned_with_90k_best;260k_below_90k_best_long_episode_continue;runtime_clean`.

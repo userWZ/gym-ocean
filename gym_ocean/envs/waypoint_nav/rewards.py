@@ -10,6 +10,7 @@
     - speed:           朝航点方向的投影速度，远距离保留基础推进奖励
     - clearance:       离底安全余量惩罚（接近海底时逐步变负）
     - stability:       姿态稳定性（roll/pitch 惩罚），防止螺旋翻滚
+    - attitude_guard:  接近姿态截断阈值时的软惩罚
     - smoothness:      动作平滑度惩罚
     - control_effort:  控制面绝对幅值惩罚，防止长期饱和打舵
     - collision:       碰撞惩罚
@@ -33,15 +34,19 @@ class WaypointNavReward:
         waypoint_cfg: Dict[str, Any] = None,
         proximity_cfg: Dict[str, Any] = None,
         control_effort_cfg: Dict[str, Any] = None,
+        attitude_guard_cfg: Dict[str, Any] = None,
         n_waypoints: int = 5,
         waypoint_threshold: float = 10.0,
         max_leg_distance: float = 150.0,
+        max_roll: float = 1.05,
+        max_pitch: float = 1.22,
     ):
         progress_cfg = progress_cfg or {}
         time_cfg = time_cfg or {}
         waypoint_cfg = waypoint_cfg or {}
         proximity_cfg = proximity_cfg or {}
         control_effort_cfg = control_effort_cfg or {}
+        attitude_guard_cfg = attitude_guard_cfg or {}
 
         # progress 是纯距离差分；时间成本拆到独立组件，避免被 progress 权重放大。
         self.progress_clip = float(progress_cfg.get("clip", 5.0))
@@ -61,6 +66,10 @@ class WaypointNavReward:
         self.control_effort_ignore_indices = {
             int(idx) for idx in control_effort_cfg.get("ignore_indices", [])
         }
+        self.attitude_guard_soft_ratio = float(attitude_guard_cfg.get("soft_ratio", 0.70))
+        self.attitude_guard_exponent = float(attitude_guard_cfg.get("exponent", 2.0))
+        self.max_roll = float(max_roll)
+        self.max_pitch = float(max_pitch)
 
         self.n_waypoints = n_waypoints
         self.waypoint_threshold = waypoint_threshold
@@ -189,9 +198,22 @@ class WaypointNavReward:
             roll = float(attitude[0])
             pitch = float(attitude[1])
             r_stability = -(abs(roll) + 0.5 * abs(pitch))
+            roll_ratio = abs(roll) / max(self.max_roll, 1e-6)
+            pitch_ratio = abs(pitch) / max(self.max_pitch, 1e-6)
+            attitude_guard_ratio = max(roll_ratio, pitch_ratio)
         else:
             r_stability = 0.0
+            attitude_guard_ratio = 0.0
         reward_components["stability"] = r_stability
+        soft_ratio = float(np.clip(self.attitude_guard_soft_ratio, 0.0, 0.999))
+        if attitude_guard_ratio > soft_ratio:
+            guard_progress = (attitude_guard_ratio - soft_ratio) / max(1.0 - soft_ratio, 1e-6)
+            exponent = max(self.attitude_guard_exponent, 1e-6)
+            r_attitude_guard = -float(np.clip(guard_progress, 0.0, 1.0) ** exponent)
+        else:
+            r_attitude_guard = 0.0
+        reward_components["attitude_guard"] = r_attitude_guard
+        info["attitude_guard_ratio"] = attitude_guard_ratio
 
         # 8. 动作平滑度
         if self._last_action is not None:

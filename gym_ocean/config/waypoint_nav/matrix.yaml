@@ -74,6 +74,7 @@ fixed_semantics:
     - speed
     - clearance
     - stability
+    - attitude_guard
     - smoothness
     - control_effort
   success:
@@ -146,3 +147,8 @@ reward_ablation_candidates:
     base_semantics: waypoint_nav/trainability/hard
     changed_surface: reward_weights_and_reward_configs_only
     hypothesis: Hard_reward_reliability_v7 shows a persistent 40k-70k near-full-length plateau while running; restore moderate arrival drive while keeping stronger-than-v5 stability/control regularization and unchanged success semantics.
+  hard_reward_reliability_v9:
+    scenario: waypoint_nav/trainability/hard_reward_reliability_v9
+    base_semantics: waypoint_nav/trainability/hard
+    changed_surface: reward_structure_and_reward_configs_only
+    hypothesis: Hard_reward_reliability_v8's frozen 20k best failed eval20 through attitude_exceeded; add a soft attitude guard near the existing roll/pitch truncation limits while keeping moderate arrival drive and unchanged success semantics.

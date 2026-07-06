@@ -915,6 +915,49 @@ class TestWaypointNavReward:
         assert info["control_effort"] == pytest.approx(expected_effort)
         assert components["control_effort"] == pytest.approx(-expected_effort)
 
+    @pytest.mark.unit
+    def test_attitude_guard_penalizes_near_limit_attitude(self):
+        from gym_ocean.envs.waypoint_nav.rewards import WaypointNavReward
+
+        reward_model = WaypointNavReward(
+            attitude_guard_cfg={"soft_ratio": 0.7, "exponent": 2.0},
+            max_roll=1.0,
+            max_pitch=2.0,
+            n_waypoints=3,
+        )
+        base_state = {
+            "wp_distance": 20.0,
+            "wp_direction": np.array([1.0, 0.0, 0.0]),
+            "velocity": np.zeros(3),
+        }
+        action = np.zeros(3, dtype=np.float32)
+
+        safe_components, safe_info = reward_model.compute(
+            {**base_state, "attitude": np.array([0.5, 0.0, 0.0])},
+            action,
+        )
+        guarded_components, guarded_info = reward_model.compute(
+            {**base_state, "attitude": np.array([0.85, 0.0, 0.0])},
+            action,
+        )
+        limit_components, limit_info = reward_model.compute(
+            {**base_state, "attitude": np.array([0.0, 2.0, 0.0])},
+            action,
+        )
+        overshoot_components, overshoot_info = reward_model.compute(
+            {**base_state, "attitude": np.array([2.0, 0.0, 0.0])},
+            action,
+        )
+
+        assert safe_components["attitude_guard"] == pytest.approx(0.0)
+        assert safe_info["attitude_guard_ratio"] == pytest.approx(0.5)
+        assert guarded_info["attitude_guard_ratio"] == pytest.approx(0.85)
+        assert guarded_components["attitude_guard"] == pytest.approx(-0.25)
+        assert limit_info["attitude_guard_ratio"] == pytest.approx(1.0)
+        assert limit_components["attitude_guard"] == pytest.approx(-1.0)
+        assert overshoot_info["attitude_guard_ratio"] == pytest.approx(2.0)
+        assert overshoot_components["attitude_guard"] == pytest.approx(-1.0)
+
 
 class TestDataCollectionReward:
     """DataCollection 奖励计算器测试。"""

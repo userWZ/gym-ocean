@@ -109,6 +109,7 @@ TASK_REWARD_COMPONENTS = {
         "speed",
         "clearance",
         "stability",
+        "attitude_guard",
         "smoothness",
         "control_effort",
         "collision",
@@ -252,6 +253,7 @@ TASK_REWARD_CONFIG_KEYS = {
         "waypoint_bonus": {"per_waypoint", "all_reached"},
         "proximity": {"scale_dist", "progress_scale"},
         "control_effort": {"deadband", "ignore_indices"},
+        "attitude_guard": {"soft_ratio", "exponent"},
         "energy": {"penalty_coefficient", "efficiency_coefficient", "max_efficiency_reward"},
     },
 }

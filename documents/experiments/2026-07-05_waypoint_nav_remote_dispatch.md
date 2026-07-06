@@ -8594,3 +8594,17 @@ Notes:
 
 - Current evidence does not justify stopping healthy runs or making another reward edit before v9 produces a real learning signal.
 - The next actionable branch is: if v9 creates a low-length/high-reward best, freeze best model + matching `vec_normalize.pkl` and run eval20 with visual media; if v9 repeats attitude failure or full-length timeout, use that failure split for v10/curriculum design.
+
+### 2026-07-06 12:27 +0800
+
+Decision: `CONTINUE`; v9 reached its first train-time eval, but the signal is still long-episode and not an eval20 candidate.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| v9 10k eval | Reward `-2180.69 +/- 951.56`, length `3461.80 +/- 921.20`; train log emitted `New best mean reward!` because this is the first v9 checkpoint. | Keep v9 running; do not run eval20 from 10k. |
+| Quality read | Long mean length indicates the policy has not yet found reliable waypoint-chain completion under the attitude-guard reward. | Wait for 20k/50k; only freeze/eval if a later best has meaningfully shorter length and stronger reward. |
+
+Notes:
+
+- This does not invalidate v9 yet; it only says the first checkpoint is not useful evidence.
+- The right comparison remains v9 later checkpoints vs v7/v8 timeout/attitude-failure patterns.

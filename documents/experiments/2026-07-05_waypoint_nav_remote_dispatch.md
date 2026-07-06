@@ -8760,3 +8760,20 @@ Decision: `CONTINUE` / early bridge training is healthy.
 Notes:
 
 - The first checkpoint is expected to be timeout-heavy; bridge success should be judged by later train-time eval and a separate eval20 after training or a clearly strong checkpoint.
+
+### 2026-07-06 14:18 +0800
+
+Decision: `CONTINUE` / bridge reward is improving, but still timeout-heavy and not an eval20 candidate.
+
+| Item | Evidence | Action |
+| --- | --- | --- |
+| Runtime | `go_20260706_140900_ouc-server_wpn_chain_long_fls_bridge_s11_sac` remains in tmux and recent metadata reports `exit=running`; `run.log` mtime `2026-07-06 14:18:03 +0800`. | Keep running; no restart, no new experiment, no code/config edit. |
+| 20k eval | Reward improved from 10k `-1559.29 +/- 364.77` to 20k `-690.79 +/- 133.26`; episode length remains `3600.00 +/- 0.00`; `New best mean reward!` emitted. | Treat as a healthy learning signal, not a success gate. Do not launch eval20 or hard-FLS fine-tune yet. |
+| VecNormalize gate | `best_model.zip` and `vec_normalize.pkl` both exist and have identical timestamp `2026-07-06 14:18:03.782522643 +0800`. | Keep the model/stat pair coupled for any later eval or transfer. |
+| Error scan | No `Traceback` / `OOM` / `Killed` / `NaN` / `Inf` / CUDA OOM patterns in `run.log`. | `CONTINUE`. |
+
+Notes:
+
+- The reward jump says the bridge curriculum is not dead-on-arrival.
+- The unchanged full-length episodes mean there is still no evidence that the policy can reliably finish the 4-waypoint FLS bridge task.
+- Next decision remains: wait for later train-time eval or full completion, then run eval20 only from a clearly meaningful aligned best/final checkpoint.

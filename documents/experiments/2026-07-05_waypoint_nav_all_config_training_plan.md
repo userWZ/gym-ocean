@@ -119,6 +119,10 @@ conda run -n auv python algorithms/baseline/validate_env.py \
 
 `documents/experiments/2026-07-05_waypoint_nav_all_config_training_queue.tsv`
 
+当前短线活跃队列和远程恢复顺序见：
+
+`documents/experiments/2026-07-06_waypoint_nav_active_queue.md`
+
 预算规则（`n_waypoints=2` 行只保留为历史/诊断预算，不再自动调度为主线训练）：
 
 | 类型 | 初始预算 | 说明 |
